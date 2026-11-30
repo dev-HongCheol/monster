@@ -179,6 +179,13 @@ describe('Codex 패치 편집 판정', () => {
     expect(probed).toEqual([root]);
   });
 
+  it.each(['\t', '\r'])('URI에서 사라질 수 있는 문자가 파일명에 있으면 거절한다', (character) => {
+    const name = `docs/meeting${character}notes.md`;
+    expect(check(patch(...update(name)))).toMatch(/패치/);
+    expect(check(move('docs/draft.md', name))).toMatch(/패치/);
+    expect(check(patch(...update('docs/meeting notes.md')))).toBeNull();
+  });
+
   it('한 줄 안의 Unicode 줄 구분자가 들어간 파일명을 허용한다', () => {
     expect(check(patch(...update('docs/first\u2028second.md')))).toBeNull();
   });

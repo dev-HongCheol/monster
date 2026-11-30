@@ -184,6 +184,8 @@ export function codexPatchDenialReason(
   try {
     const actualRoot = canonicalize(root);
     for (const target of patch.targets) {
+      // Codex가 URI 경로를 만들 때 제거할 수 있는 문자는 실제 대상을 확정할 수 없다.
+      if (target.includes('\t') || target.includes('\r')) return INVALID_PATCH;
       if (windows && ambiguousWindowsPath(target)) return INVALID_PATCH;
 
       // Codex 0.172.0의 PathUri::join은 파일 조회 전에 ..를 정리한다.
