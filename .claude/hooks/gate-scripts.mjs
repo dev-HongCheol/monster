@@ -159,6 +159,12 @@ function isDirectExecution() {
   const entryFile = process.argv[1];
   if (!entryFile || entryFile === "-") return false;
 
+  // Node가 코드를 인자로 받으면 argv[1]도 실행 파일이 아닌 사용자 인자다.
+  const codeInArguments = process.execArgv.some((argument) =>
+    /^(?:--(?:eval|print)(?:=|$)|-[ep]+$)/.test(argument)
+  );
+  if (codeInArguments) return false;
+
   const hookFile = fileURLToPath(import.meta.url);
   if (path.relative(hookFile, entryFile) === "") return true;
 
