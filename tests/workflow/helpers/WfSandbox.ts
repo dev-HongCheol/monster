@@ -457,18 +457,52 @@ export function runFakePnpm(
  * @param filePath 편집하려는 파일. 저장소 기준 상대 경로나 절대 경로
  */
 export function runGateHook(repo: string, filePath: string): string | null {
-  const r = spawnSync(process.execPath, [GATE_HOOK], {
+  const out = gateHookOutput(repo, [GATE_HOOK], 'Edit', filePath).trim();
+  if (out === '') return null;
+  return JSON.parse(out).hookSpecificOutput.permissionDecisionReason as string;
+}
+
+type EditTool = 'Write' | 'Edit' | 'MultiEdit';
+
+/** 종료 코드가 0이면 Claude가 읽는 표준 출력을 그대로 반환한다. */
+function gateHookOutput(repo: string, args: string[], tool: EditTool, filePath: string): string {
+  const r = spawnSync(process.execPath, args, {
     cwd: repo,
     encoding: 'utf8',
-    input: JSON.stringify({ tool_name: 'Edit', tool_input: { file_path: filePath } }),
+    input: JSON.stringify({ tool_name: tool, tool_input: { file_path: filePath } }),
     env: { ...envFor(repo), CLAUDE_PROJECT_DIR: repo },
   });
+  if (r.error) throw r.error;
   if (r.status !== 0) {
     throw new Error(`WfSandbox.runGateHook: 훅이 종료 코드 ${r.status}로 끝났다: ${r.stderr}`);
   }
-  const out = (r.stdout ?? '').trim();
-  if (out === '') return null;
-  return JSON.parse(out).hookSpecificOutput.permissionDecisionReason as string;
+  return r.stdout;
+}
+
+/** 링크로 훅을 실행하거나, 같은 링크가 argv[1]에 있는 Node 프로세스에서 모듈로 가져온다. */
+export function runLinkedGateHook(
+  repo: string,
+  mode: 'direct' | 'import',
+  tool: EditTool,
+  filePath: string,
+): string {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) throw new Error('임시 저장소에서만 링크를 시험할 수 있습니다.');
+  const hooks = fs.mkdtempSync(path.join(sandbox, 'hooks-'));
+  const alias = `${hooks}-link`;
+  fs.copyFileSync(GATE_HOOK, path.join(hooks, path.basename(GATE_HOOK)));
+  fs.symlinkSync(hooks, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const entry = path.join(alias, path.basename(GATE_HOOK));
+  if (mode === 'direct') return gateHookOutput(repo, [entry], tool, filePath);
+
+  const importHook = `
+    import { readFileSync } from 'node:fs';
+    import { pathToFileURL } from 'node:url';
+    const hook = await import(pathToFileURL(process.argv[1]));
+    const input = JSON.parse(readFileSync(0, 'utf8'));
+    process.stdout.write(typeof hook.editDenialReason + ' ' + input.tool_name);
+  `;
+  return gateHookOutput(repo, ['--input-type=module', '--eval', importHook, entry], tool, filePath);
 }
 
 /**

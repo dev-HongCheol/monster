@@ -6,7 +6,7 @@ import { editDenialReason } from '../hooks/gate-scripts.mjs';
 
 const FILE_HEADER = /^\*\*\* (Add|Delete|Update) File: (.+)$/s;
 const PATCH_WHITESPACE = /\p{White_Space}/u;
-const ENVIRONMENT_HEADER = /^\*\*\* Environment ID:\p{White_Space}*\P{White_Space}/u;
+const ENVIRONMENT_PREFIX = '*** Environment ID:';
 const MOVE_PREFIX = '*** Move to: ';
 const INVALID_PATCH = '⛔ [GATE] Codex 패치에서 대상 경로를 확인할 수 없어 차단합니다.';
 
@@ -24,12 +24,12 @@ function trimPatchWhitespace(text, trimStart = true) {
 }
 
 /**
- * 패치에 적힌 파일과 이동 목적지를 모은다. 파일 내용의 공백·플러스·마이너스 접두사는
+ * 패치의 실행 환경과 파일·이동 목적지를 읽는다. 파일 내용의 공백·플러스·마이너스 접두사는
  * 보존해야 문서에 적힌 패치 머리말을 편집 명령으로 읽지 않는다.
  * @param {unknown} command Codex 훅 입력의 tool_input.command
- * @returns {string[] | null}
+ * @returns {{ environmentId: string | undefined, targets: string[] } | null}
  */
-function patchedPaths(command) {
+function parsePatch(command) {
   if (typeof command !== 'string' || command.includes('\0')) return null;
 
   let lines = trimPatchWhitespace(command).split(/\r?\n/);
@@ -45,13 +45,18 @@ function patchedPaths(command) {
   }
 
   const targets = [];
+  let environmentId;
   let operation = '';
   let canMove = false;
   let updateChunk = 'start';
   for (let index = 1; index < lines.length - 1; index += 1) {
     const raw = lines[index];
     const marker = trimPatchWhitespace(raw, operation !== 'Update');
-    if (index === 1 && ENVIRONMENT_HEADER.test(marker)) continue;
+    if (index === 1 && marker.startsWith(ENVIRONMENT_PREFIX)) {
+      environmentId = trimPatchWhitespace(marker.slice(ENVIRONMENT_PREFIX.length));
+      if (!environmentId) return null;
+      continue;
+    }
 
     const header = FILE_HEADER.exec(marker);
     if (header) {
@@ -95,7 +100,7 @@ function patchedPaths(command) {
   ) {
     return null;
   }
-  return targets;
+  return { environmentId, targets };
 }
 
 /**
@@ -150,16 +155,20 @@ function canonicalNativePath(absolute) {
  * @param {string} options.root 저장소 루트의 절대 경로
  * @param {string} options.cwd 패치 도구가 경로를 해석하는 절대 경로
  * @param {string | undefined} options.phase 현재 워크플로 단계
+ * @param {string} [options.localEnvironmentId] 호출자가 root·cwd·phase에 대응한다고 확인한 로컬 환경 ID
  * @param {import("node:path").PlatformPath} [options.pathApi] 도구가 실행되는 환경의 경로 규칙
  * @param {(absolute: string) => string} [options.canonicalize] 절대 경로의 구성 요소를 파일시스템 순서로 해석하는 함수
  * @returns {string | null}
  */
 export function codexPatchDenialReason(
   command,
-  { root, cwd, phase, pathApi = path, canonicalize = canonicalNativePath },
+  { root, cwd, phase, localEnvironmentId, pathApi = path, canonicalize = canonicalNativePath },
 ) {
-  const targets = patchedPaths(command);
-  if (!targets || !pathApi.isAbsolute(root) || !pathApi.isAbsolute(cwd)) return INVALID_PATCH;
+  const patch = parsePatch(command);
+  if (!patch || !pathApi.isAbsolute(root) || !pathApi.isAbsolute(cwd)) return INVALID_PATCH;
+  if (patch.environmentId !== undefined && patch.environmentId !== localEnvironmentId) {
+    return '⛔ [GATE] Codex 패치의 실행 환경을 로컬 작업 공간과 대조할 수 없어 차단합니다.';
+  }
 
   const windows = pathApi.sep === '\\';
   if (windows && (ambiguousWindowsPath(root) || ambiguousWindowsPath(cwd))) return INVALID_PATCH;
@@ -174,14 +183,13 @@ export function codexPatchDenialReason(
 
   try {
     const actualRoot = canonicalize(root);
-    for (const target of targets) {
+    for (const target of patch.targets) {
       if (windows && ambiguousWindowsPath(target)) return INVALID_PATCH;
 
+      // Codex 0.172.0의 PathUri::join은 파일 조회 전에 ..를 정리한다.
+      // 정리된 이름으로 링크를 따라야 실제로 편집할 파일에도 단계 규칙이 적용된다.
       const absolute = pathApi.resolve(cwd, target);
-      // POSIX에서는 링크 뒤의 상위 디렉터리를 운영체제가 링크 목적지에서 해석한다.
-      const lookup = windows ? absolute : target.startsWith('/') ? target : `${cwd}/${target}`;
-      // 저장소 안의 이름과 링크가 가리키는 실제 경로에 모두 같은 규칙을 적용한다.
-      const reason = check(root, absolute) ?? check(actualRoot, canonicalize(lookup));
+      const reason = check(root, absolute) ?? check(actualRoot, canonicalize(absolute));
       if (reason) return reason;
     }
     return null;

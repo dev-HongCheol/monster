@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { codexPatchDenialReason } from '../../.claude/lib/codex-patch-gate.mjs';
-import { cleanupSandboxes, makeRepo } from './helpers/WfSandbox';
+import { cleanupSandboxes, makeRepo, runLinkedGateHook } from './helpers/WfSandbox';
 
 const posixRoot = '/Users/dev/Monster Project';
 const identity = (absolute: string) => absolute;
@@ -112,6 +112,21 @@ describe('Codex 패치 편집 판정', () => {
       check(patch(...update('../tools/worker.mjs')), 'planning', `${posixRoot}/docs`),
     ).toContain('tools/worker.mjs');
     expect(check(patch(...update('/Users/dev/Monster Project Other/tools/worker.mjs')))).toBeNull();
+  });
+
+  it.each([
+    'drafts/../review/notes.md',
+    `${posixRoot}/drafts/../review/notes.md`,
+  ])('POSIX에서 ..가 제거된 이름이 가리키는 문서에 단계 규칙을 적용한다 (%s)', (target) => {
+    const reason = codexPatchDenialReason(patch(...update(target)), {
+      root: posixRoot,
+      cwd: posixRoot,
+      phase: 'planning',
+      pathApi: path.posix,
+      canonicalize: (absolute) =>
+        absolute === `${posixRoot}/review/notes.md` ? `${posixRoot}/.husky/notes.md` : absolute,
+    });
+    expect(reason).toContain('.husky/notes.md');
   });
 
   it('Windows 형식 경로와 CRLF에서 상태 파일과 구성 파일을 검사한다', () => {
@@ -231,21 +246,32 @@ describe('Codex 패치 편집 판정', () => {
     expect(codexPatchDenialReason(docs, { root, cwd: root, phase })).toBeNull();
   });
 
-  it('POSIX 파일시스템에 조회를 맡길 때 상위 디렉터리 성분을 보존한다', () => {
-    const probed: string[] = [];
-    const target = 'drafts/../notes.md';
-    const reason = codexPatchDenialReason(patch(...update(target)), {
-      root: posixRoot,
-      cwd: posixRoot,
-      phase: 'planning',
-      pathApi: path.posix,
-      canonicalize: (absolute) => {
-        probed.push(absolute);
-        return path.posix.normalize(absolute);
-      },
-    });
-    expect(reason).toBeNull();
-    expect(probed).toEqual([posixRoot, `${posixRoot}/${target}`]);
+  it.each([
+    'relative',
+    'absolute',
+  ])('%s 경로의 ..를 정리한 뒤 남은 디렉터리 링크를 판정한다', (form) => {
+    const root = makeRepo({ git: false, phase: 'planning' });
+    const cwd = path.join(root, 'docs');
+    const shelf = path.join(cwd, 'shelf');
+    const box = path.join(shelf, 'box');
+    const locked = path.join(root, '.husky');
+    const linkType = process.platform === 'win32' ? 'junction' : 'dir';
+    fs.mkdirSync(box, { recursive: true });
+    fs.mkdirSync(locked);
+    fs.mkdirSync(path.join(shelf, 'review'));
+    fs.symlinkSync(box, path.join(cwd, 'drafts'), linkType);
+    fs.symlinkSync(locked, path.join(cwd, 'review'), linkType);
+    fs.writeFileSync(path.join(locked, 'notes.md'), 'review notes');
+    fs.writeFileSync(path.join(shelf, 'review', 'notes.md'), 'draft notes');
+
+    const prefix = form === 'absolute' ? cwd + path.sep : '';
+    const options = { root, cwd, phase: 'planning' };
+    const reason = (target: string) =>
+      codexPatchDenialReason(patch(...update(prefix + target)), options);
+    expect(reason('drafts/../review/notes.md')).toContain('.husky/notes.md');
+    expect(reason('drafts/../shelf/review/notes.md')).toBeNull();
+    const rename = move('shelf/review/notes.md', `${prefix}drafts/../review/notes.md`);
+    expect(codexPatchDenialReason(rename, options)).toContain('.husky/notes.md');
   });
 
   it('하드 링크로 연결된 일반 파일의 편집 대상을 확정할 수 없으면 거절한다', () => {
@@ -261,10 +287,52 @@ describe('Codex 패치 편집 판정', () => {
     expect(reason).toMatch(/패치/);
   });
 
-  it('파일 헤더 앞에 환경 ID가 있는 패치도 검사한다', () => {
-    expect(check(patch('*** Environment ID: local', ...update('tools/worker.mjs')))).toContain(
-      'tools/worker.mjs',
-    );
+  it('환경 머리말을 생략하거나 호출자가 확인한 로컬 ID와 일치하면 파일 규칙을 적용한다', () => {
+    const root = makeRepo({ git: false, phase: 'planning' });
+    const options = { root, cwd: root, phase: 'planning', localEnvironmentId: 'Desk A' };
+    const docs = update('docs/notes.md');
+    const header = '\t*** Environment ID:\u0085Desk A\u0085';
+    expect(codexPatchDenialReason(patch(...docs), options)).toBeNull();
+    expect(codexPatchDenialReason(patch(header, ...docs), options)).toBeNull();
+    const code = patch('*** Environment ID:Desk A', ...update('tools/worker.mjs'));
+    expect(codexPatchDenialReason(code, options)).toContain('tools/worker.mjs');
+  });
+
+  it.each([
+    [undefined, 'local'],
+    ['Desk A', 'desk a'],
+    ['Desk A', 'Desk  A'],
+    ['Desk A', '\ufeffDesk A'],
+  ])('로컬 환경 %s와 헤더 %s가 일치하지 않으면 파일 조회 전에 거절한다', (localEnvironmentId, id) => {
+    const canonicalize = vi.fn(identity);
+    const command = patch(`*** Environment ID: ${id}`, ...update('docs/notes.md'));
+    const options = {
+      root: posixRoot,
+      cwd: posixRoot,
+      phase: 'planning',
+      pathApi: path.posix,
+      localEnvironmentId,
+      canonicalize,
+    };
+    expect(codexPatchDenialReason(command, options)).toMatch(/환경/);
+    expect(canonicalize).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['*** Environment ID:\u0085'],
+    ['*** Environment ID: local', '*** Environment ID: local'],
+    ['*** Delete File: docs/old.md', '*** Environment ID: local'],
+  ])('빈 환경 ID와 중복되거나 뒤늦게 나온 머리말은 잘못된 패치로 거절한다', (...headers) => {
+    const options = {
+      root: posixRoot,
+      cwd: posixRoot,
+      phase: 'planning',
+      pathApi: path.posix,
+      canonicalize: identity,
+      localEnvironmentId: 'local',
+    };
+    const command = patch(...headers, ...update('docs/notes.md'));
+    expect(codexPatchDenialReason(command, options)).toMatch(/대상 경로/);
   });
 
   it.each([
@@ -284,5 +352,30 @@ describe('Codex 패치 편집 판정', () => {
     patch('*** Add File: docs/bad\0name.md', '+본문'),
   ])('해석할 수 없는 입력을 거절한다', (command) => {
     expect(check(command)).toMatch(/패치/);
+  });
+});
+
+describe('디렉터리 링크를 통한 Claude 편집 훅 호출', () => {
+  it.each([
+    'Write',
+    'Edit',
+    'MultiEdit',
+  ] as const)('%s의 허용 출력과 거절 JSON을 유지한다', (tool) => {
+    const root = makeRepo({ git: false, phase: 'planning' });
+    expect(runLinkedGateHook(root, 'direct', tool, 'docs/notes.md')).toBe('');
+    const output = runLinkedGateHook(root, 'direct', tool, 'tools/worker.mjs');
+    expect(JSON.parse(output)).toEqual({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: expect.stringContaining('tools/worker.mjs'),
+      },
+    });
+  });
+
+  it('링크를 통해 가져오면 훅 입력을 소비하지 않고 판정 함수를 내보낸다', () => {
+    const root = makeRepo({ git: false, phase: 'planning' });
+    const output = runLinkedGateHook(root, 'import', 'Edit', 'tools/worker.mjs');
+    expect(output).toBe('function Edit');
   });
 });
