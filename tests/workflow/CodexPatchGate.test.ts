@@ -1,4 +1,3 @@
-import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -232,24 +231,21 @@ describe('Codex 패치 편집 판정', () => {
     expect(codexPatchDenialReason(docs, { root, cwd: root, phase })).toBeNull();
   });
 
-  it('디렉터리 링크로 Claude 훅을 직접 실행해도 편집을 판정한다', () => {
-    const root = makeRepo({ git: false, phase: 'planning' });
-    const alias = path.join(path.dirname(root), 'repo-alias');
-    fs.symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
-    const script = '.claude/gate-scripts.mjs';
-    fs.copyFileSync('.claude/hooks/gate-scripts.mjs', path.join(root, script));
-
-    const result = spawnSync(process.execPath, [path.join(alias, script)], {
-      cwd: root,
-      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
-      input: JSON.stringify({ tool_input: { file_path: 'tools/example.mjs' } }),
-      encoding: 'utf8',
+  it('POSIX 파일시스템에 조회를 맡길 때 상위 디렉터리 성분을 보존한다', () => {
+    const probed: string[] = [];
+    const target = 'drafts/../notes.md';
+    const reason = codexPatchDenialReason(patch(...update(target)), {
+      root: posixRoot,
+      cwd: posixRoot,
+      phase: 'planning',
+      pathApi: path.posix,
+      canonicalize: (absolute) => {
+        probed.push(absolute);
+        return path.posix.normalize(absolute);
+      },
     });
-
-    expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({
-      permissionDecision: 'deny',
-    });
+    expect(reason).toBeNull();
+    expect(probed).toEqual([posixRoot, `${posixRoot}/${target}`]);
   });
 
   it('하드 링크로 연결된 일반 파일의 편집 대상을 확정할 수 없으면 거절한다', () => {

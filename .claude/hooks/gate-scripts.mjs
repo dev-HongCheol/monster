@@ -155,8 +155,20 @@ function loadPhase() {
 }
 
 // Codex는 판정 함수만 가져다 쓴다. Claude 훅으로 실행할 때만 표준 입력을 읽는다.
-// 링크로 실행하면 Node가 모듈 URL을 실제 경로로 바꾸므로 실행 인자도 같은 방식으로 해석한다.
-const entryFile = process.argv[1];
-const launchedDirectly =
-  entryFile && path.relative(fileURLToPath(import.meta.url), fs.realpathSync.native(entryFile)) === "";
-if (launchedDirectly) await main();
+function isDirectExecution() {
+  const entryFile = process.argv[1];
+  if (!entryFile || entryFile === "-") return false;
+
+  const hookFile = fileURLToPath(import.meta.url);
+  if (path.relative(hookFile, entryFile) === "") return true;
+
+  try {
+    // Node 설정에 따라 모듈 URL과 실행 인자에 링크 이름이 남을 수 있다.
+    return path.relative(fs.realpathSync.native(hookFile), fs.realpathSync.native(entryFile)) === "";
+  } catch {
+    // 표준 입력이나 eval에서 가져오면 실행 인자가 파일 경로일 필요가 없다.
+    return false;
+  }
+}
+
+if (isDirectExecution()) await main();

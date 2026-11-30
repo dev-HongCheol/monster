@@ -128,7 +128,9 @@ function canonicalNativePath(absolute) {
       if (/** @type {NodeJS.ErrnoException} */ (error).code !== 'ENOENT' || parent === current) {
         throw error;
       }
-      missing.unshift(path.basename(current));
+      const name = path.basename(current);
+      if (name === '..') throw error;
+      missing.unshift(name);
       current = parent;
       continue;
     }
@@ -149,7 +151,7 @@ function canonicalNativePath(absolute) {
  * @param {string} options.cwd 패치 도구가 경로를 해석하는 절대 경로
  * @param {string | undefined} options.phase 현재 워크플로 단계
  * @param {import("node:path").PlatformPath} [options.pathApi] 도구가 실행되는 환경의 경로 규칙
- * @param {(absolute: string) => string} [options.canonicalize] 실행 환경에서 링크와 경로 표기를 실제 경로로 해석하는 함수
+ * @param {(absolute: string) => string} [options.canonicalize] 절대 경로의 구성 요소를 파일시스템 순서로 해석하는 함수
  * @returns {string | null}
  */
 export function codexPatchDenialReason(
@@ -176,8 +178,10 @@ export function codexPatchDenialReason(
       if (windows && ambiguousWindowsPath(target)) return INVALID_PATCH;
 
       const absolute = pathApi.resolve(cwd, target);
+      // POSIX에서는 링크 뒤의 상위 디렉터리를 운영체제가 링크 목적지에서 해석한다.
+      const lookup = windows ? absolute : target.startsWith('/') ? target : `${cwd}/${target}`;
       // 저장소 안의 이름과 링크가 가리키는 실제 경로에 모두 같은 규칙을 적용한다.
-      const reason = check(root, absolute) ?? check(actualRoot, canonicalize(absolute));
+      const reason = check(root, absolute) ?? check(actualRoot, canonicalize(lookup));
       if (reason) return reason;
     }
     return null;
