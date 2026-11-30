@@ -170,7 +170,7 @@ planning → qa-setup → implementation → verification → user-verification 
 
 ## Cocos Creator 구현 규칙
 
-Cocos Creator 관련 코드/문서 작성 전 반드시 Context7로 공식 문서를 먼저 조회한다. 훈련 데이터 기반으로 추측하지 않는다. (`mcp__context7__resolve-library-id` → `get-library-docs`, 예: `/websites/cocos_creator_3_8_manual_en`) 확인이 필요한 주제: Canvas 계층 구조, 컴포넌트 생성 방법, SpriteFrame 경로, 좌표계, 레이어 설정, Layout·Widget 동작.
+Cocos Creator 관련 코드/문서 작성 전 반드시 Context7로 공식 문서를 먼저 조회한다. 훈련 데이터 기반으로 추측하지 않는다. 조회 방법은 [개발 환경 설정 가이드](docs/development/spec/ops-environment.md)의 Context7 절을 따른다. 확인이 필요한 주제: Canvas 계층 구조, 컴포넌트 생성 방법, SpriteFrame 경로, 좌표계, 레이어 설정, Layout·Widget 동작.
 
 ### 에셋 `.meta` 관리 규칙
 
