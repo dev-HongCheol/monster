@@ -155,6 +155,8 @@ function loadPhase() {
 }
 
 // Codex는 판정 함수만 가져다 쓴다. Claude 훅으로 실행할 때만 표준 입력을 읽는다.
+// 링크로 실행하면 Node가 모듈 URL을 실제 경로로 바꾸므로 실행 인자도 같은 방식으로 해석한다.
 const entryFile = process.argv[1];
-const launchedDirectly = entryFile && path.relative(fileURLToPath(import.meta.url), entryFile) === "";
+const launchedDirectly =
+  entryFile && path.relative(fileURLToPath(import.meta.url), fs.realpathSync.native(entryFile)) === "";
 if (launchedDirectly) await main();

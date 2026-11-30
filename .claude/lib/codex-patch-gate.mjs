@@ -4,17 +4,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { editDenialReason } from '../hooks/gate-scripts.mjs';
 
-const FILE_HEADER = /^\*\*\* (Add|Delete|Update) File: (.+)$/;
+const FILE_HEADER = /^\*\*\* (Add|Delete|Update) File: (.+)$/s;
+const PATCH_WHITESPACE = /\p{White_Space}/u;
 const ENVIRONMENT_HEADER = /^\*\*\* Environment ID:\p{White_Space}*\P{White_Space}/u;
 const MOVE_PREFIX = '*** Move to: ';
 const INVALID_PATCH = '⛔ [GATE] Codex 패치에서 대상 경로를 확인할 수 없어 차단합니다.';
 
 /**
- * Codex의 Rust 파서와 같은 Unicode 공백을 머리말에서 제거한다.
+ * Codex의 Rust 파서와 같은 Unicode 공백을 문자열 양끝에서 선형 시간으로 찾는다.
  * @param {string} text 패치 문자열이나 머리말
+ * @param {boolean} [trimStart] 본문의 들여쓰기가 문법에 쓰일 때는 false
  */
-function trimPatchWhitespace(text) {
-  return text.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, '');
+function trimPatchWhitespace(text, trimStart = true) {
+  let start = 0;
+  let end = text.length;
+  while (end > start && PATCH_WHITESPACE.test(text[end - 1])) end -= 1;
+  while (trimStart && start < end && PATCH_WHITESPACE.test(text[start])) start += 1;
+  return text.slice(start, end);
 }
 
 /**
@@ -44,8 +50,7 @@ function patchedPaths(command) {
   let updateChunk = 'start';
   for (let index = 1; index < lines.length - 1; index += 1) {
     const raw = lines[index];
-    const marker =
-      operation === 'Update' ? raw.replace(/\p{White_Space}+$/u, '') : trimPatchWhitespace(raw);
+    const marker = trimPatchWhitespace(raw, operation !== 'Update');
     if (index === 1 && ENVIRONMENT_HEADER.test(marker)) continue;
 
     const header = FILE_HEADER.exec(marker);
@@ -94,21 +99,21 @@ function patchedPaths(command) {
 }
 
 /**
- * Windows가 별도 경로처럼 적힌 이름을 같은 파일로 해석할 수 있는 표기를 거절한다.
+ * Windows의 경로 별칭과 파일 조회 중 네트워크 연결을 열 수 있는 UNC 표기를 거절한다.
  * @param {string} target 패치에 적힌 파일 경로
  */
 function ambiguousWindowsPath(target) {
   const withoutDrive = target.replace(/^[a-z]:[\\/]/i, '');
   return (
     withoutDrive.includes(':') ||
-    /^[\\/]{2}[?.][\\/]/.test(target) ||
+    /^[\\/]{2}/.test(target) ||
     withoutDrive.split(/[\\/]/).some((part) => part !== '.' && part !== '..' && /[. ]$/.test(part))
   );
 }
 
 /**
  * 새 파일도 판정할 수 있게, 실제로 존재하는 가장 가까운 경로를 해석한 뒤 나머지 이름을 붙인다.
- * 중간에 끊어진 링크가 있으면 그 링크의 목적지를 확인할 수 없으므로 호출자에게 오류를 돌려준다.
+ * 링크가 끊어졌거나 하드 링크가 다른 이름을 가진 파일이면 편집 대상을 확정할 수 없어 오류를 돌려준다.
  * @param {string} absolute 대상의 절대 경로
  * @returns {string}
  */
@@ -127,7 +132,12 @@ function canonicalNativePath(absolute) {
       current = parent;
       continue;
     }
-    return path.join(fs.realpathSync.native(current), ...missing);
+    const actual = fs.realpathSync.native(current);
+    const info = fs.statSync(actual);
+    if (info.isFile() && info.nlink > 1) {
+      throw new Error('패치 대상 파일에 하드 링크가 있습니다.');
+    }
+    return path.join(actual, ...missing);
   }
 }
 
@@ -149,6 +159,9 @@ export function codexPatchDenialReason(
   const targets = patchedPaths(command);
   if (!targets || !pathApi.isAbsolute(root) || !pathApi.isAbsolute(cwd)) return INVALID_PATCH;
 
+  const windows = pathApi.sep === '\\';
+  if (windows && (ambiguousWindowsPath(root) || ambiguousWindowsPath(cwd))) return INVALID_PATCH;
+
   /** @param {string} base @param {string} target */
   const check = (base, target) => {
     const relative = pathApi.relative(base, target);
@@ -160,7 +173,7 @@ export function codexPatchDenialReason(
   try {
     const actualRoot = canonicalize(root);
     for (const target of targets) {
-      if (pathApi.sep === '\\' && ambiguousWindowsPath(target)) return INVALID_PATCH;
+      if (windows && ambiguousWindowsPath(target)) return INVALID_PATCH;
 
       const absolute = pathApi.resolve(cwd, target);
       // 저장소 안의 이름과 링크가 가리키는 실제 경로에 모두 같은 규칙을 적용한다.

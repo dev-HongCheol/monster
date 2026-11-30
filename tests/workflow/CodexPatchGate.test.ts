@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -147,6 +148,27 @@ describe('Codex 패치 편집 판정', () => {
     expect(codexPatchDenialReason(patch(...update(target)), options)).toMatch(/패치/);
   });
 
+  it('Windows 공유 경로는 파일을 조회하기 전에 거절한다', () => {
+    const probed: string[] = [];
+    const root = 'C:\\Work\\Monster Project';
+    const reason = codexPatchDenialReason(patch(...update('//example.invalid/share/notes.md')), {
+      root,
+      cwd: root,
+      phase: 'implementation',
+      pathApi: path.win32,
+      canonicalize: (absolute) => {
+        probed.push(absolute);
+        return absolute;
+      },
+    });
+    expect(reason).toMatch(/패치/);
+    expect(probed).toEqual([root]);
+  });
+
+  it('한 줄 안의 Unicode 줄 구분자가 들어간 파일명을 허용한다', () => {
+    expect(check(patch(...update('docs/first\u2028second.md')))).toBeNull();
+  });
+
   it('패치 시작과 끝 머리말의 공백을 허용한다', () => {
     const command = [
       '*** Begin Patch ',
@@ -208,6 +230,39 @@ describe('Codex 패치 편집 판정', () => {
     );
     const docs = patch(`*** Add File: ${path.join(alias, 'new folder', 'plan.md')}`, '+문서');
     expect(codexPatchDenialReason(docs, { root, cwd: root, phase })).toBeNull();
+  });
+
+  it('디렉터리 링크로 Claude 훅을 직접 실행해도 편집을 판정한다', () => {
+    const root = makeRepo({ git: false, phase: 'planning' });
+    const alias = path.join(path.dirname(root), 'repo-alias');
+    fs.symlinkSync(root, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const script = '.claude/gate-scripts.mjs';
+    fs.copyFileSync('.claude/hooks/gate-scripts.mjs', path.join(root, script));
+
+    const result = spawnSync(process.execPath, [path.join(alias, script)], {
+      cwd: root,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: root },
+      input: JSON.stringify({ tool_input: { file_path: 'tools/example.mjs' } }),
+      encoding: 'utf8',
+    });
+
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(result.stdout).hookSpecificOutput).toMatchObject({
+      permissionDecision: 'deny',
+    });
+  });
+
+  it('하드 링크로 연결된 일반 파일의 편집 대상을 확정할 수 없으면 거절한다', () => {
+    const root = makeRepo({ git: false, phase: 'implementation' });
+    fs.writeFileSync(path.join(root, 'notes.md'), 'before');
+    fs.linkSync(path.join(root, 'notes.md'), path.join(root, 'notes-copy.md'));
+
+    const reason = codexPatchDenialReason(patch(...update('notes-copy.md')), {
+      root,
+      cwd: root,
+      phase: 'implementation',
+    });
+    expect(reason).toMatch(/패치/);
   });
 
   it('파일 헤더 앞에 환경 ID가 있는 패치도 검사한다', () => {
