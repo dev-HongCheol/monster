@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const STATE_PATH = path.join(ROOT, ".claude", "workflow-state.json");
@@ -89,7 +90,7 @@ export function editDenialReason(rel, getPhase) {
   if (!phases) return null;
 
   const phase = getPhase();
-  return phases.has(phase) ? null : lockedReason(rel, phase, phases);
+  return typeof phase === "string" && phases.has(phase) ? null : lockedReason(rel, phase, phases);
 }
 
 function allow() {
@@ -154,5 +155,6 @@ function loadPhase() {
 }
 
 // Codex는 판정 함수만 가져다 쓴다. Claude 훅으로 실행할 때만 표준 입력을 읽는다.
-const launchedDirectly = path.basename(process.argv[1] ?? "") === "gate-scripts.mjs";
+const entryFile = process.argv[1];
+const launchedDirectly = entryFile && path.relative(fileURLToPath(import.meta.url), entryFile) === "";
 if (launchedDirectly) await main();
