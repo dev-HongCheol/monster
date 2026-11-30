@@ -1,20 +1,20 @@
 {
   "feature": "codex-patch-gate",
-  "phase": "user-verification",
+  "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [],
-  "canon_skip_reason": "패치 판정의 호출 계약과 기존 규칙은 코드와 JSDoc에 적었고 운영 절차는 훅 등록에서 연결한다",
+  "canon_skip_reason": "경로와 환경 입력 계약은 코드와 JSDoc에 기록했다. 보안 점검의 자동 적용 조건은 후속 검토에서 확정한다.",
   "qa_doc_fingerprint": null,
   "verification": {
-    "cso_done": true,
+    "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "verification"
   ],
   "qa_skip_reason": "변경 범위가 패치 판정 모듈과 자동 테스트이고 game/** 변경이 없다",
   "cso_commit": "6ca066629d15e6c67fad69496fc9bff78ec40888"
