@@ -35,17 +35,15 @@
 
 ## 게이트 1 — 보안 (`pass cso`, 해당할 때만)
 
-`status`가 `cso: 적용`이면 `/cso`로 OWASP·STRIDE 점검을 한다. 대상은 개발 장비에서 실행되는 코드·자동화·의존성 파일(`CSO_PATHS`)이다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니고, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 코드를 고친 뒤의 점검은 바뀐 부분만 본다. `status`의 「다음 /cso」 줄에 나온 명령을 쓴다.
+Codex에서 보안 도구를 호출하는 방법은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `status`가 `cso: 적용`이면 `/cso`로 OWASP·STRIDE 점검을 한다. 대상은 개발 장비에서 실행되는 코드·자동화·의존성 파일(`CSO_PATHS`)이다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니고, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 코드를 고친 뒤의 점검은 바뀐 부분만 본다. `status`의 「다음 /cso」 줄에 나온 명령을 쓴다.
 
 이슈가 나오면 `docs/qa/<feature>-security-issues.md`에 기록하고 즉시 고친 뒤 해당 항목에 "수정됨"을 표시하고 `pnpm wf invalidate`를 친다. 재실행할 때 기존 문서는 그대로 두고 신규 이슈만 더한다. 모든 이슈가 "수정됨"이면 `pnpm wf pass cso`.
 
 ## 게이트 2 — 코드 리뷰 (`pass review`)
 
-`superpowers:requesting-code-review` 패턴으로 별도 subagent를 띄운다. `git rev-parse origin/main`이 BASE_SHA, `git rev-parse HEAD`가 HEAD_SHA다.
+Codex는 [도구별 리뷰 절차](../spec/ops-skill-routing.md)에 따라 계획과 BASE·HEAD를 새 읽기 전용 세션에 넘긴다. Claude는 `superpowers:requesting-code-review`가 제공하는 `code-reviewer.md`에 설명·계획·BASE(`git rev-parse origin/main`)·HEAD(`git rev-parse HEAD`)를 채워 별도 `general-purpose` 에이전트에 넘긴다.
 
-**리뷰 템플릿은 이 레포의 파일이 아니다.** 스킬을 invoke하면 동봉된 `code-reviewer.md`의 위치(플러그인 캐시 안, 버전 경로 포함)를 알려 준다. 레포에서 그 이름을 찾으면 "없음"으로 뜬다. 스킬이 가리키는 템플릿을 읽어 `{DESCRIPTION}`·`{PLAN_OR_REQUIREMENTS}`·`{BASE_SHA}`·`{HEAD_SHA}`를 채운 뒤 `general-purpose` 타입 Agent로 dispatch한다.
-
-모든 이슈를 `docs/qa/<feature>-review-issues.md`에 기록한다. 문서가 이미 있으면 덮어쓰지 말고 기존 항목을 보존한 채 하단에 "재리뷰 (커밋 SHA 또는 차수)" 섹션으로 더하며, 이미 "수정됨"인 항목은 그대로 둔다. 상단의 리뷰 커밋만 최신 SHA로 갱신한다.
+검토한 BASE·HEAD, 각 이슈의 심각도·위치·근거를 `docs/qa/<feature>-review-issues.md`에 기록한다. 이슈가 없으면 확인한 범위와 결과를 적는다. 문서가 이미 있으면 덮어쓰지 말고 기존 항목을 보존한 채 하단에 "재리뷰 (커밋 SHA 또는 차수)" 섹션으로 더하며, 이미 "수정됨"인 항목은 그대로 둔다. 상단의 리뷰 커밋만 최신 SHA로 갱신한다.
 
 - **코드 품질·타입 안전성·실제 버그** — 즉시 고치고 "수정됨"을 표시한다. diff에 API 키·비밀값이 없는지도 본다.
 - **게임 정책·설계에 대한 지적** — 문서에 기록만 하고 넘어간다. 수정은 사용자가 요청할 때만 한다.
@@ -54,6 +52,6 @@
 
 ## 마무리
 
-`superpowers:verification-before-completion`을 호출한다. `pass`가 돌린 통합 검사가 형식 차이만으로 실패하면 `pnpm wf verify`로 고치고 커밋한 뒤 같은 `pass`를 다시 친다. 타입·린트·테스트로 실패하면 도구가 판단 검사 기록을 지우므로 고친 뒤 위 절차를 다시 돈다.
+Claude는 `superpowers:verification-before-completion`을 호출한다. Codex는 리뷰한 변경과 최종 검사 결과를 대조한다. `pass`가 돌린 통합 검사가 형식 차이만으로 실패하면 `pnpm wf verify`로 고치고 커밋한 뒤 같은 `pass`를 다시 친다. 타입·린트·테스트로 실패하면 도구가 판단 검사 기록을 지우므로 고친 뒤 위 절차를 다시 돈다.
 
 게임 코드를 바꾼 슬라이스는 Cocos로 프로젝트를 한 번 연 장비에서 검증한다. `game/temp/`가 없으면 타입 검사 범위가 `logic-only`가 되어 `approve-pr`이 막으므로, Cocos로 연 뒤 `pnpm wf rework` → `pnpm wf start-verification`으로 다시 돈다.

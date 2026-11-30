@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-05-21
 - **상태:** CONFIRMED
-- **이력:** 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
+- **이력:** 2026-11-30 — Codex에서 Context7 연결을 확인하는 방법과 매뉴얼 조회 예시를 갱신했다. · 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
 
 ---
 
@@ -109,15 +109,12 @@ Cocos Creator 공식 문서를 실시간 조회하는 MCP 서버. **Cocos 관련
 
 | ID | 내용 |
 |----|------|
-| `/websites/cocos_creator_3_8_manual_en` | Cocos Creator 3.8 공식 영문 매뉴얼 (trustScore 9.9) |
+| `/websites/cocos_creator_manual_en` | 영문 매뉴얼. 응답의 출처 URL에서 Creator 버전을 확인한다 |
 | `/cocos/cocos-engine` | Cocos Engine v3.8.8 소스 |
 
 ### 설치 확인
 
-Claude Code 재시작 후 대화에서:
-```
-context7로 cocos canvas hierarchy 조회해줘
-```
+Codex CLI에서는 `codex mcp list`로 등록 상태를 확인한다. Cocos 작업 전에 Context7이 연결된 세션에서 `resolve-library-id`로 Cocos Creator를 찾고, 반환된 ID로 `query-docs`에 작업 주제를 질의한다. 예를 들어 Canvas 컴포넌트를 물으면 [Creator 3.8 공식 매뉴얼](https://docs.cocos.com/creator/3.8/manual/en/ui-system/components/editor/canvas.html)이 출처로 나오는지 확인한다. 등록 또는 조회에 실패하면 Cocos 작업에 들어가기 전에 연결을 복구한다.
 
 ---
 
