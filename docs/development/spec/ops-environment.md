@@ -114,7 +114,7 @@ Cocos Creator 공식 문서를 실시간 조회하는 MCP 서버. **Cocos 관련
 
 ### 설치 확인
 
-Codex CLI에서는 `codex mcp list`로 등록 상태를 확인한다. Cocos 작업 전에 Context7이 연결된 세션에서 `resolve-library-id`로 Cocos Creator를 찾고, 반환된 ID로 `query-docs`에 작업 주제를 질의한다. 예를 들어 Canvas 컴포넌트를 물으면 [Creator 3.8 공식 매뉴얼](https://docs.cocos.com/creator/3.8/manual/en/ui-system/components/editor/canvas.html)이 출처로 나오는지 확인한다. 등록 또는 조회에 실패하면 Cocos 작업에 들어가기 전에 연결을 복구한다.
+Codex CLI를 쓰는 장비에서는 `codex mcp add context7 -- npx -y @upstash/context7-mcp`로 사용자 계정에 서버를 등록한다. `codex mcp list`에서 활성 상태를 확인한 뒤 새 Codex 세션을 연다. Cocos 작업 전에 Context7이 연결된 세션에서 `resolve-library-id`로 Cocos Creator를 찾고, 반환된 ID로 `query-docs`에 작업 주제를 질의한다. 예를 들어 Canvas 컴포넌트를 물으면 [Creator 3.8 공식 매뉴얼](https://docs.cocos.com/creator/3.8/manual/en/ui-system/components/editor/canvas.html)이 출처로 나오는지 확인한다. 등록 또는 조회에 실패하면 Cocos 작업에 들어가기 전에 연결을 복구한다.
 
 ---
 
