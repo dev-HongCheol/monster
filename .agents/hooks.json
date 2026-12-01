@@ -1,0 +1,36 @@
+{
+  "gate-scripts": {
+    "PreToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/gate-scripts-agy.mjs"
+          }
+        ]
+      }
+    ]
+  },
+  "human-gates": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ./hooks/human-gates-agy.mjs"
+          }
+        ]
+      }
+    ]
+  },
+  "session-check": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ./hooks/session-check-agy.mjs"
+      }
+    ]
+  }
+}
