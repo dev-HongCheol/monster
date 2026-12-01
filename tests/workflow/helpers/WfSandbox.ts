@@ -26,6 +26,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../../..');
 const WORKFLOW_MJS = path.join(ROOT, '.claude', 'workflow.mjs');
 const GATE_HOOK = path.join(ROOT, '.claude', 'hooks', 'gate-scripts.mjs');
+const AGY_GATE_HOOK = path.join(ROOT, '.agents', 'hooks', 'gate-scripts-agy.mjs');
+const AGY_HUMAN_GATE_HOOK = path.join(ROOT, '.agents', 'hooks', 'human-gates-agy.mjs');
+const AGY_SESSION_CHECK_HOOK = path.join(ROOT, '.agents', 'hooks', 'session-check-agy.mjs');
 const FAKE_PNPM_SRC = path.join(ROOT, 'tests', 'workflow', 'fixtures', 'fake-pnpm.mjs');
 
 /** 배달 대상 phase — `done`은 제외한다(문서 여섯 개, phase 일곱 개). */
@@ -503,6 +506,152 @@ export function runLinkedGateHook(
     process.stdout.write(typeof hook.editDenialReason + ' ' + input.tool_name);
   `;
   return gateHookOutput(repo, ['--input-type=module', '--eval', importHook, entry], tool, filePath);
+}
+
+/** Antigravity 편집 잠금 훅(`gate-scripts-agy.mjs`) 호출 옵션. */
+export interface AgyGateHookOptions {
+  /** 호출할 도구명. 기본 `'edit_file'` */
+  toolName?:
+    | 'write_file'
+    | 'edit_file'
+    | 'write_to_file'
+    | 'replace_file_content'
+    | 'multi_replace_file_content';
+  /** 대상 파일 경로를 담는 인자 키. 기본 `'Path'` */
+  pathKey?: 'Path' | 'TargetFile' | 'file_path';
+  /** 편집하려는 파일 경로 (저장소 기준 상대 경로 또는 절대 경로) */
+  filePath: string;
+  /** 훅 프로세스의 작업 디렉터리. 기본 `repo` */
+  cwd?: string;
+  /** stdin 페이로드의 `workspacePaths`. 기본 `[repo]` */
+  workspacePaths?: string[];
+  /** stdin 페이로드의 `cwd` 필드 (선택) */
+  payloadCwd?: string;
+  /** true면 자식 프로세스 환경에서 `CLAUDE_PROJECT_DIR`을 제거한다 */
+  clearClaudeProjectDir?: boolean;
+}
+
+/**
+ * Antigravity 편집 잠금 훅(`.agents/hooks/gate-scripts-agy.mjs`)을 실제 프로세스로 실행한다.
+ *
+ * @param repo `makeRepo`가 돌려준 임시 저장소 경로
+ * @param opts stdin 페이로드와 프로세스 실행 환경 옵션
+ */
+export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResult {
+  const execCwd = opts.cwd ?? repo;
+  if (!fs.existsSync(execCwd)) {
+    const sandbox = sandboxRootOf(repo);
+    if (!sandbox || !execCwd.startsWith(sandbox + path.sep)) {
+      throw new Error(`WfSandbox.runAgyGateHook: 임시 폴더 밖 cwd는 생성할 수 없다: ${execCwd}`);
+    }
+    fs.mkdirSync(execCwd, { recursive: true });
+  }
+
+  const env: NodeJS.ProcessEnv = { ...envFor(repo) };
+  if (opts.clearClaudeProjectDir === true) {
+    delete env.CLAUDE_PROJECT_DIR;
+  } else {
+    env.CLAUDE_PROJECT_DIR = repo;
+  }
+
+  const payload: Record<string, unknown> = {
+    toolCall: {
+      name: opts.toolName ?? 'edit_file',
+      args: { [opts.pathKey ?? 'Path']: opts.filePath },
+    },
+    workspacePaths: opts.workspacePaths ?? [repo],
+  };
+  if (opts.payloadCwd !== undefined) payload.cwd = opts.payloadCwd;
+
+  const r = spawnSync(process.execPath, [AGY_GATE_HOOK], {
+    cwd: execCwd,
+    encoding: 'utf8',
+    input: JSON.stringify(payload),
+    env,
+  });
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/**
+ * Antigravity 사람 게이트 훅(`.agents/hooks/human-gates-agy.mjs`)을 실제 프로세스로 실행한다.
+ *
+ * @param repo `makeRepo`가 돌려준 임시 저장소 경로
+ * @param commandLine `run_command`의 `CommandLine` 인자 값
+ */
+export function runAgyHumanGateHook(repo: string, commandLine: string): RunResult {
+  const payload = {
+    toolCall: {
+      name: 'run_command',
+      args: { CommandLine: commandLine },
+    },
+    workspacePaths: [repo],
+  };
+  const r = spawnSync(process.execPath, [AGY_HUMAN_GATE_HOOK], {
+    cwd: repo,
+    encoding: 'utf8',
+    input: JSON.stringify(payload),
+    env: envFor(repo),
+  });
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/** Antigravity 세션 시작 점검 훅(`session-check-agy.mjs`) 호출 옵션. */
+export interface AgySessionCheckOptions {
+  /** 가짜 홈에 필수 gstack 스킬(`gstack-cso`, `gstack-browse`)을 배치할지. 기본 `true` */
+  gstackPresent?: boolean;
+  /**
+   * `~/.gbrain/brain.pglite/.gbrain-lock` 파일에 기록할 PID 상태.
+   * `'self'`는 현재 살아 있는 프로세스(`process.pid`)로 타 세션 점유를 흉내 낸다.
+   */
+  gbrainLockPid?: number | 'self' | null;
+}
+
+/**
+ * Antigravity 세션 시작 점검 훅(`.agents/hooks/session-check-agy.mjs`)을 격리된 홈 디렉터리로 실행한다.
+ *
+ * 실제 장비의 `~/.gemini`와 `~/.gbrain` 상태에 영향을 받지 않도록 임시 폴더 아래에 가짜 홈을 만들어
+ * `HOME`과 `USERPROFILE`로 주입한다.
+ *
+ * @param repo `makeRepo`가 돌려준 임시 저장소 경로
+ * @param opts `gstack` 존재 여부와 `gbrain` 잠금 파일 주입 옵션
+ */
+export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOptions = {}): RunResult {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error('WfSandbox.runAgySessionCheckHook: 임시 저장소에서만 실행할 수 있다.');
+  }
+  const fakeHome = fs.mkdtempSync(path.join(sandbox, 'home-'));
+
+  if (opts.gstackPresent !== false) {
+    for (const skill of ['gstack-cso', 'gstack-browse']) {
+      const skillDir = path.join(fakeHome, '.gemini', 'antigravity-cli', 'skills', skill);
+      fs.mkdirSync(skillDir, { recursive: true });
+      fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${skill}\n`);
+    }
+  }
+
+  if (opts.gbrainLockPid !== undefined && opts.gbrainLockPid !== null) {
+    const pid = opts.gbrainLockPid === 'self' ? process.pid : opts.gbrainLockPid;
+    const lockDir = path.join(fakeHome, '.gbrain', 'brain.pglite');
+    fs.mkdirSync(lockDir, { recursive: true });
+    fs.writeFileSync(path.join(lockDir, '.gbrain-lock'), `${pid}\n`);
+  }
+
+  const payload = {
+    workspacePaths: [repo],
+    cwd: repo,
+  };
+  const r = spawnSync(process.execPath, [AGY_SESSION_CHECK_HOOK], {
+    cwd: repo,
+    encoding: 'utf8',
+    input: JSON.stringify(payload),
+    env: {
+      ...envFor(repo),
+      HOME: fakeHome,
+      USERPROFILE: fakeHome,
+    },
+  });
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
 /**
