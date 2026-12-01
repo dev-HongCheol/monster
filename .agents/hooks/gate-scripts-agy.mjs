@@ -37,7 +37,9 @@ function resolveRoot(payload) {
 }
 
 /**
- * 도구 인자에서 대상 파일 경로를 추출한다 (CLI·IDE·App 도구명 호환).
+ * 도구 인자에서 비어 있지 않은 첫 번째 대상 파일 경로를 추출한다 (CLI·IDE·App 도구명 호환).
+ * 빈 문자열(`Path: ""`)이 앞선 키에 들어와도 다음 키(`TargetFile`, `file_path`)로 폴백해
+ * fail-open을 방지한다.
  *
  * @param {Record<string, unknown>} payload
  * @returns {string | null}
@@ -48,8 +50,38 @@ function extractTargetPath(payload) {
   const args = /** @type {Record<string, unknown>} */ (toolCall).args;
   if (typeof args !== 'object' || args === null) return null;
   const record = /** @type {Record<string, unknown>} */ (args);
-  const candidate = record.Path ?? record.TargetFile ?? record.file_path;
-  return typeof candidate === 'string' && candidate !== '' ? candidate : null;
+  for (const candidate of [record.Path, record.TargetFile, record.file_path]) {
+    if (typeof candidate === 'string' && candidate.trim() !== '') {
+      return candidate;
+    }
+  }
+  return null;
+}
+
+/**
+ * 존재하는 가장 가까운 상위 디렉터리까지 실경로(`fs.realpathSync.native`)로 정규화한다.
+ * macOS `/var` ↔ `/private/var`나 Windows junction으로 워크스페이스와 대상 파일의 경로 표현이
+ * 달라져 `path.relative`가 `../`를 내는 잠금 우회를 막기 위해서다.
+ *
+ * @param {string} absPath
+ * @returns {string}
+ */
+function canonicalizePath(absPath) {
+  const resolved = path.resolve(absPath);
+  /** @type {string[]} */
+  const tail = [];
+  let current = resolved;
+  while (true) {
+    try {
+      const real = fs.realpathSync.native(current);
+      return tail.length === 0 ? real : path.join(real, ...tail);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return resolved;
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
 }
 
 /**
@@ -60,7 +92,9 @@ function extractTargetPath(payload) {
  * @returns {string}
  */
 function normalizeRel(root, targetPath) {
-  const rel = path.relative(root, path.resolve(root, targetPath));
+  const realRoot = canonicalizePath(root);
+  const realTarget = canonicalizePath(path.resolve(root, targetPath));
+  const rel = path.relative(realRoot, realTarget);
   return rel.split(path.sep).join('/');
 }
 
@@ -73,12 +107,12 @@ function allow() {
 }
 
 /**
- * 편집 차단 결정을 stdout에 쓰고 종료한다.
+ * 편집 차단 결정을 stdout에 동기 출력하고 종료한다.
  * @param {string} reason
  * @returns {never}
  */
 function deny(reason) {
-  process.stdout.write(JSON.stringify({ decision: 'deny', reason }));
+  fs.writeSync(1, JSON.stringify({ decision: 'deny', reason }));
   process.exit(0);
 }
 

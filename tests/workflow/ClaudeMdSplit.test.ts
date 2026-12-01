@@ -455,6 +455,8 @@ describe('GEMINI.md 24 KB 상한 (Antigravity 절단 방지)', () => {
   });
 
   it(`@[...](...) 확장 후 UTF-8 바이트 길이가 ${GEMINI_MD_BYTE_LIMIT.toLocaleString()}바이트 이하다`, () => {
+    // Antigravity 규칙 로더가 디스크 원시 바이트 기준으로 24,000바이트를 자르므로 CRLF를
+    // 정규화하지 않고 실제 디스크 UTF-8 바이트 그대로 보수적으로 측정한다.
     const raw = fs.readFileSync(geminiPath, 'utf8');
     const expanded = expandGeminiIncludes(raw, ROOT);
     const bytes = Buffer.byteLength(expanded, 'utf8');

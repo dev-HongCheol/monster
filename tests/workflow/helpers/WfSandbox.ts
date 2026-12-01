@@ -520,7 +520,11 @@ export interface AgyGateHookOptions {
   /** 대상 파일 경로를 담는 인자 키. 기본 `'Path'` */
   pathKey?: 'Path' | 'TargetFile' | 'file_path';
   /** 편집하려는 파일 경로 (저장소 기준 상대 경로 또는 절대 경로) */
-  filePath: string;
+  filePath?: string;
+  /** `toolCall.args`를 직접 지정할 때 사용 (빈 `Path` 폴백 등 엣지 케이스 시험용) */
+  argsOverride?: Record<string, unknown>;
+  /** stdin 원문을 직접 지정할 때 사용 (JSON 파싱 실패 fail-closed 시험용) */
+  rawStdin?: string;
   /** 훅 프로세스의 작업 디렉터리. 기본 `repo` */
   cwd?: string;
   /** stdin 페이로드의 `workspacePaths`. 기본 `[repo]` */
@@ -532,16 +536,34 @@ export interface AgyGateHookOptions {
 }
 
 /**
+ * 임시 폴더 안에 `repo`를 가리키는 디렉터리 링크(Windows junction / POSIX symlink)를 만든다.
+ * 심볼릭 링크 경로 정규화 회귀 테스트용이며 `cleanupSandboxes`가 함께 정리한다.
+ */
+export function createRepoLinkAlias(repo: string): string {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error('WfSandbox.createRepoLinkAlias: 임시 저장소에서만 링크를 만들 수 있다.');
+  }
+  const alias = path.join(
+    sandbox,
+    `repo-link-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+  );
+  fs.symlinkSync(repo, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  return alias;
+}
+
+/**
  * Antigravity 편집 잠금 훅(`.agents/hooks/gate-scripts-agy.mjs`)을 실제 프로세스로 실행한다.
  *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
  * @param opts stdin 페이로드와 프로세스 실행 환경 옵션
  */
 export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResult {
-  const execCwd = opts.cwd ?? repo;
+  const execCwd = path.resolve(opts.cwd ?? repo);
   if (!fs.existsSync(execCwd)) {
     const sandbox = sandboxRootOf(repo);
-    if (!sandbox || !execCwd.startsWith(sandbox + path.sep)) {
+    const resolvedSandbox = sandbox ? path.resolve(sandbox) : null;
+    if (!resolvedSandbox || !execCwd.startsWith(resolvedSandbox + path.sep)) {
       throw new Error(`WfSandbox.runAgyGateHook: 임시 폴더 밖 cwd는 생성할 수 없다: ${execCwd}`);
     }
     fs.mkdirSync(execCwd, { recursive: true });
@@ -557,7 +579,7 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
   const payload: Record<string, unknown> = {
     toolCall: {
       name: opts.toolName ?? 'edit_file',
-      args: { [opts.pathKey ?? 'Path']: opts.filePath },
+      args: opts.argsOverride ?? { [opts.pathKey ?? 'Path']: opts.filePath ?? '' },
     },
     workspacePaths: opts.workspacePaths ?? [repo],
   };
@@ -566,7 +588,7 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
   const r = spawnSync(process.execPath, [AGY_GATE_HOOK], {
     cwd: execCwd,
     encoding: 'utf8',
-    input: JSON.stringify(payload),
+    input: opts.rawStdin ?? JSON.stringify(payload),
     env,
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
@@ -577,8 +599,13 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
  *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
  * @param commandLine `run_command`의 `CommandLine` 인자 값
+ * @param rawStdin 원문 stdin을 직접 주입할 때 사용 (파싱 실패 `force_ask` 시험용)
  */
-export function runAgyHumanGateHook(repo: string, commandLine: string): RunResult {
+export function runAgyHumanGateHook(
+  repo: string,
+  commandLine: string,
+  rawStdin?: string,
+): RunResult {
   const payload = {
     toolCall: {
       name: 'run_command',
@@ -589,7 +616,7 @@ export function runAgyHumanGateHook(repo: string, commandLine: string): RunResul
   const r = spawnSync(process.execPath, [AGY_HUMAN_GATE_HOOK], {
     cwd: repo,
     encoding: 'utf8',
-    input: JSON.stringify(payload),
+    input: rawStdin ?? JSON.stringify(payload),
     env: envFor(repo),
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
@@ -599,18 +626,28 @@ export function runAgyHumanGateHook(repo: string, commandLine: string): RunResul
 export interface AgySessionCheckOptions {
   /** 가짜 홈에 필수 gstack 스킬(`gstack-cso`, `gstack-browse`)을 배치할지. 기본 `true` */
   gstackPresent?: boolean;
+  /** 가짜 홈에서 gstack 스킬을 배치할 Antigravity 제품 폴더. 기본 `'antigravity-cli'` */
+  productDir?: 'antigravity-cli' | 'antigravity' | 'antigravity-ide';
+  /** `SessionStart` 페이로드의 `transcriptPath`에 제품 경로를 넣어 표면 감지를 시험할지 */
+  includeTranscriptPath?: boolean;
   /**
-   * `~/.gbrain/brain.pglite/.gbrain-lock` 파일에 기록할 PID 상태.
-   * `'self'`는 현재 살아 있는 프로세스(`process.pid`)로 타 세션 점유를 흉내 낸다.
+   * `~/.gbrain/brain.pglite/.gbrain-lock/lock`에 기록할 PID 상태.
+   * `'self'`는 현재 살아 있는 프로세스(`process.pid`)로 점유 중인 프로세스를 흉내 낸다.
    */
   gbrainLockPid?: number | 'self' | null;
+  /**
+   * 잠금 JSON의 `acquired_at`(epoch ms). 기본값은 60초 전(`Date.now() - 60_000`)으로
+   * 이전 세션 점유 상태를 시뮬레이션한다. `Date.now()`를 주면 방금 기동된 현재 세션 락을 흉내 낸다.
+   */
+  gbrainLockAcquiredAtMs?: number;
 }
 
 /**
  * Antigravity 세션 시작 점검 훅(`.agents/hooks/session-check-agy.mjs`)을 격리된 홈 디렉터리로 실행한다.
  *
  * 실제 장비의 `~/.gemini`와 `~/.gbrain` 상태에 영향을 받지 않도록 임시 폴더 아래에 가짜 홈을 만들어
- * `HOME`과 `USERPROFILE`로 주입한다.
+ * `HOME`과 `USERPROFILE`로 주입한다. `gbrain` 락은 실물과 동일한 `.gbrain-lock/lock` 디렉터리 + JSON
+ * 구조로 생성한다.
  *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
  * @param opts `gstack` 존재 여부와 `gbrain` 잠금 파일 주입 옵션
@@ -621,10 +658,11 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
     throw new Error('WfSandbox.runAgySessionCheckHook: 임시 저장소에서만 실행할 수 있다.');
   }
   const fakeHome = fs.mkdtempSync(path.join(sandbox, 'home-'));
+  const productDir = opts.productDir ?? 'antigravity-cli';
 
   if (opts.gstackPresent !== false) {
     for (const skill of ['gstack-cso', 'gstack-browse']) {
-      const skillDir = path.join(fakeHome, '.gemini', 'antigravity-cli', 'skills', skill);
+      const skillDir = path.join(fakeHome, '.gemini', productDir, 'skills', skill);
       fs.mkdirSync(skillDir, { recursive: true });
       fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${skill}\n`);
     }
@@ -632,15 +670,34 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
 
   if (opts.gbrainLockPid !== undefined && opts.gbrainLockPid !== null) {
     const pid = opts.gbrainLockPid === 'self' ? process.pid : opts.gbrainLockPid;
-    const lockDir = path.join(fakeHome, '.gbrain', 'brain.pglite');
+    const acquiredAt = opts.gbrainLockAcquiredAtMs ?? Date.now() - 60_000;
+    const lockDir = path.join(fakeHome, '.gbrain', 'brain.pglite', '.gbrain-lock');
     fs.mkdirSync(lockDir, { recursive: true });
-    fs.writeFileSync(path.join(lockDir, '.gbrain-lock'), `${pid}\n`);
+    fs.writeFileSync(
+      path.join(lockDir, 'lock'),
+      JSON.stringify({
+        pid,
+        acquired_at: acquiredAt,
+        refreshed_at: Date.now(),
+        command: 'gbrain/src/cli.ts serve',
+        subcommand: 'serve',
+      }),
+    );
   }
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     workspacePaths: [repo],
     cwd: repo,
   };
+  if (opts.includeTranscriptPath === true) {
+    payload.transcriptPath = path.join(
+      fakeHome,
+      '.gemini',
+      productDir,
+      'brain',
+      'transcript.jsonl',
+    );
+  }
   const r = spawnSync(process.execPath, [AGY_SESSION_CHECK_HOOK], {
     cwd: repo,
     encoding: 'utf8',

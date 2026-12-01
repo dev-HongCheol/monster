@@ -5,13 +5,17 @@
 // `approve-pr`, `rework`)에 대해 `force_ask`를 반환해 캐시된 자동 승인을 무시하고
 // 매번 사람 확인창을 강제한다. 일반 명령은 빈 stdout + 종료 코드 0으로 통과한다.
 
+import fs from 'node:fs';
+
 /**
  * 사람 승인이 필요한 워크플로우 명령 4종을 검출하는 패턴.
- * `start-verification`처럼 하이픈으로 이어지는 일반 명령을 오탐하지 않도록
- * 서브커맨드 뒤는 문자열 끝·공백·셸 구분자로 한정한다.
+ * - Windows 대소문자 변형(`Workflow.mjs`), 따옴표로 감싼 토큰·공백 포함 경로, 백틱 서브셸,
+ *   공백 없는 리다이렉션(`approve-pr>out.txt`)을 모두 포괄한다.
+ * - `start-verification`처럼 하이픈으로 이어지는 일반 명령을 오탐하지 않도록 서브커맨드 뒤는
+ *   문자열 끝·공백·셸 구분자·리다이렉션으로 한정한다.
  */
 const HUMAN_GATE_PATTERN =
-  /(?:^|[;&|(\s])(?:wf|(?:["']?[^\s"'`]*[\\/])?workflow\.mjs["']?)\s+(?:--\s+)?(start|approve-plan|approve-pr|rework)(?=$|[\s;&|)])/;
+  /(?:^|[;&|(\s`])(?:["']?wf["']?|"(?:[^"\r\n]*[\\/])?workflow\.mjs"|'(?:[^'\r\n]*[\\/])?workflow\.mjs'|(?:[^\s"'`]*[\\/])?workflow\.mjs)\s+(?:--\s+)?["']?(start|approve-plan|approve-pr|rework)["']?(?=$|[\s;&|)<>`])/i;
 
 /**
  * stdin 전체를 UTF-8 문자열로 읽는다.
@@ -29,12 +33,12 @@ function readStdin() {
 }
 
 /**
- * 사람 확인창을 강제하는 결정을 출력하고 종료한다.
+ * 사람 확인창을 강제하는 결정을 stdout에 동기 출력하고 종료한다.
  * @param {string} reason
  * @returns {never}
  */
 function forceAsk(reason) {
-  process.stdout.write(JSON.stringify({ decision: 'force_ask', reason }));
+  fs.writeSync(1, JSON.stringify({ decision: 'force_ask', reason }));
   process.exit(0);
 }
 
