@@ -1,0 +1,273 @@
+/**
+ * Antigravity 사람 게이트 채팅 키워드 승인 전환 및 조기 머지 차단 가드 테스트.
+ *
+ * - `extractWorkflowGateCommand`: 실제 `wf` 4종 실행만 정밀 검출하고 커밋 메시지 언급은 통과
+ * - `isExplicitApproval`: 4종 승인 키워드(변형·래퍼 포함)와 질문/불만/조사 결합/교차 키워드 구분
+ * - `extractPrPublishCommand`: `gh pr ready` · `gh pr merge` 검출 및 일반 `gh`·커밋 메시지 제외
+ * - `human-gates-agy.mjs` E2E: 미승인 `deny`, 승인 시 빈 stdout 통과, 조기 머지 차단, 파싱 실패 `force_ask`
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  extractPrPublishCommand,
+  extractWorkflowGateCommand,
+  isExplicitApproval,
+} from '../../.agents/hooks/human-gates-agy.mjs';
+import { cleanupSandboxes, makeRepo, runAgyHumanGateHook } from './helpers/WfSandbox';
+
+afterEach(cleanupSandboxes);
+
+function parseDecision(stdout: string): { decision: string; reason?: string } | null {
+  if (stdout.trim() === '') return null;
+  return JSON.parse(stdout) as { decision: string; reason?: string };
+}
+
+// ---------------------------------------------------------------------------
+// 1. extractWorkflowGateCommand — 실행 명령 정밀 검출 및 커밋 메시지 비오탐
+// ---------------------------------------------------------------------------
+
+describe('extractWorkflowGateCommand', () => {
+  it.each([
+    ['pnpm wf start demo', 'start'],
+    ['pnpm wf approve-plan', 'approve-plan'],
+    ['pnpm wf approve-pr', 'approve-pr'],
+    ['pnpm wf rework', 'rework'],
+    ['  pnpm wf approve-plan  ', 'approve-plan'],
+    ['pnpm wf "approve-pr"', 'approve-pr'],
+    ["pnpm wf 'approve-plan'", 'approve-plan'],
+    ['pnpm "wf" start demo', 'start'],
+    ['npm run wf -- start demo', 'start'],
+    ['node .claude/workflow.mjs start my-feature', 'start'],
+    ['node .claude/workflow.mjs approve-plan', 'approve-plan'],
+    ['node .claude/workflow.mjs approve-pr', 'approve-pr'],
+    ['node .claude/workflow.mjs rework', 'rework'],
+    ['node .claude/Workflow.mjs approve-pr', 'approve-pr'],
+    ['node "F:\\my work\\monster\\.claude\\workflow.mjs" approve-pr', 'approve-pr'],
+    ['pnpm wf approve-pr>out.txt', 'approve-pr'],
+    ['`pnpm wf approve-pr`', 'approve-pr'],
+    ['$(pnpm wf start demo)', 'start'],
+    ['git status; pnpm wf approve-pr', 'approve-pr'],
+    ['bash -lc \'pnpm wf "approve-pr"\'', 'approve-pr'],
+    ['pwsh -c "node .claude/workflow.mjs rework"', 'rework'],
+    ['& "C:\\Program Files\\Git\\bin\\bash.exe" -lc "pnpm wf approve-plan"', 'approve-plan'],
+  ] as const)('실행 명령(%s)에서 게이트 커맨드(%s)를 추출한다', (cmd, expected) => {
+    expect(extractWorkflowGateCommand(cmd)).toBe(expected);
+  });
+
+  it.each([
+    'pnpm wf status',
+    'pnpm wf verify',
+    'pnpm wf start-verification',
+    'pnpm wf "start-verification"',
+    'pnpm wf steps planning',
+    'node .claude/workflow.mjs status',
+    'node .claude/workflow.mjs ready-impl',
+    'git status',
+    'git commit -m "wf start 개선"',
+    'git commit -m "pnpm wf approve-pr 동작 변경"',
+    'git commit -m "node .claude/workflow.mjs start 규칙 추가"',
+    'gh pr create --draft --title "wf start 채팅 승인 전환"',
+    'pnpm test:run',
+  ])('일반 명령 및 커밋 메시지 언급(%s)은 null을 반환한다', (cmd) => {
+    expect(extractWorkflowGateCommand(cmd)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. isExplicitApproval — 채팅 승인 키워드 정밀 판별 및 오탐 방어
+// ---------------------------------------------------------------------------
+
+describe('isExplicitApproval', () => {
+  it.each([
+    ['기획시작', 'start'],
+    ['기획 시작', 'start'],
+    ['좋아, 기획시작', 'start'],
+    ['1번안으로 진행할게.\n기획시작', 'start'],
+    ['1번안으로 진행해줘, 기획시작!', 'start'],
+    ['기획시작 해줘', 'start'],
+    ['기획시작, 4종 통일로 진행해줘', 'start'],
+    [
+      '<USER_REQUEST>\n기획시작\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n2026-12-01\n</ADDITIONAL_METADATA>',
+      'start',
+    ],
+    ['계획 승인', 'approve-plan'],
+    ['계획승인', 'approve-plan'],
+    ['확인했어 계획 승인합니다', 'approve-plan'],
+    [
+      '<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
+      'approve-plan',
+    ],
+    ['PR 승인', 'approve-pr'],
+    ['pr승인', 'approve-pr'],
+    ['확인 완료, PR 승인!', 'approve-pr'],
+    ['리워크', 'rework'],
+    ['버그 발견, 리워크 해줘', 'rework'],
+    ['버그, 구현 복귀', 'rework'],
+  ] as const)('명시적 승인 입력(%s)은 %s에 대해 통과한다', (input, cmd) => {
+    expect(isExplicitApproval(input, cmd)).toBe(true);
+  });
+
+  it.each([
+    ['', 'start'],
+    ['다음 작업 체크해줘', 'start'],
+    ['진행해줘', 'start'],
+    ['기획시작이 안 나와', 'start'],
+    ['기획시작 을 입력하라는 안내가 먼저 나와야하는데', 'start'],
+    ['기획시작 해도 돼?', 'start'],
+    ['기획시작은 아직 하지 마', 'start'],
+    ['기획시작 없이 바로 해줘', 'start'],
+    ['아직 기획시작', 'start'],
+    ['계획 승인 전에 다시 보자', 'approve-plan'],
+    ['계획 승인 게이트가 이상해?', 'approve-plan'],
+    ['PR 승인은 내일 할게', 'approve-pr'],
+    ['리워크 없이 머지할까?', 'rework'],
+    // 교차 게이트 오용 차단
+    ['기획시작', 'approve-plan'],
+    ['기획시작', 'approve-pr'],
+    ['계획 승인', 'approve-pr'],
+    ['PR 승인', 'start'],
+    // 메타데이터 태그 내부에만 키워드가 있는 경우 차단
+    [
+      '<USER_REQUEST>\n진행해줘\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n기획시작\n</ADDITIONAL_METADATA>',
+      'start',
+    ],
+  ] as const)('미승인·질문·조사 결합·교차 입력(%s)은 %s에 대해 차단한다', (input, cmd) => {
+    expect(isExplicitApproval(input, cmd)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. extractPrPublishCommand — gh pr ready / gh pr merge 검출
+// ---------------------------------------------------------------------------
+
+describe('extractPrPublishCommand', () => {
+  it.each([
+    ['gh pr ready', 'pr ready'],
+    ['gh pr ready 108', 'pr ready'],
+    ['gh pr merge --squash --delete-branch', 'pr merge'],
+    ['gh.exe pr merge 108 --squash', 'pr merge'],
+    ['git status && gh pr merge --squash', 'pr merge'],
+    ['bash -lc "gh pr ready"', 'pr ready'],
+  ] as const)('머지·Draft 해제 명령(%s)에서 %s를 검출한다', (cmd, expected) => {
+    expect(extractPrPublishCommand(cmd)).toBe(expected);
+  });
+
+  it.each([
+    'gh pr create --draft --title "demo"',
+    'gh pr view 108',
+    'gh pr list',
+    'git commit -m "gh pr merge 차단 가드 추가"',
+    'git commit -m "gh pr ready는 pr-ready 단계에서만 허용"',
+    'pnpm test:run',
+  ])('일반 gh 명령 및 커밋 메시지 언급(%s)은 null을 반환한다', (cmd) => {
+    expect(extractPrPublishCommand(cmd)).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. human-gates-agy.mjs — 프로세스 E2E 검증
+// ---------------------------------------------------------------------------
+
+describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () => {
+  it.each([
+    ['pnpm wf start demo', '기획시작'],
+    ['node .claude/workflow.mjs approve-plan', '계획 승인'],
+    ['pnpm wf approve-pr', 'PR 승인'],
+    ['node .claude/workflow.mjs rework', '리워크'],
+  ])('승인 키워드 없이 %s 호출 시 deny와 안내 사유(%s)를 반환한다', (cmd, keyword) => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: '진행해줘' });
+
+    expect(res.status).toBe(0);
+    const decision = parseDecision(res.stdout);
+    expect(decision?.decision).toBe('deny');
+    expect(decision?.reason).toContain(keyword);
+  });
+
+  it.each([
+    ['pnpm wf start demo', '기획시작'],
+    ['node .claude/workflow.mjs approve-plan', '계획 승인'],
+    ['pnpm wf approve-pr', 'PR 승인'],
+    ['node .claude/workflow.mjs rework', '리워크'],
+  ])('일치하는 승인 키워드(%s → %s)가 있으면 빈 stdout과 종료 코드 0으로 통과한다', (cmd, input) => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input });
+
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
+  });
+
+  it('다른 게이트의 승인 키워드로 교차 호출하면 deny로 차단한다', () => {
+    const repo = makeRepo({ phase: 'user-verification', git: false });
+    const res = runAgyHumanGateHook(repo, 'pnpm wf approve-pr', { lastUserInput: '기획시작' });
+
+    expect(res.status).toBe(0);
+    expect(parseDecision(res.stdout)?.decision).toBe('deny');
+  });
+
+  it('승인된 wf 명령 뒤에 조기 gh pr merge가 체이닝되면 deny로 차단한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, 'pnpm wf start demo && gh pr merge --squash', {
+      lastUserInput: '기획시작',
+    });
+
+    expect(res.status).toBe(0);
+    expect(parseDecision(res.stdout)?.decision).toBe('deny');
+  });
+
+  it.each([
+    'planning',
+    'qa-setup',
+    'implementation',
+    'verification',
+    'user-verification',
+    'done',
+  ] as const)('phase=%s에서는 gh pr ready · gh pr merge를 deny로 차단한다', (phase) => {
+    const repo = makeRepo({ phase, git: false });
+    const agentsDir = path.join(repo, '.agents');
+    fs.mkdirSync(agentsDir, { recursive: true });
+
+    const r1 = runAgyHumanGateHook(repo, 'gh pr ready', { execCwd: agentsDir });
+    const r2 = runAgyHumanGateHook(repo, 'gh pr merge --squash', { execCwd: agentsDir });
+
+    expect(r1.status).toBe(0);
+    expect(parseDecision(r1.stdout)?.decision).toBe('deny');
+    expect(r2.status).toBe(0);
+    expect(parseDecision(r2.stdout)?.decision).toBe('deny');
+  });
+
+  it('phase=pr-ready에서는 gh pr ready · gh pr merge를 빈 stdout으로 통과시킨다', () => {
+    const repo = makeRepo({ phase: 'pr-ready', git: false });
+    const agentsDir = path.join(repo, '.agents');
+    fs.mkdirSync(agentsDir, { recursive: true });
+
+    const r1 = runAgyHumanGateHook(repo, 'gh pr ready', { execCwd: agentsDir });
+    const r2 = runAgyHumanGateHook(repo, 'gh pr merge --squash', { execCwd: agentsDir });
+
+    expect(r1.status).toBe(0);
+    expect(r1.stdout).toBe('');
+    expect(r2.status).toBe(0);
+    expect(r2.stdout).toBe('');
+  });
+
+  it('커밋 메시지에 wf start나 gh pr merge 문자열이 포함되어도 빈 stdout으로 통과한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const r1 = runAgyHumanGateHook(repo, 'git commit -m "pnpm wf start 채팅 승인 전환"');
+    const r2 = runAgyHumanGateHook(repo, 'git commit -m "gh pr merge 차단 가드 추가"');
+
+    expect(r1.status).toBe(0);
+    expect(r1.stdout).toBe('');
+    expect(r2.status).toBe(0);
+    expect(r2.stdout).toBe('');
+  });
+
+  it('stdin 파싱 실패 시 안전하게 force_ask를 반환한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, '', '{broken');
+
+    expect(res.status).toBe(0);
+    expect(parseDecision(res.stdout)?.decision).toBe('force_ask');
+  });
+});

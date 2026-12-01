@@ -5,7 +5,7 @@
  * 순수 판정 함수로 검증한다.
  * - `gate-scripts-agy.mjs`: 6개 phase 동치성, 허용 시 빈 stdout, `.agents/` 하위 실행·경로 해석,
  *   빈 `Path` 폴백, 심볼릭 링크/junction 실경로 정규화, fail-closed 예외 처리
- * - `human-gates-agy.mjs`: 사람 게이트 4종 `force_ask`(대소문자·따옴표·공백 경로·리다이렉션·백틱 포함),
+ * - `human-gates-agy.mjs`: 사람 게이트 4종 미승인 `deny`·채팅 키워드 승인 시 빈 stdout(대소문자·따옴표·공백 경로·리다이렉션·백틱 포함),
  *   일반 명령 빈 stdout, stdin 파싱 실패 시 `force_ask`
  * - `session-check-agy.mjs`: 정상 무경고, `.gbrain-lock/lock` 디렉터리 락 타 세션 점유 경고,
  *   방금 기동된 자기 세션 락 및 죽은 PID stale lock 무경고, `gstack` 누락 및 다중 표면 탐색
@@ -224,7 +224,7 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 4. human-gates-agy.mjs — 사람 게이트 4종 force_ask 및 일반 명령 통과
+// 4. human-gates-agy.mjs — 사람 게이트 4종 채팅 승인 차단/통과 및 일반 명령 통과
 // ---------------------------------------------------------------------------
 
 describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
@@ -246,14 +246,27 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
     'pnpm wf approve-pr>out.txt',
     '`pnpm wf approve-pr`',
     'git status; pnpm wf approve-pr',
-  ])('사람 승인 명령(%s)에 force_ask를 반환한다', (cmd) => {
+  ])('승인 키워드 없는 사람 승인 명령(%s)에 deny를 반환한다', (cmd) => {
     const repo = makeRepo({ phase: 'planning', git: false });
     const res = runAgyHumanGateHook(repo, cmd);
 
     expect(res.status).toBe(0);
     const parsed = JSON.parse(res.stdout) as { decision: string; reason?: string };
-    expect(parsed.decision).toBe('force_ask');
+    expect(parsed.decision).toBe('deny');
     expect(parsed.reason).toBeTruthy();
+  });
+
+  it.each([
+    ['pnpm wf start demo', '기획시작'],
+    ['pnpm wf approve-plan', '계획 승인'],
+    ['pnpm wf approve-pr', 'PR 승인'],
+    ['pnpm wf rework', '리워크'],
+  ])('채팅 승인 키워드(%s → %s)가 있으면 빈 stdout과 종료 코드 0으로 통과한다', (cmd, input) => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input });
+
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
   });
 
   it('stdin 파싱 실패 시 안전하게 force_ask를 반환한다', () => {
