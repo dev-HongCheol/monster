@@ -1,8 +1,8 @@
 # Antigravity 공존 코어 하네스 독립 코드 리뷰
 
-- **검토 범위:** `8822789efb158e4d7c4029306ec036029ba4f6a1..13a487e6246e8a533f7046a4c5df66dae35e4d9a` (커밋 `2c74083` · `b522cad` · `13a487e`, 13개 파일)
+- **검토 범위:** `8822789efb158e4d7c4029306ec036029ba4f6a1..f4b740d84c18ebd653a0732103cf79db090dce4c` (커밋 `2c74083` · `b522cad` · `13a487e` · `f4b740d`)
 - **리뷰어:** 독립 읽기 전용 서브에이전트 (Gemini High)
-- **1차 판정:** 수정 필요 (`CHANGES_REQUESTED`)
+- **최종 판정:** 통과 (`PASS`, 2차 재리뷰 `f4b740d`) · 1차 판정: 수정 필요 (`CHANGES_REQUESTED`, `13a487e`)
 
 ## 발견된 이슈 (코드 품질·타입 안전성·실제 버그)
 
@@ -43,3 +43,12 @@
 - `human-gates-agy.mjs`의 문자열 인자 내부 오탐(`git commit -m "wf start"`, `node -e "... wf start ..."`)은 안전 측 `force_ask` 트레이드오프이며, 실사용 마찰이 크면 후속 슬라이스에서 정밀화 검토.
 - `gate-scripts-agy.mjs`의 상대 `import` 실패 시 런타임 fail-closed/fail-open 동작과 `SessionStart` 빈 stdout 동작은 사용자 검증(§4)에서 실증 확인.
 - 멀티 워크스페이스 `resolveRoot` 매칭 및 `gstack-browse` 바이너리 존재 검증은 후속 보강 참고 사항으로 유지.
+
+## 재리뷰 (2차, 커밋 `f4b740d`)
+
+- **검토 범위:** `13a487e6246e8a533f7046a4c5df66dae35e4d9a..f4b740d84c18ebd653a0732103cf79db090dce4c` (전체 `8822789..f4b740d`)
+- **리뷰어:** 독립 읽기 전용 서브에이전트 (Gemini High)
+- **결과:** **통과 (`PASS`)** — 1차 리뷰의 P0(1건)·P1(2건)·P2(3건)·P3(4건)이 모두 코드와 회귀 테스트에 반영되었으며, 신규 P0~P2 결함 없음.
+- **비블로킹 참고 사항 (P3 2건):**
+  - `human-gates-agy.mjs`: 셸 래퍼 + 서브커맨드 이중 따옴표 중첩(`bash -lc 'pnpm wf "approve-pr"'`) 시 바깥 따옴표가 뒤 경계에 걸리는 특수 케이스.
+  - `session-check-agy.mjs`: 손상된 락 파일에 JS `Date` 유효 범위(`±8.64e15`) 밖의 `acquired_at`이 들어올 경우 `toISOString()` `RangeError` 가능성.

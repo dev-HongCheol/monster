@@ -20,3 +20,11 @@ No supported findings in the assessed scope. (탐지된 취약점 0건)
 - 비밀값·자격증명·외부 네트워크 호출·의존성 변경 없음.
 
 Windows 호스트에 Docker가 설치되지 않아 컨테이너 기반 스캐너(`gitleaks`, `osv`, `semgrep`, `zizmor`, `trivy`, `schemathesis`)와 바이너리 파일은 미실행 상태이므로 `gstack-cso` 보고서는 `partial`로 기록됐다.
+
+## 차분 재점검 (`13a487e..f4b740d`)
+
+- **기준 커밋:** `13a487e6246e8a533f7046a4c5df66dae35e4d9a`
+- **최종 구현 커밋:** `f4b740d84c18ebd653a0732103cf79db090dce4c`
+- **gstack-cso 실행 ID:** `1796108205780-5d999618bfc676d2`
+- **결과:** No supported findings in the assessed scope. (신규 취약점 0건, `partial` — 호스트 Docker 미설치 동일)
+- **검토 내용:** `gate-scripts-agy.mjs` 빈 `Path` 폴백 및 심볼릭 링크 실경로 정규화(`canonicalizePath`), `human-gates-agy.mjs` 우회 보강 정규식, `session-check-agy.mjs` 디렉터리 락(`.gbrain-lock/lock`) 및 제품 폴더 화이트리스트(`antigravity-cli|antigravity|antigravity-ide`), `WfSandbox.ts` `path.resolve` 경계 검사에서 신규 취약점·비밀값 노출 없음 확인.
