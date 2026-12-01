@@ -1,6 +1,6 @@
 {
   "feature": "gemini-coexistence-core",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -14,7 +14,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "qa_skip_reason": "game/** 변경 없는 Antigravity 공존 훅·규칙 하네스 슬라이스",
   "cso_commit": "f4b740d84c18ebd653a0732103cf79db090dce4c"

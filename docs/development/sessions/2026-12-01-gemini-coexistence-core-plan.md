@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-01
 - **브랜치:** `feat/gemini-coexistence-core`
-- **상태:** 사용자 검증 대기
+- **상태:** 완료
 - **정본:** 없음 — 기존 Claude Code 워크플로우와 동일한 단계별 편집 잠금·사람 게이트·세션 경고를 Antigravity(Gemini)에 연결하는 코어 어댑터와 회귀 테스트를 추가한다. 운영 정본 문서(`ops-environment.md`, `ops-skill-routing.md`, `ops-gbrain.md`) 갱신은 후속 PR 1c에서 반영한다.
 
 ---
