@@ -320,28 +320,42 @@ function stripLeadingModifiers(tokens) {
   return tokens.slice(idx);
 }
 
+/** POSIX 셸 래퍼(단일 인자 문자열이 명령 본문, 뒤 토큰은 `$0`/`$1` 위치 인자). */
+const POSIX_SHELL_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'dash']);
+
+/** Windows 셸 래퍼(`/c`·`-Command` 뒤 나머지 전체 토큰이 명령 본문으로 결합됨). */
+const WINDOWS_SHELL_WRAPPERS = new Set(['pwsh', 'powershell', 'cmd']);
+
 /**
- * 셸 래퍼(`bash -lc ...`, `pwsh -c ...`, `cmd /c ...`) 토큰에서 내부 명령 문자열을 뽑는다.
+ * 셸 래퍼(`bash -lc ...`, `pwsh -Command ...`, `cmd /c ...`) 토큰에서 내부 명령 문자열을 뽑는다.
+ * `cmd /c pnpm wf approve-pr`처럼 따옴표 없이 여러 토큰으로 전달된 Windows 셸 래퍼도 누락 없이 복원한다.
+ *
+ * @param {string} exe
  * @param {string[]} tokens
  * @returns {string | null}
  */
-function extractWrappedShellCommand(tokens) {
+function extractWrappedShellCommand(exe, tokens) {
   for (let i = 1; i < tokens.length; i++) {
-    const tok = tokens[i];
-    const lower = tok.toLowerCase();
-    if (
+    const lower = tokens[i].toLowerCase();
+    const isCommandFlag =
       lower === '-c' ||
       lower === '-lc' ||
       lower === '-cl' ||
       lower === '-command' ||
       lower === '/c' ||
-      lower === '/k'
-    ) {
-      return tokens[i + 1] ?? null;
+      lower === '/k' ||
+      /^-[a-z]*c$/i.test(lower);
+    if (!isCommandFlag) continue;
+
+    const rest = tokens.slice(i + 1);
+    if (rest.length === 0) return null;
+    if (POSIX_SHELL_WRAPPERS.has(exe) || rest.length === 1) {
+      return rest[0];
     }
-    if (/^-[a-z]*c$/i.test(lower)) {
-      return tokens[i + 1] ?? null;
+    if (WINDOWS_SHELL_WRAPPERS.has(exe)) {
+      return rest.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(' ');
     }
+    return rest[0];
   }
   return null;
 }
@@ -366,7 +380,7 @@ function collectExecutableCommands(commandLine, depth = 0) {
 
     const exe = baseCommandName(tokens[0]);
     if (SHELL_WRAPPERS.has(exe)) {
-      const wrapped = extractWrappedShellCommand(tokens);
+      const wrapped = extractWrappedShellCommand(exe, tokens);
       if (wrapped !== null) {
         collected.push(...collectExecutableCommands(wrapped, depth + 1));
       }
@@ -380,9 +394,16 @@ function collectExecutableCommands(commandLine, depth = 0) {
   return collected;
 }
 
+/** 값 토큰을 하나 소비하는 패키지 매니저 옵션(`-C <dir>`, `--dir <dir>` 등). */
+const PM_VALUE_FLAGS = new Set(['-c', '--dir', '--prefix', '-f', '--filter', '--config', '--cwd']);
+
+/** 값 토큰을 하나 소비하는 `gh` CLI 옵션(`-R <repo>`, `--repo <repo>` 등). */
+const GH_VALUE_FLAGS = new Set(['-r', '--repo', '--hostname']);
+
 /**
  * 셸 명령에서 실제 실행되는 워크플로우 사람 게이트 커맨드(`start`·`approve-plan`·`approve-pr`·`rework`)를 추출한다.
- * 커밋 메시지 문자열(`git commit -m "pnpm wf start ..."`)처럼 실행 위치가 아닌 언급은 무시한다.
+ * 커밋 메시지 문자열(`git commit -m "pnpm wf start ..."`)처럼 실행 위치가 아닌 언급은 무시하며,
+ * `pnpm -C <dir> wf ...`·`node -r <mod> workflow.mjs ...`처럼 값-인자 플래그를 끼운 우회도 검출한다.
  *
  * @param {string} commandLine
  * @returns {GateCommand | null}
@@ -395,8 +416,10 @@ export function extractWorkflowGateCommand(commandLine) {
 
     if (PACKAGE_MANAGERS.has(exe)) {
       let idx = 1;
-      // 패키지 매니저 옵션 뒤 `run` 서브커맨드를 건너뛴다.
-      while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
+      while (idx < tokens.length && tokens[idx].startsWith('-')) {
+        const lower = tokens[idx].toLowerCase();
+        idx += PM_VALUE_FLAGS.has(lower) ? 2 : 1;
+      }
       if (tokens[idx]?.toLowerCase() === 'run') idx++;
       if (tokens[idx]?.toLowerCase() === 'wf') {
         idx++;
@@ -410,12 +433,12 @@ export function extractWorkflowGateCommand(commandLine) {
     }
 
     if (exe === 'node') {
-      let idx = 1;
-      while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
-      if (isWorkflowScript(tokens[idx])) {
-        idx++;
-        if (tokens[idx] === '--') idx++;
-        const sub = tokens[idx]?.toLowerCase();
+      // `-r <mod>`, `--import <mod>` 등 어떤 값-인자 플래그가 끼더라도 실제 스크립트 위치부터 검사한다.
+      for (let idx = 1; idx < tokens.length; idx++) {
+        if (!isWorkflowScript(tokens[idx])) continue;
+        let subIdx = idx + 1;
+        if (tokens[subIdx] === '--') subIdx++;
+        const sub = tokens[subIdx]?.toLowerCase();
         if (sub && GATE_COMMANDS.has(sub)) {
           return /** @type {GateCommand} */ (sub);
         }
@@ -438,6 +461,7 @@ export function extractWorkflowGateCommand(commandLine) {
 
 /**
  * 셸 명령에서 실제 실행되는 조기 Draft 해제·머지 명령(`gh pr ready` · `gh pr merge`)을 추출한다.
+ * `gh -R owner/repo pr merge`처럼 글로벌/서브커맨드 옵션이 사이에 끼는 우회도 검출하며,
  * `gh pr create --draft`, `gh pr view`, 커밋 메시지 문자열 등은 `null`을 반환한다.
  *
  * @param {string} commandLine
@@ -448,8 +472,18 @@ export function extractPrPublishCommand(commandLine) {
 
   for (const tokens of commands) {
     if (baseCommandName(tokens[0]) !== 'gh') continue;
-    if (tokens[1]?.toLowerCase() !== 'pr') continue;
-    const action = tokens[2]?.toLowerCase();
+    let idx = 1;
+    while (idx < tokens.length && tokens[idx].startsWith('-')) {
+      const lower = tokens[idx].toLowerCase();
+      idx += GH_VALUE_FLAGS.has(lower) ? 2 : 1;
+    }
+    if (tokens[idx]?.toLowerCase() !== 'pr') continue;
+    idx++;
+    while (idx < tokens.length && tokens[idx].startsWith('-')) {
+      const lower = tokens[idx].toLowerCase();
+      idx += GH_VALUE_FLAGS.has(lower) ? 2 : 1;
+    }
+    const action = tokens[idx]?.toLowerCase();
     if (action === 'ready') return 'pr ready';
     if (action === 'merge') return 'pr merge';
   }

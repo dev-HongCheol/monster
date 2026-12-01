@@ -1,0 +1,27 @@
+# Antigravity 사람 게이트 채팅 승인 전환 정적 보안 점검
+
+- **검토 범위:** `.agents/hooks/human-gates-agy.mjs`, `CLAUDE.md`, `AGENTS.md`, `tests/workflow/helpers/WfSandbox.ts`, `tests/workflow/AgyChatHumanGates.test.ts`, `tests/workflow/GeminiCoexistenceCore.test.ts`
+- **기준 커밋:** `5f90e0b45424a26f139fff987ea37af60cb10c46`
+- **1차 점검 커밋:** `acb4a5b768e9e031f1303ab19d6c953b403fc9f1`
+- **1차 gstack-cso 실행 ID:** `1796116097679-f142bcc6998e45da`
+
+## 발견된 문제
+
+1. **[Medium] `gh` 글로벌/서브커맨드 옵션 삽입으로 조기 머지 차단 우회 가능** — `.agents/hooks/human-gates-agy.mjs` (`extractPrPublishCommand`)
+   - 근거: `tokens[1] === 'pr'`·`tokens[2]` 고정 인덱스로만 검사해 `gh -R owner/repo pr merge`·`gh --repo owner/repo pr ready`·`gh pr -R owner/repo merge`가 차단을 우회했다.
+   - 상태: 수정됨 — `-R`·`--repo`·`--hostname` 등 옵션과 값 토큰을 건너뛴 뒤 `pr`과 `ready`/`merge`를 검사하도록 보강하고 회귀 테스트를 추가했다.
+
+2. **[Medium] `pnpm`/`node` 값-인자 플래그 삽입으로 사람 게이트 우회 가능** — `.agents/hooks/human-gates-agy.mjs` (`extractWorkflowGateCommand`)
+   - 근거: `tokens[idx].startsWith('-')`만으로 옵션을 건너뛰어 `pnpm -C . wf start demo`, `pnpm --dir <경로> run wf approve-pr`, `node -r <모듈> .claude/workflow.mjs approve-pr`처럼 값 토큰이 붙은 플래그가 끼면 게이트 검출이 누락됐다.
+   - 상태: 수정됨 — 패키지 매니저 값-인자 플래그(`-C`, `--dir`, `--prefix`, `-F`, `--filter`, `--config`, `--cwd`)의 값 토큰을 함께 건너뛰고, `node`는 스크립트 토큰 위치를 직접 찾아 뒤 서브커맨드를 검사하도록 보강했다.
+
+3. **[Medium] Windows 셸 래퍼(`cmd /c`, `pwsh -Command`) 비따옴표 다중 토큰 전달 우회 가능** — `.agents/hooks/human-gates-agy.mjs` (`extractWrappedShellCommand`)
+   - 근거: `tokens[i + 1]` 단일 토큰만 추출해 `cmd /c pnpm wf approve-pr`·`powershell -Command gh pr merge`처럼 따옴표 없이 전달된 명령이 첫 토큰(`pnpm`·`gh`)만 남아 우회했다.
+   - 상태: 수정됨 — POSIX 래퍼(`bash`·`sh`·`zsh`·`dash`)는 단일 명령 문자열(`rest[0]`)만 추출해 위치 인자 오탐을 막고, Windows 래퍼(`cmd`·`pwsh`·`powershell`)는 플래그 뒤 나머지 토큰 전체를 복원해 재귀 검사하도록 보강했다.
+
+## 잔여 점검 항목 (1차)
+
+- 외부 프로세스 실행(`exec`/`spawn`)·네트워크 호출·비밀값·자격증명 노출·의존성 변경 없음.
+- 승인 통과 시 반드시 빈 stdout + 종료 코드 `0` 유지(`{"decision":"allow"}` 미사용).
+- 정규식 백트래킹(ReDoS) 및 무한 재귀(`depth > 4` 컷) 없음 확인.
+- 호스트 Docker 미설치로 컨테이너 기반 스캐너 미실행(`partial`).

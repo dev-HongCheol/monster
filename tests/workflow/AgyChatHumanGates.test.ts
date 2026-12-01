@@ -52,6 +52,11 @@ describe('extractWorkflowGateCommand', () => {
     ['bash -lc \'pnpm wf "approve-pr"\'', 'approve-pr'],
     ['pwsh -c "node .claude/workflow.mjs rework"', 'rework'],
     ['& "C:\\Program Files\\Git\\bin\\bash.exe" -lc "pnpm wf approve-plan"', 'approve-plan'],
+    ['pnpm -C . wf start demo', 'start'],
+    ['pnpm --dir "F:\\work\\monster" run wf -- approve-pr', 'approve-pr'],
+    ['node -r ./noop.js .claude/workflow.mjs approve-pr', 'approve-pr'],
+    ['cmd /c pnpm wf approve-pr', 'approve-pr'],
+    ['powershell -NoProfile -Command node .claude/workflow.mjs start demo', 'start'],
   ] as const)('실행 명령(%s)에서 게이트 커맨드(%s)를 추출한다', (cmd, expected) => {
     expect(extractWorkflowGateCommand(cmd)).toBe(expected);
   });
@@ -150,6 +155,11 @@ describe('extractPrPublishCommand', () => {
     ['gh.exe pr merge 108 --squash', 'pr merge'],
     ['git status && gh pr merge --squash', 'pr merge'],
     ['bash -lc "gh pr ready"', 'pr ready'],
+    ['gh -R owner/repo pr merge --squash', 'pr merge'],
+    ['gh --repo owner/repo pr ready', 'pr ready'],
+    ['gh pr -R owner/repo merge 108', 'pr merge'],
+    ['cmd /c gh pr merge --squash', 'pr merge'],
+    ['pwsh -Command gh pr ready 108', 'pr ready'],
   ] as const)('머지·Draft 해제 명령(%s)에서 %s를 검출한다', (cmd, expected) => {
     expect(extractPrPublishCommand(cmd)).toBe(expected);
   });
