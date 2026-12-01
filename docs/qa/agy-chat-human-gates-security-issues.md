@@ -25,3 +25,11 @@
 - 승인 통과 시 반드시 빈 stdout + 종료 코드 `0` 유지(`{"decision":"allow"}` 미사용).
 - 정규식 백트래킹(ReDoS) 및 무한 재귀(`depth > 4` 컷) 없음 확인.
 - 호스트 Docker 미설치로 컨테이너 기반 스캐너 미실행(`partial`).
+
+## 차분 재점검 (`acb4a5b..7bbc9d5`)
+
+- **기준 커밋:** `acb4a5b768e9e031f1303ab19d6c953b403fc9f1`
+- **최종 구현 커밋:** `7bbc9d5f09c01315afd5a4dd3a75195e682b3ddb`
+- **2차 gstack-cso 실행 ID:** `1796116476580-c090cc5e02881473`
+- **결과:** No supported findings in the assessed scope. (신규 취약점 0건, `partial` — 호스트 Docker 미설치 동일)
+- **검토 내용:** 1차에서 보고된 3건(`gh` 옵션 삽입 우회, `pnpm`/`node` 값-인자 플래그 우회, Windows 셸 래퍼 비따옴표 다중 토큰 우회)의 수정 코드와 회귀 테스트 10건 추가분에서 신규 취약점·비밀값 노출 없음 확인.

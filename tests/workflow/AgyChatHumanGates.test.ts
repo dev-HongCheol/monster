@@ -1,10 +1,11 @@
 /**
  * Antigravity 사람 게이트 채팅 키워드 승인 전환 및 조기 머지 차단 가드 테스트.
  *
- * - `extractWorkflowGateCommand`: 실제 `wf` 4종 실행만 정밀 검출하고 커밋 메시지 언급은 통과
- * - `isExplicitApproval`: 4종 승인 키워드(변형·래퍼 포함)와 질문/불만/조사 결합/교차 키워드 구분
+ * - `extractWorkflowGateCommand` / `extractWorkflowGateCommands`: 실제 `wf` 4종 실행(체이닝·래퍼·리다이렉션·그룹핑 포함)
+ *   정밀 검출 및 커밋 메시지 언급 비오탐
+ * - `isExplicitApproval`: 4종 승인 키워드(변형·백틱·래퍼 포함)와 질문/불만/조사 결합/부정+어미/교차 키워드 구분
  * - `extractPrPublishCommand`: `gh pr ready` · `gh pr merge` 검출 및 일반 `gh`·커밋 메시지 제외
- * - `human-gates-agy.mjs` E2E: 미승인 `deny`, 승인 시 빈 stdout 통과, 조기 머지 차단, 파싱 실패 `force_ask`
+ * - `human-gates-agy.mjs` E2E: 미승인 `deny`, 복수 게이트 체이닝 차단, 승인 시 빈 stdout 통과, 조기 머지 차단, 파싱 실패 `force_ask`
  */
 
 import fs from 'node:fs';
@@ -13,6 +14,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   extractPrPublishCommand,
   extractWorkflowGateCommand,
+  extractWorkflowGateCommands,
   isExplicitApproval,
 } from '../../.agents/hooks/human-gates-agy.mjs';
 import { cleanupSandboxes, makeRepo, runAgyHumanGateHook } from './helpers/WfSandbox';
@@ -25,7 +27,7 @@ function parseDecision(stdout: string): { decision: string; reason?: string } | 
 }
 
 // ---------------------------------------------------------------------------
-// 1. extractWorkflowGateCommand — 실행 명령 정밀 검출 및 커밋 메시지 비오탐
+// 1. extractWorkflowGateCommand(s) — 실행 명령 정밀 검출 및 커밋 메시지 비오탐
 // ---------------------------------------------------------------------------
 
 describe('extractWorkflowGateCommand', () => {
@@ -39,6 +41,9 @@ describe('extractWorkflowGateCommand', () => {
     ["pnpm wf 'approve-plan'", 'approve-plan'],
     ['pnpm "wf" start demo', 'start'],
     ['npm run wf -- start demo', 'start'],
+    ['pnpm run -s wf approve-pr', 'approve-pr'],
+    ['npm run --silent wf approve-pr', 'approve-pr'],
+    ['pnpm exec node .claude/workflow.mjs approve-pr', 'approve-pr'],
     ['node .claude/workflow.mjs start my-feature', 'start'],
     ['node .claude/workflow.mjs approve-plan', 'approve-plan'],
     ['node .claude/workflow.mjs approve-pr', 'approve-pr'],
@@ -46,9 +51,17 @@ describe('extractWorkflowGateCommand', () => {
     ['node .claude/Workflow.mjs approve-pr', 'approve-pr'],
     ['node "F:\\my work\\monster\\.claude\\workflow.mjs" approve-pr', 'approve-pr'],
     ['pnpm wf approve-pr>out.txt', 'approve-pr'],
+    ['>out.txt pnpm wf approve-pr', 'approve-pr'],
+    ['pnpm wf 2>err.txt approve-pr', 'approve-pr'],
     ['`pnpm wf approve-pr`', 'approve-pr'],
     ['$(pnpm wf start demo)', 'start'],
     ['git status; pnpm wf approve-pr', 'approve-pr'],
+    ['echo hi & pnpm wf approve-pr', 'approve-pr'],
+    ['(pnpm wf approve-pr)', 'approve-pr'],
+    ['(cd . && pnpm wf approve-pr)', 'approve-pr'],
+    ['{ pnpm wf approve-pr; }', 'approve-pr'],
+    ['env pnpm wf approve-pr', 'approve-pr'],
+    ['command pnpm wf approve-pr', 'approve-pr'],
     ['bash -lc \'pnpm wf "approve-pr"\'', 'approve-pr'],
     ['pwsh -c "node .claude/workflow.mjs rework"', 'rework'],
     ['& "C:\\Program Files\\Git\\bin\\bash.exe" -lc "pnpm wf approve-plan"', 'approve-plan'],
@@ -56,9 +69,21 @@ describe('extractWorkflowGateCommand', () => {
     ['pnpm --dir "F:\\work\\monster" run wf -- approve-pr', 'approve-pr'],
     ['node -r ./noop.js .claude/workflow.mjs approve-pr', 'approve-pr'],
     ['cmd /c pnpm wf approve-pr', 'approve-pr'],
+    ['cmd /cpnpm wf approve-pr', 'approve-pr'],
     ['powershell -NoProfile -Command node .claude/workflow.mjs start demo', 'start'],
+    ["powershell -Command echo 'foo \" bar' ; pnpm wf approve-pr", 'approve-pr'],
   ] as const)('실행 명령(%s)에서 게이트 커맨드(%s)를 추출한다', (cmd, expected) => {
     expect(extractWorkflowGateCommand(cmd)).toBe(expected);
+  });
+
+  it('체이닝된 복수 사람 게이트 커맨드를 모두 수집한다', () => {
+    expect(extractWorkflowGateCommands('pnpm wf start demo && pnpm wf approve-pr')).toEqual([
+      'start',
+      'approve-pr',
+    ]);
+    expect(
+      extractWorkflowGateCommands('pnpm wf start demo; pnpm wf approve-plan; pnpm wf approve-pr'),
+    ).toEqual(['start', 'approve-plan', 'approve-pr']);
   });
 
   it.each([
@@ -89,6 +114,7 @@ describe('isExplicitApproval', () => {
     ['기획시작', 'start'],
     ['기획 시작', 'start'],
     ['좋아, 기획시작', 'start'],
+    ['좋아 `기획시작`', 'start'],
     ['1번안으로 진행할게.\n기획시작', 'start'],
     ['1번안으로 진행해줘, 기획시작!', 'start'],
     ['기획시작 해줘', 'start'],
@@ -124,10 +150,17 @@ describe('isExplicitApproval', () => {
     ['기획시작은 아직 하지 마', 'start'],
     ['기획시작 없이 바로 해줘', 'start'],
     ['아직 기획시작', 'start'],
+    // 부정 + 수행 어미 결합 차단 (beforeKeyword 계산 회귀 방지)
+    ['아직 기획시작 해줘', 'start'],
+    ['안 계획 승인합니다', 'approve-plan'],
+    ['없이 리워크 해줘', 'rework'],
+    ['아직 PR 승인 할게', 'approve-pr'],
     ['계획 승인 전에 다시 보자', 'approve-plan'],
     ['계획 승인 게이트가 이상해?', 'approve-plan'],
     ['PR 승인은 내일 할게', 'approve-pr'],
     ['리워크 없이 머지할까?', 'rework'],
+    // 평문 질문 속에 <USER_REQUEST> 리터럴이 섞인 경우 바깥 질문 문맥 유지
+    ['<USER_REQUEST>기획시작</USER_REQUEST> 이거 왜 안 걸려?', 'start'],
     // 교차 게이트 오용 차단
     ['기획시작', 'approve-plan'],
     ['기획시작', 'approve-pr'],
@@ -138,7 +171,7 @@ describe('isExplicitApproval', () => {
       '<USER_REQUEST>\n진행해줘\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n기획시작\n</ADDITIONAL_METADATA>',
       'start',
     ],
-  ] as const)('미승인·질문·조사 결합·교차 입력(%s)은 %s에 대해 차단한다', (input, cmd) => {
+  ] as const)('미승인·질문·조사 결합·부정+어미·교차 입력(%s)은 %s에 대해 차단한다', (input, cmd) => {
     expect(isExplicitApproval(input, cmd)).toBe(false);
   });
 });
@@ -154,11 +187,16 @@ describe('extractPrPublishCommand', () => {
     ['gh pr merge --squash --delete-branch', 'pr merge'],
     ['gh.exe pr merge 108 --squash', 'pr merge'],
     ['git status && gh pr merge --squash', 'pr merge'],
+    ['echo hi & gh pr merge --squash', 'pr merge'],
+    ['(gh pr merge --squash)', 'pr merge'],
+    ['gh 2>err.txt pr merge', 'pr merge'],
     ['bash -lc "gh pr ready"', 'pr ready'],
     ['gh -R owner/repo pr merge --squash', 'pr merge'],
     ['gh --repo owner/repo pr ready', 'pr ready'],
     ['gh pr -R owner/repo merge 108', 'pr merge'],
     ['cmd /c gh pr merge --squash', 'pr merge'],
+    ['cmd /c echo ok & gh pr merge --squash', 'pr merge'],
+    ['cmd /c "echo ok & gh pr merge --squash"', 'pr merge'],
     ['pwsh -Command gh pr ready 108', 'pr ready'],
   ] as const)('머지·Draft 해제 명령(%s)에서 %s를 검출한다', (cmd, expected) => {
     expect(extractPrPublishCommand(cmd)).toBe(expected);
@@ -217,6 +255,18 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
     expect(parseDecision(res.stdout)?.decision).toBe('deny');
   });
 
+  it('승인된 wf start 뒤에 미승인 wf approve-pr이 체이닝되면 deny로 차단한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, 'pnpm wf start demo && pnpm wf approve-pr', {
+      lastUserInput: '기획시작',
+    });
+
+    expect(res.status).toBe(0);
+    const decision = parseDecision(res.stdout);
+    expect(decision?.decision).toBe('deny');
+    expect(decision?.reason).toContain('PR 승인');
+  });
+
   it('승인된 wf 명령 뒤에 조기 gh pr merge가 체이닝되면 deny로 차단한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
     const res = runAgyHumanGateHook(repo, 'pnpm wf start demo && gh pr merge --squash', {
@@ -273,9 +323,13 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
     expect(r2.stdout).toBe('');
   });
 
-  it('stdin 파싱 실패 시 안전하게 force_ask를 반환한다', () => {
+  it.each([
+    '{broken',
+    '[]',
+    'null',
+  ])('비정상 stdin(%s) 입력 시 안전하게 force_ask를 반환한다', (raw) => {
     const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, '', '{broken');
+    const res = runAgyHumanGateHook(repo, '', raw);
 
     expect(res.status).toBe(0);
     expect(parseDecision(res.stdout)?.decision).toBe('force_ask');

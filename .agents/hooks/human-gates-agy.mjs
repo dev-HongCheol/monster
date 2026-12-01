@@ -10,6 +10,11 @@
 //    저장소의 `.claude/workflow-state.json`에서 `phase === "pr-ready"`일 때만 통과시키고,
 //    그 외 단계에서는 `deny`로 차단해 `Always allow` 설정 시에도 실수 머지를 막는다.
 // 3. 일반 명령 및 커밋 메시지 내 문자열 언급은 빈 stdout + 종료 코드 0으로 통과한다.
+//
+// 파싱 파이프라인 흐름:
+//   splitShellCommand(구분자·서브셸 분리) → tokenizeSegment(따옴표·리다이렉션 처리)
+//   → stripLeadingModifiers(&·환경변수·env/command/exec 제거) → collectExecutableCommands(래퍼·pnpm exec 재귀 수집)
+//   → extractWorkflowGateCommands / extractPrPublishCommand
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -24,8 +29,20 @@ const GATE_COMMANDS = new Set(['start', 'approve-plan', 'approve-pr', 'rework'])
 /** @type {ReadonlySet<string>} */
 const PACKAGE_MANAGERS = new Set(['pnpm', 'npm', 'yarn', 'bun']);
 
+/** POSIX 셸 래퍼(단일 인자 문자열이 명령 본문, 뒤 토큰은 `$0`/`$1` 위치 인자). */
+const POSIX_SHELL_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'dash']);
+
+/** Windows 셸 래퍼(`/c`·`-Command` 뒤 나머지 전체 토큰이 명령 본문으로 결합됨). */
+const WINDOWS_SHELL_WRAPPERS = new Set(['pwsh', 'powershell', 'cmd']);
+
 /** @type {ReadonlySet<string>} */
-const SHELL_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'dash', 'pwsh', 'powershell', 'cmd']);
+const SHELL_WRAPPERS = new Set([...POSIX_SHELL_WRAPPERS, ...WINDOWS_SHELL_WRAPPERS]);
+
+/** 실행 대상 명령 앞에 끼워 넣을 수 있는 POSIX 명령 실행 프리픽스. */
+const COMMAND_PREFIXES = new Set(['env', 'command', 'exec', 'nohup', 'time']);
+
+/** 중첩 셸 래퍼 재귀 한도 — 악의적이거나 비정상적으로 중첩된 래퍼의 무한 재귀를 막는다. */
+const MAX_WRAPPER_DEPTH = 4;
 
 /** @type {Readonly<Record<GateCommand, { keyword: string; denyReason: string; patterns: readonly RegExp[] }>>} */
 const GATE_RULES = {
@@ -63,8 +80,8 @@ const APPROVAL_SUFFIX =
 const NEGATIVE_PREFIX = /(?:^|[\s,(["'`])(?:안|아니|아직|말고|못|없이)\s*$/;
 
 /**
- * 명령 문자열에서 따옴표 밖 구분자(`;`, `&&`, `||`, `|`, `&`, 개행) 기준으로 세그먼트를 분리하고,
- * 백틱(`` `...` ``) 및 `$(...)` 서브셸 내부 문자열을 함께 추출한다.
+ * 명령 문자열에서 따옴표 밖 구분자(`;`, `&&`, `||`, `|`, `&`, 개행, `(`, `)`, `{`, `}`) 기준으로
+ * 세그먼트를 분리하고, 백틱(`` `...` ``) 및 `$(...)` 서브셸 내부 문자열을 함께 추출한다.
  *
  * @param {string} commandLine
  * @returns {{ segments: string[]; subshells: string[] }}
@@ -78,8 +95,14 @@ function splitShellCommand(commandLine) {
   /** @type {'' | "'" | '"'} */
   let quote = '';
 
+  const flush = () => {
+    if (current.trim() !== '') segments.push(current.trim());
+    current = '';
+  };
+
   for (let i = 0; i < commandLine.length; i++) {
     const ch = commandLine[i];
+    const prev = i > 0 ? commandLine[i - 1] : '';
     const next = commandLine[i + 1] ?? '';
 
     if (quote === "'") {
@@ -139,26 +162,39 @@ function splitShellCommand(commandLine) {
         continue;
       }
     }
-    if (ch === ';' || ch === '\n' || ch === '\r') {
-      if (current.trim() !== '') segments.push(current.trim());
-      current = '';
+    if (
+      ch === ';' ||
+      ch === '\n' ||
+      ch === '\r' ||
+      ch === '(' ||
+      ch === ')' ||
+      ch === '{' ||
+      ch === '}'
+    ) {
+      flush();
       continue;
     }
     if ((ch === '&' && next === '&') || (ch === '|' && next === '|')) {
-      if (current.trim() !== '') segments.push(current.trim());
-      current = '';
+      flush();
       i++;
       continue;
     }
     if (ch === '|') {
-      if (current.trim() !== '') segments.push(current.trim());
-      current = '';
+      flush();
       continue;
+    }
+    if (ch === '&') {
+      // 리다이렉션 결합(`2>&1`, `<&0`, `&>out`)과 세그먼트 선두 PowerShell 호출 연산자(`& "..."`)는 유지한다.
+      const isRedir = prev === '>' || prev === '<' || next === '>';
+      if (!isRedir && current.trim() !== '') {
+        flush();
+        continue;
+      }
     }
     current += ch;
   }
 
-  if (current.trim() !== '') segments.push(current.trim());
+  flush();
   return { segments, subshells };
 }
 
@@ -218,7 +254,8 @@ function findClosingParen(str, start) {
 
 /**
  * 단일 명령 세그먼트를 토큰 배열로 분해한다.
- * 리다이렉션(`<`, `>`)이 공백 없이 붙은 경우(`approve-pr>out.txt`)도 토큰 경계로 분리한다.
+ * 리다이렉션(`>`, `<`, `>>`, `2>err.txt`, `>out.txt`)의 파일 디스크립터와 대상 파일명은
+ * 실행 명령 인자가 아니므로 토큰 목록에서 제외해 `>out.txt pnpm wf ...` 같은 우회를 막는다.
  *
  * @param {string} segment
  * @returns {string[]}
@@ -228,8 +265,20 @@ function tokenizeSegment(segment) {
   const tokens = [];
   let current = '';
   let hasToken = false;
+  let skipNextToken = false;
   /** @type {'' | "'" | '"'} */
   let quote = '';
+
+  const pushCurrent = () => {
+    if (!hasToken) return;
+    if (skipNextToken) {
+      skipNextToken = false;
+    } else {
+      tokens.push(current);
+    }
+    current = '';
+    hasToken = false;
+  };
 
   for (let i = 0; i < segment.length; i++) {
     const ch = segment[i];
@@ -257,32 +306,38 @@ function tokenizeSegment(segment) {
       continue;
     }
     if (/\s/.test(ch)) {
-      if (hasToken) {
-        tokens.push(current);
-        current = '';
-        hasToken = false;
-      }
+      pushCurrent();
       continue;
     }
-    if (ch === '>' || ch === '<') {
-      if (hasToken) {
-        tokens.push(current);
+    if (ch === '>' || ch === '<' || (ch === '&' && next === '>')) {
+      // `2>err.txt`처럼 리다이렉션 바로 앞에 붙은 숫자 파일 디스크립터는 버린다.
+      if (hasToken && /^\d+$/.test(current)) {
         current = '';
         hasToken = false;
+      } else {
+        pushCurrent();
       }
-      // 리다이렉션 대상은 실행 명령 인자가 아니므로 구분만 유지한다.
+      // `>>`, `>&`, `<&`, `&>` 같은 2글자 리다이렉션 연산자를 함께 소비한다.
+      if (
+        (ch === '>' && (next === '>' || next === '&')) ||
+        (ch === '<' && (next === '<' || next === '&')) ||
+        (ch === '&' && next === '>')
+      ) {
+        i++;
+      }
+      skipNextToken = true;
       continue;
     }
     current += ch;
     hasToken = true;
   }
 
-  if (hasToken) tokens.push(current);
+  pushCurrent();
   return tokens;
 }
 
 /**
- * 실행 파일 경로에서 소문자 기본 명령 이름을 추출한다(`.exe`/`.cmd`/`.bat` 제거).
+ * 실행 파일 경로에서 소문자 기본 명령 이름을 추출한다(`.exe`/`.cmd`/`.bat`/`.ps1` 제거).
  * @param {string} token
  * @returns {string}
  */
@@ -303,7 +358,9 @@ function isWorkflowScript(token) {
 }
 
 /**
- * 세그먼트 선두의 PowerShell 호출 연산자(`&`)와 환경변수 대입(`KEY=VAL`)을 제거한다.
+ * 세그먼트 선두의 PowerShell 호출 연산자(`&`), 환경변수 대입(`KEY=VAL`),
+ * 그리고 `env`/`command`/`exec`/`nohup`/`time` 명령 프리픽스를 제거한다.
+ *
  * @param {string[]} tokens
  * @returns {string[]}
  */
@@ -315,20 +372,24 @@ function stripLeadingModifiers(tokens) {
       idx++;
       continue;
     }
+    const base = baseCommandName(tok);
+    if (COMMAND_PREFIXES.has(base)) {
+      idx++;
+      // `env -i`, `command -p`, `env -u VAR` 같은 프리픽스 옵션을 함께 건너뛴다.
+      while (idx < tokens.length && tokens[idx].startsWith('-')) {
+        const flag = tokens[idx];
+        idx += base === 'env' && (flag === '-u' || flag === '--unset') ? 2 : 1;
+      }
+      continue;
+    }
     break;
   }
   return tokens.slice(idx);
 }
 
-/** POSIX 셸 래퍼(단일 인자 문자열이 명령 본문, 뒤 토큰은 `$0`/`$1` 위치 인자). */
-const POSIX_SHELL_WRAPPERS = new Set(['bash', 'sh', 'zsh', 'dash']);
-
-/** Windows 셸 래퍼(`/c`·`-Command` 뒤 나머지 전체 토큰이 명령 본문으로 결합됨). */
-const WINDOWS_SHELL_WRAPPERS = new Set(['pwsh', 'powershell', 'cmd']);
-
 /**
- * 셸 래퍼(`bash -lc ...`, `pwsh -Command ...`, `cmd /c ...`) 토큰에서 내부 명령 문자열을 뽑는다.
- * `cmd /c pnpm wf approve-pr`처럼 따옴표 없이 여러 토큰으로 전달된 Windows 셸 래퍼도 누락 없이 복원한다.
+ * 셸 래퍼(`bash -lc ...`, `pwsh -Command ...`, `cmd /c ...`, `cmd /cpnpm ...`) 토큰에서
+ * 내부 명령 문자열을 복원한다.
  *
  * @param {string} exe
  * @param {string[]} tokens
@@ -336,7 +397,15 @@ const WINDOWS_SHELL_WRAPPERS = new Set(['pwsh', 'powershell', 'cmd']);
  */
 function extractWrappedShellCommand(exe, tokens) {
   for (let i = 1; i < tokens.length; i++) {
-    const lower = tokens[i].toLowerCase();
+    const raw = tokens[i];
+    const lower = raw.toLowerCase();
+
+    // `cmd /cpnpm wf ...`처럼 Windows cmd.exe는 `/c`·`/k` 뒤 공백 없이 명령을 바로 붙일 수 있다.
+    if (exe === 'cmd' && (lower.startsWith('/c') || lower.startsWith('/k')) && raw.length > 2) {
+      const rest = [raw.slice(2), ...tokens.slice(i + 1)];
+      return rest.map((t) => (/[\s"]/.test(t) ? `"${t.replace(/"/g, '\\"')}"` : t)).join(' ');
+    }
+
     const isCommandFlag =
       lower === '-c' ||
       lower === '-lc' ||
@@ -353,22 +422,29 @@ function extractWrappedShellCommand(exe, tokens) {
       return rest[0];
     }
     if (WINDOWS_SHELL_WRAPPERS.has(exe)) {
-      return rest.map((t) => (/\s/.test(t) ? `"${t}"` : t)).join(' ');
+      return rest.map((t) => (/[\s"]/.test(t) ? `"${t.replace(/"/g, '\\"')}"` : t)).join(' ');
     }
     return rest[0];
   }
   return null;
 }
 
+/** 값 토큰을 하나 소비하는 패키지 매니저 옵션(`-C <dir>`, `--dir <dir>` 등). */
+const PM_VALUE_FLAGS = new Set(['-c', '--dir', '--prefix', '-f', '--filter', '--config', '--cwd']);
+
+/** 값 토큰을 하나 소비하는 `gh` CLI 옵션(`-R <repo>`, `--repo <repo>` 등). */
+const GH_VALUE_FLAGS = new Set(['-r', '--repo', '--hostname']);
+
 /**
- * 명령 문자열에서 실제로 실행되는 모든 토큰 시퀀스를 재귀 수집한다(셸 래퍼·서브셸 포함).
+ * 명령 문자열에서 실제로 실행되는 모든 토큰 시퀀스를 재귀 수집한다
+ * (셸 래퍼·서브셸·`pnpm exec` 경유 실행 포함).
  *
  * @param {string} commandLine
  * @param {number} [depth]
  * @returns {string[][]}
  */
 function collectExecutableCommands(commandLine, depth = 0) {
-  if (depth > 4 || commandLine.trim() === '') return [];
+  if (depth > MAX_WRAPPER_DEPTH || commandLine.trim() === '') return [];
   const { segments, subshells } = splitShellCommand(commandLine);
   /** @type {string[][]} */
   const collected = [];
@@ -385,6 +461,20 @@ function collectExecutableCommands(commandLine, depth = 0) {
         collected.push(...collectExecutableCommands(wrapped, depth + 1));
       }
     }
+
+    // `pnpm exec node .claude/workflow.mjs ...`처럼 패키지 매니저 `exec`가 감싼 실행 명령도 함께 수집한다.
+    if (PACKAGE_MANAGERS.has(exe)) {
+      let idx = 1;
+      while (idx < tokens.length && tokens[idx].startsWith('-')) {
+        idx += PM_VALUE_FLAGS.has(tokens[idx].toLowerCase()) ? 2 : 1;
+      }
+      if (tokens[idx]?.toLowerCase() === 'exec') {
+        idx++;
+        while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
+        const inner = stripLeadingModifiers(tokens.slice(idx));
+        if (inner.length > 0) collected.push(inner);
+      }
+    }
   }
 
   for (const sub of subshells) {
@@ -394,22 +484,28 @@ function collectExecutableCommands(commandLine, depth = 0) {
   return collected;
 }
 
-/** 값 토큰을 하나 소비하는 패키지 매니저 옵션(`-C <dir>`, `--dir <dir>` 등). */
-const PM_VALUE_FLAGS = new Set(['-c', '--dir', '--prefix', '-f', '--filter', '--config', '--cwd']);
-
-/** 값 토큰을 하나 소비하는 `gh` CLI 옵션(`-R <repo>`, `--repo <repo>` 등). */
-const GH_VALUE_FLAGS = new Set(['-r', '--repo', '--hostname']);
-
 /**
- * 셸 명령에서 실제 실행되는 워크플로우 사람 게이트 커맨드(`start`·`approve-plan`·`approve-pr`·`rework`)를 추출한다.
- * 커밋 메시지 문자열(`git commit -m "pnpm wf start ..."`)처럼 실행 위치가 아닌 언급은 무시하며,
- * `pnpm -C <dir> wf ...`·`node -r <mod> workflow.mjs ...`처럼 값-인자 플래그를 끼운 우회도 검출한다.
+ * 셸 명령에서 실제 실행되는 모든 워크플로우 사람 게이트 커맨드(`start`·`approve-plan`·`approve-pr`·`rework`)를
+ * 등장 순서대로 중복 없이 추출한다.
+ * 복수 게이트가 체이닝된 경우(`pnpm wf start demo && pnpm wf approve-pr`) 뒤따른 미승인 커맨드까지 빠짐없이
+ * 검사하기 위해 단일 값이 아닌 목록을 반환한다.
  *
  * @param {string} commandLine
- * @returns {GateCommand | null}
+ * @returns {GateCommand[]}
  */
-export function extractWorkflowGateCommand(commandLine) {
+export function extractWorkflowGateCommands(commandLine) {
   const commands = collectExecutableCommands(commandLine);
+  /** @type {GateCommand[]} */
+  const found = [];
+
+  /** @param {string | undefined} sub */
+  const addIfGate = (sub) => {
+    const normalized = sub?.toLowerCase();
+    if (normalized && GATE_COMMANDS.has(normalized)) {
+      const typed = /** @type {GateCommand} */ (normalized);
+      if (!found.includes(typed)) found.push(typed);
+    }
+  };
 
   for (const tokens of commands) {
     const exe = baseCommandName(tokens[0]);
@@ -417,17 +513,19 @@ export function extractWorkflowGateCommand(commandLine) {
     if (PACKAGE_MANAGERS.has(exe)) {
       let idx = 1;
       while (idx < tokens.length && tokens[idx].startsWith('-')) {
-        const lower = tokens[idx].toLowerCase();
-        idx += PM_VALUE_FLAGS.has(lower) ? 2 : 1;
+        idx += PM_VALUE_FLAGS.has(tokens[idx].toLowerCase()) ? 2 : 1;
       }
-      if (tokens[idx]?.toLowerCase() === 'run') idx++;
+      if (tokens[idx]?.toLowerCase() === 'run') {
+        idx++;
+        // `pnpm run -s wf ...`, `npm run --silent wf ...`처럼 `run` 뒤 옵션도 건너뛴다.
+        while (idx < tokens.length && tokens[idx].startsWith('-')) {
+          idx += PM_VALUE_FLAGS.has(tokens[idx].toLowerCase()) ? 2 : 1;
+        }
+      }
       if (tokens[idx]?.toLowerCase() === 'wf') {
         idx++;
         if (tokens[idx] === '--') idx++;
-        const sub = tokens[idx]?.toLowerCase();
-        if (sub && GATE_COMMANDS.has(sub)) {
-          return /** @type {GateCommand} */ (sub);
-        }
+        addIfGate(tokens[idx]);
       }
       continue;
     }
@@ -438,10 +536,7 @@ export function extractWorkflowGateCommand(commandLine) {
         if (!isWorkflowScript(tokens[idx])) continue;
         let subIdx = idx + 1;
         if (tokens[subIdx] === '--') subIdx++;
-        const sub = tokens[subIdx]?.toLowerCase();
-        if (sub && GATE_COMMANDS.has(sub)) {
-          return /** @type {GateCommand} */ (sub);
-        }
+        addIfGate(tokens[subIdx]);
       }
       continue;
     }
@@ -449,14 +544,22 @@ export function extractWorkflowGateCommand(commandLine) {
     if (isWorkflowScript(tokens[0])) {
       let idx = 1;
       if (tokens[idx] === '--') idx++;
-      const sub = tokens[idx]?.toLowerCase();
-      if (sub && GATE_COMMANDS.has(sub)) {
-        return /** @type {GateCommand} */ (sub);
-      }
+      addIfGate(tokens[idx]);
     }
   }
 
-  return null;
+  return found;
+}
+
+/**
+ * 셸 명령에서 첫 번째 워크플로우 사람 게이트 커맨드를 추출한다.
+ * 단일 명령 단위 테스트 호환을 위한 래퍼다.
+ *
+ * @param {string} commandLine
+ * @returns {GateCommand | null}
+ */
+export function extractWorkflowGateCommand(commandLine) {
+  return extractWorkflowGateCommands(commandLine)[0] ?? null;
 }
 
 /**
@@ -492,13 +595,23 @@ export function extractPrPublishCommand(commandLine) {
 }
 
 /**
- * `lastUserInput`에서 `<USER_REQUEST>...</USER_REQUEST>` 블록만 추출한다.
- * 태그가 없는 순수 텍스트 입력이면 원문 전체를 단일 항목으로 반환한다.
+ * `lastUserInput`이 Antigravity XML 래퍼(`<USER_REQUEST>`·`<ADDITIONAL_METADATA>`·`<USER_SETTINGS_CHANGE>`)로만
+ * 구성된 입력일 때만 `<USER_REQUEST>` 블록 본문을 추출한다.
+ * 평문 질문 속에 `<USER_REQUEST>기획시작</USER_REQUEST> 이거 왜 안 걸려?`처럼 리터럴이 섞인 경우
+ * 바깥 질문 문맥(`?`)이 소실되지 않도록 원문 전체를 반환한다.
  *
  * @param {string} rawInput
  * @returns {string[]}
  */
 function extractUserRequestBlocks(rawInput) {
+  const withoutEnvelopeTags = rawInput.replace(
+    /<(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/gi,
+    '',
+  );
+  if (withoutEnvelopeTags.trim() !== '') {
+    return [rawInput];
+  }
+
   const regex = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/gi;
   /** @type {string[]} */
   const blocks = [];
@@ -512,7 +625,7 @@ function extractUserRequestBlocks(rawInput) {
 
 /**
  * 직전 사용자 입력(`lastUserInput`)이 지정된 사람 게이트 커맨드에 대한 명시적 채팅 승인인지 판별한다.
- * 질문(`?`), 조사 결합(`기획시작이`, `기획시작 을`), 부정·보류 표현(`없이`, `전에`, `하지 마`),
+ * 질문(`?`), 조사 결합(`기획시작이`, `기획시작 을`), 부정·보류 표현(`없이`, `전에`, `하지 마`, `아직 ... 해줘`),
  * 타 게이트 키워드 교차 입력은 승인으로 인정하지 않는다.
  *
  * @param {unknown} lastUserInput
@@ -542,15 +655,16 @@ export function isExplicitApproval(lastUserInput, gateCommand) {
         if (clause === '') continue;
 
         for (const basePattern of rule.patterns) {
+          // 앞 구분자를 m[1]로 별도 캡처해야 뒤 APPROVAL_SUFFIX 길이가 beforeKeyword 계산에 섞이지 않는다.
           const endMatch = new RegExp(
-            `(?:^|[\\s"'\\(\\[])(${basePattern.source})${APPROVAL_SUFFIX}$`,
+            `((?:^|[\\s"'\\(\\[` + '`' + `]))(${basePattern.source})${APPROVAL_SUFFIX}$`,
             basePattern.flags,
           );
           const m = endMatch.exec(clause);
           if (!m) continue;
 
-          // 키워드 앞 문맥에 부정·보류 표현이 바로 붙으면 차단한다.
-          const beforeKeyword = clause.slice(0, m.index + (m[0].length - m[1].length));
+          // 키워드 직전 문맥에 부정·보류 표현이 붙으면 차단한다.
+          const beforeKeyword = clause.slice(0, m.index + m[1].length);
           if (NEGATIVE_PREFIX.test(beforeKeyword)) continue;
           return true;
         }
@@ -653,55 +767,76 @@ function extractCommandLine(payload) {
 }
 
 /**
- * 이 스크립트가 직접 실행되었는지 판별한다.
- * 테스트에서 순수 함수를 import할 때 `main()`이 stdin을 대기하며 멈추지 않게 막는다.
+ * 이 스크립트가 직접 실행되었는지 판별한다(`.claude/hooks/gate-scripts.mjs`와 동일 기준).
+ * 심볼릭 링크·junction 경로에서 `false`가 되어 훅이 무음 통과(fail-open)하지 않도록 실경로로 정규화하고,
+ * `-e`/`-p` 평가 실행과 테스트 import 시에는 `main()`을 실행하지 않는다.
  *
  * @returns {boolean}
  */
 function isDirectExecution() {
-  if (!process.argv[1]) return false;
-  const entry = path.resolve(process.argv[1]);
-  const self = path.resolve(fileURLToPath(import.meta.url));
-  return process.platform === 'win32' ? entry.toLowerCase() === self.toLowerCase() : entry === self;
+  const entryFile = process.argv[1];
+  if (!entryFile || entryFile === '-') return false;
+
+  const codeInArguments = process.execArgv.some((argument) =>
+    /^(?:--(?:eval|print)(?:=|$)|-[ep]+$)/.test(argument),
+  );
+  if (codeInArguments) return false;
+
+  const hookFile = fileURLToPath(import.meta.url);
+  if (path.relative(hookFile, entryFile) === '') return true;
+
+  try {
+    return (
+      path.relative(fs.realpathSync.native(hookFile), fs.realpathSync.native(entryFile)) === ''
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function main() {
-  const raw = await readStdin();
-
-  /** @type {Record<string, unknown>} */
-  let payload;
   try {
-    const parsed = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null) {
-      forceAsk('훅 입력 형식을 확인할 수 없어 사람 확인을 요청합니다.');
+    const raw = await readStdin();
+
+    /** @type {Record<string, unknown>} */
+    let payload;
+    try {
+      const parsed = JSON.parse(raw);
+      if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+        forceAsk('훅 입력 형식을 확인할 수 없어 사람 확인을 요청합니다.');
+      }
+      payload = /** @type {Record<string, unknown>} */ (parsed);
+    } catch {
+      forceAsk('훅 입력 파싱에 실패해 사람 확인을 요청합니다.');
     }
-    payload = /** @type {Record<string, unknown>} */ (parsed);
+
+    const commandLine = extractCommandLine(payload);
+    if (commandLine === '') process.exit(0);
+
+    // 1. 워크플로우 사람 게이트 4종 — 체이닝된 모든 게이트 커맨드를 직전 채팅 승인으로 검증
+    const gateCommands = extractWorkflowGateCommands(commandLine);
+    for (const gateCmd of gateCommands) {
+      if (!isExplicitApproval(payload.lastUserInput, gateCmd)) {
+        deny(GATE_RULES[gateCmd].denyReason);
+      }
+    }
+
+    // 2. 조기 Draft 해제·머지 차단 — pr-ready 단계에서만 허용
+    const prPublishCmd = extractPrPublishCommand(commandLine);
+    if (prPublishCmd !== null) {
+      const phase = readCurrentPhase(resolveRoot(payload));
+      if (phase !== 'pr-ready') {
+        deny(
+          `현재 phase="${phase ?? '없음'}" — \`gh ${prPublishCmd}\`는 사용자 'PR 승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
+        );
+      }
+    }
+
+    // 승인 통과 및 일반 명령은 반드시 빈 stdout + 종료 코드 0으로 종료해 기본 권한 흐름을 유지한다.
+    process.exit(0);
   } catch {
-    forceAsk('훅 입력 파싱에 실패해 사람 확인을 요청합니다.');
+    forceAsk('훅 처리 중 예기치 않은 오류가 발생해 사람 확인을 요청합니다.');
   }
-
-  const commandLine = extractCommandLine(payload);
-  if (commandLine === '') process.exit(0);
-
-  // 1. 워크플로우 사람 게이트 4종 — 직전 사용자 채팅 승인 키워드 검증
-  const gateCmd = extractWorkflowGateCommand(commandLine);
-  if (gateCmd !== null && !isExplicitApproval(payload.lastUserInput, gateCmd)) {
-    deny(GATE_RULES[gateCmd].denyReason);
-  }
-
-  // 2. 조기 Draft 해제·머지 차단 — pr-ready 단계에서만 허용
-  const prPublishCmd = extractPrPublishCommand(commandLine);
-  if (prPublishCmd !== null) {
-    const phase = readCurrentPhase(resolveRoot(payload));
-    if (phase !== 'pr-ready') {
-      deny(
-        `현재 phase="${phase ?? '없음'}" — \`gh ${prPublishCmd}\`는 사용자 'PR 승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
-      );
-    }
-  }
-
-  // 승인 통과 및 일반 명령은 반드시 빈 stdout + 종료 코드 0으로 종료해 기본 권한 흐름을 유지한다.
-  process.exit(0);
 }
 
 if (isDirectExecution()) {
