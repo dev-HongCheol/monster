@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-01
 - **브랜치:** `feat/gemini-coexistence-core`
-- **상태:** 계획 검토 대기
+- **상태:** 사용자 검증 대기
 - **정본:** 없음 — 기존 Claude Code 워크플로우와 동일한 단계별 편집 잠금·사람 게이트·세션 경고를 Antigravity(Gemini)에 연결하는 코어 어댑터와 회귀 테스트를 추가한다. 운영 정본 문서(`ops-environment.md`, `ops-skill-routing.md`, `ops-gbrain.md`) 갱신은 후속 PR 1c에서 반영한다.
 
 ---
@@ -44,7 +44,7 @@
 | `.agents/hooks.json` | 모든 훅 명령을 `node ./hooks/<이름>.mjs`로 통일한다(`.sh` 파일은 Windows `cmd /c`에서 실행되지 않으므로 쓰지 않는다). `gate-scripts`(`PreToolUse`), `human-gates`(`PreToolUse`), `session-check`(`SessionStart`) 세 항목을 등록한다. |
 | `.agents/hooks/gate-scripts-agy.mjs` | `// @ts-check` Node ESM 스크립트다. `.claude/hooks/gate-scripts.mjs`가 내보내는 `editDenialReason(rel, getPhase)`을 직접 가져와 호출하므로 두 에이전트의 단계별 잠금 규칙이 어긋나지 않는다. Antigravity 훅 프로세스의 작업 디렉터리는 `.agents/`이므로, 저장소 루트는 stdin의 `workspacePaths[0] || cwd`에서 읽고 없을 때만 `import.meta.dirname` 기준으로 폴백한다. `matcher`는 CLI·IDE·App 도구명을 모두 포괄하는 `write_file\|edit_file\|write_to_file\|replace_file_content\|multi_replace_file_content`로 두고, 대상 경로는 `args?.Path ?? args?.TargetFile ?? args?.file_path` 순으로 읽는다. **허용(통과) 시에는 반드시 아무것도 출력하지 않고 종료 코드 0으로 종료한다.** 빈 JSON 객체(`{}`)는 전면 차단으로 동작하고 `{"decision":"allow"}`는 샌드박스 밖 권한 프롬프트까지 우회하는 위험이 사전 실증에서 확인되었기 때문이다. 차단 시에는 `{"decision":"deny","reason":"..."}`를 출력한다. |
 | `.agents/hooks/human-gates-agy.mjs` | `// @ts-check` Node ESM 스크립트다. `matcher`는 `run_command`다. `toolCall.args.CommandLine`이 `wf` 뒤의 `start`, `approve-plan`, `approve-pr`, `rework` 중 하나에 매칭되면 `{"decision":"force_ask","reason":"사람 승인이 필요한 워크플로우 명령입니다."}`를 출력한다. 매칭되지 않는 일반 명령은 반드시 빈 stdout과 종료 코드 0으로 종료해 기본 권한 흐름을 건드리지 않는다. |
-| `.agents/hooks/session-check-agy.mjs` | `// @ts-check` Node ESM 스크립트다. `SessionStart`에서 `os.homedir()` 기준으로 Antigravity용 필수 `gstack` 실행 파일(`gstack-cso`, `gstack-browse`) 존재 여부, 현재 `.claude/workflow-state.json`의 `phase`, `~/.gbrain/brain.pglite/.gbrain-lock` 파일의 다른 프로세스 점유 여부를 확인한다. 경고가 필요할 때 `injectSteps`의 `systemMessage`와 `metadata.user_markdown`을 함께 반환해 채팅 화면에 빨간 `> [!CAUTION]` + `# 🚨` 경고 배너를 인라인으로 띄운다. 이상이 없으면 빈 `{}` 또는 빈 출력으로 조용히 종료한다. |
+| `.agents/hooks/session-check-agy.mjs` | `// @ts-check` Node ESM 스크립트다. `SessionStart`에서 `os.homedir()` 기준으로 Antigravity 3개 표면(`antigravity-cli` · `antigravity` · `antigravity-ide`)의 필수 `gstack` 스킬(`gstack-cso`, `gstack-browse`) 존재 여부, 현재 `.claude/workflow-state.json`의 `phase`, `~/.gbrain/brain.pglite/.gbrain-lock/lock` 디렉터리 락의 타 세션 점유 여부(방금 기동된 자기 세션 오탐 방지를 위한 15초 유예 적용)를 확인한다. 경고가 필요할 때 `injectSteps[].systemMessage.metadata.user_markdown`에 빨간 `> [!CAUTION]` + `# 🚨` 경고 배너를 인라인으로 띄운다. 이상이 없으면 빈 출력으로 조용히 종료한다. |
 
 ### 2.3 기존 파일 최소 보강 (5개)
 1. **`.claude/hooks/gate-scripts.mjs` (`isCheckConfig`):** 기존 `.claude/settings.json` · `.claude/settings.local.json` 목록에 `.agents/hooks.json`, `.agents/hooks/**`, `GEMINI.md`를 더한다. `gate-scripts-agy.mjs`가 이 파일의 `editDenialReason`을 공유하므로 Claude Code와 Antigravity 양쪽에서 서로의 훅과 규칙 파일이 동시에 보호된다.
