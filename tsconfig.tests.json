@@ -39,6 +39,8 @@
        파일이라 미리 넣는다. */
     ".claude/lib/**/*.mjs",
     ".claude/typecheck.mjs",
+    /* Antigravity 라이프사이클 훅. Node ESM + // @ts-check로 작성해 정적 타입 검사를 받는다. */
+    ".agents/hooks/**/*.mjs",
     /* 아트 파이프라인 도구. 게임도 테스트도 아니지만 `cc`를 import하지 않으므로 여기 속한다 —
        biome만 지나가게 두면 타입이 검사 밖에서 낡는다. */
     "tools/**/*.ts",

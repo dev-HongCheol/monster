@@ -1,0 +1,388 @@
+/**
+ * Antigravity(Gemini) 공존 코어 하네스(PR 1a) 회귀 테스트.
+ *
+ * 계획서 §3.1의 6개 계약과 1차 독립 코드 리뷰 지적 사항(P0~P3)을 실제 훅 프로세스와
+ * 순수 판정 함수로 검증한다.
+ * - `gate-scripts-agy.mjs`: 6개 phase 동치성, 허용 시 빈 stdout, `.agents/` 하위 실행·경로 해석,
+ *   빈 `Path` 폴백, 심볼릭 링크/junction 실경로 정규화, fail-closed 예외 처리
+ * - `human-gates-agy.mjs`: 사람 게이트 4종 `force_ask`(대소문자·따옴표·공백 경로·리다이렉션·백틱 포함),
+ *   일반 명령 빈 stdout, stdin 파싱 실패 시 `force_ask`
+ * - `session-check-agy.mjs`: 정상 무경고, `.gbrain-lock/lock` 디렉터리 락 타 세션 점유 경고,
+ *   방금 기동된 자기 세션 락 및 죽은 PID stale lock 무경고, `gstack` 누락 및 다중 표면 탐색
+ * - `CSO_PATHS`: `.agents/` 설정·훅 변경의 보안 점검 대상 판정
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+import { applicableGates } from '../../.claude/lib/change-set.mjs';
+import {
+  cleanupSandboxes,
+  createRepoLinkAlias,
+  DELIVERED_PHASES,
+  makeRepo,
+  runAgyGateHook,
+  runAgyHumanGateHook,
+  runAgySessionCheckHook,
+  runGateHook,
+} from './helpers/WfSandbox';
+
+afterAll(cleanupSandboxes);
+
+/** `gate-scripts-agy.mjs` 출력을 파싱한다. 허용(빈 출력)이면 `null`, 차단이면 JSON 객체를 반환한다. */
+function parseAgyGate(stdout: string): { decision: string; reason?: string } | null {
+  if (stdout === '') return null;
+  return JSON.parse(stdout) as { decision: string; reason?: string };
+}
+
+/** `session-check-agy.mjs` 출력에서 `injectSteps[].systemMessage.metadata.user_markdown`들을 모은다. */
+function extractUserMarkdowns(stdout: string): string[] {
+  const trimmed = stdout.trim();
+  if (trimmed === '' || trimmed === '{}') return [];
+  const parsed = JSON.parse(trimmed) as {
+    injectSteps?: Array<{ systemMessage?: { metadata?: { user_markdown?: string } } }>;
+  };
+  return (parsed.injectSteps ?? [])
+    .map((s) => s.systemMessage?.metadata?.user_markdown)
+    .filter((m): m is string => typeof m === 'string');
+}
+
+// ---------------------------------------------------------------------------
+// 1~3. gate-scripts-agy.mjs — 단계별 편집 잠금 동치성, 빈 stdout, 경로 해석
+// ---------------------------------------------------------------------------
+
+describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
+  const targetCases: Array<{ label: string; relPath: string; editableIn: Set<string> }> = [
+    {
+      label: '게임 코드',
+      relPath: 'game/assets/scripts/logic/Foo.ts',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: '테스트 코드',
+      relPath: 'tests/workflow/Sample.test.ts',
+      editableIn: new Set(['qa-setup', 'implementation', 'verification']),
+    },
+    {
+      label: '.agents/hooks.json',
+      relPath: '.agents/hooks.json',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: '.agents/hooks/*.mjs',
+      relPath: '.agents/hooks/gate-scripts-agy.mjs',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: '.agents/hooks/ 비코드 파일 (isCheckConfig 단독 검증)',
+      relPath: '.agents/hooks/README.txt',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: 'GEMINI.md',
+      relPath: 'GEMINI.md',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: '대소문자 변형 (.AGENTS/Hooks.JSON)',
+      relPath: '.AGENTS/Hooks.JSON',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: '대소문자 변형 (gemini.md)',
+      relPath: 'gemini.md',
+      editableIn: new Set(['implementation', 'verification']),
+    },
+    {
+      label: '상태 파일 (.claude/workflow-state.json)',
+      relPath: '.claude/workflow-state.json',
+      editableIn: new Set(),
+    },
+    {
+      label: '상태 파일 대소문자 변형 (.CLAUDE/Workflow-State.JSON)',
+      relPath: '.CLAUDE/Workflow-State.JSON',
+      editableIn: new Set(),
+    },
+    {
+      label: '일반 문서',
+      relPath: 'docs/development/sessions/sample-plan.md',
+      editableIn: new Set(DELIVERED_PHASES),
+    },
+  ];
+
+  for (const phase of DELIVERED_PHASES) {
+    it(`phase=${phase}에서 Claude 훅과 100% 동일하게 허용·차단한다`, () => {
+      const repo = makeRepo({ phase, git: false });
+
+      for (const tc of targetCases) {
+        const expectedAllowed = tc.editableIn.has(phase);
+
+        // Claude 훅과 Antigravity 훅 양쪽이 서로의 설정·규칙 파일을 동일하게 보호해야 한다.
+        const claudeDenial = runGateHook(repo, tc.relPath);
+        const agy = runAgyGateHook(repo, { filePath: tc.relPath });
+
+        expect(agy.status, `${phase} / ${tc.label} exit`).toBe(0);
+
+        if (expectedAllowed) {
+          expect(claudeDenial, `Claude allow: ${phase} / ${tc.label}`).toBeNull();
+          // 허용 시 반드시 빈 stdout — `{}`는 전면 차단, `allow`는 권한 프롬프트 우회 위험.
+          expect(agy.stdout, `Agy empty stdout: ${phase} / ${tc.label}`).toBe('');
+        } else {
+          expect(claudeDenial, `Claude deny: ${phase} / ${tc.label}`).not.toBeNull();
+          const parsed = parseAgyGate(agy.stdout);
+          expect(parsed?.decision, `Agy deny: ${phase} / ${tc.label}`).toBe('deny');
+          expect(parsed?.reason, `Agy reason: ${phase} / ${tc.label}`).toBe(claudeDenial);
+        }
+      }
+    });
+  }
+
+  it('.agents/ 하위 cwd와 CLAUDE_PROJECT_DIR 미설정 상태에서도 workspacePaths[0]과 절대 경로를 해석한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const agentsCwd = path.join(repo, '.agents');
+
+    const absLocked = path.join(repo, 'game', 'assets', 'scripts', 'logic', 'Foo.ts');
+    const lockedRes = runAgyGateHook(repo, {
+      filePath: absLocked,
+      cwd: agentsCwd,
+      workspacePaths: [repo],
+      clearClaudeProjectDir: true,
+    });
+    expect(lockedRes.status).toBe(0);
+    expect(parseAgyGate(lockedRes.stdout)?.decision).toBe('deny');
+
+    const absDoc = path.join(repo, 'docs', 'development', 'sessions', 'notes.md');
+    const allowedRes = runAgyGateHook(repo, {
+      filePath: absDoc,
+      cwd: agentsCwd,
+      workspacePaths: [repo],
+      clearClaudeProjectDir: true,
+    });
+    expect(allowedRes.status).toBe(0);
+    expect(allowedRes.stdout).toBe('');
+  });
+
+  it('심볼릭 링크·junction 별칭 경로로 저장소 내부 파일에 접근해도 잠금을 우회할 수 없다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const alias = createRepoLinkAlias(repo);
+    const viaLink = path.join(alias, 'game', 'assets', 'scripts', 'logic', 'NewFile.ts');
+
+    const res = runAgyGateHook(repo, {
+      filePath: viaLink,
+      workspacePaths: [repo],
+      clearClaudeProjectDir: true,
+    });
+    expect(res.status).toBe(0);
+    expect(parseAgyGate(res.stdout)?.decision).toBe('deny');
+  });
+
+  it('앞선 Path 인자가 빈 문자열이어도 TargetFile로 폴백해 잠금을 적용한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyGateHook(repo, {
+      toolName: 'replace_file_content',
+      argsOverride: { Path: '', TargetFile: 'game/assets/scripts/logic/Foo.ts' },
+    });
+    expect(res.status).toBe(0);
+    expect(parseAgyGate(res.stdout)?.decision).toBe('deny');
+  });
+
+  it('stdin 파싱 실패와 workflow-state.json 누락·손상 시 fail-closed(deny)로 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+
+    const brokenInput = runAgyGateHook(repo, { rawStdin: '{invalid-json' });
+    expect(brokenInput.status).toBe(0);
+    expect(parseAgyGate(brokenInput.stdout)?.decision).toBe('deny');
+
+    const statePath = path.join(repo, '.claude', 'workflow-state.json');
+    fs.writeFileSync(statePath, '{broken');
+    const brokenState = runAgyGateHook(repo, { filePath: 'game/assets/scripts/logic/Foo.ts' });
+    expect(brokenState.status).toBe(0);
+    expect(parseAgyGate(brokenState.stdout)?.decision).toBe('deny');
+
+    fs.rmSync(statePath);
+    const missingState = runAgyGateHook(repo, { filePath: 'game/assets/scripts/logic/Foo.ts' });
+    expect(missingState.status).toBe(0);
+    expect(parseAgyGate(missingState.stdout)?.decision).toBe('deny');
+  });
+
+  it.each([
+    { toolName: 'write_file' as const, pathKey: 'Path' as const },
+    { toolName: 'edit_file' as const, pathKey: 'Path' as const },
+    { toolName: 'write_to_file' as const, pathKey: 'TargetFile' as const },
+    { toolName: 'replace_file_content' as const, pathKey: 'TargetFile' as const },
+    { toolName: 'multi_replace_file_content' as const, pathKey: 'file_path' as const },
+  ])('$toolName의 $pathKey 인자에서 대상 경로를 읽어 잠금 판정한다', ({ toolName, pathKey }) => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyGateHook(repo, {
+      toolName,
+      pathKey,
+      filePath: 'game/assets/scripts/logic/Foo.ts',
+    });
+    expect(res.status).toBe(0);
+    expect(parseAgyGate(res.stdout)?.decision).toBe('deny');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. human-gates-agy.mjs — 사람 게이트 4종 force_ask 및 일반 명령 통과
+// ---------------------------------------------------------------------------
+
+describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
+  it.each([
+    'pnpm wf start demo',
+    'pnpm wf approve-plan',
+    'pnpm wf approve-pr',
+    'pnpm wf rework',
+    '  pnpm wf approve-plan  ',
+    'pnpm wf "approve-pr"',
+    "pnpm wf 'approve-plan'",
+    'pnpm "wf" start demo',
+    'node .claude/workflow.mjs start my-feature',
+    'node .claude/workflow.mjs approve-plan',
+    'node .claude/workflow.mjs approve-pr',
+    'node .claude/workflow.mjs rework',
+    'node .claude/Workflow.mjs approve-pr',
+    'node "F:\\my work\\monster\\.claude\\workflow.mjs" approve-pr',
+    'pnpm wf approve-pr>out.txt',
+    '`pnpm wf approve-pr`',
+    'git status; pnpm wf approve-pr',
+  ])('사람 승인 명령(%s)에 force_ask를 반환한다', (cmd) => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, cmd);
+
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout) as { decision: string; reason?: string };
+    expect(parsed.decision).toBe('force_ask');
+    expect(parsed.reason).toBeTruthy();
+  });
+
+  it('stdin 파싱 실패 시 안전하게 force_ask를 반환한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, '', '{broken');
+
+    expect(res.status).toBe(0);
+    const parsed = JSON.parse(res.stdout) as { decision: string; reason?: string };
+    expect(parsed.decision).toBe('force_ask');
+  });
+
+  it.each([
+    'pnpm wf status',
+    'pnpm wf verify',
+    'pnpm wf start-verification',
+    'pnpm wf "start-verification"',
+    'pnpm wf steps planning',
+    'node .claude/workflow.mjs status',
+    'node .claude/workflow.mjs ready-impl',
+    'git status',
+    'pnpm test:run',
+  ])('일반 명령(%s)에는 빈 stdout과 종료 코드 0으로 통과한다', (cmd) => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const res = runAgyHumanGateHook(repo, cmd);
+
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. session-check-agy.mjs — 정상 환경 무경고 및 이상 시 [!CAUTION] 배너
+// ---------------------------------------------------------------------------
+
+describe('session-check-agy.mjs — 세션 시작 점검', () => {
+  it('정상 환경(gstack 존재 · gbrain 잠금 없음)에서는 경고 배너를 띄우지 않는다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgySessionCheckHook(repo, { gstackPresent: true, gbrainLockPid: null });
+
+    expect(res.status).toBe(0);
+    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+  });
+
+  it('gbrain 디렉터리 락(.gbrain-lock/lock)이 이전 세션 프로세스에 점유 중이면 [!CAUTION] 경고 배너를 반환한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgySessionCheckHook(repo, {
+      gstackPresent: true,
+      gbrainLockPid: 'self',
+      gbrainLockAcquiredAtMs: Date.now() - 60_000,
+    });
+
+    expect(res.status).toBe(0);
+    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(
+      markdowns.some(
+        (m) => m.includes('[!CAUTION]') && m.includes('gbrain') && m.includes('serve'),
+      ),
+    ).toBe(true);
+  });
+
+  it('방금 기동된 현재 세션의 gbrain 락(acquired_at 15초 이내)에는 오탐 경고를 띄우지 않는다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgySessionCheckHook(repo, {
+      gstackPresent: true,
+      gbrainLockPid: 'self',
+      gbrainLockAcquiredAtMs: Date.now(),
+    });
+
+    expect(res.status).toBe(0);
+    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+  });
+
+  it('종료된 프로세스의 stale gbrain 락에는 경고를 띄우지 않는다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgySessionCheckHook(repo, {
+      gstackPresent: true,
+      gbrainLockPid: 99_999_999,
+      gbrainLockAcquiredAtMs: Date.now() - 120_000,
+    });
+
+    expect(res.status).toBe(0);
+    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+  });
+
+  it('필수 gstack 스킬이 누락되면 [!CAUTION] 경고 배너를 반환한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgySessionCheckHook(repo, { gstackPresent: false, gbrainLockPid: null });
+
+    expect(res.status).toBe(0);
+    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(markdowns.some((m) => m.includes('[!CAUTION]') && m.includes('gstack'))).toBe(true);
+  });
+
+  it('Antigravity IDE·2.0 표면의 스킬 경로(antigravity-ide)도 정상 인식해 오탐하지 않는다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgySessionCheckHook(repo, {
+      gstackPresent: true,
+      productDir: 'antigravity-ide',
+      includeTranscriptPath: true,
+      gbrainLockPid: null,
+    });
+
+    expect(res.status).toBe(0);
+    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 6. CSO_PATHS — .agents/ 설정·훅 변경 보안 점검 판정
+// ---------------------------------------------------------------------------
+
+describe('CSO_PATHS — Antigravity 설정·훅 경로', () => {
+  it.each([
+    '.agents/hooks.json',
+    '.agents/hooks/gate-scripts-agy.mjs',
+    '.agents/plugins/example.mjs',
+    '.agents/skills/custom/SKILL.md',
+  ])('%s 변경을 /cso 보안 점검 대상으로 판정한다', (changedPath) => {
+    const gates = applicableGates({
+      measurable: true,
+      base: 'abc1234',
+      items: [{ status: 'A', path: changedPath }],
+    });
+
+    expect(gates.cso.applies).toBe(true);
+    expect(gates.cso.matches).toContain(changedPath);
+  });
+});

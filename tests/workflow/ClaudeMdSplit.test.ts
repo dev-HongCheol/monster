@@ -431,6 +431,46 @@ function alwaysReadDocs(claudeMd: string): string[] {
   return found;
 }
 
+/** Antigravity 단일 규칙 파일의 확장 후 UTF-8 바이트 상한(초과 시 하단 규칙이 절단된다). */
+const GEMINI_MD_BYTE_LIMIT = 24_000;
+
+/**
+ * `GEMINI.md` 안의 `@[label](path)` 인라인 포함을 실제 파일 본문으로 확장한다.
+ * Antigravity 규칙 로더가 24,000바이트 한도를 적용하는 대상이 확장 후 텍스트이기 때문이다.
+ */
+function expandGeminiIncludes(markdown: string, baseDir: string): string {
+  return markdown.replace(/@\[[^\]]*\]\(([^)]+)\)/g, (_match, rel: string) => {
+    const target = path.resolve(baseDir, rel);
+    return fs.readFileSync(target, 'utf8');
+  });
+}
+
+describe('GEMINI.md 24 KB 상한 (Antigravity 절단 방지)', () => {
+  const geminiPath = path.join(ROOT, 'GEMINI.md');
+
+  it('GEMINI.md가 존재하고 CLAUDE.md를 @[...](...)로 포함한다', () => {
+    expect(fs.existsSync(geminiPath)).toBe(true);
+    const raw = fs.readFileSync(geminiPath, 'utf8');
+    expect(raw).toMatch(/@\[[^\]]+\]\(CLAUDE\.md\)/);
+  });
+
+  it(`@[...](...) 확장 후 UTF-8 바이트 길이가 ${GEMINI_MD_BYTE_LIMIT.toLocaleString()}바이트 이하다`, () => {
+    // Antigravity 규칙 로더가 디스크 원시 바이트 기준으로 24,000바이트를 자르므로 CRLF를
+    // 정규화하지 않고 실제 디스크 UTF-8 바이트 그대로 보수적으로 측정한다.
+    const raw = fs.readFileSync(geminiPath, 'utf8');
+    const expanded = expandGeminiIncludes(raw, ROOT);
+    const bytes = Buffer.byteLength(expanded, 'utf8');
+    const report =
+      bytes <= GEMINI_MD_BYTE_LIMIT
+        ? ''
+        : [
+            `GEMINI.md 확장 크기가 ${bytes}바이트로 Antigravity 상한 ${GEMINI_MD_BYTE_LIMIT}바이트를 ${bytes - GEMINI_MD_BYTE_LIMIT}바이트 넘었다.`,
+            '한도를 넘으면 하단 규칙이 오류 없이 잘려 나가므로 CLAUDE.md 또는 GEMINI.md 보정 항목을 줄여야 한다.',
+          ].join('\n');
+    expect(report).toBe('');
+  });
+});
+
 /** 「항상 읽는다」로 지정된 문서 전체의 자수 상한. 올리지 않고 덜어내는 것이 이 수의 요점이다. */
 const BUDGET_LIMIT = 38_000;
 

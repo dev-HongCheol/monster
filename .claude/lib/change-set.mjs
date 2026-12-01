@@ -48,6 +48,7 @@ import { git as runGit } from './git.mjs';
 // - .claude/** 전체가 아니라 저장소가 추적하는 파일만 넣는다. Claude Code가 버전마다 새로 만드는 파일
 //   (settings.local.json, worktrees/ 등)은 처음부터 해당하지 않게 된다. .claude/commands/**는 생기면
 //   더한다. 상태 파일은 변경 집합에서 빼므로(collectChangeSet) 여기 없어도 같다.
+// - .agents/의 훅·설정·플러그인·스킬도 Antigravity에서 셸 명령이나 규칙을 실행하므로 함께 넣는다.
 // - .github/** · .npmrc · pnpm-workspace.yaml · .gitmodules · .mcp.json은 아직 없지만 생기는 순간
 //   해당해야 해서 미리 넣는다.
 // - .env*는 넣지 않는다. git이 이미 무시해서 변경 집합에 들어오지 않고, 비밀값은 어느 파일에든 들어갈 수
@@ -57,6 +58,10 @@ export const CSO_PATHS = [
   '.claude/hooks/**',
   '.claude/lib/**',
   '.claude/settings.json',
+  '.agents/hooks.json',
+  '.agents/hooks/**',
+  '.agents/plugins/**',
+  '.agents/skills/**',
   'tools/**',
   'tests/**/helpers/**',
   'tests/**/fixtures/**',

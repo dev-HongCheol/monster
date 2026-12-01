@@ -24,7 +24,8 @@ const CODE_EXT = /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs|py|sh|ps1|cmd|bat)$/;
 
 /**
  * 확장자는 코드가 아니지만 잠그는 파일. 훅을 등록하는 `.claude/settings.json`, 훅을 모두 끄거나
- * (`disableAllHooks`) 환경변수를 넣을 수 있는 `.claude/settings.local.json`, 실행할 스크립트와 커밋 훅
+ * (`disableAllHooks`) 환경변수를 넣을 수 있는 `.claude/settings.local.json`, Antigravity 훅·규칙을
+ * 등록하는 `.agents/hooks.json` · `.agents/hooks/**` · `GEMINI.md`, 실행할 스크립트와 커밋 훅
  * 대상을 정하는 `package.json`, 검사 범위를 정하는 biome·tsconfig 설정, 커밋 훅이다. 이 파일들을 고치면
  * 이 훅이나 통합 검사를 끌 수 있어서, 코드만 잠그면 잠금을 빠져나갈 길이 남는다.
  */
@@ -32,6 +33,9 @@ function isCheckConfig(rel) {
   return (
     rel === ".claude/settings.json" ||
     rel === ".claude/settings.local.json" ||
+    rel === ".agents/hooks.json" ||
+    rel.startsWith(".agents/hooks/") ||
+    rel === "gemini.md" ||
     rel.startsWith(".husky/") ||
     /(^|\/)(package\.json|(biome|tsconfig[^/]*)\.jsonc?)$/.test(rel)
   );
