@@ -1544,7 +1544,7 @@ describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
 // W8 — 편집 잠금을 모든 코드로 넓힌다
 // ---------------------------------------------------------------------------
 
-/** 훅이 내보내는 판정 함수. 훅은 import만 해도 main()을 돌리므로 환경변수를 켜고 불러온다. */
+/** 훅을 불러올 때 함께 쓸 수 있는 판정 함수와 단계 목록. */
 type GateHook = {
   EDITABLE_PHASES: Set<string>;
   TEST_EDITABLE_PHASES: Set<string>;
@@ -1554,12 +1554,7 @@ type GateHook = {
 describe('W8 — editablePhasesFor: 어떤 파일을 잠그나', () => {
   let hook: GateHook;
   beforeAll(async () => {
-    process.env.GATE_HOOK_IMPORT_ONLY = '1';
-    try {
-      hook = (await import('../../.claude/hooks/gate-scripts.mjs')) as GateHook;
-    } finally {
-      delete process.env.GATE_HOOK_IMPORT_ONLY;
-    }
+    hook = (await import('../../.claude/hooks/gate-scripts.mjs')) as GateHook;
   });
 
   it.each([

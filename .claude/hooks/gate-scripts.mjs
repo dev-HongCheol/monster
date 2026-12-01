@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const ROOT = process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const STATE_PATH = path.join(ROOT, ".claude", "workflow-state.json");
@@ -71,6 +72,27 @@ export function lockedReason(rel, phase, phases) {
   );
 }
 
+/**
+ * 상태 파일의 직접 변경을 막고, 잠긴 파일이면 현재 단계를 확인한다.
+ * @param {string} rel 저장소 기준 상대 경로
+ * @param {() => string | undefined} getPhase 잠긴 파일을 판정할 때 현재 단계를 불러온다
+ * @returns {string | null}
+ */
+export function editDenialReason(rel, getPhase) {
+  if (rel.toLowerCase() === ".claude/workflow-state.json") {
+    return (
+      "⛔ [GATE] workflow-state.json은 직접 수정할 수 없습니다. " +
+      "`node .claude/workflow.mjs <command>`로 전이하세요."
+    );
+  }
+
+  const phases = editablePhasesFor(rel);
+  if (!phases) return null;
+
+  const phase = getPhase();
+  return typeof phase === "string" && phases.has(phase) ? null : lockedReason(rel, phase, phases);
+}
+
 function allow() {
   // 결정을 내리지 않고 통과 → 일반 권한 플로우를 따른다.
   process.exit(0);
@@ -116,41 +138,43 @@ async function main() {
 
   if (!filePath) allow();
 
-  const rel = norm(filePath);
+  const reason = editDenialReason(norm(filePath), loadPhase);
+  if (reason) deny(reason);
+  allow();
+}
 
-  // (1) 상태 파일 직접 편집 차단 — 모든 전이는 CLI로만. 대소문자만 바꾼 경로도 같은 파일이다.
-  if (rel.toLowerCase() === ".claude/workflow-state.json") {
-    deny(
-      "⛔ [GATE] workflow-state.json은 직접 수정할 수 없습니다. " +
-        "`node .claude/workflow.mjs <command>`로 전이하세요."
-    );
-  }
-
-  // (2) 잠그는 파일인지 — 코드가 아니면(docs/, 데이터 json 등) 통과
-  const phases = editablePhasesFor(rel);
-  if (!phases) allow();
-
-  // 게이트 대상 → phase 확인 (없으면 fail-closed)
+function loadPhase() {
   if (!fs.existsSync(STATE_PATH)) {
     deny("⛔ [GATE] workflow-state.json 없음. `workflow.mjs start <feature>`부터 시작하세요.");
   }
-
-  let phase;
   try {
-    phase = JSON.parse(fs.readFileSync(STATE_PATH, "utf8"))?.phase;
+    return JSON.parse(fs.readFileSync(STATE_PATH, "utf8"))?.phase;
   } catch {
     deny("⛔ [GATE] workflow-state.json 파싱 실패로 차단합니다.");
   }
-
-  if (phases.has(phase)) allow();
-
-  deny(lockedReason(rel, phase, phases));
 }
 
-// 테스트는 판정 함수만 쓰려고 GATE_HOOK_IMPORT_ONLY를 켜고 import한다. 그런데 이 값만 보고 main()을
-// 건너뛰면, 사용자 설정(settings.local.json의 env 등)에 이 값이 들어갔을 때 훅이 아무것도 하지 않아
-// 잠금이 풀린다. 그래서 훅 파일을 직접 실행했으면 이 값과 상관없이 main()을 돈다. 직접 실행인지는 파일
-// 이름만 비교한다 — 전체 경로를 비교하면 드라이브 문자 대소문자 같은 표기 차이로 어긋나서, 훅이 아무것도
-// 하지 않고 끝날 수 있다.
-const launchedDirectly = path.basename(process.argv[1] ?? "") === "gate-scripts.mjs";
-if (launchedDirectly || process.env.GATE_HOOK_IMPORT_ONLY !== "1") await main();
+// Codex는 판정 함수만 가져다 쓴다. Claude 훅으로 실행할 때만 표준 입력을 읽는다.
+function isDirectExecution() {
+  const entryFile = process.argv[1];
+  if (!entryFile || entryFile === "-") return false;
+
+  // Node가 코드를 인자로 받으면 argv[1]도 실행 파일이 아닌 사용자 인자다.
+  const codeInArguments = process.execArgv.some((argument) =>
+    /^(?:--(?:eval|print)(?:=|$)|-[ep]+$)/.test(argument)
+  );
+  if (codeInArguments) return false;
+
+  const hookFile = fileURLToPath(import.meta.url);
+  if (path.relative(hookFile, entryFile) === "") return true;
+
+  try {
+    // Node 설정에 따라 모듈 URL과 실행 인자에 링크 이름이 남을 수 있다.
+    return path.relative(fs.realpathSync.native(hookFile), fs.realpathSync.native(entryFile)) === "";
+  } catch {
+    // 표준 입력이나 eval에서 가져오면 실행 인자가 파일 경로일 필요가 없다.
+    return false;
+  }
+}
+
+if (isDirectExecution()) await main();
