@@ -120,23 +120,31 @@ export function resolveContextWindowTokens(modelName) {
 }
 
 /**
+ * @typedef {{ status: 'unrestricted' }} ThinkingUnrestricted
+ * @typedef {{
+ *   status: 'block';
+ *   reason: 'unknown_effort' | 'below_min';
+ *   phase: string;
+ *   required: EffortLevel;
+ *   actual: EffortLevel | null;
+ *   modelLabel: string;
+ * }} ThinkingBlock
+ * @typedef {{
+ *   status: 'match' | 'above';
+ *   phase: string;
+ *   required: EffortLevel;
+ *   actual: EffortLevel;
+ * }} ThinkingPass
+ * @typedef {ThinkingUnrestricted | ThinkingBlock | ThinkingPass} ThinkingVerdict
+ */
+
+/**
  * 현재 워크플로우 `phase`와 `modelName`으로 생각 레벨 가드 판정을 수행한다.
  * 활성 6개 단계에서 추론 수준을 파싱할 수 없는 모델은 fail-closed로 차단한다.
  *
  * @param {string | null} phase
  * @param {unknown} modelName
- * @returns {
- *   | { status: 'unrestricted' }
- *   | {
- *       status: 'block';
- *       reason: 'unknown_effort' | 'below_min';
- *       phase: string;
- *       required: EffortLevel;
- *       actual: EffortLevel | null;
- *       modelLabel: string;
- *     }
- *   | { status: 'match' | 'above'; phase: string; required: EffortLevel; actual: EffortLevel }
- * }
+ * @returns {ThinkingVerdict}
  */
 export function evaluateThinkingGuard(phase, modelName) {
   if (typeof phase !== 'string' || !(phase in PHASE_MIN_EFFORT)) {
@@ -177,14 +185,10 @@ export function evaluateThinkingGuard(phase, modelName) {
   };
 }
 
+const HUMAN_GATE_SUBCOMMANDS = new Set(['start', 'approve-plan', 'approve-pr', 'rework']);
+
 /**
- * `PreToolUse`(`run_command`) 명령줄에서 전이 대상 `wf` 서브커맨드를 검사한다.
- * 체이닝된 명령 중 하나라도 목표 단계 최소 레벨을 충족하지 못하면 차단 판정을 반환하고,
- * 모두 충족하거나 비전이 명령이면 `null`을 반환한다.
- *
- * @param {string} commandLine
- * @param {unknown} modelName
- * @returns {{
+ * @typedef {{
  *   status: 'block';
  *   reason: 'unknown_effort' | 'below_min';
  *   subcommand: string;
@@ -192,16 +196,31 @@ export function evaluateThinkingGuard(phase, modelName) {
  *   required: EffortLevel;
  *   actual: EffortLevel | null;
  *   modelLabel: string;
- * } | null}
+ * }} TransitionBlock
+ */
+
+/**
+ * `PreToolUse`(`run_command`) 명령줄에서 전이 대상 `wf` 서브커맨드를 검사한다.
+ * 복수 전이 명령이 체이닝된 경우(`pnpm wf approve-plan && pnpm wf start demo`) 가장 높은
+ * 최소 레벨을 요구하는 차단 항목을 선택해 사용자가 한 번의 모델 전환으로 통과할 수 있게 한다.
+ * 모두 충족하거나 비전이 명령이면 `null`을 반환한다.
+ *
+ * @param {string} commandLine
+ * @param {unknown} modelName
+ * @returns {TransitionBlock | null}
  */
 export function evaluateTransitionGuard(commandLine, modelName) {
   const subs = extractWorkflowSubcommands(commandLine);
+  /** @type {TransitionBlock | null} */
+  let strictest = null;
+
   for (const sub of subs) {
     const targetPhase = TRANSITION_TARGET_PHASE[sub];
     if (!targetPhase) continue;
     const verdict = evaluateThinkingGuard(targetPhase, modelName);
-    if (verdict.status === 'block') {
-      return {
+    if (verdict.status !== 'block') continue;
+    if (strictest === null || EFFORT_RANK[verdict.required] > EFFORT_RANK[strictest.required]) {
+      strictest = {
         status: 'block',
         reason: verdict.reason,
         subcommand: sub,
@@ -212,32 +231,47 @@ export function evaluateTransitionGuard(commandLine, modelName) {
       };
     }
   }
-  return null;
+  return strictest;
 }
 
 /**
- * 파일 끝부분 최대 `maxBytes`만 읽어 문자열로 반환한다.
- * 전체 대용량 트랜스크립트를 메모리에 올리지 않고 매 턴 상수 시간으로 처리하기 위해서다.
+ * 이미 열린 fd에서 파일 끝부분 최대 `maxBytes`만 반복 `readSync`로 읽어 문자열로 반환한다.
+ * `startOffset > 0`이면 1바이트 앞의 문자가 `\n`(0x0A)인지 함께 읽어, 정확히 줄 경계에
+ * 걸친 첫 줄을 불필요하게 버리지 않으면서 멀티바이트 중간 절단은 안전하게 폐기한다.
  *
- * @param {string} filePath
+ * @param {number} fd
  * @param {number} fileSize
  * @param {number} maxBytes
  * @returns {{ text: string; truncatedHead: boolean }}
  */
-function readTailChunk(filePath, fileSize, maxBytes) {
+function readTailChunk(fd, fileSize, maxBytes) {
   const readSize = Math.min(fileSize, maxBytes);
   const startOffset = Math.max(0, fileSize - readSize);
-  const buf = Buffer.allocUnsafe(readSize);
-  const fd = fs.openSync(filePath, 'r');
-  try {
-    const bytesRead = fs.readSync(fd, buf, 0, readSize, startOffset);
-    return {
-      text: buf.subarray(0, bytesRead).toString('utf8'),
-      truncatedHead: startOffset > 0,
-    };
-  } finally {
-    fs.closeSync(fd);
+  const peekPrevByte = startOffset > 0;
+  const actualStart = peekPrevByte ? startOffset - 1 : 0;
+  const totalToRead = fileSize - actualStart;
+  const buf = Buffer.allocUnsafe(totalToRead);
+
+  let totalRead = 0;
+  while (totalRead < totalToRead) {
+    const n = fs.readSync(fd, buf, totalRead, totalToRead - totalRead, actualStart + totalRead);
+    if (n === 0) break;
+    totalRead += n;
   }
+
+  if (peekPrevByte) {
+    if (totalRead === 0) return { text: '', truncatedHead: true };
+    const precededByNewline = buf[0] === 0x0a;
+    return {
+      text: buf.subarray(1, totalRead).toString('utf8'),
+      truncatedHead: !precededByNewline,
+    };
+  }
+
+  return {
+    text: buf.subarray(0, totalRead).toString('utf8'),
+    truncatedHead: false,
+  };
 }
 
 /**
@@ -292,26 +326,30 @@ export function extractLatestTranscriptTokens(
   expandedTailBytes = EXPANDED_TAIL_BYTES,
 ) {
   if (typeof transcriptPath !== 'string' || transcriptPath.trim() === '') return null;
-  let stat;
+  let fd;
   try {
-    stat = fs.statSync(transcriptPath);
+    fd = fs.openSync(transcriptPath, 'r');
   } catch {
     return null;
   }
-  if (!stat.isFile()) return null;
-  if (stat.size === 0) {
-    return { usedTokens: 0, source: 'transcript_tokens' };
-  }
 
+  let fileSize = 0;
   try {
-    const first = readTailChunk(transcriptPath, stat.size, initialTailBytes);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return null;
+    fileSize = stat.size;
+    if (fileSize === 0) {
+      return { usedTokens: 0, source: 'transcript_tokens' };
+    }
+
+    const first = readTailChunk(fd, fileSize, initialTailBytes);
     const tokens = findLatestPlannerTokensInText(first.text, first.truncatedHead);
     if (tokens !== null) {
       return { usedTokens: tokens, source: 'transcript_tokens' };
     }
 
-    if (stat.size > initialTailBytes && expandedTailBytes > initialTailBytes) {
-      const expanded = readTailChunk(transcriptPath, stat.size, expandedTailBytes);
+    if (fileSize > initialTailBytes && expandedTailBytes > initialTailBytes) {
+      const expanded = readTailChunk(fd, fileSize, expandedTailBytes);
       const expandedTokens = findLatestPlannerTokensInText(expanded.text, expanded.truncatedHead);
       if (expandedTokens !== null) {
         return { usedTokens: expandedTokens, source: 'transcript_tokens' };
@@ -319,10 +357,16 @@ export function extractLatestTranscriptTokens(
     }
   } catch {
     // 읽기 오류 시 아래 파일 크기 폴백으로 안전하게 내려간다.
+  } finally {
+    try {
+      fs.closeSync(fd);
+    } catch {
+      // 이미 닫혔거나 닫기 오류는 무시한다.
+    }
   }
 
   return {
-    usedTokens: Math.max(0, Math.round(stat.size / FALLBACK_BYTES_PER_TOKEN)),
+    usedTokens: Math.max(0, Math.round(fileSize / FALLBACK_BYTES_PER_TOKEN)),
     source: 'file_size_fallback',
   };
 }
@@ -436,18 +480,26 @@ function readCache(cachePath) {
 }
 
 /**
- * 대화별 캐시를 안전하게 기록한다. 파일시스템 오류가 나더라도 훅 실행을 깨뜨리지 않는다.
+ * 대화별 캐시를 `0o700` 디렉터리와 임시 파일 원자적 치환(`renameSync`)으로 안전하게 기록한다.
+ * 동시 호출 시 부분 쓰기로 캐시가 깨지는 현상을 막고, 파일시스템 오류가 나더라도 훅 실행은 유지한다.
  *
  * @param {string | null} cachePath
  * @param {GuardCache} state
  */
 function writeCache(cachePath, state) {
   if (cachePath === null) return;
+  const dir = path.dirname(cachePath);
+  const tmpPath = `${cachePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    fs.writeFileSync(cachePath, JSON.stringify(state), 'utf8');
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(tmpPath, JSON.stringify(state), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmpPath, cachePath);
   } catch {
-    // 캐시 저장 실패는 중복 억제 기능에만 영향이 있으므로 조용히 무시한다.
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch {
+      // 임시 파일 정리 실패는 무시한다.
+    }
   }
 }
 
@@ -526,10 +578,13 @@ function handlePreToolUse(payload) {
   const blocked = evaluateTransitionGuard(commandLine, payload.modelName);
   if (blocked !== null) {
     const actualText = blocked.actual ?? '추론 수준 미확인';
+    const reApproveHint = HUMAN_GATE_SUBCOMMANDS.has(blocked.subcommand)
+      ? ' (전환 후 해당 승인 키워드를 다시 입력해 주세요.)'
+      : '';
     const reason =
       `다음 단계(${blocked.targetPhase})는 최소 생각 레벨 '${blocked.required}' 이상이 필요합니다 ` +
       `(현재 모델: ${blocked.modelLabel}, 판정: ${actualText}). ` +
-      `상태를 바꾸기 전에 사용자에게 /model에서 '${blocked.required}' 이상 모델로 전환하도록 안내하세요.`;
+      `상태를 바꾸기 전에 사용자에게 /model에서 '${blocked.required}' 이상 모델로 전환하도록 안내하세요.${reApproveHint}`;
     fs.writeSync(1, JSON.stringify({ decision: 'deny', reason }));
     process.exit(0);
   }
@@ -577,8 +632,14 @@ function handlePreInvocation(payload) {
   /** @type {string[]} */
   const systemTexts = [];
 
-  // 2. 생각 레벨 일치(==) / 초과(>) 1회 강조 안내 (모델 토큰 낭비 방지를 위해 systemMessage 비움)
-  if (thinkingVerdict.status === 'match' || thinkingVerdict.status === 'above') {
+  // 2. 생각 레벨 안내 항목은 systemTexts에 추가하지 않는다(컨텍스트 경고가 없을 때 모델 토큰 소모 0).
+  if (thinkingVerdict.status === 'unrestricted') {
+    if (cached.phase !== null || cached.effort !== null) {
+      nextCache.phase = null;
+      nextCache.effort = null;
+      cacheDirty = true;
+    }
+  } else if (thinkingVerdict.status === 'match' || thinkingVerdict.status === 'above') {
     const changed =
       cached.phase !== thinkingVerdict.phase || cached.effort !== thinkingVerdict.actual;
     if (changed) {
@@ -614,12 +675,11 @@ function handlePreInvocation(payload) {
         ? payload.invocationNum
         : null;
 
-    if (band === 0) {
-      if (cached.contextBand !== 0) {
-        nextCache.contextBand = 0;
-        cacheDirty = true;
-      }
-    } else {
+    if (band < cached.contextBand) {
+      // `/compact` 등으로 컨텍스트 구간이 내려오면 캐시도 함께 내려 재상승 시 경보를 놓치지 않는다.
+      nextCache.contextBand = band;
+      cacheDirty = true;
+    } else if (band !== 0) {
       const escalated = band > cached.contextBand;
       const newTurnRemind = band === 35 && cached.contextBand === 35 && invocationNum === 1;
       if (escalated || newTurnRemind) {
@@ -662,15 +722,46 @@ function handlePreInvocation(payload) {
 }
 
 /**
- * 스크립트가 직접 실행된 경우인지 판별한다(테스트 import 시 `main()` 자동 실행 방지).
+ * CLI 인자(`--event=PreToolUse` / `--event=PreInvocation`)에서 이벤트 종류를 읽는다.
+ * stdin JSON 파싱이 실패하더라도 호출된 이벤트 계약에 맞는 응답을 돌려주기 위해서다.
+ *
+ * @param {readonly string[]} argv
+ * @returns {'PreToolUse' | 'PreInvocation' | null}
+ */
+function resolveCliEvent(argv) {
+  for (let i = 2; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--event=PreToolUse') return 'PreToolUse';
+    if (arg === '--event=PreInvocation') return 'PreInvocation';
+    if (arg === '--event') {
+      const next = argv[i + 1];
+      if (next === 'PreToolUse' || next === 'PreInvocation') return next;
+    }
+  }
+  return null;
+}
+
+/**
+ * 스크립트가 직접 실행된 경우인지 판별한다.
+ * `-e`/`-p` 평가 실행과 테스트 import 시에는 `main()`을 실행하지 않는다.
+ *
  * @returns {boolean}
  */
 function isDirectExecution() {
-  if (!process.argv[1]) return false;
+  const entryFile = process.argv[1];
+  if (!entryFile || entryFile === '-') return false;
+
+  const codeInArguments = process.execArgv.some((argument) =>
+    /^(?:--(?:eval|print)(?:=|$)|-[ep]+$)/.test(argument),
+  );
+  if (codeInArguments) return false;
+
+  const hookFile = fileURLToPath(import.meta.url);
+  if (path.relative(hookFile, entryFile) === '') return true;
+
   try {
     return (
-      fs.realpathSync.native(fileURLToPath(import.meta.url)) ===
-      fs.realpathSync.native(path.resolve(process.argv[1]))
+      path.relative(fs.realpathSync.native(hookFile), fs.realpathSync.native(entryFile)) === ''
     );
   } catch {
     return false;
@@ -678,24 +769,41 @@ function isDirectExecution() {
 }
 
 async function main() {
+  const cliEvent = resolveCliEvent(process.argv);
   const raw = await readStdin();
-  /** @type {Record<string, unknown>} */
-  let payload = {};
+
+  /** @type {Record<string, unknown> | null} */
+  let payload = null;
   if (raw.trim() !== '') {
     try {
       const parsed = JSON.parse(raw);
-      if (typeof parsed === 'object' && parsed !== null) {
+      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
         payload = /** @type {Record<string, unknown>} */ (parsed);
       }
     } catch {
-      // 파싱 실패 시에도 제한 phase라면 fail-closed로 차단하도록 빈 페이로드로 진행한다.
+      payload = null;
     }
   }
 
-  if (payload.hookEventName === 'PreToolUse') {
+  const effectiveEvent =
+    cliEvent ?? (payload?.hookEventName === 'PreToolUse' ? 'PreToolUse' : 'PreInvocation');
+
+  if (effectiveEvent === 'PreToolUse') {
+    if (payload === null) {
+      fs.writeSync(
+        1,
+        JSON.stringify({
+          decision: 'force_ask',
+          reason: 'thinking-gate-agy: PreToolUse 입력 파싱에 실패해 사람 확인을 요청합니다.',
+        }),
+      );
+      process.exit(0);
+    }
     handlePreToolUse(payload);
   }
-  handlePreInvocation(payload);
+
+  // PreInvocation에서 stdin이 비었거나 깨졌더라도 활성 phase라면 fail-closed로 차단한다.
+  handlePreInvocation(payload ?? {});
 }
 
 if (isDirectExecution()) {

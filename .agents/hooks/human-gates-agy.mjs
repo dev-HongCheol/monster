@@ -14,7 +14,7 @@
 // 파싱 파이프라인 흐름:
 //   splitShellCommand(구분자·서브셸 분리) → tokenizeSegment(따옴표·리다이렉션 처리)
 //   → stripLeadingModifiers(&·환경변수·env/command/exec 제거) → collectExecutableCommands(래퍼·pnpm exec 재귀 수집)
-//   → extractWorkflowGateCommands / extractPrPublishCommand
+//   → extractWorkflowSubcommands → extractWorkflowGateCommands / extractPrPublishCommand
 
 import fs from 'node:fs';
 import path from 'node:path';

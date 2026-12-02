@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node ./hooks/thinking-gate-agy.mjs"
+            "command": "node ./hooks/thinking-gate-agy.mjs --event=PreToolUse"
           }
         ]
       }
@@ -48,7 +48,7 @@
     "PreInvocation": [
       {
         "type": "command",
-        "command": "node ./hooks/thinking-gate-agy.mjs"
+        "command": "node ./hooks/thinking-gate-agy.mjs --event=PreInvocation"
       }
     ]
   }

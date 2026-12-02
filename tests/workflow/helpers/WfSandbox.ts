@@ -745,6 +745,25 @@ export interface AgyThinkingGateOptions {
   rawStdin?: string;
   /** 훅 프로세스의 실제 작업 디렉터리 (`.agents/` 시뮬레이션용). */
   execCwd?: string;
+  /** `hooks.json`과 동일하게 `--event=<eventName>` CLI 인자를 전달할지. 기본 `true` */
+  passCliEvent?: boolean;
+}
+
+/**
+ * 환경변수 객체에서 대소문자 무관하게 `TMP`·`TEMP`·`TMPDIR` 기존 키를 걷어내고 격리 경로로 통일한다.
+ * Windows에서 `Temp`·`Tmp`처럼 혼합 대소문자 키가 남아 `os.tmpdir()` 격리가 흔들리는 문제를 막는다.
+ */
+function envWithIsolatedTmp(baseEnv: NodeJS.ProcessEnv, tmpDir: string): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(baseEnv)) {
+    const upper = k.toUpperCase();
+    if (upper === 'TMP' || upper === 'TEMP' || upper === 'TMPDIR') continue;
+    out[k] = v;
+  }
+  out.TMP = tmpDir;
+  out.TEMP = tmpDir;
+  out.TMPDIR = tmpDir;
+  return out;
 }
 
 /**
@@ -786,16 +805,16 @@ export function runAgyThinkingGateHook(
     };
   }
 
-  const r = spawnSync(process.execPath, [AGY_THINKING_GATE_HOOK], {
+  const args =
+    opts.passCliEvent === false
+      ? [AGY_THINKING_GATE_HOOK]
+      : [AGY_THINKING_GATE_HOOK, `--event=${eventName}`];
+
+  const r = spawnSync(process.execPath, args, {
     cwd: opts.execCwd ?? repo,
     encoding: 'utf8',
     input: opts.rawStdin ?? JSON.stringify(payload),
-    env: {
-      ...envFor(repo),
-      TMP: tmpDir,
-      TEMP: tmpDir,
-      TMPDIR: tmpDir,
-    },
+    env: envWithIsolatedTmp(envFor(repo), tmpDir),
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', tmpDir };
 }
