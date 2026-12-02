@@ -103,7 +103,7 @@ planning → qa-setup → implementation → verification → user-verification 
 
 | 명령 | 주체 | 전이 |
 |------|------|------|
-| `pnpm wf start <feature>` | AI | `feat/<feature>` 브랜치 생성·전환 + 전체 초기화 → `planning` |
+| `pnpm wf start <feature>` | 사용자 트리거(`기획시작`)→AI | `feat/<feature>` 브랜치 생성·전환 + 전체 초기화 → `planning` |
 | `pnpm wf approve-plan` | 사용자 트리거(`계획 승인`)→AI | `planning` → `qa-setup` (**계획 문서 존재** 확인 후 전환) |
 | `pnpm wf skip-test "<사유>"` | AI | 테스트 스킵 (순수 로직 없음, 사유 필수) |
 | `pnpm wf skip-qa "<사유>"` | AI | QA 문서 생략 (`game/**` 변경이 없을 때만 유효) |
@@ -129,10 +129,13 @@ planning → qa-setup → implementation → verification → user-verification 
 
 > **절차는 phase가 배달한다.** 전이에 성공하면 `docs/development/workflow/<phase>.md`가 터미널에 출력된다. 같은 phase에 두 번째부터는 제목만 나오고, 전문은 `pnpm wf steps`로 다시 본다. `wf start`를 재출력 수단으로 쓰지 않는다 — phase 가드가 없어 상태가 초기화된다.
 
-> **사람 게이트 (사용자 트리거 → AI 실행):** 아래 세 전이는 사람의 판단이 필요한 지점이다. 사용자가 자연어로 지시하면 **AI가 해당 커맨드를 대신 실행**한다.
+> **사람 게이트 (사용자 트리거 → AI 실행):** 아래 네 전이는 사람의 판단이 필요한 지점이다. 사용자가 자연어로 지시하면 **AI가 해당 커맨드를 대신 실행**한다.
+>
+> - **작업 시작 전 상담 → 대상 확정:** 새 작업을 물어보거나 요청받으면 바로 `wf start`를 실행하지 않는다. 진행 가능 여부·선행 작업·크기별 단일/분할 여부를 먼저 분석·추천하고, 사용자 선택 또는 재제안을 거쳐 **최종 실행 대상 1개(슬러그·범위)를 확정한 뒤** `기획시작` 입력을 받아 실행한다(대상이 모호하면 임의로 시작하지 않고 먼저 확인한다).
 >
 > | 사용자 입력 | AI 실행 |
 > |------------|--------|
+> | `기획시작` | `pnpm wf start <feature>` |
 > | `계획 승인` | `pnpm wf approve-plan` |
 > | `PR 승인` | `pnpm wf approve-pr` |
 > | `리워크` (또는 "버그, 구현 복귀") | `pnpm wf rework` |

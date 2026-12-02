@@ -594,29 +594,44 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
+/** Antigravity 사람 게이트 훅(`human-gates-agy.mjs`) 호출 옵션. */
+export interface AgyHumanGateOptions {
+  /** `PreToolUse` stdin의 `lastUserInput` 값 (채팅 승인 키워드 검증용). */
+  lastUserInput?: string;
+  /** 원문 stdin을 직접 주입할 때 사용 (파싱 실패 `force_ask` 시험용). */
+  rawStdin?: string;
+  /** 훅 프로세스의 실제 작업 디렉터리 (`.agents/` 시뮬레이션용). */
+  execCwd?: string;
+}
+
 /**
  * Antigravity 사람 게이트 훅(`.agents/hooks/human-gates-agy.mjs`)을 실제 프로세스로 실행한다.
  *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
  * @param commandLine `run_command`의 `CommandLine` 인자 값
- * @param rawStdin 원문 stdin을 직접 주입할 때 사용 (파싱 실패 `force_ask` 시험용)
+ * @param rawStdinOrOpts 원문 stdin 문자열 또는 `lastUserInput`·`execCwd`를 담은 옵션 객체
  */
 export function runAgyHumanGateHook(
   repo: string,
   commandLine: string,
-  rawStdin?: string,
+  rawStdinOrOpts?: string | AgyHumanGateOptions,
 ): RunResult {
-  const payload = {
+  const opts: AgyHumanGateOptions =
+    typeof rawStdinOrOpts === 'string' ? { rawStdin: rawStdinOrOpts } : (rawStdinOrOpts ?? {});
+  const payload: Record<string, unknown> = {
     toolCall: {
       name: 'run_command',
       args: { CommandLine: commandLine },
     },
     workspacePaths: [repo],
   };
+  if (opts.lastUserInput !== undefined) {
+    payload.lastUserInput = opts.lastUserInput;
+  }
   const r = spawnSync(process.execPath, [AGY_HUMAN_GATE_HOOK], {
-    cwd: repo,
+    cwd: opts.execCwd ?? repo,
     encoding: 'utf8',
-    input: rawStdin ?? JSON.stringify(payload),
+    input: opts.rawStdin ?? JSON.stringify(payload),
     env: envFor(repo),
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
