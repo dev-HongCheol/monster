@@ -25,3 +25,15 @@
 5. **[P3] 오류 메시지 정확성, OS별 종료 주석, `git` `cwd`, 문서 표현 다듬기** — `.claude/lib/gbrain-sync.mjs`, `docs/development/spec/ops-gbrain.md`
    - 근거: `ETIMEDOUT`에도 `(bun 확인 필요)`가 고정 출력됐고, `err?.code` 방어·Windows `TerminateProcess` 차이 주석·`defaultGetHeadSha` 저장소 `cwd` 지정·`ops-gbrain.md`의 `/mcp` 재연결 표현·`docs-writing-style.md` 조사 표현을 다듬을 필요가 있었다.
    - 상태: 수정됨 — `code === 'ENOENT'`에만 `(bun 확인 필요)`를 붙이고, `err?.code`·저장소 `cwd`·OS별 주석·`ops-gbrain.md` 문구·한국어 표현을 모두 반영했다.
+
+## 재리뷰 (2차, 커밋 `ad58091`)
+
+- **판정:** 수정 필요 (`CHANGES_REQUESTED`) — 1차 지적 5건 모두 해결 확인, 신규 2건 발견.
+
+1. **[P2] `isDirectExecution()`이 `fs.realpathSync.native` `EPERM` 시 예외를 삼켜 무출력 `exit 0`으로 조용히 누락됨(fail-open)** — `.claude/lib/gbrain-sync.mjs`
+   - 근거: Windows 샌드박스 등 `realpathSync.native`가 `EPERM`을 내는 제한 환경에서 CLI 실행이 오류 없이 종료 코드 `0`으로 끝나 색인 갱신 성공으로 오인할 위험이 있었다.
+   - 상태: 수정됨 — `path.relative` 1차 비교를 먼저 수행하고 `realpathSync.native` → `realpathSync` 순으로 폴백하며 `-e`/`--eval`/`-p`/`--print`·`argv1 === '-'`를 제외하도록 보강하고 단위 테스트를 추가했다.
+
+2. **[P3] `extractSourceStatusLine` 접두사 충돌 경계 테스트 보강** — `tests/workflow/AgyWorkflowSandboxAudit.test.ts`
+   - 근거: `monster-2`가 `monster` 앞에 있을 때 공백 경계로 정확히 구분되는지 테스트가 빠져 있었다.
+   - 상태: 수정됨 — `monster-2` 행을 테스트 입력에 추가해 오매칭 방지를 단언했다.

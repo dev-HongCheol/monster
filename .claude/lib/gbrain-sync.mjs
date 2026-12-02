@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 /**
  * `spawnSync` 호환 실행기 시그니처.
@@ -588,18 +588,42 @@ export function syncGbrain(opts = {}) {
 }
 
 /**
- * 현재 모듈이 CLI로 직접 실행되었는지 심볼릭 링크·Windows 경로를 정규화해 판별한다.
+ * 현재 모듈이 CLI로 직접 실행되었는지 판별한다.
+ * `path.relative`로 1차 비교해 Windows 샌드박스 등 `realpathSync.native`가 `EPERM`을 내는
+ * 제한 환경에서 무출력 `exit 0`으로 조용히 누락(fail-open)되는 것을 막고, 경로 표현이 다를 때만
+ * 심볼릭 링크 실경로를 해석한다.
+ *
+ * @param {{
+ *   argv1?: string;
+ *   execArgv?: string[];
+ *   selfPath?: string;
+ *   realpathNative?: (p: string) => string;
+ *   realpath?: (p: string) => string;
+ * }} [opts]
  * @returns {boolean}
  */
-function isDirectExecution() {
-  if (!process.argv[1]) return false;
-  try {
-    const entryReal = fs.realpathSync.native(path.resolve(process.argv[1]));
-    const selfReal = fs.realpathSync.native(fileURLToPath(import.meta.url));
-    return pathToFileURL(entryReal).href === pathToFileURL(selfReal).href;
-  } catch {
+export function isDirectExecution(opts = {}) {
+  const entryArg = opts.argv1 ?? process.argv[1];
+  const execArgv = opts.execArgv ?? process.execArgv;
+  if (!entryArg || entryArg === '-') return false;
+  if (execArgv.some((arg) => /^(?:--(?:eval|print)(?:=|$)|-[ep]+$)/.test(arg))) {
     return false;
   }
+  const entryPath = path.resolve(entryArg);
+  const selfPath = opts.selfPath ?? fileURLToPath(import.meta.url);
+  if (path.relative(selfPath, entryPath) === '') return true;
+  const resolvers = [
+    opts.realpathNative ?? fs.realpathSync.native,
+    opts.realpath ?? fs.realpathSync,
+  ];
+  for (const resolveReal of resolvers) {
+    try {
+      return path.relative(resolveReal(selfPath), resolveReal(entryPath)) === '';
+    } catch {
+      // 제한 환경에서 native realpath가 EPERM/ENOTSUP을 낼 수 있어 다음 해석기로 폴백한다.
+    }
+  }
+  return false;
 }
 
 if (isDirectExecution()) {

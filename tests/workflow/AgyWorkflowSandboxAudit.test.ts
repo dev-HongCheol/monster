@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   extractLockPid,
   extractSourceStatusLine,
+  isDirectExecution,
   parseCliArgs,
   resolveBunBin,
   stopGbrainServe,
@@ -324,11 +325,13 @@ describe('summarizeSyncOutput & extractSourceStatusLine — 출력 압축 및 �
       'SOURCES — health',
       '  SOURCE                LAG       EMBED    BACKFILL   FAILS   QUEUE      PAGES  LAST SYNC',
       '  default               never     100%     idle       0       0              0  never',
+      '  monster-2             10s       100%     idle       0       0             12  2026-12-02 09:30:00',
       '  monster               36s       100%     idle       0       0            530  2026-12-02 09:38:13',
     ].join('\n');
 
     const line = extractSourceStatusLine('monster', raw);
     expect(line).toContain('monster');
+    expect(line).not.toContain('monster-2');
     expect(line).toContain('530');
     expect(line).toContain('100%');
 
@@ -555,6 +558,50 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
     });
     expect(retryExhausted.exitCode).toBe(1);
     expect(retryExhausted.stderr).toContain('9268');
+  });
+});
+
+describe('isDirectExecution — CLI 직접 실행 판별 및 EPERM 폴백', () => {
+  const scriptPath = path.join(ROOT, '.claude', 'lib', 'gbrain-sync.mjs');
+
+  it('경로가 직접 일치하면 realpathSync.native가 EPERM이어도 true를 반환한다', () => {
+    const throwingRealpath = () => {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+    };
+    expect(
+      isDirectExecution({
+        argv1: scriptPath,
+        execArgv: [],
+        selfPath: scriptPath,
+        realpathNative: throwingRealpath,
+        realpath: throwingRealpath,
+      }),
+    ).toBe(true);
+  });
+
+  it('심볼릭 링크 경로에서 realpathNative가 실패해도 realpath 폴백으로 일치시킨다', () => {
+    const linkPath = path.join(ROOT, '.claude', 'lib', 'gbrain-sync-link.mjs');
+    expect(
+      isDirectExecution({
+        argv1: linkPath,
+        execArgv: [],
+        selfPath: scriptPath,
+        realpathNative: () => {
+          throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+        },
+        realpath: () => scriptPath,
+      }),
+    ).toBe(true);
+  });
+
+  it('-e/--eval/-p/--print 실행이나 argv1="-"는 false를 반환한다', () => {
+    expect(
+      isDirectExecution({ argv1: scriptPath, execArgv: ['-e', '1'], selfPath: scriptPath }),
+    ).toBe(false);
+    expect(
+      isDirectExecution({ argv1: scriptPath, execArgv: ['--eval=1'], selfPath: scriptPath }),
+    ).toBe(false);
+    expect(isDirectExecution({ argv1: '-', execArgv: [], selfPath: scriptPath })).toBe(false);
   });
 });
 
