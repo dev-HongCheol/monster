@@ -295,7 +295,7 @@ bun src/cli.ts code-refs <심볼명>                   # 그 심볼을 쓰는 �
 node .claude/lib/gbrain-sync.mjs
 ```
 
-`gbrain serve`를 중지한 이력이 있으면 마지막 줄에 재연결 안내가 출력된다. 다른 세션에서 gbrain MCP를 사용 중이라면 `/mcp`로 다시 연결한다.
+`gbrain serve`를 중지한 이력이 있으면 마지막 줄에 재연결 안내가 출력된다. gbrain MCP를 사용 중인 세션에서는 `/mcp`로 다시 연결한다.
 
 #### 수동 절차 (원리·폴백)
 

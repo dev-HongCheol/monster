@@ -6,6 +6,7 @@ import {
   extractLockPid,
   extractSourceStatusLine,
   parseCliArgs,
+  resolveBunBin,
   stopGbrainServe,
   summarizeSyncOutput,
   syncGbrain,
@@ -14,6 +15,65 @@ import {
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
+
+describe('resolveBunBin — Windows·POSIX bun 실행 파일 경로 해석', () => {
+  it('Windows에서 PATH의 bun.exe를 최우선으로 찾는다', () => {
+    const existing = new Set(['C:\\Tools\\bun\\bun.exe']);
+    const bin = resolveBunBin({
+      homeDir: 'C:\\Users\\tester',
+      envPath: 'C:\\Windows\\System32;C:\\Tools\\bun',
+      platform: 'win32',
+      existsSync: (p: string) => existing.has(p),
+    });
+    expect(bin).toBe('C:\\Tools\\bun\\bun.exe');
+  });
+
+  it('Windows npm 설치 환경(bun.cmd만 존재)에서 인접 node_modules/bun/bin/bun.exe를 찾는다', () => {
+    const existing = new Set([
+      'C:\\Users\\tester\\AppData\\Roaming\\npm\\bun.cmd',
+      'C:\\Users\\tester\\AppData\\Roaming\\npm\\node_modules\\bun\\bin\\bun.exe',
+    ]);
+    const bin = resolveBunBin({
+      homeDir: 'C:\\Users\\tester',
+      envPath: '"C:\\Users\\tester\\AppData\\Roaming\\npm"',
+      platform: 'win32',
+      existsSync: (p: string) => existing.has(p),
+    });
+    expect(bin).toBe('C:\\Users\\tester\\AppData\\Roaming\\npm\\node_modules\\bun\\bin\\bun.exe');
+  });
+
+  it('Windows에서 PATH에 없으면 ~/.bun/bin/bun.exe로 폴백한다', () => {
+    const existing = new Set(['C:\\Users\\tester\\.bun\\bin\\bun.exe']);
+    const bin = resolveBunBin({
+      homeDir: 'C:\\Users\\tester',
+      envPath: 'C:\\Windows\\System32',
+      platform: 'win32',
+      existsSync: (p: string) => existing.has(p),
+    });
+    expect(bin).toBe('C:\\Users\\tester\\.bun\\bin\\bun.exe');
+  });
+
+  it('POSIX에서 PATH 또는 ~/.bun/bin/bun을 찾고, 없으면 bun을 반환한다', () => {
+    const existing = new Set(['/Users/tester/.bun/bin/bun']);
+    expect(
+      resolveBunBin({
+        homeDir: '/Users/tester',
+        envPath: '/usr/bin:/usr/local/bin',
+        platform: 'darwin',
+        existsSync: (p: string) => existing.has(p),
+      }),
+    ).toBe('/Users/tester/.bun/bin/bun');
+
+    expect(
+      resolveBunBin({
+        homeDir: '/Users/tester',
+        envPath: '/usr/bin',
+        platform: 'darwin',
+        existsSync: () => false,
+      }),
+    ).toBe('bun');
+  });
+});
 
 describe('extractLockPid — gbrain serve 잠금 메시지 파싱', () => {
   it('표준 gbrain serve MCP 잠금 메시지에서 PID를 추출한다', () => {
@@ -53,6 +113,9 @@ describe('validateSourceName & parseCliArgs — 입력 검증', () => {
 
   it.each([
     '',
+    '-monster',
+    '--help',
+    '--strategy',
     'mon ster',
     'monster;rm -rf /',
     '../monster',
@@ -99,8 +162,7 @@ describe('stopGbrainServe — 안전한 PID 종료 및 락 교차 검증', () =>
         return;
       }
       if (sig === 0 && !alive) {
-        const err = Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
-        throw err;
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
       }
     };
 
@@ -116,18 +178,22 @@ describe('stopGbrainServe — 안전한 PID 종료 및 락 교차 검증', () =>
     expect(signals).not.toContain('SIGKILL');
   });
 
-  it('SIGTERM 뒤에도 살아 있으면 SIGKILL로 폴백한다', () => {
-    let alive = true;
+  it('SIGTERM 뒤에도 살아 있으면 SIGKILL로 폴백하고 마지막 틱 종료까지 정상 감지한다', () => {
+    let sigkillPolls = 0;
+    let sigkillSent = false;
     const signals: Array<NodeJS.Signals | 0> = [];
     const kill = (_pid: number, sig: NodeJS.Signals | 0) => {
       signals.push(sig);
       if (sig === 'SIGKILL') {
-        alive = false;
+        sigkillSent = true;
         return;
       }
-      if (sig === 0 && !alive) {
-        const err = Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
-        throw err;
+      if (sig === 0 && sigkillSent) {
+        sigkillPolls++;
+        // 10번째 sleep(100) 직후인 11번째 확인에서 종료됨을 시뮬레이션
+        if (sigkillPolls === 11) {
+          throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+        }
       }
     };
 
@@ -187,30 +253,43 @@ describe('stopGbrainServe — 안전한 PID 종료 및 락 교차 검증', () =>
     expect(kill).not.toHaveBeenCalled();
   });
 
-  it('락 파일 JSON의 PID가 다르거나 subcommand가 serve가 아니면 종료를 거부한다', () => {
+  it('락 파일(JSON·단순 숫자 PID·손상 JSON) 검증 실패 시 종료를 거부한다', () => {
     const kill = vi.fn();
-    const mismatch = stopGbrainServe(9268, {
-      kill,
-      sleep: () => {},
-      readLock: () => JSON.stringify({ pid: 7777, subcommand: 'serve' }),
-      selfPid: 1000,
-      parentPid: 999,
-    });
-    expect(mismatch.ok).toBe(false);
-
-    const wrongSub = stopGbrainServe(9268, {
-      kill,
-      sleep: () => {},
-      readLock: () => JSON.stringify({ pid: 9268, subcommand: 'sync' }),
-      selfPid: 1000,
-      parentPid: 999,
-    });
-    expect(wrongSub.ok).toBe(false);
+    const cases = [
+      JSON.stringify({ pid: 7777, subcommand: 'serve' }),
+      JSON.stringify({ pid: 9268, subcommand: 'sync' }),
+      '7777\n',
+      '{broken json',
+    ];
+    for (const lockRaw of cases) {
+      const res = stopGbrainServe(9268, {
+        kill,
+        sleep: () => {},
+        readLock: () => lockRaw,
+        selfPid: 1000,
+        parentPid: 999,
+      });
+      expect(res.ok).toBe(false);
+    }
     expect(kill).not.toHaveBeenCalled();
+  });
+
+  it('단순 숫자 PID 락 파일이 일치하면 정상 종료한다', () => {
+    const kill = (_pid: number, sig: NodeJS.Signals | 0) => {
+      if (sig === 0) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+    };
+    const res = stopGbrainServe(9268, {
+      kill,
+      sleep: () => {},
+      readLock: () => '9268\n',
+      selfPid: 1000,
+      parentPid: 999,
+    });
+    expect(res).toEqual({ ok: true, signal: 'SIGTERM' });
   });
 });
 
-describe('summarizeSyncOutput & extractSourceStatusLine — 출력 압축', () => {
+describe('summarizeSyncOutput & extractSourceStatusLine — 출력 압축 및 폴백', () => {
   it('진행률과 content-sanity 경고가 섞인 sync 출력을 1줄로 요약한다', () => {
     const raw = [
       '[import.files] 1/311 (0%) imported=1 skipped=0 errors=0',
@@ -232,7 +311,15 @@ describe('summarizeSyncOutput & extractSourceStatusLine — 출력 압축', () =
     expect(line).not.toContain('content-sanity');
   });
 
-  it('sources status 출력에서 대상 소스 행만 추출한다', () => {
+  it('sync 출력 포맷이 바뀌면 마지막 비어 있지 않은 2줄로 폴백하고, 빈 출력은 done을 반환한다', () => {
+    const custom = 'line one\nline two\nfinal summary line\n\n';
+    expect(summarizeSyncOutput('code', custom)).toBe(
+      '[gbrain-sync] code: line two | final summary line',
+    );
+    expect(summarizeSyncOutput('code', '   \n\n  ')).toBe('[gbrain-sync] code: done');
+  });
+
+  it('sources status 출력에서 대상 소스 행만 추출하고, 특수문자·미일치 시 안전하게 처리한다', () => {
     const raw = [
       'SOURCES — health',
       '  SOURCE                LAG       EMBED    BACKFILL   FAILS   QUEUE      PAGES  LAST SYNC',
@@ -244,6 +331,11 @@ describe('summarizeSyncOutput & extractSourceStatusLine — 출력 압축', () =
     expect(line).toContain('monster');
     expect(line).toContain('530');
     expect(line).toContain('100%');
+
+    // 정규식 메타문자가 들어와도 예외나 오매칭 없이 null을 반환한다.
+    expect(extractSourceStatusLine('.*', raw)).toBeNull();
+    expect(extractSourceStatusLine('[monster', raw)).toBeNull();
+    expect(extractSourceStatusLine('missing_source', raw)).toBeNull();
   });
 });
 
@@ -265,18 +357,20 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
     const res = syncGbrain({
       dryRun: true,
       homeDir: '/fake/home',
+      bunBin: '/usr/bin/bun',
       existsSync: () => true,
       spawn,
     });
     expect(res.exitCode).toBe(0);
     expect(res.stdout).toContain('dry-run');
+    expect(res.stdout).toContain('/usr/bin/bun');
     expect(spawn).not.toHaveBeenCalled();
   });
 
-  it('정상 경로에서 shell:false로 문서 → 코드 → status 3단계를 호출하고 요약 출력한다', () => {
-    const calls: Array<{ cmd: string; args: string[]; shell: unknown }> = [];
-    const spawn = (cmd: string, args: string[], opts: { shell?: boolean }) => {
-      calls.push({ cmd, args, shell: opts.shell });
+  it('정상 경로에서 shell:false·gbrain cwd로 문서 → 코드 → status 3단계를 호출하고 요약 출력한다', () => {
+    const calls: Array<{ cmd: string; args: string[]; shell: unknown; cwd?: string }> = [];
+    const spawn = (cmd: string, args: string[], opts: { shell?: boolean; cwd?: string }) => {
+      calls.push({ cmd, args, shell: opts.shell, cwd: opts.cwd });
       if (args.includes('status')) {
         return {
           status: 0,
@@ -302,6 +396,7 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
 
     const res = syncGbrain({
       homeDir: '/fake/home',
+      bunBin: '/fake/bun.exe',
       existsSync: () => true,
       spawn,
       getHeadSha: () => '27b39ea',
@@ -310,8 +405,9 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
     expect(res.exitCode).toBe(0);
     expect(calls).toHaveLength(3);
     for (const c of calls) {
-      expect(c.cmd).toBe('bun');
+      expect(c.cmd).toBe('/fake/bun.exe');
       expect(c.shell).toBe(false);
+      expect(c.cwd).toBe(path.join('/fake/home', 'gbrain'));
     }
     expect(calls[0].args).toContain('--full');
     expect(calls[0].args).not.toContain('code');
@@ -381,6 +477,7 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
 
     const res = syncGbrain({
       homeDir: '/fake/home',
+      bunBin: '/fake/bun',
       existsSync: () => true,
       spawn,
       kill,
@@ -395,9 +492,13 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
     expect(res.stdout).toContain('/mcp');
   });
 
-  it('비잠금 오류나 bun ENOENT, 재시도 초과 시 비0으로 실패한다(fail-closed)', () => {
+  it('비잠금 오류·bun ENOENT·ETIMEDOUT·재시도 초과·선두 하이픈 소스는 비0으로 실패한다', () => {
+    const badSource = syncGbrain({ source: '--help' });
+    expect(badSource.exitCode).toBe(1);
+
     const enoent = syncGbrain({
       homeDir: '/fake/home',
+      bunBin: 'bun',
       existsSync: () => true,
       spawn: () => ({
         status: null,
@@ -407,10 +508,25 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
       }),
     });
     expect(enoent.exitCode).toBe(1);
-    expect(enoent.stderr).toContain('bun');
+    expect(enoent.stderr).toContain('bun 설치·경로 확인 필요');
+
+    const timeoutErr = syncGbrain({
+      homeDir: '/fake/home',
+      bunBin: 'bun',
+      existsSync: () => true,
+      spawn: () => ({
+        status: null,
+        stdout: '',
+        stderr: '',
+        error: Object.assign(new Error('spawnSync ETIMEDOUT'), { code: 'ETIMEDOUT' }),
+      }),
+    });
+    expect(timeoutErr.exitCode).toBe(1);
+    expect(timeoutErr.stderr).not.toContain('bun 설치·경로 확인 필요');
 
     const ollamaErr = syncGbrain({
       homeDir: '/fake/home',
+      bunBin: 'bun',
       existsSync: () => true,
       spawn: () => ({
         status: 1,
@@ -423,6 +539,7 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
 
     const retryExhausted = syncGbrain({
       homeDir: '/fake/home',
+      bunBin: 'bun',
       existsSync: () => true,
       spawn: () => ({
         status: 1,
@@ -442,10 +559,13 @@ describe('syncGbrain — 통합 흐름 및 fail-closed', () => {
 });
 
 describe('GEMINI.md 샌드박스 라우팅 및 gbrain-sync 정합', () => {
-  it('GEMINI.md에 샌드박스 라우팅 규칙과 gbrain-sync.mjs 안내가 들어 있다', () => {
-    const content = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
-    expect(content).toContain('BypassSandbox: true');
-    expect(content).toContain('node .claude/workflow.mjs');
-    expect(content).toContain('node .claude/lib/gbrain-sync.mjs');
+  it('GEMINI.md에 샌드박스 라우팅 규칙과 gbrain-sync.mjs 안내가 들어 있고 24,000B 상한 이내다', () => {
+    const gemini = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
+    const claude = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8');
+    expect(gemini).toContain('BypassSandbox: true');
+    expect(gemini).toContain('node .claude/workflow.mjs');
+    expect(gemini).toContain('node .claude/lib/gbrain-sync.mjs');
+    const expanded = gemini.replace(/@\[[^\]]*\]\(CLAUDE\.md\)/, claude);
+    expect(Buffer.byteLength(expanded, 'utf8')).toBeLessThanOrEqual(24_000);
   });
 });
