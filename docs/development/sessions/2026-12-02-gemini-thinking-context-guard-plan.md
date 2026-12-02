@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-02
 - **브랜치:** `feat/gemini-thinking-context-guard`
-- **상태:** 계획
+- **상태:** 완료
 - **정본:** 없음 — Antigravity `PreInvocation` 훅(`.agents/hooks/thinking-gate-agy.mjs`)을 추가해 워크플로우 단계별 최소 생각 레벨 차단·안내와 컨텍스트 25%·30%·35% 감시를 구현한다. 운영 정본 3종(`ops-environment.md`, `ops-skill-routing.md`, `ops-gbrain.md`) 갱신은 후속 PR 1c(`feat/wf-reviewer-and-ops`)에서 일괄 반영한다.
 
 ---
