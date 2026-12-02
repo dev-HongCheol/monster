@@ -485,25 +485,23 @@ function collectExecutableCommands(commandLine, depth = 0) {
 }
 
 /**
- * 셸 명령에서 실제 실행되는 모든 워크플로우 사람 게이트 커맨드(`start`·`approve-plan`·`approve-pr`·`rework`)를
- * 등장 순서대로 중복 없이 추출한다.
- * 복수 게이트가 체이닝된 경우(`pnpm wf start demo && pnpm wf approve-pr`) 뒤따른 미승인 커맨드까지 빠짐없이
- * 검사하기 위해 단일 값이 아닌 목록을 반환한다.
+ * 셸 명령에서 실제 실행되는 모든 `wf` 서브커맨드(`start`·`ready-impl`·`status` 등)를
+ * 소문자로 정규화해 등장 순서대로 중복 없이 추출한다.
+ * 커밋 메시지 문자열이나 일반 인자 안의 언급은 제외하며, 체이닝·서브셸·셸 래퍼 안의 명령도 수집한다.
  *
  * @param {string} commandLine
- * @returns {GateCommand[]}
+ * @returns {string[]}
  */
-export function extractWorkflowGateCommands(commandLine) {
+export function extractWorkflowSubcommands(commandLine) {
   const commands = collectExecutableCommands(commandLine);
-  /** @type {GateCommand[]} */
+  /** @type {string[]} */
   const found = [];
 
   /** @param {string | undefined} sub */
-  const addIfGate = (sub) => {
+  const addSub = (sub) => {
     const normalized = sub?.toLowerCase();
-    if (normalized && GATE_COMMANDS.has(normalized)) {
-      const typed = /** @type {GateCommand} */ (normalized);
-      if (!found.includes(typed)) found.push(typed);
+    if (normalized && !found.includes(normalized)) {
+      found.push(normalized);
     }
   };
 
@@ -525,7 +523,7 @@ export function extractWorkflowGateCommands(commandLine) {
       if (tokens[idx]?.toLowerCase() === 'wf') {
         idx++;
         if (tokens[idx] === '--') idx++;
-        addIfGate(tokens[idx]);
+        addSub(tokens[idx]);
       }
       continue;
     }
@@ -536,7 +534,7 @@ export function extractWorkflowGateCommands(commandLine) {
         if (!isWorkflowScript(tokens[idx])) continue;
         let subIdx = idx + 1;
         if (tokens[subIdx] === '--') subIdx++;
-        addIfGate(tokens[subIdx]);
+        addSub(tokens[subIdx]);
       }
       continue;
     }
@@ -544,11 +542,26 @@ export function extractWorkflowGateCommands(commandLine) {
     if (isWorkflowScript(tokens[0])) {
       let idx = 1;
       if (tokens[idx] === '--') idx++;
-      addIfGate(tokens[idx]);
+      addSub(tokens[idx]);
     }
   }
 
   return found;
+}
+
+/**
+ * 셸 명령에서 실제 실행되는 모든 워크플로우 사람 게이트 커맨드(`start`·`approve-plan`·`approve-pr`·`rework`)를
+ * 등장 순서대로 중복 없이 추출한다.
+ * 복수 게이트가 체이닝된 경우(`pnpm wf start demo && pnpm wf approve-pr`) 뒤따른 미승인 커맨드까지 빠짐없이
+ * 검사하기 위해 단일 값이 아닌 목록을 반환한다.
+ *
+ * @param {string} commandLine
+ * @returns {GateCommand[]}
+ */
+export function extractWorkflowGateCommands(commandLine) {
+  return /** @type {GateCommand[]} */ (
+    extractWorkflowSubcommands(commandLine).filter((sub) => GATE_COMMANDS.has(sub))
+  );
 }
 
 /**
