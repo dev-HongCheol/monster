@@ -33,3 +33,11 @@
 - **2차 gstack-cso 실행 ID:** `1796116476580-c090cc5e02881473`
 - **결과:** No supported findings in the assessed scope. (신규 취약점 0건, `partial` — 호스트 Docker 미설치 동일)
 - **검토 내용:** 1차에서 보고된 3건(`gh` 옵션 삽입 우회, `pnpm`/`node` 값-인자 플래그 우회, Windows 셸 래퍼 비따옴표 다중 토큰 우회)의 수정 코드와 회귀 테스트 10건 추가분에서 신규 취약점·비밀값 노출 없음 확인.
+
+## 차분 재점검 (`7bbc9d5..cc745f8`)
+
+- **기준 커밋:** `7bbc9d5f09c01315afd5a4dd3a75195e682b3ddb`
+- **최종 구현 커밋:** `cc745f88ac53a9533c1d28a022e527505bb4f421`
+- **3차 gstack-cso 실행 ID:** `1796117202529-a2ffa7694e1cae1c`
+- **결과:** No supported findings in the assessed scope. (신규 취약점 0건, `partial` — 호스트 Docker 미설치 동일)
+- **검토 내용:** 1차 독립 코드 리뷰 지적 10건(복수 게이트 전수 검증, 단일 `&`·`(...)`·`{ ...; }` 분리, `beforeKeyword` 인덱스 보정, 리다이렉션·`pnpm exec`·`env`/`command` 프리픽스·`cmd /c<명령>`, `isDirectExecution` 실경로 정규화, `<USER_REQUEST>` 래퍼 검증, `Array.isArray`·최상위 `try/catch`) 수정분과 회귀 테스트 28건 추가분에서 신규 취약점·비밀값 노출 없음 확인.
