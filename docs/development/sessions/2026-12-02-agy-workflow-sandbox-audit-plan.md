@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-02
 - **브랜치:** `feat/agy-workflow-sandbox-audit`
-- **상태:** 계획 중
+- **상태:** 완료
 - **정본:** [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) — gbrain 색인 갱신 절차를 단일 스크립트(`.claude/lib/gbrain-sync.mjs`) 1회 요약 실행으로 통합한다. Antigravity 워크플로우 명령의 샌드박스 라우팅 규칙은 루트 `GEMINI.md` 「Antigravity 환경 보정」에 반영한다.
 
 ---
