@@ -1,8 +1,8 @@
 # Antigravity 워크플로우 샌드박스 라우팅 및 gbrain 일괄 동기화 독립 코드 리뷰
 
-- **검토 범위:** `27b39eaf1642e64d6a9d73c8b7d23bc8407d8d6a..10d733e1eba86e67e68bef2b1574daf3e0607fed` (커밋 `51d53ef` · `10d733e`)
+- **검토 범위:** `27b39eaf1642e64d6a9d73c8b7d23bc8407d8d6a..e6716b8` (커밋 `51d53ef` · `10d733e` · `ad58091` · `e6716b8`)
 - **리뷰어:** 독립 읽기 전용 서브에이전트 (Gemini High)
-- **최종 판정:** 수정 중 (`CHANGES_REQUESTED`, 1차 `10d733e`)
+- **최종 판정:** 통과 (`PASS`, 3차 재리뷰 `e6716b8`) · 1차 `10d733e` 및 2차 `ad58091` 수정 필요 후 전건 해결
 
 ## 발견된 이슈 (코드 품질·타입 안전성·실제 버그)
 
@@ -37,3 +37,7 @@
 2. **[P3] `extractSourceStatusLine` 접두사 충돌 경계 테스트 보강** — `tests/workflow/AgyWorkflowSandboxAudit.test.ts`
    - 근거: `monster-2`가 `monster` 앞에 있을 때 공백 경계로 정확히 구분되는지 테스트가 빠져 있었다.
    - 상태: 수정됨 — `monster-2` 행을 테스트 입력에 추가해 오매칭 방지를 단언했다.
+
+## 재리뷰 (3차, 커밋 `e6716b8`)
+
+- **판정:** 통과 (`PASS`) — 2차 지적 2건(`isDirectExecution` EPERM 폴백·`execArgv` 제외 및 `monster-2` 접두사 경계 테스트) 해결 확인, 신규 이슈 없음.

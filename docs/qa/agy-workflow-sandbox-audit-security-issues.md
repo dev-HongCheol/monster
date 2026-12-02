@@ -22,3 +22,9 @@
 - PID 종료 대상은 `gbrain serve (MCP, PID N)` 문구 + `.gbrain-lock` 교차 검증 + `pid > 1 && pid !== selfPid && pid !== parentPid`로 제한.
 - 비밀값·자격증명·토큰 노출 및 외부 네트워크 추가 없음.
 - 호스트 Docker 미설치로 컨테이너 스캐너 미실행(`partial`), `.claude/lib/gbrain-sync.mjs`·`GEMINI.md`는 gstack-cso 기본 정책상 스냅샷 제외되어 수동 정적 보안 감사로 보완함.
+
+## 차분 재점검 (`10d733e..ad58091` · 2차, `ad58091..e6716b8` · 3차)
+
+- **2차 gstack-cso 실행 ID:** `1796210807090-cfabb9ad7e28eb4f` (`10d733e..ad58091`)
+- **3차 gstack-cso 실행 ID:** `1796211259357-1b2fab0525a4e746` (`ad58091..e6716b8`)
+- **결과:** 신규 보안 결함 없음 (`PASS`). `resolveBunBin()`이 `.cmd`/`.bat`가 아닌 실제 `bun.exe`/`bun`만 반환하고 `shell: false`를 유지함을 확인했고, `isDirectExecution()`의 `path.relative` 우선 비교와 `execArgv` 필터링으로 Windows 샌드박스 `EPERM` fail-open 위험이 해소되었음을 확인했다.
