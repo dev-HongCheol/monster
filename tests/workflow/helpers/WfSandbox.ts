@@ -29,6 +29,7 @@ const GATE_HOOK = path.join(ROOT, '.claude', 'hooks', 'gate-scripts.mjs');
 const AGY_GATE_HOOK = path.join(ROOT, '.agents', 'hooks', 'gate-scripts-agy.mjs');
 const AGY_HUMAN_GATE_HOOK = path.join(ROOT, '.agents', 'hooks', 'human-gates-agy.mjs');
 const AGY_SESSION_CHECK_HOOK = path.join(ROOT, '.agents', 'hooks', 'session-check-agy.mjs');
+const AGY_THINKING_GATE_HOOK = path.join(ROOT, '.agents', 'hooks', 'thinking-gate-agy.mjs');
 const FAKE_PNPM_SRC = path.join(ROOT, 'tests', 'workflow', 'fixtures', 'fake-pnpm.mjs');
 
 /** 배달 대상 phase — `done`은 제외한다(문서 여섯 개, phase 일곱 개). */
@@ -724,6 +725,98 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
     },
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/** Antigravity 생각 레벨 · 컨텍스트 감시 훅(`thinking-gate-agy.mjs`) 호출 옵션. */
+export interface AgyThinkingGateOptions {
+  /** 훅 이벤트 이름. 기본 `'PreInvocation'` */
+  hookEventName?: 'PreInvocation' | 'PreToolUse';
+  /** 현재 세션 모델 ID 또는 표시명 (예: `'gemini-4-neon-xhigh'`, `'auto'`). */
+  modelName?: string;
+  /** 대화 ID — 같은 저장소 임시 폴더 안에서 캐시 키로 쓰인다. */
+  conversationId?: string;
+  /** `PreInvocation`의 턴 내 호출 번호 (1이면 새 사용자 턴 시작). */
+  invocationNum?: number;
+  /** `transcript_full.jsonl` 파일 경로. */
+  transcriptPath?: string;
+  /** `PreToolUse` (`run_command`)일 때 검사할 `CommandLine`. */
+  commandLine?: string;
+  /** 원문 stdin을 직접 주입할 때 사용 (JSON 파싱 실패 시험용). */
+  rawStdin?: string;
+  /** 훅 프로세스의 실제 작업 디렉터리 (`.agents/` 시뮬레이션용). */
+  execCwd?: string;
+  /** `hooks.json`과 동일하게 `--event=<eventName>` CLI 인자를 전달할지. 기본 `true` */
+  passCliEvent?: boolean;
+}
+
+/**
+ * 환경변수 객체에서 대소문자 무관하게 `TMP`·`TEMP`·`TMPDIR` 기존 키를 걷어내고 격리 경로로 통일한다.
+ * Windows에서 `Temp`·`Tmp`처럼 혼합 대소문자 키가 남아 `os.tmpdir()` 격리가 흔들리는 문제를 막는다.
+ */
+function envWithIsolatedTmp(baseEnv: NodeJS.ProcessEnv, tmpDir: string): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(baseEnv)) {
+    const upper = k.toUpperCase();
+    if (upper === 'TMP' || upper === 'TEMP' || upper === 'TMPDIR') continue;
+    out[k] = v;
+  }
+  out.TMP = tmpDir;
+  out.TEMP = tmpDir;
+  out.TMPDIR = tmpDir;
+  return out;
+}
+
+/**
+ * Antigravity 생각 레벨 · 컨텍스트 감시 훅(`.agents/hooks/thinking-gate-agy.mjs`)을
+ * 격리된 임시 캐시(`TMP`/`TEMP`/`TMPDIR`) 환경에서 실제 프로세스로 실행한다.
+ *
+ * 같은 `repo`에서 여러 번 호출하면 샌드박스 하위 `tmp-thinking-guard/`를 공유하므로
+ * 중복 배너 억제와 `/compact` 리셋을 실제 파일 캐시로 검증할 수 있고, 장비의 실제
+ * `os.tmpdir()`은 오염되지 않는다.
+ *
+ * @param repo `makeRepo`가 돌려준 임시 저장소 경로
+ * @param opts 이벤트 종류·모델·트랜스크립트·명령줄 주입 옵션
+ */
+export function runAgyThinkingGateHook(
+  repo: string,
+  opts: AgyThinkingGateOptions = {},
+): RunResult & { tmpDir: string } {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error('WfSandbox.runAgyThinkingGateHook: 임시 저장소에서만 실행할 수 있다.');
+  }
+  const tmpDir = path.join(sandbox, 'tmp-thinking-guard');
+  fs.mkdirSync(tmpDir, { recursive: true });
+
+  const eventName = opts.hookEventName ?? 'PreInvocation';
+  const payload: Record<string, unknown> = {
+    hookEventName: eventName,
+    workspacePaths: [repo],
+    cwd: repo,
+  };
+  if (opts.modelName !== undefined) payload.modelName = opts.modelName;
+  if (opts.conversationId !== undefined) payload.conversationId = opts.conversationId;
+  if (opts.invocationNum !== undefined) payload.invocationNum = opts.invocationNum;
+  if (opts.transcriptPath !== undefined) payload.transcriptPath = opts.transcriptPath;
+  if (eventName === 'PreToolUse') {
+    payload.toolCall = {
+      name: 'run_command',
+      args: { CommandLine: opts.commandLine ?? '' },
+    };
+  }
+
+  const args =
+    opts.passCliEvent === false
+      ? [AGY_THINKING_GATE_HOOK]
+      : [AGY_THINKING_GATE_HOOK, `--event=${eventName}`];
+
+  const r = spawnSync(process.execPath, args, {
+    cwd: opts.execCwd ?? repo,
+    encoding: 'utf8',
+    input: opts.rawStdin ?? JSON.stringify(payload),
+    env: envWithIsolatedTmp(envFor(repo), tmpDir),
+  });
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', tmpDir };
 }
 
 /**
