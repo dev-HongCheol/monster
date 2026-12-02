@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-01
 - **브랜치:** `feat/agy-chat-human-gates`
-- **상태:** 계획 중
+- **상태:** 완료
 - **정본:** 없음 — Antigravity 사람 게이트 훅(`.agents/hooks/human-gates-agy.mjs`)의 승인 방식을 `force_ask` 터미널 확인창에서 채팅 키워드 검증(`lastUserInput`)으로 바꾸고, `CLAUDE.md`·`AGENTS.md`에 `기획시작` 진입 절차를 더한다. 운영 정본 3종(`ops-environment.md`, `ops-skill-routing.md`, `ops-gbrain.md`) 갱신은 예정된 PR 1c에서 반영한다.
 
 ---
