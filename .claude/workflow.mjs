@@ -4,12 +4,18 @@
 // 상태 변경은 반드시 이 CLI를 통해서만 일어난다 (hook이 JSON 직접 편집을 차단).
 // 사용: node .claude/workflow.mjs <command> [args]
 
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "./lib/git.mjs";
 import { applicableGates, collectChangeSet, csoBaseUsable } from "./lib/change-set.mjs";
+import {
+  SET_REVIEWER_PHASES,
+  applyReviewerAction,
+  formatReviewerLine,
+  parseSetReviewerArgs,
+} from "./lib/reviewer.mjs";
+import { runCompactVitest } from "./lib/vitest-compact.mjs";
 import {
   applyPatch,
   approvePrDecision,
@@ -279,17 +285,15 @@ function emitStepDoc(phase, { cmd = null, summary = false, transitioned = true }
   return true;
 }
 
-// vitest를 항상 run 모드로 실행한다 (bare vitest = watch 모드 → hang 방지).
-// stdio는 상속해 결과가 그대로 보이게 하고, 예외가 아니라 종료코드로 판단한다.
-// 반환: 0 = 통과, 그 외 = 실패/오류.
+// vitest를 항상 run + `--reporter=dot` 모드로 실행해 출력을 압축한다(bare vitest = watch 모드 → hang 방지).
+// 통과 시 요약 1줄, 실패 시 핵심 오류 최대 40줄과 요약 줄을 출력하며, 실행기 미실행이나 위험 인자는 `null`로
+// 반환해 `ready-impl`·`check-links`가 테스트 실패로 오인하지 않게 한다.
+// 반환: 0 = 통과, null = 실행하지 못함/인자 거부, 그 외 정수 = 테스트 실패.
 function runVitest(extraArgs = [], env = {}) {
-  const r = spawnSync("pnpm", ["exec", "vitest", "run", ...extraArgs], {
-    cwd: ROOT,
-    stdio: "inherit",
-    shell: true, // Windows .cmd 해석
-    env: { ...process.env, ...env },
-  });
-  return r.status;
+  const result = runCompactVitest({ root: ROOT, extraArgs, env });
+  const target = result.stream === "stdout" ? process.stdout : process.stderr;
+  for (const line of result.lines) target.write(`${line}\n`);
+  return result.exitStatus;
 }
 
 // Cocos 규칙: assets/ 아래 모든 파일·디렉터리는 형제 `.meta`(UUID 보관)를 가진다.
@@ -628,11 +632,17 @@ const commands = {
       failWithSteps(`테스트 파일 없음(스킵도 아님): ${toRel(testFilePath(s))}`, "qa-setup");
 
     // RED 게이트: 스킵이 아니면 피처 테스트가 실제로 실패(RED)하는지 검증.
-    // 구현이 없어 실패하는 게 정상적인 TDD 시작점이므로, 통과해 버리면 차단한다.
+    // 구현이 없어 실패하는 게 정상적인 TDD 시작점이므로, 통과하거나 실행기 자체가 못 뜨면 차단한다.
     if (!s.test_skipped) {
       const rel = path.relative(ROOT, testFilePath(s)).split(path.sep).join("/");
       console.log(`\n▶ RED 확인: vitest run ${rel}`);
       const status = runVitest([rel]);
+      if (status === null) {
+        failWithSteps(
+          "vitest를 실행하지 못해 RED를 확인할 수 없습니다. 위 오류를 해결한 뒤 다시 시도하세요.",
+          "qa-setup"
+        );
+      }
       if (status === 0) {
         failWithSteps(
           "테스트가 RED가 아닙니다 (피처 테스트가 통과함). " +
@@ -669,9 +679,28 @@ const commands = {
     resetVerification(s);
     save(s);
     console.log("✓ start-verification → phase=verification");
-    // status와 같은 적용 판정을 함께 보여 status를 따로 칠 필요가 없게 한다(다음 /cso 줄 포함).
+    // status와 같은 적용 판정과 리뷰어를 함께 보여 status를 따로 칠 필요가 없게 한다(다음 /cso 줄 포함).
     const { cs, gates } = changeContext({ quiet: true });
     printGateLines(s, cs, gates);
+    console.log(formatReviewerLine(s));
+  },
+
+  // 코드 리뷰어(gpt|gemini)와 폴백 사유를 상태 파일 최상위 선택 필드에 기록한다(`--clear`로 제거).
+  // `resetVerification`이 지우지 않으므로 planning에서 정한 리뷰어가 verification까지 유지된다.
+  "set-reviewer"(args) {
+    const s = load();
+    if (!SET_REVIEWER_PHASES.has(s.phase)) {
+      fail(`set-reviewer는 ${[...SET_REVIEWER_PHASES].join("·")}에서 친다(phase="${s.phase}").`);
+    }
+    const parsed = parseSetReviewerArgs(args);
+    if (!parsed.ok) fail(parsed.error);
+    applyReviewerAction(s, parsed.action);
+    save(s);
+    console.log(
+      parsed.action.kind === "clear"
+        ? "✓ set-reviewer --clear: 리뷰어 지정을 지웠다"
+        : `✓ set-reviewer: ${formatReviewerLine(s)}`
+    );
   },
 
   // 통합 검사만 다시 돌린다. phase는 바뀌지 않고 기록용 값 셋만 적는다 — 기록용 값은 넘어가는 조건이
@@ -952,7 +981,11 @@ const commands = {
   // 통합 검사가 매 슬라이스 강제로 돌린다. 이 커맨드는 사람이 중간에 확인할 때 쓴다.
   "check-links"() {
     console.log("\n▶ 마크다운 링크·앵커 검사: vitest run tests/logic/DocLinks.test.ts");
-    if (runVitest(["tests/logic/DocLinks.test.ts"]) !== 0) {
+    const status = runVitest(["tests/logic/DocLinks.test.ts"]);
+    if (status === null) {
+      fail("vitest를 실행하지 못해 링크 검사를 수행할 수 없습니다.");
+    }
+    if (status !== 0) {
       fail("깨진 링크가 있습니다 — 위 목록의 `파일:줄 → 대상`을 고치세요.");
     }
     console.log("✓ 깨진 링크 없음");
@@ -1015,6 +1048,7 @@ const commands = {
         : "no (locked)";
     console.log(JSON.stringify(s, null, 2));
     console.log(`\ncode editable: ${editable}`);
+    console.log(formatReviewerLine(s));
     // 이번 변경 집합으로 계산한 적용 판정. 상태 파일은 고치지 않는다. git 저장소가 아니어도 멈추지 않고
     // 원인을 첫 줄에 적는다.
     console.log("");

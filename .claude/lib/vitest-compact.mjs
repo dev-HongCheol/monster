@@ -1,0 +1,331 @@
+// @ts-check
+/**
+ * 단건 Vitest 실행(`.claude/workflow.mjs`의 `ready-impl`·`qaDocClean`·`check-links`)의
+ * 인자 검증·실행·출력 압축 모듈.
+ *
+ * 통합 검사(`.claude/lib/verify.mjs`)는 `--reporter=json --outputFile=<tmp>`를 쓰고,
+ * 시험용 가짜 `pnpm`(`tests/workflow/fixtures/fake-pnpm.mjs`)은 `--outputFile` 유무로
+ * 통합 검사와 단건 검사를 구분한다. 따라서 이 모듈은 `--outputFile`을 쓰지 않고
+ * `--reporter=dot`과 파이프 캡처로 출력을 압축한다.
+ *
+ * 계약: `validateVitestArgs`·`runCompactVitest`에 넘기는 테스트 경로는 반드시
+ * **POSIX `/` 구분자를 쓰는 저장소 상대 경로(`tests/<영역>/.../*.test.ts`)**여야 한다.
+ * Windows 역슬래시(`\`), 드라이브 문자(`:`), `-`로 시작하는 옵션, 셸 메타문자는 모두 차단한다.
+ */
+
+import { spawnSync } from 'node:child_process';
+
+/** 실패 시 출력할 본문+요약 최대 줄 수(`verify.mjs`의 `DETAIL_LINES`와 동일). */
+export const VITEST_DETAIL_LINES = 40;
+
+/**
+ * 허용하는 테스트 파일 경로 패턴.
+ * `tests/` 아래 영역 폴더가 최소 하나 있고 `.test.ts`로 끝나는 POSIX 상대 경로만 통과한다.
+ */
+export const SAFE_TEST_PATH_RE = /^tests\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_.-]+\.test\.ts$/;
+
+/** vitest 출력이 커도 잘리지 않도록 64MiB 버퍼를 둔다(`verify.mjs`와 동일). */
+const MAX_BUFFER = 64 * 1024 * 1024;
+
+const ESC = String.fromCharCode(0x1b);
+const BEL = String.fromCharCode(0x07);
+const ANSI_CSI_RE = new RegExp(`${ESC}\\[[0-9;?]*[ -/]*[@-~]`, 'g');
+const ANSI_OSC_RE = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`, 'g');
+
+const SUMMARY_LINE_RE = /^\s*(Test Files|Tests|Errors|Duration)\s{2,}(.+)$/;
+const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
+const START_AT_RE = /^Start at\s{2,}/;
+const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
+
+/**
+ * @typedef {{ status: number | null, stdout?: string | null, stderr?: string | null, error?: Error }} SpawnResult
+ * @typedef {(cmd: string, args: string[], opts: { cwd: string, encoding: 'utf8', shell: boolean, maxBuffer: number, env: NodeJS.ProcessEnv }) => SpawnResult} CompactSpawn
+ * @typedef {{ exitStatus: number | null, notRun: boolean, stream: 'stdout' | 'stderr', lines: string[] }} CompactVitestResult
+ */
+
+const DEFAULT_SPAWN = /** @type {CompactSpawn} */ (/** @type {unknown} */ (spawnSync));
+
+/**
+ * ANSI CSI·OSC 이스케이프 시퀀스를 걷어내고 줄바꿈을 LF(`\n`)로 통일한다.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+export function stripAnsi(text) {
+  return String(text ?? '')
+    .replace(ANSI_OSC_RE, '')
+    .replace(ANSI_CSI_RE, '')
+    .replace(/\r\n?/g, '\n');
+}
+
+/**
+ * 단건 Vitest 인자가 안전한 POSIX 테스트 파일 경로 목록인지 검증한다.
+ * `shell: true` 호출 전에 경로 순회(`..`), Windows `\`, 드라이브 `:`, 임의 플래그(`--config` 등),
+ * 셸 메타문자를 한 번에 차단한다.
+ *
+ * @param {string[]} extraArgs
+ * @returns {{ ok: true } | { ok: false, invalidArg: string | null, reason: string }}
+ */
+export function validateVitestArgs(extraArgs) {
+  if (!Array.isArray(extraArgs) || extraArgs.length === 0) {
+    return { ok: false, invalidArg: null, reason: '실행할 테스트 파일 경로가 비어 있다.' };
+  }
+  for (const arg of extraArgs) {
+    if (typeof arg !== 'string' || !SAFE_TEST_PATH_RE.test(arg)) {
+      return {
+        ok: false,
+        invalidArg: typeof arg === 'string' ? arg : String(arg),
+        reason: `허용되지 않는 테스트 경로다(POSIX 상대 경로 tests/<영역>/.../*.test.ts만 가능): ${String(arg)}`,
+      };
+    }
+    const segments = arg.split('/');
+    if (segments.some((s) => s === '' || s === '.' || s === '..')) {
+      return {
+        ok: false,
+        invalidArg: arg,
+        reason: `경로 순회 또는 빈 경로 구간은 허용되지 않는다: ${arg}`,
+      };
+    }
+  }
+  return { ok: true };
+}
+
+/**
+ * `pnpm`에 넘길 인자 배열을 만든다. 항상 `--reporter=dot`을 고정 삽입한다.
+ *
+ * @param {string[]} extraArgs
+ * @returns {string[]}
+ */
+export function buildVitestArgs(extraArgs) {
+  return ['exec', 'vitest', 'run', '--reporter=dot', ...extraArgs];
+}
+
+/**
+ * 실패 시 사용자가 직접 다시 실행할 명령 안내를 만든다.
+ * `WF_QA_DOC`이 주어졌으면 함께 표시해 `describe.runIf(WF_QA_DOC)`가 건너뛰어지는 실수를 막는다.
+ *
+ * @param {string[]} extraArgs
+ * @param {Record<string, string | undefined>} [env]
+ * @returns {string}
+ */
+function buildRerunCommand(extraArgs, env) {
+  const base = `pnpm exec vitest run ${extraArgs.join(' ')} --reporter=dot`.trim();
+  const qaDoc = env?.WF_QA_DOC;
+  return qaDoc ? `WF_QA_DOC=${qaDoc} ${base}` : base;
+}
+
+/**
+ * `stdout`에서 Vitest dot 리포터의 진행 점 전용 줄인지 판별한다.
+ * `stderr`에는 호출하지 않아 diff의 `- x`, `---` 같은 본문 줄을 건드리지 않는다.
+ *
+ * @param {string} trimmed
+ * @returns {boolean}
+ */
+function isStdoutDotLine(trimmed) {
+  if (!/[.·×✓✔]/.test(trimmed)) return false;
+  return /^[.·×✓✔\s]+$/.test(trimmed) || /^[.·×✓✔x-]+$/.test(trimmed);
+}
+
+/**
+ * 요약 줄(`Test Files`, `Tests`, `Errors`, `Duration`)을 추출한다.
+ *
+ * @param {string} line
+ * @returns {{ key: string, value: string } | null}
+ */
+function parseSummaryLine(line) {
+  const m = SUMMARY_LINE_RE.exec(line);
+  if (!m) return null;
+  return { key: m[1], value: m[2].trim() };
+}
+
+/**
+ * 실행기 자체의 실행 실패(`ENOENT`·`ENOBUFS`·셸 미발견·시그널 중단)를 판정한다.
+ *
+ * @param {{ status: number | null, stdout: string, stderr: string, error?: Error }} r
+ * @param {string} rerun
+ * @returns {string | null}
+ */
+function detectNotRunReason(r, rerun) {
+  const code = /** @type {{ code?: string } | undefined} */ (r.error)?.code;
+  const firstErr = r.stderr.split('\n')[0]?.trim() ?? '';
+  const noShell = !r.error && r.stdout.trim() === '' && (r.status === 9009 || r.status === 127);
+
+  if (code === 'ENOENT' || noShell) {
+    const tail = firstErr ? `: ${firstErr}` : '';
+    return `실행기 \`vitest\`를 실행할 수 없다(\`pnpm\` 경로 확인)${tail}`;
+  }
+  if (code === 'ENOBUFS') {
+    return `출력이 너무 커서 잘렸다 — \`${rerun}\`으로 직접 확인한다`;
+  }
+  if (r.error) {
+    return `실행기 \`vitest\` 실행 오류: ${r.error.message}`;
+  }
+  if (r.status === null) {
+    return `실행기 \`vitest\`가 종료 코드 없이 중단되었다 — \`${rerun}\`으로 직접 확인한다`;
+  }
+  return null;
+}
+
+/**
+ * Vitest 실행 결과를 압축된 출력 줄과 종료 상태로 정리한다.
+ *
+ * @param {{
+ *   status: number | null,
+ *   stdout?: string | null,
+ *   stderr?: string | null,
+ *   error?: Error,
+ *   extraArgs: string[],
+ *   env?: Record<string, string | undefined>,
+ *   maxLines?: number,
+ * }} input
+ * @returns {CompactVitestResult}
+ */
+export function formatCompactVitest({
+  status,
+  stdout = '',
+  stderr = '',
+  error,
+  extraArgs,
+  env,
+  maxLines = VITEST_DETAIL_LINES,
+}) {
+  const cleanStdout = stripAnsi(stdout ?? '');
+  const cleanStderr = stripAnsi(stderr ?? '');
+  const rerun = buildRerunCommand(extraArgs, env);
+
+  const notRunReason = detectNotRunReason(
+    { status, stdout: cleanStdout, stderr: cleanStderr, error },
+    rerun,
+  );
+  if (notRunReason !== null) {
+    return {
+      exitStatus: null,
+      notRun: true,
+      stream: 'stderr',
+      lines: [`✗ ${notRunReason}`, `  다시 돌려 보기: ${rerun}`],
+    };
+  }
+
+  const stdoutLines = cleanStdout.split('\n');
+  const stderrLines = cleanStderr.split('\n');
+
+  if (status === 0) {
+    /** @type {string[]} */
+    const parts = [];
+    for (const raw of stdoutLines) {
+      const s = parseSummaryLine(raw);
+      if (!s) continue;
+      if (s.key === 'Test Files' || s.key === 'Tests') {
+        parts.push(`${s.key} ${s.value}`);
+      } else if (s.key === 'Duration') {
+        const shortDur = s.value.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        parts.push(`Duration ${shortDur}`);
+      }
+    }
+    return {
+      exitStatus: 0,
+      notRun: false,
+      stream: 'stdout',
+      lines: parts.length > 0 ? [`  vitest: 통과 · ${parts.join(' · ')}`] : [],
+    };
+  }
+
+  // 실패 시 Vitest 3.x `--reporter=dot`은 FAIL·단언 본문을 stderr로, 요약을 stdout으로 보낸다.
+  // 따라서 stderr 본문을 먼저 두고 stdout의 잔여 비노이즈 줄을 뒤에 붙인다.
+  /** @type {string[]} */
+  const stderrBody = [];
+  for (const raw of stderrLines) {
+    const trimmed = raw.trim();
+    if (trimmed === '' || UNICODE_RULE_RE.test(trimmed)) continue;
+    stderrBody.push(raw.trimEnd());
+  }
+
+  /** @type {string[]} */
+  const tailSummary = [];
+  /** @type {string[]} */
+  const stdoutBody = [];
+  for (const raw of stdoutLines) {
+    const trimmed = raw.trim();
+    if (trimmed === '') continue;
+    if (parseSummaryLine(raw)) {
+      tailSummary.push(raw.trimEnd());
+      continue;
+    }
+    if (
+      RUN_BANNER_RE.test(trimmed) ||
+      START_AT_RE.test(trimmed) ||
+      UNICODE_RULE_RE.test(trimmed) ||
+      isStdoutDotLine(trimmed)
+    ) {
+      continue;
+    }
+    stdoutBody.push(raw.trimEnd());
+  }
+
+  const body = [...stderrBody, ...stdoutBody];
+  const bodyBudget = Math.max(1, maxLines - tailSummary.length);
+  /** @type {string[]} */
+  const lines = [];
+  if (body.length > bodyBudget) {
+    lines.push(...body.slice(0, bodyBudget));
+    lines.push(`…${body.length - bodyBudget}줄 생략`);
+  } else {
+    lines.push(...body);
+  }
+  lines.push(...tailSummary);
+  lines.push(`  다시 돌려 보기: ${rerun}`);
+
+  return {
+    exitStatus: status,
+    notRun: false,
+    stream: 'stderr',
+    lines,
+  };
+}
+
+/**
+ * 단건 Vitest를 안전하게 실행하고 압축된 결과를 반환한다.
+ * 인자 검증에 실패하면 `spawn`을 호출하지 않고 `notRun`을 돌려준다.
+ *
+ * @param {{
+ *   root: string,
+ *   extraArgs: string[],
+ *   env?: Record<string, string | undefined>,
+ *   spawn?: CompactSpawn,
+ *   maxLines?: number,
+ * }} opts
+ * @returns {CompactVitestResult}
+ */
+export function runCompactVitest({
+  root,
+  extraArgs,
+  env = {},
+  spawn = DEFAULT_SPAWN,
+  maxLines = VITEST_DETAIL_LINES,
+}) {
+  const check = validateVitestArgs(extraArgs);
+  if (!check.ok) {
+    return {
+      exitStatus: null,
+      notRun: true,
+      stream: 'stderr',
+      lines: [`✗ ${check.reason}`],
+    };
+  }
+  const r = spawn('pnpm', buildVitestArgs(extraArgs), {
+    cwd: root,
+    encoding: 'utf8',
+    shell: true,
+    maxBuffer: MAX_BUFFER,
+    env: { ...process.env, ...env, NO_COLOR: '1', FORCE_COLOR: '0' },
+  });
+  return formatCompactVitest({
+    status: r.status,
+    stdout: r.stdout,
+    stderr: r.stderr,
+    error: r.error,
+    extraArgs,
+    env,
+    maxLines,
+  });
+}
