@@ -2,7 +2,7 @@
 
 - **리뷰 일시:** 2026-12-05
 - **브랜치:** `feat/wf-reviewer-and-ops`
-- **리뷰 커밋:** `867eb59..2cd6820` (1차 `867eb59..abb0047`, 2차 `abb0047..2cd6820`)
+- **리뷰 커밋:** `867eb59..80227db` (1차 `867eb59..abb0047`, 2차 `abb0047..2cd6820`, 3차 `2cd6820..80227db`)
 - **리뷰어:** `gpt` (`codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high`)
 - **검토 범위:** 계획서(`2026-12-05-wf-reviewer-and-ops-plan.md`) 및 변경 10개 파일 전체 (잠금 파일·`.meta`·생성 에셋 제외). 비밀값 노출 0건.
 
@@ -30,3 +30,14 @@
 | **Minor** | `.claude/lib/vitest-compact.mjs:117` | `WF_QA_DOC` 경로에 작은따옴표(`team's` 등)가 있으면 POSIX·PowerShell 재실행 안내의 따옴표가 깨짐. | **수정됨** — POSIX(`'\''`)와 PowerShell(`''`) 셸 이스케이프 적용 및 단위 테스트 추가 |
 | **Minor** | `.claude/lib/vitest-compact.mjs:178` | 미실행 분기가 각 스트림의 첫 줄만 읽어 선두 빈 줄 뒤에 나오는 `Startup Error` 원인을 누락함. | **수정됨** — `firstDiagnosticSnippet`으로 빈 줄·`RUN v...` 배너를 건너뛰고 실제 오류 첫 1~2줄 추출 및 단위 테스트 추가 |
 | **Minor** | `docs/development/spec/ops-environment.md:18, 34` | 설치 순서 요약은 `agy`를 필수처럼 적었으나 본문은 Antigravity 공존 장비에만 설치하도록 안내해 불일치. | **수정됨** — 설치 순서 요약 1번을 `Claude Code 설치 (+ Antigravity 공존 시 Antigravity CLI(\`agy\`) 함께 설치)`로 일치시킴 |
+
+## 3차 재리뷰 (`2cd6820..80227db`)
+
+2차 지적 4건 반영 확인. 추가 지적 4건(Major 1 · Minor 3) 발견 및 조치:
+
+| 심각도 | 위치 | 내용 | 상태 |
+|---|---|---|---|
+| **Major** | `.claude/lib/vitest-compact.mjs:40` | 수집 전 작업 프로세스 오류의 `Test Files  no tests`·`Tests  no tests`·`Errors  1 error`가 실행 신호에 매칭되어 `notRun: false`로 통과 가능. | **수정됨** — `VITEST_EXECUTION_SIGNAL_RE`가 실제 실패 신호(`Test Files  <N> failed`, `Tests  <N> failed`, `FAIL `, `Failed Tests/Suites`)만 인정하도록 좁히고 단위 테스트 추가 |
+| **Minor** | `.claude/lib/vitest-compact.mjs:110, 158` | `buildRerunCommand` JSDoc이 `quotePosixEnvValue`에 잘못 붙고 `pick` 매개변수 타입이 빠져 `tsc` 오류 발생. | **수정됨** — `quotePosixEnvValue`·`buildRerunCommand` JSDoc 분리 및 `pick` `@param {string}` 명시, `pnpm typecheck` 통과 확인 |
+| **Minor** | `.claude/lib/vitest-compact.mjs:123` | PowerShell 재실행 안내가 곡선형 작은따옴표(`\u2018`·`\u2019` 등)를 이스케이프하지 못함. | **수정됨** — ASCII·유니코드 작은따옴표 4종(`'\u2018\u2019\u201a\u201b`) 모두 이중화 이스케이프 적용 및 단위 테스트 추가 |
+| **Minor** | `docs/qa/wf-reviewer-and-ops-security-issues.md:20` | `fail-closed로` 표현이 영어 용어+한국어 조사 결합 규칙에 어긋남. | **수정됨** — "테스트 미실행으로 판정해 단계 진행을 차단하며"로 한국어 서술형 교정 |

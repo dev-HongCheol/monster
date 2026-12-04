@@ -17,4 +17,10 @@
 
 - **도구:** `gstack-cso --diff --base abb0047d067dfc1c6efed4ecb8785a0178f2647c` (`runId: 1796414492903-337c210a60c6c37a`, 오프라인 정적 점검)
 - **대상:** `.claude/lib/vitest-compact.mjs`, `.claude/lib/reviewer.mjs` 및 문서·테스트 수정분
-- **결과:** **이슈 0건** — `VITEST_EXECUTION_SIGNAL_RE` 추가가 Windows `exit=1` 미실행 우회를 fail-closed로 차단하며 새 명령 실행 경로·비밀값 노출 없음.
+- **결과:** **이슈 0건** — `VITEST_EXECUTION_SIGNAL_RE` 추가가 Windows `exit=1` 미실행 우회를 테스트 미실행으로 판정해 단계 진행을 차단하며, 새 명령 실행 경로·비밀값 노출 없음.
+
+## 2차 차분 재점검 (`2cd6820..80227db`)
+
+- **도구:** `gstack-cso --diff --base 2cd682004ead182e76d403759140c7b9e200a67d` (`runId: 1796414887424-2e92c6916938419f`, 오프라인 정적 점검)
+- **대상:** `.claude/lib/vitest-compact.mjs` 및 `ops-environment.md`·테스트 수정분
+- **결과:** **이슈 0건** — `RUN` 배너 단독 우회 차단, POSIX/PowerShell 재실행 안내 이스케이프, `firstDiagnosticSnippet` 진단 추출 모두 안전.

@@ -37,8 +37,9 @@ const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
 const START_AT_RE = /^Start at\s{2,}/;
 const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
 const VITEST_EXECUTION_SIGNAL_RE =
-  /(?:^|\n)\s*(?:(?:Test Files|Tests|Errors)\s{2,}\S|FAIL\s+|⎯+\s*Failed\s+(?:Tests|Suites)\b)/;
+  /(?:^|\n)\s*(?:(?:Test Files|Tests)\s{2,}\d+\s+failed\b|FAIL\s+|⎯+\s*Failed\s+(?:Tests|Suites)\b)/;
 const SAFE_UNQUOTED_POSIX_RE = /^[A-Za-z0-9_./-]+$/;
+const POWERSHELL_SINGLE_QUOTE_RE = /['\u2018\u2019\u201a\u201b]/g;
 
 /**
  * @typedef {{ status: number | null, stdout?: string | null, stderr?: string | null, error?: Error }} SpawnResult
@@ -104,6 +105,16 @@ export function buildVitestArgs(extraArgs) {
 }
 
 /**
+ * POSIX 셸 환경변수 값에 안전하지 않은 문자가 있으면 단일 따옴표로 감싼다.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function quotePosixEnvValue(value) {
+  return SAFE_UNQUOTED_POSIX_RE.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+/**
  * 실패 시 사용자가 직접 다시 실행할 명령 안내를 만든다.
  * `WF_QA_DOC`이 주어졌으면 함께 표시해 `describe.runIf(WF_QA_DOC)`가 건너뛰어지는 실수를 막는다.
  *
@@ -111,16 +122,12 @@ export function buildVitestArgs(extraArgs) {
  * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
-function quotePosixEnvValue(value) {
-  return SAFE_UNQUOTED_POSIX_RE.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
-}
-
 function buildRerunCommand(extraArgs, env) {
   const base = `pnpm exec vitest run ${extraArgs.join(' ')} --reporter=dot`.trim();
   const qaDoc = env?.WF_QA_DOC;
   if (!qaDoc) return base;
   const posixVal = quotePosixEnvValue(qaDoc);
-  const psVal = qaDoc.replace(/'/g, "''");
+  const psVal = qaDoc.replace(POWERSHELL_SINGLE_QUOTE_RE, '$&$&');
   return `WF_QA_DOC=${posixVal} ${base} (PowerShell: $env:WF_QA_DOC='${psVal}'; ${base})`;
 }
 
@@ -156,6 +163,7 @@ function parseSummaryLine(line) {
  * @returns {string}
  */
 function firstDiagnosticSnippet(stderr, stdout) {
+  /** @param {string} text */
   const pick = (text) =>
     text
       .split('\n')

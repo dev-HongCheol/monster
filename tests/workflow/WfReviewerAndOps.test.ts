@@ -426,6 +426,19 @@ describe('vitest-compact.mjs — 출력 압축 및 스트림 결합', () => {
     expect(startupText).toContain('Cannot find config module');
     expect(startupText).toContain("WF_QA_DOC='docs/qa/team'\\''s-test.md'");
     expect(startupText).toContain("$env:WF_QA_DOC='docs/qa/team''s-test.md'");
+
+    const workerCrashBeforeCollect = formatCompactVitest({
+      status: 1,
+      stdout: ' Test Files  no tests\n      Tests  no tests\n     Errors  1 error\n',
+      stderr: '',
+      extraArgs: ['tests/logic/DocLinks.test.ts'],
+      env: { WF_QA_DOC: 'docs/qa/team\u2019s-test.md' },
+    });
+    expect(workerCrashBeforeCollect.notRun).toBe(true);
+    expect(workerCrashBeforeCollect.exitStatus).toBeNull();
+    expect(workerCrashBeforeCollect.lines.join('\n')).toContain(
+      "$env:WF_QA_DOC='docs/qa/team\u2019\u2019s-test.md'",
+    );
   });
 
   it('ENOENT·9009·127·ENOBUFS·시그널 종료를 notRun(exitStatus=null)으로 구분한다', () => {
