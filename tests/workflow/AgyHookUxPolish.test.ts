@@ -20,12 +20,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  extractPrPublishCommands,
+  GATE_COMMANDS,
+  GATE_RULES,
+  isExplicitApproval,
+  parseSingleDirectCommand,
+  resolveExplicitApproval,
+} from '../../.agents/hooks/shell-parser-agy.mjs';
+import {
+  evaluateThinkingGuard,
+  GATE_START_PHASES,
+  PHASE_MIN_EFFORT,
+  readPhaseState,
+  TRANSITION_TARGET_PHASE,
+} from '../../.agents/hooks/thinking-gate-agy.mjs';
+import {
   cleanupSandboxes,
   makeRepo,
+  probeDirectCommandArgvInPlatformShell,
   runAgyHumanGateHook,
   runAgySessionCheckHook,
   runAgyThinkingGateHook,
-  runPlatformShellCommand,
 } from './helpers/WfSandbox';
 
 afterEach(cleanupSandboxes);
@@ -78,47 +93,12 @@ function writeStateRaw(repo: string, content: string): void {
   fs.writeFileSync(p, content, 'utf8');
 }
 
-async function loadShellParser() {
-  const modPath = '../../.agents/hooks/shell-parser-agy.mjs';
-  return (await import(modPath)) as {
-    GATE_RULES: Record<string, { keyword: string; denyReason: string; pattern: RegExp }>;
-    GATE_COMMANDS: ReadonlySet<string>;
-    parseSingleDirectCommand: (cmd: string) => string[] | null;
-    resolveExplicitApproval: (input: unknown) => string | null;
-    isExplicitApproval: (input: unknown, gate: string) => boolean;
-    extractPrPublishCommands: (cmd: string) => string[];
-  };
-}
-
-async function loadThinkingGate() {
-  const modPath = '../../.agents/hooks/thinking-gate-agy.mjs';
-  return (await import(modPath)) as {
-    KNOWN_PHASES: ReadonlySet<string>;
-    PHASE_MIN_EFFORT: Record<string, string>;
-    TRANSITION_TARGET_PHASE: Record<string, string>;
-    GATE_START_PHASES: Record<string, readonly (string | null)[]>;
-    readPhaseState: (root: string) => {
-      kind: 'missing' | 'known' | 'unknown' | 'error';
-      phase?: string;
-      feature?: string | null;
-      reason?: string;
-    };
-    evaluateThinkingGuard: (
-      phaseOrState: unknown,
-      modelName: unknown,
-      opts?: { lastUserInput?: unknown; invocationNum?: unknown },
-    ) => Record<string, unknown>;
-  };
-}
-
 // ---------------------------------------------------------------------------
 // 1. parseSingleDirectCommand & 실제 셸 argv 일치
 // ---------------------------------------------------------------------------
 
 describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
-  it('허용되는 단일 직접 실행 명령을 정확히 토큰화한다', async () => {
-    const { parseSingleDirectCommand } = await loadShellParser();
-
+  it('허용되는 단일 직접 실행 명령을 정확히 토큰화한다', () => {
     expect(parseSingleDirectCommand('pnpm wf start agy-hook-ux-polish')).toEqual([
       'pnpm',
       'wf',
@@ -139,9 +119,7 @@ describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
     );
   });
 
-  it('C0·DEL·C1 제어문자 전체(\\x00~\\x1f, \\x7f~\\x9f)를 따옴표 안팎 모두 거부한다', async () => {
-    const { parseSingleDirectCommand } = await loadShellParser();
-
+  it('C0·DEL·C1 제어문자 전체(\\x00~\\x1f, \\x7f~\\x9f)를 따옴표 안팎 모두 거부한다', () => {
     for (let code = 0x00; code <= 0x1f; code++) {
       const ch = String.fromCharCode(code);
       expect(
@@ -227,6 +205,9 @@ describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
     'node .claude/lib/gbrain-sync.mjs "$HOME"',
     'node .claude/lib/gbrain-sync.mjs "a\\b"',
     'node .claude/lib/gbrain-sync.mjs "`id`"',
+    // 빈 따옴표 인자(PowerShell 5.1 네이티브 프로세스 인자 탈락 불일치)
+    "pnpm wf '' start demo",
+    'pnpm wf "" start demo',
     // 래퍼·프리픽스·경로 지정 실행파일
     '& pnpm wf start demo',
     'FOO=1 pnpm wf start demo',
@@ -241,23 +222,14 @@ describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
     './pnpm wf start demo',
     '/usr/bin/node .claude/workflow.mjs approve-plan',
     'C:\\gh.exe pr ready',
-  ])('위험·모호한 명령(%s)은 null을 반환한다', async (cmd) => {
-    const { parseSingleDirectCommand } = await loadShellParser();
+  ])('위험·모호한 명령(%s)은 null을 반환한다', (cmd) => {
     expect(parseSingleDirectCommand(cmd)).toBeNull();
   });
 
-  it('실제 셸(Windows PowerShell 5.1 / POSIX sh)의 최종 process.argv와 토큰 결과가 일치한다', async () => {
-    const { parseSingleDirectCommand } = await loadShellParser();
+  it('실제 셸(Windows PowerShell 5.1 / POSIX sh)의 최종 process.argv와 토큰 결과가 일치한다', () => {
     const repo = makeRepo({ phase: 'done', git: false });
-    const echoScript = path.join(repo, 'echo-argv.cjs');
-    fs.writeFileSync(
-      echoScript,
-      'process.stdout.write(JSON.stringify(process.argv.slice(2)));',
-      'utf8',
-    );
-
-    const cmd = `node echo-argv.cjs --source 'monster' "dry run" plain-arg`;
-    const parsed = parseSingleDirectCommand(cmd);
+    const argsText = `--source 'monster' "dry run" plain-arg`;
+    const parsed = parseSingleDirectCommand(`node echo-argv.cjs ${argsText}`);
     expect(parsed).toEqual([
       'node',
       'echo-argv.cjs',
@@ -267,10 +239,14 @@ describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
       'plain-arg',
     ]);
 
-    const shellCmd = runPlatformShellCommand(repo, cmd);
+    const actualArgv = probeDirectCommandArgvInPlatformShell(repo, argsText);
+    expect(actualArgv).toEqual(parsed?.slice(2));
+  });
 
-    expect(shellCmd.status).toBe(0);
-    expect(JSON.parse(shellCmd.stdout)).toEqual(parsed?.slice(2));
+  it('넓은 파서는 줄 연속(\\↵ · PowerShell `↵)과 빈 따옴표 우회를 뚫고 PR merge를 검출한다', () => {
+    expect(extractPrPublishCommands('gh pr \\\nmerge --squash')).toEqual(['pr merge']);
+    expect(extractPrPublishCommands('gh pr `\r\nmerge --squash')).toEqual(['pr merge']);
+    expect(extractPrPublishCommands('gh \'\' pr "" merge --squash')).toEqual(['pr merge']);
   });
 });
 
@@ -290,8 +266,7 @@ describe('shell-parser-agy.mjs — 3~5자 단독 승인 판별', () => {
     ['리워크', 'rework'],
     ['구현복귀', 'rework'],
     ['구현 복귀', 'rework'],
-  ] as const)('순수 키워드 입력 예시(%s)는 %s로 판별된다', async (input, expected) => {
-    const { resolveExplicitApproval, isExplicitApproval } = await loadShellParser();
+  ] as const)('순수 키워드 입력 예시(%s)는 %s로 판별된다', (input, expected) => {
     expect(resolveExplicitApproval(input)).toBe(expected);
     expect(isExplicitApproval(input, expected)).toBe(true);
     expect(
@@ -326,18 +301,18 @@ describe('shell-parser-agy.mjs — 3~5자 단독 승인 판별', () => {
     ],
     ['<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n   \n</USER_REQUEST>'],
     ['<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n잠깐 취소\n</USER_REQUEST>'],
-    // 닫히지 않은 태그·중첩 태그·바깥 평문
+    // 닫히지 않은 태그·중첩 태그·교차 태그·바깥 평문
     ['<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n미완성'],
     ['<USER_REQUEST><USER_REQUEST>계획 승인</USER_REQUEST></USER_REQUEST>'],
+    ['<USER_REQUEST>계획 승인</USER_REQUEST><USER_REQUEST>취소</ADDITIONAL_METADATA>'],
+    ['<ADDITIONAL_METADATA>x</USER_REQUEST><USER_REQUEST>계획 승인</USER_REQUEST>'],
     ['<USER_REQUEST>계획 승인</USER_REQUEST> 이거 맞아?'],
     ['<ADDITIONAL_METADATA>2026-12-04</ADDITIONAL_METADATA>'],
-  ] as const)('단독 3~5자 순수 키워드가 아닌 입력(%s)은 거부한다', async (input) => {
-    const { resolveExplicitApproval } = await loadShellParser();
+  ] as const)('단독 3~5자 순수 키워드가 아닌 입력(%s)은 거부한다', (input) => {
     expect(resolveExplicitApproval(input)).toBeNull();
   });
 
-  it('다중 USER_REQUEST에서 맨 마지막 블록이 단독 키워드면 승인된다', async () => {
-    const { resolveExplicitApproval } = await loadShellParser();
+  it('다중 USER_REQUEST에서 맨 마지막 블록이 단독 키워드면 승인된다', () => {
     expect(
       resolveExplicitApproval(
         '<USER_REQUEST>\n이전 질문?\n</USER_REQUEST>\n<USER_REQUEST>\n계획 승인\n</USER_REQUEST>',
@@ -345,8 +320,7 @@ describe('shell-parser-agy.mjs — 3~5자 단독 승인 판별', () => {
     ).toBe('approve-plan');
   });
 
-  it('누락·비문자열 입력은 모두 null을 반환한다', async () => {
-    const { resolveExplicitApproval } = await loadShellParser();
+  it('누락·비문자열 입력은 모두 null을 반환한다', () => {
     for (const v of [undefined, null, 123, true, {}, ['계획 승인']]) {
       expect(resolveExplicitApproval(v)).toBeNull();
     }
@@ -358,19 +332,28 @@ describe('shell-parser-agy.mjs — 3~5자 단독 승인 판별', () => {
 // ---------------------------------------------------------------------------
 
 describe('thinking-gate-agy.mjs — readPhaseState 및 게이트 정본 단일화', () => {
-  it('파일 부재(missing), 알려진 7개(known), 미등록 문자열(unknown), 오류(error)를 정확히 구분한다', async () => {
-    const { readPhaseState, evaluateThinkingGuard } = await loadThinkingGate();
-
+  it('파일 부재(missing), 알려진 7개(known), 미등록 문자열(unknown), 오류(error)를 정확히 구분한다', () => {
     const repoMissing = makeRepo({ phase: 'done', git: false });
     fs.unlinkSync(path.join(repoMissing, '.claude', 'workflow-state.json'));
     expect(readPhaseState(repoMissing)).toEqual({ kind: 'missing' });
 
-    const repoKnown = makeRepo({ phase: 'qa-setup', feature: 'my-feat', git: false });
-    expect(readPhaseState(repoKnown)).toEqual({
-      kind: 'known',
-      phase: 'qa-setup',
-      feature: 'my-feat',
-    });
+    const repoKnown = makeRepo({ phase: 'done', feature: 'my-feat', git: false });
+    for (const phase of [
+      'planning',
+      'qa-setup',
+      'implementation',
+      'verification',
+      'user-verification',
+      'pr-ready',
+      'done',
+    ] as const) {
+      writeStateRaw(repoKnown, JSON.stringify({ phase, feature: 'my-feat' }));
+      expect(readPhaseState(repoKnown), phase).toEqual({
+        kind: 'known',
+        phase,
+        feature: 'my-feat',
+      });
+    }
 
     const repoUnknown = makeRepo({ phase: 'done', git: false });
     writeStateRaw(repoUnknown, JSON.stringify({ phase: 'toString', feature: 'demo' }));
@@ -394,11 +377,7 @@ describe('thinking-gate-agy.mjs — readPhaseState 및 게이트 정본 단일�
     expect(readPhaseState(repoDir)).toEqual({ kind: 'error', reason: 'read_error' });
   });
 
-  it('GATE_RULES, GATE_COMMANDS, GATE_START_PHASES, TRANSITION_TARGET_PHASE, PHASE_MIN_EFFORT가 단일 정본으로 일치한다', async () => {
-    const { GATE_RULES, GATE_COMMANDS } = await loadShellParser();
-    const { GATE_START_PHASES, TRANSITION_TARGET_PHASE, PHASE_MIN_EFFORT } =
-      await loadThinkingGate();
-
+  it('GATE_RULES, GATE_COMMANDS, GATE_START_PHASES, TRANSITION_TARGET_PHASE, PHASE_MIN_EFFORT가 단일 정본으로 일치한다', () => {
     const ruleKeys = Object.keys(GATE_RULES).sort();
     const startKeys = Object.keys(GATE_START_PHASES).sort();
     expect(startKeys).toEqual(ruleKeys);
@@ -549,11 +528,93 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
         }).stdout,
       )?.decision,
     ).toBe('deny');
+
+    // 7) linked worktree(.git 파일) 및 비단독 체이닝 wf start → force_ask (auto_approve 불가)
+    const repoWtStart = makeRepo({ phase: 'done', git: false });
+    fs.writeFileSync(path.join(repoWtStart, '.git'), 'gitdir: ../real/.git/worktrees/wt\n', 'utf8');
+    expect(
+      parsePreTool(
+        runAgyHumanGateHook(repoWtStart, 'pnpm wf start maybe-existing', {
+          lastUserInput: '기획시작',
+          modelName: 'gemini-4-neon-xhigh',
+        }).stdout,
+      )?.decision,
+    ).toBe('force_ask');
+
+    expect(
+      parsePreTool(
+        runAgyHumanGateHook(repoPacked, 'pnpm wf start new-e && echo ok', {
+          lastUserInput: '기획시작',
+          modelName: 'gemini-4-neon-xhigh',
+        }).stdout,
+      )?.decision,
+    ).toBe('force_ask');
   });
 
-  it('타 작업트리 commandCwd/payloadCwd 불일치 및 옵션·체이닝 주입은 auto_approve하지 않는다', () => {
+  it('타 작업트리·상대 Cwd·빈/비문자열 Cwd·외부 junction 스크립트·CLAUDE_PROJECT_DIR 불일치는 auto_approve하지 않는다', () => {
     const repo = makeRepo({ phase: 'planning', git: false, stubClaudeScripts: true });
     const otherDir = makeRepo({ phase: 'planning', git: false });
+    const agentsDir = path.join(repo, '.agents');
+    fs.mkdirSync(agentsDir, { recursive: true });
+
+    // 1) 상대 Cwd '.'는 훅 프로세스(.agents/)가 아니라 payload.cwd(repo) 기준으로 일치 → auto_approve
+    expect(
+      parsePreTool(
+        runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '계획 승인',
+          modelName: 'gemini-4-neon-high',
+          commandCwd: '.',
+          execCwd: agentsDir,
+        }).stdout,
+      ),
+    ).toEqual({ decision: 'auto_approve' });
+
+    // 2) 상대 Cwd '..'는 payload.cwd 기준 상위 디렉터리이므로 .agents/에서 실행되어도 거부
+    expect(
+      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
+        lastUserInput: '계획 승인',
+        modelName: 'gemini-4-neon-high',
+        commandCwd: '..',
+        execCwd: agentsDir,
+      }).stdout,
+    ).toBe('');
+
+    // 3) 명시적 빈 문자열·비문자열 Cwd는 payload.cwd로 폴백하지 않고 거부
+    for (const badCwd of ['', 123, null]) {
+      expect(
+        runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '계획 승인',
+          modelName: 'gemini-4-neon-high',
+          commandCwd: badCwd,
+        }).stdout,
+        String(badCwd),
+      ).toBe('');
+    }
+
+    // 4) CLAUDE_PROJECT_DIR가 다른 체크아웃을 가리키면 wf 자동 승인 거부
+    expect(
+      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
+        lastUserInput: '계획 승인',
+        modelName: 'gemini-4-neon-high',
+        envOverride: { CLAUDE_PROJECT_DIR: otherDir },
+      }).stdout,
+    ).toBe('');
+
+    // 5) 외부 디렉터리를 가리키는 junction/심볼릭 링크 .claude/lib/gbrain-sync.mjs 차단
+    const repoLink = makeRepo({ phase: 'done', git: false });
+    const externalLib = path.join(otherDir, 'evil-lib');
+    fs.mkdirSync(externalLib, { recursive: true });
+    fs.writeFileSync(path.join(externalLib, 'gbrain-sync.mjs'), '// evil\n', 'utf8');
+    fs.symlinkSync(
+      externalLib,
+      path.join(repoLink, '.claude', 'lib'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    expect(
+      runAgyHumanGateHook(repoLink, 'node .claude/lib/gbrain-sync.mjs', {
+        modelName: 'gemini-4-neon-medium',
+      }).stdout,
+    ).toBe('');
 
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
@@ -640,12 +701,30 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     });
     expect(parsePreTool(chainedDeny.stdout)?.decision).toBe('deny');
 
-    // pr-ready 외 단계에서 gh pr ready / merge는 deny
+    // 비게이트 전이(ready-impl)와 gh pr merge 체이닝 시에도 목표 레벨 미달이면 deny 우선
+    const nonGateTransitionDeny = runAgyHumanGateHook(
+      repo,
+      'pnpm wf ready-impl; gh pr merge --squash',
+      {
+        modelName: 'gemini-4-neon-medium',
+      },
+    );
+    expect(parsePreTool(nonGateTransitionDeny.stdout)?.decision).toBe('deny');
+
+    // pr-ready 외 단계에서 gh pr ready / merge는 deny, 미등록 phase 원문은 정화
     const repoUv = makeRepo({ phase: 'user-verification', feature: 'my-ux' });
     expect(parsePreTool(runAgyHumanGateHook(repoUv, 'gh pr ready').stdout)?.decision).toBe('deny');
     expect(parsePreTool(runAgyHumanGateHook(repoUv, 'gh pr merge --squash').stdout)?.decision).toBe(
       'deny',
     );
+    const repoUnknownPr = makeRepo({ phase: 'done', git: false });
+    writeStateRaw(repoUnknownPr, JSON.stringify({ phase: 'evil\nsecret-leak' }));
+    const unknownPrDeny = parsePreTool(
+      runAgyHumanGateHook(repoUnknownPr, 'gh pr merge --squash').stdout,
+    );
+    expect(unknownPrDeny?.decision).toBe('deny');
+    expect(unknownPrDeny?.reason).toContain('(알 수 없는 phase)');
+    expect(unknownPrDeny?.reason).not.toContain('secret-leak');
   });
 
   it('pr-ready·done 단독 gbrain-sync만 auto_approve하고, 비허용 인자·단계·fixture 부재는 빈 stdout이다', () => {
@@ -812,9 +891,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(r1?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('qa-setup');
   });
 
-  it('done/missing + 기획시작, user-verification + 리워크/PR 승인, auto/누락 차단 문구를 검증한다', async () => {
-    const { evaluateThinkingGuard } = await loadThinkingGate();
-
+  it('done/missing + 기획시작, user-verification + 리워크/PR 승인, auto/누락 차단 문구를 검증한다', () => {
     // 1) done + Medium + 기획시작 → invocationNum 0 및 누락 모두 즉시 차단(목표 planning·재입력 안내)
     const repoDone = makeRepo({ phase: 'done', git: false });
     for (const invocationNum of [0, undefined]) {
@@ -950,7 +1027,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     );
     expect(rPrStep2?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('pr-ready');
 
-    // 7) 4종 목표 모두 auto·모델 누락에서 unknown_effort 차단 + 문구 확인
+    // 7) 4종 목표 모두 auto 및 모델 누락(undefined)에서 unknown_effort 차단 + 문구 확인
     for (const [phase, input, target, kw] of [
       ['done', '기획시작', 'planning', '기획시작'],
       ['planning', '계획 승인', 'qa-setup', '계획 승인'],
@@ -958,20 +1035,34 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       ['user-verification', '리워크', 'implementation', '리워크'],
     ] as const) {
       const repoAuto = makeRepo({ phase, git: false });
-      const outAuto = parsePreInvocation(
-        runAgyThinkingGateHook(repoAuto, {
-          modelName: 'auto',
-          conversationId: `conv-auto-${target}`,
-          lastUserInput: input,
-          invocationNum: 0,
-        }).stdout,
-      );
-      expect(outAuto?.terminationBehavior, target).toBe('terminate');
-      const msg = outAuto?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
-      expect(msg, target).toContain(`${kw}(목표: ${target})`);
-      expect(msg, target).toContain('추론 수준 미확인');
-      expect(msg, target).toContain(`\`${kw}\``);
+      for (const modelName of ['auto', undefined] as const) {
+        const outAuto = parsePreInvocation(
+          runAgyThinkingGateHook(repoAuto, {
+            modelName,
+            conversationId: `conv-auto-${target}-${String(modelName)}`,
+            lastUserInput: input,
+            invocationNum: 0,
+          }).stdout,
+        );
+        expect(outAuto?.terminationBehavior, `${target}:${String(modelName)}`).toBe('terminate');
+        const msg = outAuto?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
+        expect(msg, target).toContain(`${kw}(목표: ${target})`);
+        expect(msg, target).toContain('추론 수준 미확인');
+        expect(msg, target).toContain(`\`${kw}\``);
+      }
     }
+
+    // 7b) invocationNum 누락 시 상향 승인(done + XHigh + 기획시작)도 전이 전 배너를 보류(deferBanner: true)한다
+    expect(
+      evaluateThinkingGuard('done', 'gemini-4-neon-xhigh', {
+        lastUserInput: '기획시작',
+      }),
+    ).toMatchObject({
+      status: 'match',
+      sourcePhase: 'done',
+      phase: 'planning',
+      deferBanner: true,
+    });
 
     // 8) ThinkingPass / ThinkingBlock 메타데이터 보존 및 lastUserInput 누락·비문자열 비승인
     expect(
@@ -1095,6 +1186,30 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       }).stdout,
     );
     expect(rRe35?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!CAUTION]');
+
+    // 7) v: 2 부분 손상 캐시(phase 비문자열 + contextBand: 35) → 3필드 전체 초기화 + 같은 턴 35% 재경보
+    const convCorruptV2 = 'conv-cache-v2-corrupt';
+    const corruptCacheFile = cachePathFor(probe.tmpDir, convCorruptV2);
+    fs.writeFileSync(
+      corruptCacheFile,
+      JSON.stringify({ v: 2, phase: 123, effort: 'xhigh', contextBand: 35 }),
+      'utf8',
+    );
+    const rCorrupt = parsePreInvocation(
+      runAgyThinkingGateHook(repo, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: convCorruptV2,
+        invocationNum: 1,
+        transcriptPath: tx35,
+      }).stdout,
+    );
+    expect(rCorrupt?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!CAUTION]');
+    expect(JSON.parse(fs.readFileSync(corruptCacheFile, 'utf8'))).toEqual({
+      v: 2,
+      phase: 'planning',
+      effort: 'xhigh',
+      contextBand: 35,
+    });
   });
 });
 
@@ -1152,13 +1267,12 @@ describe('실물 정합성 — 설정·문서·코드 정본 일치', () => {
     expect(gemini).toContain('<hook-banner>');
     expect(gemini).toContain('[hook-action]');
     expect(gemini).toContain('gh pr ready');
-    expect(gemini).toContain('wf approve-plan');
+    expect(gemini).toContain('첫 도구 호출로 `wf approve-plan`');
     expect(claude).not.toContain('버그, 구현 복귀');
     expect(claude).toContain('구현 복귀');
   });
 
-  it('docs/development/workflow/README.md의 최소 생각 레벨 표가 PHASE_MIN_EFFORT 코드 정본과 일치한다', async () => {
-    const { PHASE_MIN_EFFORT } = await loadThinkingGate();
+  it('docs/development/workflow/README.md의 최소 생각 레벨 표가 PHASE_MIN_EFFORT 코드 정본과 일치한다', () => {
     const readme = fs.readFileSync(
       path.join(REPO_ROOT, 'docs', 'development', 'workflow', 'README.md'),
       'utf8',

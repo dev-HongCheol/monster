@@ -211,6 +211,15 @@ function splitShellCommand(commandLine) {
       current += ch;
       continue;
     }
+    // 셸 줄 연속(`\↵` · PowerShell `` `↵ ``)은 세그먼트를 끊지 않고 공백 하나로 합친다.
+    if (
+      (ch === '\\' || ch === '`') &&
+      (next === '\n' || (next === '\r' && commandLine[i + 2] === '\n'))
+    ) {
+      current += ' ';
+      i += next === '\r' ? 2 : 1;
+      continue;
+    }
     if (ch === '`') {
       const end = findClosingBacktick(commandLine, i + 1);
       if (end !== -1) {
@@ -283,8 +292,10 @@ function tokenizeSegment(segment) {
   const pushCurrent = () => {
     if (!hasToken) return;
     if (skipNextToken) {
-      skipNextToken = false;
-    } else {
+      if (current !== '') skipNextToken = false;
+    } else if (current !== '') {
+      // Windows PowerShell 5.1은 네이티브 실행파일에 빈 따옴표 인자(`""`, `''`)를 탈락시키므로
+      // 넓은 파서도 빈 토큰을 건너뛰어 `gh '' pr '' merge` 같은 서브커맨드 위치 우회를 막는다.
       tokens.push(current);
     }
     current = '';
@@ -655,6 +666,7 @@ export function parseSingleDirectCommand(commandLine) {
       if (i >= len) return null; // 닫히지 않은 따옴표
       const value = commandLine.slice(start, i);
       i++; // 닫는 `'` 소비
+      if (value.length === 0) return null; // PowerShell 5.1 빈 인자 탈락 불일치 금지
       if (i < len && commandLine[i] !== ' ') return null; // 인접 따옴표·토큰 결합 금지
       tokens.push(value);
       continue;
@@ -672,6 +684,7 @@ export function parseSingleDirectCommand(commandLine) {
       if (i >= len) return null; // 닫히지 않은 따옴표
       const value = commandLine.slice(start, i);
       i++; // 닫는 `"` 소비
+      if (value.length === 0) return null; // PowerShell 5.1 빈 인자 탈락 불일치 금지
       if (i < len && commandLine[i] !== ' ') return null; // 인접 따옴표·토큰 결합 금지
       tokens.push(value);
       continue;
@@ -700,21 +713,27 @@ export function parseSingleDirectCommand(commandLine) {
  * @returns {string}
  */
 function extractLatestUserRequest(rawInput) {
-  const withoutEnvelopeTags = rawInput.replace(
-    /<(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>[\s\S]*?<\/(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/gi,
-    '',
-  );
+  const envelopePattern =
+    /<(USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>([\s\S]*?)<\/\1>/gi;
+  const withoutEnvelopeTags = rawInput.replace(envelopePattern, '');
   if (withoutEnvelopeTags.trim() !== '') {
     return rawInput;
   }
 
-  const regex = /<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/gi;
   /** @type {string[]} */
   const blocks = [];
-  let match = regex.exec(rawInput);
+  envelopePattern.lastIndex = 0;
+  let match = envelopePattern.exec(rawInput);
   while (match !== null) {
-    blocks.push(match[1]);
-    match = regex.exec(rawInput);
+    const tag = match[1].toUpperCase();
+    const body = match[2];
+    if (/<\/?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/i.test(body)) {
+      return rawInput;
+    }
+    if (tag === 'USER_REQUEST') {
+      blocks.push(body);
+    }
+    match = envelopePattern.exec(rawInput);
   }
   return blocks.length > 0 ? blocks[blocks.length - 1] : rawInput;
 }

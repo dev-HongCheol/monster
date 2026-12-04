@@ -601,6 +601,14 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
+/** `runAgyHumanGateHook`에서 테스트 덮어쓰기를 허용하는 환경변수 키 목록. */
+export type AllowedHumanGateEnvKey = 'GH_REPO' | 'CLAUDE_PROJECT_DIR';
+
+const ALLOWED_HUMAN_GATE_ENV_KEYS: ReadonlySet<string> = new Set<AllowedHumanGateEnvKey>([
+  'GH_REPO',
+  'CLAUDE_PROJECT_DIR',
+]);
+
 /** Antigravity 사람 게이트 훅(`human-gates-agy.mjs`) 호출 옵션. */
 export interface AgyHumanGateOptions {
   /** `PreToolUse` stdin의 `lastUserInput` 값 (채팅 승인 키워드 검증용). */
@@ -609,10 +617,10 @@ export interface AgyHumanGateOptions {
   modelName?: string;
   /** `PreToolUse` stdin의 최상위 `cwd` 값. 생략 시 `repo`를 전달한다. */
   payloadCwd?: string;
-  /** `toolCall.args.Cwd` 값 (타 작업트리 실행 차단 검증용). */
-  commandCwd?: string;
-  /** 훅 프로세스에 덮어쓸 환경변수 (`undefined` 값은 해당 키를 제거한다). */
-  envOverride?: Record<string, string | undefined>;
+  /** `toolCall.args.Cwd` 값 (타 작업트리·상대 경로·비문자열 차단 검증용). */
+  commandCwd?: unknown;
+  /** 훅 프로세스에 덮어쓸 허용 환경변수 (`undefined` 값은 해당 키를 제거한다). */
+  envOverride?: Partial<Record<AllowedHumanGateEnvKey, string | undefined>>;
   /** 원문 stdin을 직접 주입할 때 사용 (파싱 실패 `force_ask` 시험용). */
   rawStdin?: string;
   /** 훅 프로세스의 실제 작업 디렉터리 (`.agents/` 시뮬레이션용). */
@@ -654,6 +662,9 @@ export function runAgyHumanGateHook(
   const env: NodeJS.ProcessEnv = { ...envFor(repo) };
   if (opts.envOverride) {
     for (const [k, v] of Object.entries(opts.envOverride)) {
+      if (!ALLOWED_HUMAN_GATE_ENV_KEYS.has(k)) {
+        throw new Error(`허용되지 않은 envOverride 키: ${k}`);
+      }
       if (v === undefined) {
         delete env[k];
       } else {
@@ -858,11 +869,22 @@ export function runAgyThinkingGateHook(
 }
 
 /**
- * 실제 호스트 셸(Windows PowerShell 5.1 / POSIX `sh`)로 단순 명령을 실행해
- * `parseSingleDirectCommand` 토큰 결과와 최종 `process.argv` 일치를 검증할 때 쓴다.
+ * 실제 호스트 셸(Windows PowerShell 5.1 / POSIX `sh`)에서 고정 `echo-argv.cjs`에
+ * 지정 인자 문자열(`argsText`)만 넘겨 최종 `process.argv.slice(2)` 배열을 반환한다.
+ * 임의 셸 명령 실행을 열지 않기 위해 고정 스크립트 실행과 셸 메타문자 금지로 API를 좁혀 둔다.
  * (`WorkflowDiet` W1 규정에 따라 프로세스 기동은 `helpers/` 안에만 둔다.)
  */
-export function runPlatformShellCommand(repo: string, cmd: string): RunResult {
+export function probeDirectCommandArgvInPlatformShell(repo: string, argsText: string): string[] {
+  if (/[;&|<>()$`\\\r\n]/.test(argsText)) {
+    throw new Error(`허용되지 않은 셸 메타문자가 포함된 테스트 인자: ${argsText}`);
+  }
+  const echoScript = path.join(repo, 'echo-argv.cjs');
+  fs.writeFileSync(
+    echoScript,
+    'process.stdout.write(JSON.stringify(process.argv.slice(2)));',
+    'utf8',
+  );
+  const cmd = `node echo-argv.cjs ${argsText}`;
   const r =
     process.platform === 'win32'
       ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
@@ -870,7 +892,10 @@ export function runPlatformShellCommand(repo: string, cmd: string): RunResult {
           encoding: 'utf8',
         })
       : spawnSync('sh', ['-c', cmd], { cwd: repo, encoding: 'utf8' });
-  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+  if (r.status !== 0) {
+    throw new Error(`platform shell probe failed (status=${r.status}): ${r.stderr ?? ''}`);
+  }
+  return JSON.parse(r.stdout ?? '[]') as string[];
 }
 
 /**

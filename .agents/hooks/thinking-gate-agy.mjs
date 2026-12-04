@@ -332,7 +332,7 @@ export function evaluateThinkingGuard(phaseOrState, modelName, opts = {}) {
           actual,
           gateCommand: gateCmd,
           targetPhase,
-          deferBanner: invNum === 0,
+          deferBanner: true,
         };
       }
     }
@@ -707,24 +707,34 @@ function readCache(cachePath) {
 
   try {
     const parsed = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || parsed.v !== CACHE_SCHEMA_VERSION) {
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed) ||
+      parsed.v !== CACHE_SCHEMA_VERSION
+    ) {
       return { cache: empty, needsResetCommit: true };
     }
-    const effort =
-      typeof parsed.effort === 'string' &&
-      EFFORT_ORDER.includes(/** @type {EffortLevel} */ (parsed.effort))
-        ? /** @type {EffortLevel} */ (parsed.effort)
-        : null;
-    const band =
-      parsed.contextBand === 25 || parsed.contextBand === 30 || parsed.contextBand === 35
-        ? /** @type {ContextBand} */ (parsed.contextBand)
-        : 0;
+    const validPhase =
+      parsed.phase === null || (typeof parsed.phase === 'string' && parsed.phase !== '');
+    const validEffort =
+      parsed.effort === null ||
+      (typeof parsed.effort === 'string' &&
+        EFFORT_ORDER.includes(/** @type {EffortLevel} */ (parsed.effort)));
+    const validBand =
+      parsed.contextBand === 0 ||
+      parsed.contextBand === 25 ||
+      parsed.contextBand === 30 ||
+      parsed.contextBand === 35;
+    if (!validPhase || !validEffort || !validBand) {
+      return { cache: empty, needsResetCommit: true };
+    }
     return {
       cache: {
         v: CACHE_SCHEMA_VERSION,
-        phase: typeof parsed.phase === 'string' ? parsed.phase : null,
-        effort,
-        contextBand: band,
+        phase: /** @type {string | null} */ (parsed.phase),
+        effort: /** @type {EffortLevel | null} */ (parsed.effort),
+        contextBand: /** @type {ContextBand} */ (parsed.contextBand),
       },
       needsResetCommit: false,
     };
@@ -779,7 +789,7 @@ export function buildHookBannerSystemMessage(entries, actionTexts = []) {
   const sorted = [...entries].sort((a, b) => a.severity - b.severity);
   const bannerBody = sorted.map((entry) => entry.markdown).join('\n\n');
   const lines = [
-    '[hook-banner] 아래 <hook-banner> 블록의 마크다운을 이번 응답(도구 호출이 먼저라면 다음 사용자 대상 텍스트 응답)의 맨 첫 줄에 생략·수정 없이 그대로 출력하세요. 한 번 출력한 배너는 반복하지 마세요.',
+    '[hook-banner] 아래 <hook-banner> 블록의 마크다운을 이번 응답(도구 호출이 먼저라면 다음 사용자 대상 텍스트 응답)의 맨 첫 줄에 수정 없이 출력하세요. 한 번 출력한 동일 주입 블록은 반복하지 말고, 연속 도구 호출로 단계 배너가 여럿 밀리면 최신 단계 배너만 출력하되 컨텍스트 경보(25%·30%·35%)와 새 턴 35% 재알림은 생략하지 마세요.',
     '<hook-banner>',
     bannerBody,
     '</hook-banner>',

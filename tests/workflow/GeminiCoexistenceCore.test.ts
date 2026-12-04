@@ -293,7 +293,7 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
     'pnpm test:run',
   ])('일반 명령(%s)에는 빈 stdout과 종료 코드 0으로 통과한다', (cmd) => {
     const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, cmd);
+    const res = runAgyHumanGateHook(repo, cmd, { modelName: 'gemini-4-neon-high' });
 
     expect(res.status).toBe(0);
     expect(res.stdout).toBe('');

@@ -98,6 +98,8 @@ function isSameRealPath(a, b) {
 /**
  * `toolCall.args.Cwd ?? toolCall.args.cwd ?? payload.cwd` 실효 작업 디렉터리가
  * 상태를 읽은 저장소 루트(`root`)와 실경로 기준으로 정확히 일치하는지 검증한다.
+ * 명시적 `Cwd`/`cwd` 키가 존재하지만 빈 문자열·비문자열이면 `payload.cwd`로 폴백하지 않고
+ * 즉시 거부하며, 상대 경로는 훅 프로세스(`.agents/`)가 아니라 `payload.cwd` 기준으로 해석한다.
  *
  * @param {Record<string, unknown>} payload
  * @param {string} root
@@ -114,21 +116,33 @@ function hasMatchingEffectiveCwd(payload, root) {
       ? /** @type {Record<string, unknown>} */ (args)
       : null;
 
-  const rawCwd =
-    typeof argsRec?.Cwd === 'string' && argsRec.Cwd !== ''
-      ? argsRec.Cwd
-      : typeof argsRec?.cwd === 'string' && argsRec.cwd !== ''
-        ? argsRec.cwd
-        : typeof payload.cwd === 'string' && payload.cwd !== ''
-          ? payload.cwd
-          : null;
+  const baseCwd = typeof payload.cwd === 'string' && payload.cwd !== '' ? payload.cwd : null;
+  const argsKeys = argsRec !== null ? new Set(Object.keys(argsRec)) : null;
+
+  /** @type {string | null} */
+  let rawCwd = null;
+  if (argsRec !== null && argsKeys !== null && (argsKeys.has('Cwd') || argsKeys.has('cwd'))) {
+    const explicit = argsKeys.has('Cwd') ? argsRec.Cwd : argsRec.cwd;
+    if (typeof explicit !== 'string' || explicit === '') return false;
+    rawCwd = explicit;
+  } else {
+    rawCwd = baseCwd;
+  }
   if (rawCwd === null) return false;
-  return isSameRealPath(rawCwd, root);
+
+  const resolvedCwd = path.isAbsolute(rawCwd)
+    ? rawCwd
+    : baseCwd !== null
+      ? path.resolve(baseCwd, rawCwd)
+      : null;
+  if (resolvedCwd === null) return false;
+  return isSameRealPath(resolvedCwd, root);
 }
 
 /**
  * `node <script>` 토큰이 원문 상대 경로(`.claude/...` 또는 `./.claude/...`)와
- * 저장소 루트 아래 실제 파일 실경로 모두에 일치하는지 검증한다.
+ * 저장소 실경로(`realpath(root)/expectedRel`) 모두에 일치하는지 검증해
+ * 저장소 밖을 가리키는 심볼릭 링크·junction 우회를 차단한다.
  *
  * @param {string} root
  * @param {string | undefined} token
@@ -137,30 +151,47 @@ function hasMatchingEffectiveCwd(payload, root) {
  */
 function hasExactRepoScript(root, token, expectedRel) {
   if (token !== expectedRel && token !== `./${expectedRel}`) return false;
-  const targetPath = path.join(root, expectedRel);
-  return isSameRealPath(path.resolve(root, token), targetPath);
+  try {
+    const realRoot = fs.realpathSync.native(root);
+    const realScript = fs.realpathSync.native(path.resolve(root, token));
+    const expectedPath = path.join(realRoot, expectedRel);
+    if (process.platform === 'win32') {
+      return realScript.toLowerCase() === expectedPath.toLowerCase();
+    }
+    return realScript === expectedPath;
+  } catch {
+    return false;
+  }
 }
 
 /**
  * 로컬 git 저장소에 `refs/heads/feat/<slug>` 브랜치가 이미 존재하는지 확인한다.
- * `.git/refs/heads/feat/<slug>` 파일과 `.git/packed-refs`를 함께 검사하며,
- * 비-git 폴더나 worktree(`.git` 파일)에서는 `false`를 반환한다.
+ * 일반 저장소의 `.git/refs/heads/feat/<slug>`와 `.git/packed-refs`를 검사하며,
+ * linked worktree(`.git` 파일)나 `.git`·`packed-refs` 읽기 오류(`ENOENT` 제외)처럼
+ * 부재를 단정할 수 없는 경우는 `'uncertain'`을 반환해 fail-closed(`force_ask`)로 처리한다.
  *
  * @param {string} root
  * @param {string} slug
- * @returns {boolean}
+ * @returns {'absent' | 'exists' | 'uncertain'}
  */
-function localFeatureBranchExists(root, slug) {
-  if (!SLUG_RE.test(slug)) return false;
+function checkLocalFeatureBranch(root, slug) {
+  if (!SLUG_RE.test(slug)) return 'uncertain';
   const gitDir = path.join(root, '.git');
   try {
-    if (!fs.statSync(gitDir).isDirectory()) return false;
-  } catch {
-    return false;
+    if (!fs.statSync(gitDir).isDirectory()) return 'uncertain';
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    return code === 'ENOENT' ? 'absent' : 'uncertain';
   }
 
   const looseRef = path.join(gitDir, 'refs', 'heads', 'feat', slug);
-  if (fs.existsSync(looseRef)) return true;
+  try {
+    fs.statSync(looseRef);
+    return 'exists';
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    if (code !== 'ENOENT') return 'uncertain';
+  }
 
   const packedPath = path.join(gitDir, 'packed-refs');
   try {
@@ -169,12 +200,13 @@ function localFeatureBranchExists(root, slug) {
     for (const line of content.split(/\r?\n/)) {
       if (line === '' || line.startsWith('#') || line.startsWith('^')) continue;
       const parts = line.trim().split(/\s+/);
-      if (parts.length >= 2 && parts[1] === targetRef) return true;
+      if (parts.length >= 2 && parts[1] === targetRef) return 'exists';
     }
-  } catch {
-    // packed-refs 부재는 정상이다.
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    if (code !== 'ENOENT') return 'uncertain';
   }
-  return false;
+  return 'absent';
 }
 
 /**
@@ -245,10 +277,20 @@ function matchAutoAllowCommand(tokens, root, state, payload) {
   if (wfMatch !== null) {
     const { gateCmd, slug } = wfMatch;
     if (resolveExplicitApproval(payload.lastUserInput) !== gateCmd) return false;
+    // `.claude/workflow.mjs`는 `CLAUDE_PROJECT_DIR`를 `cwd`보다 우선하므로 다른 체크아웃이면 자동 승인하지 않는다.
+    const projectDir = process.env.CLAUDE_PROJECT_DIR;
+    if (typeof projectDir === 'string' && projectDir !== '' && !isSameRealPath(projectDir, root)) {
+      return false;
+    }
     if (state.kind !== 'missing' && state.kind !== 'known') return false;
     const startKey = state.kind === 'known' ? state.phase : null;
     if (!GATE_START_PHASES[gateCmd].includes(startKey)) return false;
-    if (gateCmd === 'start' && slug !== null && localFeatureBranchExists(root, slug)) return false;
+    if (
+      gateCmd === 'start' &&
+      (slug === null || checkLocalFeatureBranch(root, slug) !== 'absent')
+    ) {
+      return false;
+    }
 
     const targetPhase = TRANSITION_TARGET_PHASE[gateCmd];
     const verdict = evaluateThinkingGuard(targetPhase, payload.modelName);
@@ -401,18 +443,21 @@ async function main() {
     // 2. `pr-ready` 외 단계의 PR 공개·머지 → `deny`
     const prCommands = extractPrPublishCommands(commandLine);
     if (prCommands.length > 0 && (state.kind !== 'known' || state.phase !== 'pr-ready')) {
-      const phaseLabel = state.kind === 'known' || state.kind === 'unknown' ? state.phase : '없음';
+      const phaseLabel =
+        state.kind === 'known'
+          ? state.phase
+          : state.kind === 'unknown'
+            ? '(알 수 없는 phase)'
+            : '없음';
       deny(
         `현재 phase="${phaseLabel}" — \`gh ${prCommands[0]}\`는 사용자 'PR 승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
       );
     }
 
-    // 3. 사람 게이트 명령의 목표 생각 레벨 미달·미확인 → `deny` (`force_ask`·`auto_approve`보다 우선)
-    if (gateCommands.length > 0) {
-      const transitionBlocked = evaluateTransitionGuard(commandLine, payload.modelName);
-      if (transitionBlocked !== null) {
-        deny(formatTransitionDenyReason(transitionBlocked));
-      }
+    // 3. 모든 `wf` 전이 명령의 목표 생각 레벨 미달·미확인 → `deny` (`force_ask`·`auto_approve`보다 우선)
+    const transitionBlocked = evaluateTransitionGuard(commandLine, payload.modelName);
+    if (transitionBlocked !== null) {
+      deny(formatTransitionDenyReason(transitionBlocked));
     }
 
     // 4. `pr-ready` 단계의 `gh pr merge` → 항상 `force_ask` (최종 실행 엔터 확정)
@@ -420,7 +465,7 @@ async function main() {
       forceAsk('최종 스쿼시 머지 커밋 메시지(제목·본문)와 PR 대상을 확인한 뒤 실행을 승인하세요.');
     }
 
-    // 5. `wf start` 비허용 출발 상태(`error`/`unknown`/진행 중 `known`) 또는 기존 `feat/<slug>` 존재 → `force_ask`
+    // 5. `wf start` 비허용 출발 상태(`error`/`unknown`/진행 중 `known`), 비단독 호출, 기존 `feat/<slug>` 또는 확인 불가(worktree 포함) → `force_ask`
     const strictTokens = parseSingleDirectCommand(commandLine);
     if (gateCommands.includes('start')) {
       const canAutoStartState =
@@ -430,15 +475,22 @@ async function main() {
           '현재 워크플로 상태가 완료(`done`) 또는 미생성 상태가 아니므로 `wf start` 덮어쓰기 실행 확인을 요청합니다.',
         );
       }
-      if (strictTokens !== null) {
-        const directStart = matchDirectWorkflowGate(strictTokens, root);
-        if (
-          directStart?.gateCmd === 'start' &&
-          directStart.slug !== null &&
-          localFeatureBranchExists(root, directStart.slug)
-        ) {
+      if (strictTokens === null) {
+        forceAsk(
+          '체이닝·래퍼 등 비단독 `wf start` 명령은 기존 브랜치·상태 보호를 위해 실행 확인을 요청합니다.',
+        );
+      }
+      const directStart = matchDirectWorkflowGate(strictTokens, root);
+      if (directStart?.gateCmd === 'start' && directStart.slug !== null) {
+        const branchState = checkLocalFeatureBranch(root, directStart.slug);
+        if (branchState === 'exists') {
           forceAsk(
             `대상 브랜치 \`feat/${directStart.slug}\`가 로컬에 이미 존재하므로 상태 초기화 전 확인을 요청합니다.`,
+          );
+        }
+        if (branchState === 'uncertain') {
+          forceAsk(
+            '로컬 git 저장소(worktree 포함)의 기존 브랜치 여부를 확인할 수 없어 `wf start` 실행 확인을 요청합니다.',
           );
         }
       }
