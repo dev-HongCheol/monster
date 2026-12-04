@@ -35,16 +35,19 @@ function parseAgyGate(stdout: string): { decision: string; reason?: string } | n
   return JSON.parse(stdout) as { decision: string; reason?: string };
 }
 
-/** `session-check-agy.mjs` 출력에서 `injectSteps[].systemMessage.metadata.user_markdown`들을 모은다. */
+/** `session-check-agy.mjs` 출력에서 CLI 호환 `<hook-banner>` `systemMessage`들을 모으고 `metadata` 부재를 검증한다. */
 function extractUserMarkdowns(stdout: string): string[] {
   const trimmed = stdout.trim();
   if (trimmed === '' || trimmed === '{}') return [];
   const parsed = JSON.parse(trimmed) as {
-    injectSteps?: Array<{ systemMessage?: { metadata?: { user_markdown?: string } } }>;
+    injectSteps?: Array<{ systemMessage?: { systemMessage?: string; metadata?: unknown } }>;
   };
+  for (const step of parsed.injectSteps ?? []) {
+    expect(step.systemMessage?.metadata).toBeUndefined();
+  }
   return (parsed.injectSteps ?? [])
-    .map((s) => s.systemMessage?.metadata?.user_markdown)
-    .filter((m): m is string => typeof m === 'string');
+    .map((s) => s.systemMessage?.systemMessage)
+    .filter((m): m is string => typeof m === 'string' && m.includes('<hook-banner>'));
 }
 
 // ---------------------------------------------------------------------------
@@ -257,16 +260,16 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
   });
 
   it.each([
-    ['pnpm wf start demo', '기획시작'],
-    ['pnpm wf approve-plan', '계획 승인'],
-    ['pnpm wf approve-pr', 'PR 승인'],
-    ['pnpm wf rework', '리워크'],
-  ])('채팅 승인 키워드(%s → %s)가 있으면 빈 stdout과 종료 코드 0으로 통과한다', (cmd, input) => {
-    const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input });
+    ['done', 'pnpm wf start demo', '기획시작', 'gemini-4-neon-xhigh'],
+    ['planning', 'pnpm wf approve-plan', '계획 승인', 'gemini-4-neon-high'],
+    ['user-verification', 'pnpm wf approve-pr', 'PR 승인', 'gemini-4-neon-medium'],
+    ['user-verification', 'pnpm wf rework', '리워크', 'gemini-4-neon-high'],
+  ] as const)('올바른 출발 phase=%s, 단독 승인(%s → %s), 목표 레벨 충족 시 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
+    const repo = makeRepo({ phase, git: false });
+    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
 
     expect(res.status).toBe(0);
-    expect(res.stdout).toBe('');
+    expect(JSON.parse(res.stdout)).toEqual({ decision: 'auto_approve' });
   });
 
   it('stdin 파싱 실패 시 안전하게 force_ask를 반환한다', () => {
