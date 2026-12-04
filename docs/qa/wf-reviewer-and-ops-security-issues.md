@@ -30,3 +30,9 @@
 - **도구:** `gstack-cso --diff --base 80227db66d8167e048318e1e130830122e2f6f0a` (`runId: 1796422990459-48b6e68e5fbf32e8`, 오프라인 정적 점검)
 - **대상:** `.claude/lib/vitest-compact.mjs` 및 테스트·QA 기록 수정분
 - **결과:** **이슈 0건** — 수집 전 작업 프로세스 오류(`no tests`·`Errors`)를 테스트 미실행으로 차단하도록 실행 신호를 좁혔고, PowerShell 재실행 안내의 ASCII 1종·유니코드 4종(총 5종) 작은따옴표 이중화 이스케이프와 JSDoc 정리 모두 명령 주입·비밀값 노출 위험 없음.
+
+## 4차 차분 재점검 (`c97013c..6d9d327`)
+
+- **도구:** `gstack-cso --diff --base c97013cf8447c558355601b7d44f41439d75a43b` (`runId: 1796423441557-aa257fffab0df095`, 오프라인 정적 점검)
+- **대상:** `.claude/lib/vitest-compact.mjs` 및 테스트·QA 기록 수정분
+- **결과:** **이슈 0건** — `VITEST_NON_FAIL_RUN_RE` 분기와 `collectDiagnosticLines` 추출은 `exitStatus: null`·`notRun: true` 차단을 유지하면서 진단 본문을 최대 줄 수 내로 출력하며, 새 명령 실행 경로·정규식 역추적·비밀값 노출 없음.
