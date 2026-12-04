@@ -2,7 +2,7 @@
 
 - **리뷰 일시:** 2026-12-05
 - **브랜치:** `feat/wf-reviewer-and-ops`
-- **리뷰 커밋:** `867eb59..abb0047` (1차)
+- **리뷰 커밋:** `867eb59..2cd6820` (1차 `867eb59..abb0047`, 2차 `abb0047..2cd6820`)
 - **리뷰어:** `gpt` (`codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high`)
 - **검토 범위:** 계획서(`2026-12-05-wf-reviewer-and-ops-plan.md`) 및 변경 10개 파일 전체 (잠금 파일·`.meta`·생성 에셋 제외). 비밀값 노출 0건.
 
@@ -19,3 +19,14 @@
 | **Minor** | `docs/development/spec/ops-skill-routing.md:30`, `ops-environment.md:64` | 라우팅 문서의 활성 목록에 `gstack` 런타임 루트가 빠져 설치 문서와 불일치. | **수정됨** — `gstack` 런타임 루트를 활성 경로 유지 목록에 명시 |
 | **Minor** | `docs/development/sessions/2026-12-05-wf-reviewer-and-ops-plan.md:6` | 상태 파일은 리뷰어 `gpt`이나 계획 문서에는 `사용자 선택 대기`로 남아 있음. | **수정됨** — 계획서 머리말을 확정 리뷰어 `gpt`(`wf set-reviewer gpt` 기록)로 갱신 |
 | **Minor** | `docs/development/spec/ops-gbrain.md:172` | `Lazy` 영어 일반 용어 무설명 사용 및 등록 성공 확인 방법 부재. | **수정됨** — "지연 로드 방식으로 연결된다"로 고치고 `sources_status` 호출 확인 절차 추가 |
+
+## 2차 재리뷰 (`abb0047..2cd6820`)
+
+1차 지적 9건 중 6건 수정 완료 확인. 추가 지적 4건(Major 1 · Minor 3) 발견 및 조치:
+
+| 심각도 | 위치 | 내용 | 상태 |
+|---|---|---|---|
+| **Major** | `.claude/lib/vitest-compact.mjs:40`, `.claude/workflow.mjs:639` | `RUN v...` 배너만으로 테스트 실행으로 판정해 `No test files found`(exit 1)가 `notRun: false`로 분류되어 `ready-impl` RED 통과 및 `check-links` 오보 가능. | **수정됨** — `VITEST_EXECUTION_SIGNAL_RE`에서 `RUN v...`와 `Duration` 단독을 제거해 실제 테스트/스위트 실패 신호(`Test Files`, `Tests`, `Errors`, `FAIL`, `Failed Tests/Suites`)만 인정하고 단위 테스트 추가 |
+| **Minor** | `.claude/lib/vitest-compact.mjs:117` | `WF_QA_DOC` 경로에 작은따옴표(`team's` 등)가 있으면 POSIX·PowerShell 재실행 안내의 따옴표가 깨짐. | **수정됨** — POSIX(`'\''`)와 PowerShell(`''`) 셸 이스케이프 적용 및 단위 테스트 추가 |
+| **Minor** | `.claude/lib/vitest-compact.mjs:178` | 미실행 분기가 각 스트림의 첫 줄만 읽어 선두 빈 줄 뒤에 나오는 `Startup Error` 원인을 누락함. | **수정됨** — `firstDiagnosticSnippet`으로 빈 줄·`RUN v...` 배너를 건너뛰고 실제 오류 첫 1~2줄 추출 및 단위 테스트 추가 |
+| **Minor** | `docs/development/spec/ops-environment.md:18, 34` | 설치 순서 요약은 `agy`를 필수처럼 적었으나 본문은 Antigravity 공존 장비에만 설치하도록 안내해 불일치. | **수정됨** — 설치 순서 요약 1번을 `Claude Code 설치 (+ Antigravity 공존 시 Antigravity CLI(\`agy\`) 함께 설치)`로 일치시킴 |

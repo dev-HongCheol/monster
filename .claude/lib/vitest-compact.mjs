@@ -37,7 +37,8 @@ const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
 const START_AT_RE = /^Start at\s{2,}/;
 const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
 const VITEST_EXECUTION_SIGNAL_RE =
-  /(?:^|\n)\s*(?:RUN\s+v\d+\.\d+|(?:Test Files|Tests|Errors|Duration)\s{2,}\S|FAIL\s+|⎯+\s*Failed\s+(?:Tests|Suites)\b)/;
+  /(?:^|\n)\s*(?:(?:Test Files|Tests|Errors)\s{2,}\S|FAIL\s+|⎯+\s*Failed\s+(?:Tests|Suites)\b)/;
+const SAFE_UNQUOTED_POSIX_RE = /^[A-Za-z0-9_./-]+$/;
 
 /**
  * @typedef {{ status: number | null, stdout?: string | null, stderr?: string | null, error?: Error }} SpawnResult
@@ -110,12 +111,17 @@ export function buildVitestArgs(extraArgs) {
  * @param {Record<string, string | undefined>} [env]
  * @returns {string}
  */
+function quotePosixEnvValue(value) {
+  return SAFE_UNQUOTED_POSIX_RE.test(value) ? value : `'${value.replace(/'/g, "'\\''")}'`;
+}
+
 function buildRerunCommand(extraArgs, env) {
   const base = `pnpm exec vitest run ${extraArgs.join(' ')} --reporter=dot`.trim();
   const qaDoc = env?.WF_QA_DOC;
-  return qaDoc
-    ? `WF_QA_DOC=${qaDoc} ${base} (PowerShell: $env:WF_QA_DOC='${qaDoc}'; ${base})`
-    : base;
+  if (!qaDoc) return base;
+  const posixVal = quotePosixEnvValue(qaDoc);
+  const psVal = qaDoc.replace(/'/g, "''");
+  return `WF_QA_DOC=${posixVal} ${base} (PowerShell: $env:WF_QA_DOC='${psVal}'; ${base})`;
 }
 
 /**
@@ -143,6 +149,24 @@ function parseSummaryLine(line) {
 }
 
 /**
+ * 미실행 오류 스트림에서 빈 줄과 `RUN v...` 배너를 건너뛰고 원인을 보여 주는 첫 1~2줄을 뽑는다.
+ *
+ * @param {string} stderr
+ * @param {string} stdout
+ * @returns {string}
+ */
+function firstDiagnosticSnippet(stderr, stdout) {
+  const pick = (text) =>
+    text
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => l !== '' && !RUN_BANNER_RE.test(l) && !UNICODE_RULE_RE.test(l))
+      .slice(0, 2)
+      .join(' / ');
+  return (pick(stderr) || pick(stdout)).slice(0, 200);
+}
+
+/**
  * 실행기 자체의 실행 실패(`ENOENT`·`ENOBUFS`·셸 미발견·시그널 중단)를 판정한다.
  *
  * @param {{ status: number | null, stdout: string, stderr: string, error?: Error }} r
@@ -151,7 +175,7 @@ function parseSummaryLine(line) {
  */
 function detectNotRunReason(r, rerun) {
   const code = /** @type {{ code?: string } | undefined} */ (r.error)?.code;
-  const firstErr = r.stderr.split('\n')[0]?.trim() ?? '';
+  const firstErr = firstDiagnosticSnippet(r.stderr, '');
   const noShell = !r.error && r.stdout.trim() === '' && (r.status === 9009 || r.status === 127);
 
   if (code === 'ENOENT' || noShell) {
@@ -168,15 +192,15 @@ function detectNotRunReason(r, rerun) {
     return `실행기 \`vitest\`가 종료 코드 없이 중단되었다 — \`${rerun}\`으로 직접 확인한다`;
   }
   // Windows `shell: true`에서 없는 명령이나 `pnpm exec` 미설치 오류도 종료 코드 `1`로 끝난다.
-  // 비-0 종료인데 stdout·stderr 어디에도 Vitest 실행 신호가 없으면 테스트 실패(RED)가 아닌
-  // 실행기 시작 실패로 판정해 fail-closed로 차단한다.
+  // 또한 Vitest가 테스트 파일을 찾지 못하거나 설정 오류로 중단된 경우에도 `RUN v...` 배너만 찍고
+  // 종료 코드 `1`을 반환하므로, 실제 테스트/스위트 실패 신호가 없으면 실행기 시작 실패로 차단한다.
   if (
     r.status !== 0 &&
     !VITEST_EXECUTION_SIGNAL_RE.test(r.stdout) &&
     !VITEST_EXECUTION_SIGNAL_RE.test(r.stderr)
   ) {
-    const firstMsg = (firstErr || r.stdout.split('\n')[0]?.trim() || '').slice(0, 160);
-    const tail = firstMsg ? `: ${firstMsg}` : '';
+    const snippet = firstDiagnosticSnippet(r.stderr, r.stdout);
+    const tail = snippet ? `: ${snippet}` : '';
     return `실행기 \`vitest\`가 테스트를 시작하지 못하고 종료했다(exit=${r.status})${tail}`;
   }
   return null;

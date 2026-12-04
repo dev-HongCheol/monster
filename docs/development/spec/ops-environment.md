@@ -15,7 +15,7 @@
 ## 설치 순서 요약
 
 ```
-1. Claude Code 설치 (Antigravity 공존 시에도 superpowers 가져오기를 위해 먼저 설치) + Antigravity CLI(`agy`) 설치
+1. Claude Code 설치 (+ Antigravity 공존 시 Antigravity CLI(`agy`) 함께 설치)
 2. gstack 설치 (Claude: `./setup --team` / Antigravity: `./setup --host agy --no-browser`)
 3. superpowers 플러그인 활성화 (Claude 설치 후 Antigravity는 `agy plugin import claude`)
 4. Context7 MCP 등록 (Claude: `~/.claude.json` / Antigravity: `~/.gemini/config/mcp_config.json`)

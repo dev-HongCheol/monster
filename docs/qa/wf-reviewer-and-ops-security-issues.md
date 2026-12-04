@@ -12,3 +12,9 @@
 - **상태 파일 변조·출력 주입:** `.claude/lib/reviewer.mjs`는 리뷰어 값을 `gpt`·`gemini`로 제한하고 폴백 사유의 C0 제어문자(`0x00~0x1f`, `0x7f`)와 200자 초과를 거부한다. `formatReviewerLine`은 손상된 `reviewer` 원시 문자열을 출력하지 않고 폴백 사유의 제어문자를 공백으로 정제한다.
 - **비밀값 노출:** `867eb59..abb0047` diff와 커밋 이력에 API 키·토큰·개인 경로 하드코딩이 없다(`https://mcp.context7.com/mcp` 공개 엔드포인트와 `<홈>` 플레이스홀더만 포함).
 - **공급망·CI/CD·훅:** `package.json`, `pnpm-lock.yaml`, `.github/**`, `.agents/hooks*` 변경 없음.
+
+## 차분 재점검 (`abb0047..2cd6820`)
+
+- **도구:** `gstack-cso --diff --base abb0047d067dfc1c6efed4ecb8785a0178f2647c` (`runId: 1796414492903-337c210a60c6c37a`, 오프라인 정적 점검)
+- **대상:** `.claude/lib/vitest-compact.mjs`, `.claude/lib/reviewer.mjs` 및 문서·테스트 수정분
+- **결과:** **이슈 0건** — `VITEST_EXECUTION_SIGNAL_RE` 추가가 Windows `exit=1` 미실행 우회를 fail-closed로 차단하며 새 명령 실행 경로·비밀값 노출 없음.

@@ -401,6 +401,31 @@ describe('vitest-compact.mjs — 출력 압축 및 스트림 결합', () => {
     });
     expect(pnpmExecFail.notRun).toBe(true);
     expect(pnpmExecFail.exitStatus).toBeNull();
+
+    const noTestFiles = formatCompactVitest({
+      status: 1,
+      stdout: '\n RUN  v3.2.4 F:/work/monster\n\nNo test files found, exiting with code 1\n',
+      stderr: '',
+      extraArgs: ['tests/logic/Missing.test.ts'],
+    });
+    expect(noTestFiles.notRun).toBe(true);
+    expect(noTestFiles.exitStatus).toBeNull();
+    expect(noTestFiles.lines.join('\n')).toContain('No test files found');
+
+    const startupError = formatCompactVitest({
+      status: 1,
+      stdout: '',
+      stderr: '\n\nStartup Error\nError: Cannot find config module\n',
+      extraArgs: ['tests/logic/DocLinks.test.ts'],
+      env: { WF_QA_DOC: "docs/qa/team's-test.md" },
+    });
+    expect(startupError.notRun).toBe(true);
+    expect(startupError.exitStatus).toBeNull();
+    const startupText = startupError.lines.join('\n');
+    expect(startupText).toContain('Startup Error');
+    expect(startupText).toContain('Cannot find config module');
+    expect(startupText).toContain("WF_QA_DOC='docs/qa/team'\\''s-test.md'");
+    expect(startupText).toContain("$env:WF_QA_DOC='docs/qa/team''s-test.md'");
   });
 
   it('ENOENT·9009·127·ENOBUFS·시그널 종료를 notRun(exitStatus=null)으로 구분한다', () => {
