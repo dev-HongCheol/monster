@@ -21,6 +21,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   extractPrPublishCommands,
+  extractWorkflowGateCommands,
   GATE_COMMANDS,
   GATE_RULES,
   isExplicitApproval,
@@ -243,9 +244,11 @@ describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
     expect(actualArgv).toEqual(parsed?.slice(2));
   });
 
-  it('넓은 파서는 줄 연속(\\↵ · PowerShell `↵)과 빈 따옴표 우회를 뚫고 PR merge를 검출한다', () => {
+  it('넓은 파서는 줄 연속(\\↵ · PowerShell `↵ · 토큰 내부 \\↵)과 빈 따옴표 우회를 뚫고 PR merge·게이트를 검출한다', () => {
     expect(extractPrPublishCommands('gh pr \\\nmerge --squash')).toEqual(['pr merge']);
     expect(extractPrPublishCommands('gh pr `\r\nmerge --squash')).toEqual(['pr merge']);
+    expect(extractPrPublishCommands('gh pr mer\\\nge --squash')).toEqual(['pr merge']);
+    expect(extractWorkflowGateCommands('pnpm wf app\\\nrove-pr')).toEqual(['approve-pr']);
     expect(extractPrPublishCommands('gh \'\' pr "" merge --squash')).toEqual(['pr merge']);
   });
 });
@@ -541,14 +544,22 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       )?.decision,
     ).toBe('force_ask');
 
-    expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoPacked, 'pnpm wf start new-e && echo ok', {
-          lastUserInput: '기획시작',
-          modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
-      )?.decision,
-    ).toBe('force_ask');
+    for (const nonStandardStart of [
+      'pnpm wf start new-e && echo ok',
+      'pnpm run wf start existing-packed',
+      'pnpm -C . wf start existing-packed',
+      'pnpm wf start -- existing-packed',
+    ]) {
+      expect(
+        parsePreTool(
+          runAgyHumanGateHook(repoPacked, nonStandardStart, {
+            lastUserInput: '기획시작',
+            modelName: 'gemini-4-neon-xhigh',
+          }).stdout,
+        )?.decision,
+        nonStandardStart,
+      ).toBe('force_ask');
+    }
   });
 
   it('타 작업트리·상대 Cwd·빈/비문자열 Cwd·외부 junction 스크립트·CLAUDE_PROJECT_DIR 불일치는 auto_approve하지 않는다', () => {
@@ -591,12 +602,20 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       ).toBe('');
     }
 
-    // 4) CLAUDE_PROJECT_DIR가 다른 체크아웃을 가리키면 wf 자동 승인 거부
+    // 4) CLAUDE_PROJECT_DIR가 다른 체크아웃(절대·상대 `..`)을 가리키면 wf 자동 승인 거부
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
         lastUserInput: '계획 승인',
         modelName: 'gemini-4-neon-high',
         envOverride: { CLAUDE_PROJECT_DIR: otherDir },
+      }).stdout,
+    ).toBe('');
+    expect(
+      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
+        lastUserInput: '계획 승인',
+        modelName: 'gemini-4-neon-high',
+        execCwd: agentsDir,
+        envOverride: { CLAUDE_PROJECT_DIR: '..' },
       }).stdout,
     ).toBe('');
 

@@ -875,6 +875,12 @@ export function runAgyThinkingGateHook(
  * (`WorkflowDiet` W1 규정에 따라 프로세스 기동은 `helpers/` 안에만 둔다.)
  */
 export function probeDirectCommandArgvInPlatformShell(repo: string, argsText: string): string[] {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error(
+      `probeDirectCommandArgvInPlatformShell은 makeRepo 임시 저장소에만 쓸 수 있다: ${repo}`,
+    );
+  }
   if (/[;&|<>()$`\\\r\n]/.test(argsText)) {
     throw new Error(`허용되지 않은 셸 메타문자가 포함된 테스트 인자: ${argsText}`);
   }

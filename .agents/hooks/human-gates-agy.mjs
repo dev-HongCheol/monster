@@ -279,8 +279,13 @@ function matchAutoAllowCommand(tokens, root, state, payload) {
     if (resolveExplicitApproval(payload.lastUserInput) !== gateCmd) return false;
     // `.claude/workflow.mjs`는 `CLAUDE_PROJECT_DIR`를 `cwd`보다 우선하므로 다른 체크아웃이면 자동 승인하지 않는다.
     const projectDir = process.env.CLAUDE_PROJECT_DIR;
-    if (typeof projectDir === 'string' && projectDir !== '' && !isSameRealPath(projectDir, root)) {
-      return false;
+    if (typeof projectDir === 'string' && projectDir !== '') {
+      const resolvedProjectDir = path.isAbsolute(projectDir)
+        ? projectDir
+        : path.resolve(root, projectDir);
+      if (!isSameRealPath(resolvedProjectDir, root)) {
+        return false;
+      }
     }
     if (state.kind !== 'missing' && state.kind !== 'known') return false;
     const startKey = state.kind === 'known' ? state.phase : null;
@@ -475,24 +480,23 @@ async function main() {
           '현재 워크플로 상태가 완료(`done`) 또는 미생성 상태가 아니므로 `wf start` 덮어쓰기 실행 확인을 요청합니다.',
         );
       }
-      if (strictTokens === null) {
+      const directStart =
+        strictTokens !== null ? matchDirectWorkflowGate(strictTokens, root) : null;
+      if (directStart?.gateCmd !== 'start' || directStart.slug === null) {
         forceAsk(
-          '체이닝·래퍼 등 비단독 `wf start` 명령은 기존 브랜치·상태 보호를 위해 실행 확인을 요청합니다.',
+          '체이닝·래퍼·비표준 옵션이 포함된 `wf start` 명령은 기존 브랜치·상태 보호를 위해 실행 확인을 요청합니다.',
         );
       }
-      const directStart = matchDirectWorkflowGate(strictTokens, root);
-      if (directStart?.gateCmd === 'start' && directStart.slug !== null) {
-        const branchState = checkLocalFeatureBranch(root, directStart.slug);
-        if (branchState === 'exists') {
-          forceAsk(
-            `대상 브랜치 \`feat/${directStart.slug}\`가 로컬에 이미 존재하므로 상태 초기화 전 확인을 요청합니다.`,
-          );
-        }
-        if (branchState === 'uncertain') {
-          forceAsk(
-            '로컬 git 저장소(worktree 포함)의 기존 브랜치 여부를 확인할 수 없어 `wf start` 실행 확인을 요청합니다.',
-          );
-        }
+      const branchState = checkLocalFeatureBranch(root, directStart.slug);
+      if (branchState === 'exists') {
+        forceAsk(
+          `대상 브랜치 \`feat/${directStart.slug}\`가 로컬에 이미 존재하므로 상태 초기화 전 확인을 요청합니다.`,
+        );
+      }
+      if (branchState === 'uncertain') {
+        forceAsk(
+          '로컬 git 저장소(worktree 포함)의 기존 브랜치 여부를 확인할 수 없어 `wf start` 실행 확인을 요청합니다.',
+        );
       }
     }
 

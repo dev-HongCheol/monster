@@ -211,12 +211,11 @@ function splitShellCommand(commandLine) {
       current += ch;
       continue;
     }
-    // 셸 줄 연속(`\↵` · PowerShell `` `↵ ``)은 세그먼트를 끊지 않고 공백 하나로 합친다.
+    // 셸 줄 연속(`\↵` · PowerShell `` `↵ ``)은 개행 분리를 건너뛰어 토큰 내부·경계 줄 연속을 모두 유지한다.
     if (
       (ch === '\\' || ch === '`') &&
       (next === '\n' || (next === '\r' && commandLine[i + 2] === '\n'))
     ) {
-      current += ' ';
       i += next === '\r' ? 2 : 1;
       continue;
     }
