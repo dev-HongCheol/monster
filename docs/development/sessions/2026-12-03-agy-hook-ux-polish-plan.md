@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-03 (설계 개정 5차 · 2026-12-04: 2차 독립 리뷰 선별 반영 — 기존 `feat/<slug>` 브랜치 보호, `extractPrPublishCommands` 복수 수집, `evaluateTransitionGuard` `deny` 우선, 문구·테스트 정합화)
 - **브랜치:** `feat/agy-hook-ux-polish`
-- **상태:** 계획 승인 대기 (1·2차 Codex 독립 설계 리뷰 완료)
+- **상태:** 완료 (2026-12-05)
 - **정본:** [`workflow/README.md`](../workflow/README.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) — 단계별 최소 생각 레벨 표·4구간 전환 규칙과 `gh pr ready` 번호 생략 기준을 반영한다. *(운영 정본 3종 `ops-environment.md` · `ops-skill-routing.md` · `ops-gbrain.md`의 정비는 후속 슬라이스 `wf-reviewer-and-ops`에서 진행하며, 중복 서술 대신 `workflow/README.md`를 가리키도록 맞춘다.)*
 
 ---
