@@ -24,3 +24,9 @@
 - **도구:** `gstack-cso --diff --base 2cd682004ead182e76d403759140c7b9e200a67d` (`runId: 1796414887424-2e92c6916938419f`, 오프라인 정적 점검)
 - **대상:** `.claude/lib/vitest-compact.mjs` 및 `ops-environment.md`·테스트 수정분
 - **결과:** **이슈 0건** — `RUN` 배너 단독 우회 차단, POSIX/PowerShell 재실행 안내 이스케이프, `firstDiagnosticSnippet` 진단 추출 모두 안전.
+
+## 3차 차분 재점검 (`80227db..c97013c`)
+
+- **도구:** `gstack-cso --diff --base 80227db66d8167e048318e1e130830122e2f6f0a` (`runId: 1796422990459-48b6e68e5fbf32e8`, 오프라인 정적 점검)
+- **대상:** `.claude/lib/vitest-compact.mjs` 및 테스트·QA 기록 수정분
+- **결과:** **이슈 0건** — 수집 전 작업 프로세스 오류(`no tests`·`Errors`)를 테스트 미실행으로 차단하도록 실행 신호를 좁혔고, PowerShell 재실행 안내의 ASCII 1종·유니코드 4종(총 5종) 작은따옴표 이중화 이스케이프와 JSDoc 정리 모두 명령 주입·비밀값 노출 위험 없음.

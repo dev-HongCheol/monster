@@ -38,6 +38,8 @@ const START_AT_RE = /^Start at\s{2,}/;
 const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
 const VITEST_EXECUTION_SIGNAL_RE =
   /(?:^|\n)\s*(?:(?:Test Files|Tests)\s{2,}\d+\s+failed\b|FAIL\s+|⎯+\s*Failed\s+(?:Tests|Suites)\b)/;
+const VITEST_NON_FAIL_RUN_RE =
+  /(?:^|\n)\s*(?:Test Files|Tests)\s{2,}\d+\s+(?:passed|skipped|todo)\b/;
 const SAFE_UNQUOTED_POSIX_RE = /^[A-Za-z0-9_./-]+$/;
 const POWERSHELL_SINGLE_QUOTE_RE = /['\u2018\u2019\u201a\u201b]/g;
 
@@ -175,11 +177,12 @@ function firstDiagnosticSnippet(stderr, stdout) {
 }
 
 /**
- * 실행기 자체의 실행 실패(`ENOENT`·`ENOBUFS`·셸 미발견·시그널 중단)를 판정한다.
+ * 실행기 자체의 실행 실패(`ENOENT`·`ENOBUFS`·셸 미발견·시그널 중단) 및
+ * 테스트 단언 실패 없는 비-0 종료(수집 전 크래시·처리되지 않은 비동기 오류)를 판정한다.
  *
  * @param {{ status: number | null, stdout: string, stderr: string, error?: Error }} r
  * @param {string} rerun
- * @returns {string | null}
+ * @returns {{ message: string, includeDiagnostics: boolean } | null}
  */
 function detectNotRunReason(r, rerun) {
   const code = /** @type {{ code?: string } | undefined} */ (r.error)?.code;
@@ -188,96 +191,63 @@ function detectNotRunReason(r, rerun) {
 
   if (code === 'ENOENT' || noShell) {
     const tail = firstErr ? `: ${firstErr}` : '';
-    return `실행기 \`vitest\`를 실행할 수 없다(\`pnpm\` 경로 확인)${tail}`;
+    return {
+      message: `실행기 \`vitest\`를 실행할 수 없다(\`pnpm\` 경로 확인)${tail}`,
+      includeDiagnostics: false,
+    };
   }
   if (code === 'ENOBUFS') {
-    return `출력이 너무 커서 잘렸다 — \`${rerun}\`으로 직접 확인한다`;
+    return {
+      message: `출력이 너무 커서 잘렸다 — \`${rerun}\`으로 직접 확인한다`,
+      includeDiagnostics: false,
+    };
   }
   if (r.error) {
-    return `실행기 \`vitest\` 실행 오류: ${r.error.message}`;
+    return {
+      message: `실행기 \`vitest\` 실행 오류: ${r.error.message}`,
+      includeDiagnostics: false,
+    };
   }
   if (r.status === null) {
-    return `실행기 \`vitest\`가 종료 코드 없이 중단되었다 — \`${rerun}\`으로 직접 확인한다`;
+    return {
+      message: `실행기 \`vitest\`가 종료 코드 없이 중단되었다 — \`${rerun}\`으로 직접 확인한다`,
+      includeDiagnostics: false,
+    };
   }
   // Windows `shell: true`에서 없는 명령이나 `pnpm exec` 미설치 오류도 종료 코드 `1`로 끝난다.
-  // 또한 Vitest가 테스트 파일을 찾지 못하거나 설정 오류로 중단된 경우에도 `RUN v...` 배너만 찍고
-  // 종료 코드 `1`을 반환하므로, 실제 테스트/스위트 실패 신호가 없으면 실행기 시작 실패로 차단한다.
+  // 또한 Vitest가 테스트 파일을 찾지 못하거나 설정 오류·처리되지 않은 비동기 오류로 중단된 경우에도
+  // 실패한 테스트 없이 종료 코드 `1`을 반환하므로, 실제 테스트/스위트 실패 신호가 없으면 차단한다.
   if (
     r.status !== 0 &&
     !VITEST_EXECUTION_SIGNAL_RE.test(r.stdout) &&
     !VITEST_EXECUTION_SIGNAL_RE.test(r.stderr)
   ) {
+    if (VITEST_NON_FAIL_RUN_RE.test(r.stdout) || VITEST_NON_FAIL_RUN_RE.test(r.stderr)) {
+      return {
+        message: `테스트 실패 없이 실행기 오류가 발생했다(exit=${r.status})`,
+        includeDiagnostics: true,
+      };
+    }
     const snippet = firstDiagnosticSnippet(r.stderr, r.stdout);
     const tail = snippet ? `: ${snippet}` : '';
-    return `실행기 \`vitest\`가 테스트를 시작하지 못하고 종료했다(exit=${r.status})${tail}`;
+    return {
+      message: `실행기 \`vitest\`가 테스트를 시작하지 못하고 종료했다(exit=${r.status})${tail}`,
+      includeDiagnostics: false,
+    };
   }
   return null;
 }
 
 /**
- * Vitest 실행 결과를 압축된 출력 줄과 종료 상태로 정리한다.
+ * 실패·비동기 오류 시 `stderr` 본문과 `stdout` 잔여 본문을 합쳐 최대 `maxLines` 줄로 압축하고,
+ * 요약 줄(`Test Files`·`Tests`·`Errors`·`Duration`)은 절단 뒤에도 보존한다.
  *
- * @param {{
- *   status: number | null,
- *   stdout?: string | null,
- *   stderr?: string | null,
- *   error?: Error,
- *   extraArgs: string[],
- *   env?: Record<string, string | undefined>,
- *   maxLines?: number,
- * }} input
- * @returns {CompactVitestResult}
+ * @param {string[]} stdoutLines
+ * @param {string[]} stderrLines
+ * @param {number} maxLines
+ * @returns {string[]}
  */
-export function formatCompactVitest({
-  status,
-  stdout = '',
-  stderr = '',
-  error,
-  extraArgs,
-  env,
-  maxLines = VITEST_DETAIL_LINES,
-}) {
-  const cleanStdout = stripAnsi(stdout ?? '');
-  const cleanStderr = stripAnsi(stderr ?? '');
-  const rerun = buildRerunCommand(extraArgs, env);
-
-  const notRunReason = detectNotRunReason(
-    { status, stdout: cleanStdout, stderr: cleanStderr, error },
-    rerun,
-  );
-  if (notRunReason !== null) {
-    return {
-      exitStatus: null,
-      notRun: true,
-      stream: 'stderr',
-      lines: [`✗ ${notRunReason}`, `  다시 돌려 보기: ${rerun}`],
-    };
-  }
-
-  const stdoutLines = cleanStdout.split('\n');
-  const stderrLines = cleanStderr.split('\n');
-
-  if (status === 0) {
-    /** @type {string[]} */
-    const parts = [];
-    for (const raw of stdoutLines) {
-      const s = parseSummaryLine(raw);
-      if (!s) continue;
-      if (s.key === 'Test Files' || s.key === 'Tests') {
-        parts.push(`${s.key} ${s.value}`);
-      } else if (s.key === 'Duration') {
-        const shortDur = s.value.replace(/\s*\([^)]*\)\s*$/, '').trim();
-        parts.push(`Duration ${shortDur}`);
-      }
-    }
-    return {
-      exitStatus: 0,
-      notRun: false,
-      stream: 'stdout',
-      lines: parts.length > 0 ? [`  vitest: 통과 · ${parts.join(' · ')}`] : [],
-    };
-  }
-
+function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
   // 실패 시 Vitest 3.x `--reporter=dot`은 FAIL·단언 본문을 stderr로, 요약을 stdout으로 보낸다.
   // 따라서 stderr 본문을 먼저 두고 stdout의 잔여 비노이즈 줄을 뒤에 붙인다.
   // stdout에 요약 줄이 비어 있으면 stderr에서 요약 줄을 분리해 40줄 절단 뒤에도 보존한다.
@@ -327,13 +297,87 @@ export function formatCompactVitest({
     lines.push(...body);
   }
   lines.push(...tailSummary);
-  lines.push(`  다시 돌려 보기: ${rerun}`);
+  return lines;
+}
+
+/**
+ * Vitest 실행 결과를 압축된 출력 줄과 종료 상태로 정리한다.
+ *
+ * @param {{
+ *   status: number | null,
+ *   stdout?: string | null,
+ *   stderr?: string | null,
+ *   error?: Error,
+ *   extraArgs: string[],
+ *   env?: Record<string, string | undefined>,
+ *   maxLines?: number,
+ * }} input
+ * @returns {CompactVitestResult}
+ */
+export function formatCompactVitest({
+  status,
+  stdout = '',
+  stderr = '',
+  error,
+  extraArgs,
+  env,
+  maxLines = VITEST_DETAIL_LINES,
+}) {
+  const cleanStdout = stripAnsi(stdout ?? '');
+  const cleanStderr = stripAnsi(stderr ?? '');
+  const rerun = buildRerunCommand(extraArgs, env);
+  const stdoutLines = cleanStdout.split('\n');
+  const stderrLines = cleanStderr.split('\n');
+
+  const notRun = detectNotRunReason(
+    { status, stdout: cleanStdout, stderr: cleanStderr, error },
+    rerun,
+  );
+  if (notRun !== null) {
+    const lines = notRun.includeDiagnostics
+      ? [
+          `✗ ${notRun.message}`,
+          ...collectDiagnosticLines(stdoutLines, stderrLines, maxLines),
+          `  다시 돌려 보기: ${rerun}`,
+        ]
+      : [`✗ ${notRun.message}`, `  다시 돌려 보기: ${rerun}`];
+    return {
+      exitStatus: null,
+      notRun: true,
+      stream: 'stderr',
+      lines,
+    };
+  }
+
+  if (status === 0) {
+    /** @type {string[]} */
+    const parts = [];
+    for (const raw of stdoutLines) {
+      const s = parseSummaryLine(raw);
+      if (!s) continue;
+      if (s.key === 'Test Files' || s.key === 'Tests') {
+        parts.push(`${s.key} ${s.value}`);
+      } else if (s.key === 'Duration') {
+        const shortDur = s.value.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        parts.push(`Duration ${shortDur}`);
+      }
+    }
+    return {
+      exitStatus: 0,
+      notRun: false,
+      stream: 'stdout',
+      lines: parts.length > 0 ? [`  vitest: 통과 · ${parts.join(' · ')}`] : [],
+    };
+  }
 
   return {
     exitStatus: status,
     notRun: false,
     stream: 'stderr',
-    lines,
+    lines: [
+      ...collectDiagnosticLines(stdoutLines, stderrLines, maxLines),
+      `  다시 돌려 보기: ${rerun}`,
+    ],
   };
 }
 

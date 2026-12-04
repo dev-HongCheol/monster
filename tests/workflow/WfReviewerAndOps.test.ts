@@ -439,6 +439,34 @@ describe('vitest-compact.mjs — 출력 압축 및 스트림 결합', () => {
     expect(workerCrashBeforeCollect.lines.join('\n')).toContain(
       "$env:WF_QA_DOC='docs/qa/team\u2019\u2019s-test.md'",
     );
+
+    const unhandledAfterPass = formatCompactVitest({
+      status: 1,
+      stdout: [
+        ' RUN  v3.2.4 F:/work/monster',
+        ' .',
+        ' Test Files  1 passed (1)',
+        '      Tests  1 passed (1)',
+        '     Errors  1 error',
+      ].join('\n'),
+      stderr: [
+        '⎯⎯⎯⎯⎯⎯ Unhandled Errors ⎯⎯⎯⎯⎯⎯',
+        'Vitest caught 1 unhandled error during the test run.',
+        'This might cause false positive tests.',
+        '⎯⎯⎯⎯⎯⎯ Unhandled Rejection ⎯⎯⎯⎯⎯',
+        'Error: async boom',
+        '    at tests/logic/DocLinks.test.ts:12:9',
+      ].join('\n'),
+      extraArgs: ['tests/logic/DocLinks.test.ts'],
+    });
+    expect(unhandledAfterPass.notRun).toBe(true);
+    expect(unhandledAfterPass.exitStatus).toBeNull();
+    const unhandledText = unhandledAfterPass.lines.join('\n');
+    expect(unhandledText).toContain('테스트 실패 없이 실행기 오류가 발생했다(exit=1)');
+    expect(unhandledText).not.toContain('테스트를 시작하지 못하고');
+    expect(unhandledText).toContain('Error: async boom');
+    expect(unhandledText).toContain('Errors  1 error');
+    expect(unhandledText).toContain('다시 돌려 보기:');
   });
 
   it('ENOENT·9009·127·ENOBUFS·시그널 종료를 notRun(exitStatus=null)으로 구분한다', () => {

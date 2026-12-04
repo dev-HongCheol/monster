@@ -2,7 +2,7 @@
 
 - **리뷰 일시:** 2026-12-05
 - **브랜치:** `feat/wf-reviewer-and-ops`
-- **리뷰 커밋:** `867eb59..80227db` (1차 `867eb59..abb0047`, 2차 `abb0047..2cd6820`, 3차 `2cd6820..80227db`)
+- **리뷰 커밋:** `867eb59..c97013c` (1차 `867eb59..abb0047`, 2차 `abb0047..2cd6820`, 3차 `2cd6820..80227db`, 4차 `80227db..c97013c`)
 - **리뷰어:** `gpt` (`codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high`)
 - **검토 범위:** 계획서(`2026-12-05-wf-reviewer-and-ops-plan.md`) 및 변경 10개 파일 전체 (잠금 파일·`.meta`·생성 에셋 제외). 비밀값 노출 0건.
 
@@ -39,5 +39,14 @@
 |---|---|---|---|
 | **Major** | `.claude/lib/vitest-compact.mjs:40` | 수집 전 작업 프로세스 오류의 `Test Files  no tests`·`Tests  no tests`·`Errors  1 error`가 실행 신호에 매칭되어 `notRun: false`로 통과 가능. | **수정됨** — `VITEST_EXECUTION_SIGNAL_RE`가 실제 실패 신호(`Test Files  <N> failed`, `Tests  <N> failed`, `FAIL `, `Failed Tests/Suites`)만 인정하도록 좁히고 단위 테스트 추가 |
 | **Minor** | `.claude/lib/vitest-compact.mjs:110, 158` | `buildRerunCommand` JSDoc이 `quotePosixEnvValue`에 잘못 붙고 `pick` 매개변수 타입이 빠져 `tsc` 오류 발생. | **수정됨** — `quotePosixEnvValue`·`buildRerunCommand` JSDoc 분리 및 `pick` `@param {string}` 명시, `pnpm typecheck` 통과 확인 |
-| **Minor** | `.claude/lib/vitest-compact.mjs:123` | PowerShell 재실행 안내가 곡선형 작은따옴표(`\u2018`·`\u2019` 등)를 이스케이프하지 못함. | **수정됨** — ASCII·유니코드 작은따옴표 4종(`'\u2018\u2019\u201a\u201b`) 모두 이중화 이스케이프 적용 및 단위 테스트 추가 |
+| **Minor** | `.claude/lib/vitest-compact.mjs:123` | PowerShell 재실행 안내가 곡선형 작은따옴표(`\u2018`·`\u2019` 등)를 이스케이프하지 못함. | **수정됨** — ASCII 1종과 유니코드 4종(총 5종: `'\u2018\u2019\u201a\u201b`) 모두 이중화 이스케이프 적용 및 단위 테스트 추가 |
 | **Minor** | `docs/qa/wf-reviewer-and-ops-security-issues.md:20` | `fail-closed로` 표현이 영어 용어+한국어 조사 결합 규칙에 어긋남. | **수정됨** — "테스트 미실행으로 판정해 단계 진행을 차단하며"로 한국어 서술형 교정 |
+
+## 4차 재리뷰 (`80227db..c97013c`)
+
+3차 지적 4건 반영 확인. 추가 지적 2건(Minor 2) 발견 및 조치:
+
+| 심각도 | 위치 | 내용 | 상태 |
+|---|---|---|---|
+| **Minor** | `.claude/lib/vitest-compact.mjs:40, 207` | 테스트가 모두 통과한 뒤 처리되지 않은 비동기 오류(`Tests  1 passed`, `Errors  1 error`)로 종료되면 `ready-impl` RED 차단은 유지되지만 "테스트를 시작하지 못하고 종료했다"고 출력하고 예외 원문을 누락함. | **수정됨** — 통과·스킵·todo 테스트 요약이 있는 비-0 종료(`VITEST_NON_FAIL_RUN_RE`)는 `notRun: true`·`exitStatus: null`을 유지하면서 "테스트 실패 없이 실행기 오류가 발생했다" 헤더와 `collectDiagnosticLines` 본문·요약을 그대로 보존하고 회귀 테스트 추가 |
+| **Minor** | `docs/qa/wf-reviewer-and-ops-review-issues.md:42` | 이스케이프 대상을 "ASCII·유니코드 작은따옴표 4종"으로 잘못 표기(실제 5종: ASCII 1종 + 유니코드 4종). | **수정됨** — 3차 기록 42행을 "ASCII 1종과 유니코드 4종(총 5종)"으로 교정 |
