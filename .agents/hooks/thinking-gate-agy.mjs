@@ -8,22 +8,38 @@
 //    미달이거나 추론 수준을 파싱할 수 없는 모델이면 `deny`로 막아 상태 변경 전에 안내하게 하고,
 //    기준을 충족하거나 비전이 명령이면 빈 stdout + 종료 코드 0으로 통과한다.
 // 2. PreInvocation:
-//    - 현재 `.claude/workflow-state.json`의 `phase` 기준으로 최소 생각 레벨 2차 안전망을 적용한다.
-//      미달·미확인은 `terminationBehavior: "terminate"`로 즉시 차단하고, 일치(`==`)는 `[!TIP]`,
-//      초과(`>`)는 `[!WARNING]`을 대화별 캐시(`os.tmpdir()`)로 1회만 출력한다.
+//    - 현재 `.claude/workflow-state.json`의 `PhaseState`와 `lastUserInput`·`invocationNum`으로
+//      최소 생각 레벨 2차 안전망과 사람 게이트 4종 승인 턴 목표 단계 판정을 적용한다.
+//      미달·미확인은 `terminationBehavior: "terminate"`로 즉시 차단하고,
+//      통과 안내는 Antigravity CLI 호환 `<hook-banner>` `systemMessage`(심각도순 정렬, `metadata` 없음)로
+//      대화별 `v: 2` 캐시(`os.tmpdir()`)를 거쳐 관측된 변화마다 1회 주입 시도한다.
 //    - `transcriptPath` 끝부분 청크에서 최신 `PLANNER_RESPONSE`의 `input_tokens + cache_read_tokens`를
-//      실측(없으면 파일 크기 `/ 3.5` 폴백)해 25%·30%·35% 구간 경고를 사용자 배너와 짧은 모델 지시문으로
-//      함께 주입한다.
+//      실측(없으면 파일 크기 `/ 3.5` 폴백)해 25%·30%·35% 구간 경보를 주입한다.
 
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extractWorkflowSubcommands } from './human-gates-agy.mjs';
+import {
+  extractWorkflowSubcommands,
+  GATE_COMMANDS,
+  GATE_RULES,
+  resolveExplicitApproval,
+} from './shell-parser-agy.mjs';
 
 /** @typedef {'low' | 'medium' | 'high' | 'xhigh' | 'max'} EffortLevel */
 /** @typedef {0 | 25 | 30 | 35} ContextBand */
+/** @typedef {import('./shell-parser-agy.mjs').GateCommand} GateCommand */
+/**
+ * @typedef {'planning' | 'qa-setup' | 'implementation' | 'verification' | 'user-verification' | 'pr-ready' | 'done'} KnownPhase
+ */
+/**
+ * @typedef {| { kind: 'missing' }
+ *   | { kind: 'known'; phase: KnownPhase; feature: string | null }
+ *   | { kind: 'unknown'; phase: string }
+ *   | { kind: 'error'; reason: 'read_error' | 'invalid_json' | 'invalid_phase' }} PhaseState
+ */
 
 /** @type {readonly EffortLevel[]} */
 const EFFORT_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -38,19 +54,35 @@ const EFFORT_RANK = {
 };
 
 /**
- * 워크플로우 활성 단계별 최소 권장 생각 레벨.
- * `done`이나 상태 파일 부재 시에는 제한을 두지 않는다.
+ * 워크플로우가 정의한 알려진 7개 단계 집합.
+ * `session-check-agy.mjs`의 비신뢰 `phase` 정화와 `readPhaseState`의 분류가 함께 참조한다.
+ *
+ * @type {ReadonlySet<string>}
+ */
+export const KNOWN_PHASES = new Set([
+  'planning',
+  'qa-setup',
+  'implementation',
+  'verification',
+  'user-verification',
+  'pr-ready',
+  'done',
+]);
+
+/**
+ * 워크플로우 활성 단계별 최소 권장 생각 레벨(런타임 강제 코드 정본).
+ * `done`은 차단 없이 `advisory`(권장 `medium`)로 안내하며, `missing`·`unknown`·`error`는 비차단이다.
  *
  * @type {Readonly<Record<string, EffortLevel>>}
  */
-const PHASE_MIN_EFFORT = {
+export const PHASE_MIN_EFFORT = Object.freeze({
   planning: 'xhigh',
-  'qa-setup': 'medium',
+  'qa-setup': 'high',
   implementation: 'high',
   verification: 'high',
   'user-verification': 'medium',
   'pr-ready': 'medium',
-};
+});
 
 /**
  * `PreToolUse`에서 실행 직전에 검사할 `wf` 전이 명령 → 목표 단계 매핑.
@@ -58,22 +90,50 @@ const PHASE_MIN_EFFORT = {
  *
  * @type {Readonly<Record<string, string>>}
  */
-const TRANSITION_TARGET_PHASE = {
+export const TRANSITION_TARGET_PHASE = Object.freeze({
   start: 'planning',
   'approve-plan': 'qa-setup',
   'ready-impl': 'implementation',
   'start-verification': 'verification',
   'approve-pr': 'pr-ready',
   rework: 'implementation',
-};
+});
+
+/**
+ * 사람 게이트 4종의 허용 출발 단계 매핑(`null`은 실제 상태 파일 부재 `missing`을 뜻한다).
+ * `human-gates-agy.mjs`와 `thinking-gate-agy.mjs`가 이 단일 정본을 공유한다.
+ *
+ * @type {Readonly<Record<GateCommand, readonly (KnownPhase | null)[]>>}
+ */
+export const GATE_START_PHASES = Object.freeze({
+  start: /** @type {readonly (KnownPhase | null)[]} */ (Object.freeze(['done', null])),
+  'approve-plan': /** @type {readonly (KnownPhase | null)[]} */ (Object.freeze(['planning'])),
+  'approve-pr': /** @type {readonly (KnownPhase | null)[]} */ (
+    Object.freeze(['user-verification'])
+  ),
+  rework: /** @type {readonly (KnownPhase | null)[]} */ (Object.freeze(['user-verification'])),
+});
+
+const MIN_EFFORT_KEYS = new Set(Object.keys(PHASE_MIN_EFFORT));
+
+/**
+ * `PHASE_MIN_EFFORT`에 상속 키(`toString`·`constructor` 등)를 제외한 자체 키로 존재하는지 확인한다.
+ * @param {string} key
+ * @returns {boolean}
+ */
+function hasMinEffortKey(key) {
+  return MIN_EFFORT_KEYS.has(key);
+}
 
 const DEFAULT_TAIL_BYTES = 256 * 1024;
 const EXPANDED_TAIL_BYTES = 1024 * 1024;
 const FALLBACK_BYTES_PER_TOKEN = 3.5;
 const CACHE_DIR_NAME = 'monster-agy-thinking-guard';
+const CACHE_SCHEMA_VERSION = 2;
 
 /**
  * @typedef {{
+ *   v: 2;
  *   phase: string | null;
  *   effort: EffortLevel | null;
  *   contextBand: ContextBand;
@@ -122,44 +182,187 @@ export function resolveContextWindowTokens(modelName) {
 /**
  * @typedef {{ status: 'unrestricted' }} ThinkingUnrestricted
  * @typedef {{
+ *   status: 'advisory';
+ *   sourcePhase: 'done';
+ *   phase: 'done';
+ *   recommended: 'medium';
+ *   actual: EffortLevel | null;
+ *   modelLabel: string;
+ *   aboveRecommended: boolean;
+ *   deferBanner: false;
+ * }} ThinkingAdvisory
+ * @typedef {{
  *   status: 'block';
  *   reason: 'unknown_effort' | 'below_min';
+ *   sourcePhase: string | null;
  *   phase: string;
  *   required: EffortLevel;
  *   actual: EffortLevel | null;
  *   modelLabel: string;
+ *   gateCommand?: GateCommand;
+ *   targetPhase?: string;
  * }} ThinkingBlock
  * @typedef {{
  *   status: 'match' | 'above';
+ *   sourcePhase: string | null;
  *   phase: string;
  *   required: EffortLevel;
  *   actual: EffortLevel;
+ *   gateCommand?: GateCommand;
+ *   targetPhase?: string;
+ *   deferBanner: boolean;
  * }} ThinkingPass
- * @typedef {ThinkingUnrestricted | ThinkingBlock | ThinkingPass} ThinkingVerdict
+ * @typedef {ThinkingUnrestricted | ThinkingAdvisory | ThinkingBlock | ThinkingPass} ThinkingVerdict
  */
 
 /**
- * 현재 워크플로우 `phase`와 `modelName`으로 생각 레벨 가드 판정을 수행한다.
- * 활성 6개 단계에서 추론 수준을 파싱할 수 없는 모델은 fail-closed로 차단한다.
+ * `evaluateThinkingGuard`가 `PhaseState`와 하위 호환 `string | null` 입력을 함께 받도록 정규화한다.
+ * 훅 런타임은 반드시 `readPhaseState(root)`의 결과를 그대로 전달해 `missing`과 `error`를 구분한다.
  *
- * @param {string | null} phase
+ * @param {PhaseState | string | null | undefined} phaseOrState
+ * @returns {PhaseState}
+ */
+function normalizePhaseInput(phaseOrState) {
+  if (typeof phaseOrState === 'object' && phaseOrState !== null && 'kind' in phaseOrState) {
+    return /** @type {PhaseState} */ (phaseOrState);
+  }
+  if (phaseOrState === null || phaseOrState === undefined) {
+    return { kind: 'missing' };
+  }
+  if (typeof phaseOrState === 'string' && phaseOrState !== '') {
+    if (KNOWN_PHASES.has(phaseOrState)) {
+      return { kind: 'known', phase: /** @type {KnownPhase} */ (phaseOrState), feature: null };
+    }
+    return { kind: 'unknown', phase: phaseOrState };
+  }
+  return { kind: 'error', reason: 'invalid_phase' };
+}
+
+/**
+ * `invocationNum`을 0 이상 정수로 정규화한다. 누락·음수·비정수는 `null`을 반환한다.
+ *
+ * @param {unknown} raw
+ * @returns {number | null}
+ */
+function normalizeInvocationNum(raw) {
+  return typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 ? raw : null;
+}
+
+/**
+ * 현재 워크플로우 `phaseOrState`와 `modelName`, 승인 턴 맥락(`lastUserInput`·`invocationNum`)으로
+ * 생각 레벨 가드 판정을 수행한다.
+ *
+ * - 사람 게이트 4종 승인 키워드가 현재 출발 상태(`done`·`missing` 포함)와 일치하면 목표 단계의 최소
+ *   생각 레벨을 바로 적용한다. 하향 완화와 배너 보류는 첫 호출(`invocationNum === 0`) 1회로 한정하고,
+ *   상향·비차단→차단 승인은 `invocationNum === 0 || null`에서 fail-closed로 차단한다.
+ * - `done` 비승인 턴은 차단 없는 `advisory`(권장 `medium`), `missing`·`unknown`·`error` 비승인 턴은
+ *   `unrestricted`를 반환한다.
+ *
+ * @param {PhaseState | string | null | undefined} phaseOrState
  * @param {unknown} modelName
+ * @param {{ lastUserInput?: unknown; invocationNum?: unknown }} [opts]
  * @returns {ThinkingVerdict}
  */
-export function evaluateThinkingGuard(phase, modelName) {
-  if (typeof phase !== 'string' || !(phase in PHASE_MIN_EFFORT)) {
-    return { status: 'unrestricted' };
-  }
-  const required = PHASE_MIN_EFFORT[phase];
+export function evaluateThinkingGuard(phaseOrState, modelName, opts = {}) {
+  const state = normalizePhaseInput(phaseOrState);
   const actual = parseModelEffort(modelName);
   const modelLabel =
     typeof modelName === 'string' && modelName.trim() !== '' ? modelName.trim() : '(미확인)';
+  const sourcePhase =
+    state.kind === 'known' ? state.phase : state.kind === 'unknown' ? state.phase : null;
+  const invNum = normalizeInvocationNum(opts.invocationNum);
 
+  // 1. 사람 게이트 4종 승인 턴 목표 단계 판정 (missing · known 출발 상태에서만 허용)
+  if (state.kind === 'missing' || state.kind === 'known') {
+    const gateCmd = resolveExplicitApproval(opts.lastUserInput);
+    const startKey = state.kind === 'known' ? state.phase : null;
+    if (gateCmd !== null && GATE_START_PHASES[gateCmd].includes(startKey)) {
+      const targetPhase = TRANSITION_TARGET_PHASE[gateCmd];
+      const targetRequired = PHASE_MIN_EFFORT[targetPhase];
+      const currentRequired =
+        state.kind === 'known' && hasMinEffortKey(state.phase)
+          ? PHASE_MIN_EFFORT[state.phase]
+          : null;
+
+      const isDowngrade =
+        currentRequired !== null && EFFORT_RANK[targetRequired] < EFFORT_RANK[currentRequired];
+      const isUpgradeOrUnrestricted =
+        currentRequired === null || EFFORT_RANK[targetRequired] > EFFORT_RANK[currentRequired];
+
+      // 하향 완화·동일 레벨 보류는 첫 호출(0) 1회 한정, 상향 차단은 호출 번호 누락 시에도 fail-closed
+      const applyTarget = isDowngrade
+        ? invNum === 0
+        : isUpgradeOrUnrestricted
+          ? invNum === 0 || invNum === null
+          : invNum === 0;
+
+      if (applyTarget) {
+        if (actual === null) {
+          return {
+            status: 'block',
+            reason: 'unknown_effort',
+            sourcePhase,
+            phase: targetPhase,
+            required: targetRequired,
+            actual: null,
+            modelLabel,
+            gateCommand: gateCmd,
+            targetPhase,
+          };
+        }
+        const diff = EFFORT_RANK[actual] - EFFORT_RANK[targetRequired];
+        if (diff < 0) {
+          return {
+            status: 'block',
+            reason: 'below_min',
+            sourcePhase,
+            phase: targetPhase,
+            required: targetRequired,
+            actual,
+            modelLabel,
+            gateCommand: gateCmd,
+            targetPhase,
+          };
+        }
+        return {
+          status: diff === 0 ? 'match' : 'above',
+          sourcePhase,
+          phase: targetPhase,
+          required: targetRequired,
+          actual,
+          gateCommand: gateCmd,
+          targetPhase,
+          deferBanner: invNum === 0,
+        };
+      }
+    }
+  }
+
+  // 2. 비승인 턴(또는 invocationNum > 0 복귀) 판정
+  if (state.kind === 'known' && state.phase === 'done') {
+    return {
+      status: 'advisory',
+      sourcePhase: 'done',
+      phase: 'done',
+      recommended: 'medium',
+      actual,
+      modelLabel,
+      aboveRecommended: actual !== null && EFFORT_RANK[actual] > EFFORT_RANK.medium,
+      deferBanner: false,
+    };
+  }
+
+  if (state.kind !== 'known' || !hasMinEffortKey(state.phase)) {
+    return { status: 'unrestricted' };
+  }
+
+  const required = PHASE_MIN_EFFORT[state.phase];
   if (actual === null) {
     return {
       status: 'block',
       reason: 'unknown_effort',
-      phase,
+      sourcePhase: state.phase,
+      phase: state.phase,
       required,
       actual: null,
       modelLabel,
@@ -171,7 +374,8 @@ export function evaluateThinkingGuard(phase, modelName) {
     return {
       status: 'block',
       reason: 'below_min',
-      phase,
+      sourcePhase: state.phase,
+      phase: state.phase,
       required,
       actual,
       modelLabel,
@@ -179,13 +383,13 @@ export function evaluateThinkingGuard(phase, modelName) {
   }
   return {
     status: diff === 0 ? 'match' : 'above',
-    phase,
+    sourcePhase: state.phase,
+    phase: state.phase,
     required,
     actual,
+    deferBanner: false,
   };
 }
-
-const HUMAN_GATE_SUBCOMMANDS = new Set(['start', 'approve-plan', 'approve-pr', 'rework']);
 
 /**
  * @typedef {{
@@ -421,19 +625,51 @@ function resolveRoot(payload) {
 }
 
 /**
- * 저장소의 `.claude/workflow-state.json`에서 현재 `phase`를 읽는다.
+ * 저장소의 `.claude/workflow-state.json`을 읽어 실제 부재(`missing`), 알려진 7개 단계(`known`),
+ * 미등록 문자열(`unknown`), 읽기·파싱 오류(`error`)를 정확히 구분한다.
+ * `existsSync` 선조회 TOCTOU를 피하기 위해 `readFileSync`를 직접 시도하고 `ENOENT`만 `missing`으로 본다.
+ *
  * @param {string} root
- * @returns {string | null}
+ * @returns {PhaseState}
  */
-function readPhase(root) {
+export function readPhaseState(root) {
   const statePath = path.join(root, '.claude', 'workflow-state.json');
-  if (!fs.existsSync(statePath)) return null;
+  let raw = '';
   try {
-    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    return typeof parsed?.phase === 'string' ? parsed.phase : null;
-  } catch {
-    return null;
+    raw = fs.readFileSync(statePath, 'utf8');
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    if (code === 'ENOENT') return { kind: 'missing' };
+    return { kind: 'error', reason: 'read_error' };
   }
+
+  /** @type {unknown} */
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { kind: 'error', reason: 'invalid_json' };
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    return { kind: 'error', reason: 'invalid_json' };
+  }
+
+  const record = /** @type {Record<string, unknown>} */ (parsed);
+  if (typeof record.phase !== 'string' || record.phase === '') {
+    return { kind: 'error', reason: 'invalid_phase' };
+  }
+
+  if (KNOWN_PHASES.has(record.phase)) {
+    const feature =
+      typeof record.feature === 'string' && record.feature !== '' ? record.feature : null;
+    return {
+      kind: 'known',
+      phase: /** @type {KnownPhase} */ (record.phase),
+      feature,
+    };
+  }
+
+  return { kind: 'unknown', phase: record.phase };
 }
 
 /**
@@ -449,33 +685,51 @@ function resolveCachePath(conversationId) {
 }
 
 /**
- * 대화별 캐시를 읽는다. 없거나 손상되면 초기 상태를 반환한다.
+ * 대화별 `v: 2` 캐시를 읽는다.
+ * 파일이 존재하지만 손상되었거나 구버전(`v !== 2`)이면 세 필드(`phase`·`effort`·`contextBand`)를
+ * 모두 초기화하고 `needsResetCommit: true`를 반환해 무출력 턴에서도 초기화가 커밋되게 한다.
  *
  * @param {string | null} cachePath
- * @returns {GuardCache}
+ * @returns {{ cache: GuardCache; needsResetCommit: boolean }}
  */
 function readCache(cachePath) {
   /** @type {GuardCache} */
-  const empty = { phase: null, effort: null, contextBand: 0 };
-  if (cachePath === null) return empty;
+  const empty = { v: CACHE_SCHEMA_VERSION, phase: null, effort: null, contextBand: 0 };
+  if (cachePath === null) return { cache: empty, needsResetCommit: false };
+
+  let raw = '';
   try {
-    const parsed = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    raw = fs.readFileSync(cachePath, 'utf8');
+  } catch (err) {
+    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    return { cache: empty, needsResetCommit: code !== 'ENOENT' };
+  }
+
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null || parsed.v !== CACHE_SCHEMA_VERSION) {
+      return { cache: empty, needsResetCommit: true };
+    }
     const effort =
-      typeof parsed?.effort === 'string' &&
+      typeof parsed.effort === 'string' &&
       EFFORT_ORDER.includes(/** @type {EffortLevel} */ (parsed.effort))
         ? /** @type {EffortLevel} */ (parsed.effort)
         : null;
     const band =
-      parsed?.contextBand === 25 || parsed?.contextBand === 30 || parsed?.contextBand === 35
+      parsed.contextBand === 25 || parsed.contextBand === 30 || parsed.contextBand === 35
         ? /** @type {ContextBand} */ (parsed.contextBand)
         : 0;
     return {
-      phase: typeof parsed?.phase === 'string' ? parsed.phase : null,
-      effort,
-      contextBand: band,
+      cache: {
+        v: CACHE_SCHEMA_VERSION,
+        phase: typeof parsed.phase === 'string' ? parsed.phase : null,
+        effort,
+        contextBand: band,
+      },
+      needsResetCommit: false,
     };
   } catch {
-    return empty;
+    return { cache: empty, needsResetCommit: true };
   }
 }
 
@@ -513,12 +767,37 @@ function formatK(tokens) {
 }
 
 /**
- * 컨텍스트 구간별 사용자 배너와 모델 행동 지시문을 생성한다.
+ * Antigravity CLI 호환 `<hook-banner>` + `[hook-action]` `systemMessage` 문자열을 조립한다.
+ * 배너 항목은 심각도순(`0: [!CAUTION]` → `1: [!WARNING]` → `2: [!NOTE]` → `3: [!TIP]`)으로
+ * 안정 정렬하며, `metadata`와 `terminationBehavior` 키를 사용하지 않는다.
+ *
+ * @param {readonly { severity: 0 | 1 | 2 | 3; markdown: string }[]} entries
+ * @param {readonly string[]} [actionTexts]
+ * @returns {string}
+ */
+export function buildHookBannerSystemMessage(entries, actionTexts = []) {
+  const sorted = [...entries].sort((a, b) => a.severity - b.severity);
+  const bannerBody = sorted.map((entry) => entry.markdown).join('\n\n');
+  const lines = [
+    '[hook-banner] 아래 <hook-banner> 블록의 마크다운을 이번 응답(도구 호출이 먼저라면 다음 사용자 대상 텍스트 응답)의 맨 첫 줄에 생략·수정 없이 그대로 출력하세요. 한 번 출력한 배너는 반복하지 마세요.',
+    '<hook-banner>',
+    bannerBody,
+    '</hook-banner>',
+  ];
+  const actions = actionTexts.filter((text) => text.trim() !== '');
+  if (actions.length > 0) {
+    lines.push('', '[hook-action — 화면에 출력하지 않음]', ...actions);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * 컨텍스트 구간별 사용자 배너(심각도 포함)와 모델 행동 지시문을 생성한다.
  *
  * @param {25 | 30 | 35} band
  * @param {number} usedTokens
  * @param {number} windowTokens
- * @returns {{ markdown: string; systemText: string }}
+ * @returns {{ severity: 0 | 1 | 2; markdown: string; systemText: string }}
  */
 function buildContextAlert(band, usedTokens, windowTokens) {
   const pct = ((usedTokens / windowTokens) * 100).toFixed(1);
@@ -526,6 +805,7 @@ function buildContextAlert(band, usedTokens, windowTokens) {
 
   if (band === 35) {
     return {
+      severity: 0,
       markdown: [
         '> [!CAUTION]',
         `> # 🚨 컨텍스트 35% 초과 (${usageLabel}) — 새 작업 중단 · 세션 전환`,
@@ -539,6 +819,7 @@ function buildContextAlert(band, usedTokens, windowTokens) {
 
   if (band === 30) {
     return {
+      severity: 1,
       markdown: [
         '> [!WARNING]',
         `> **컨텍스트 사용량 ${usageLabel} — 인계 준비 단계:** 현재 소단위 작업을 마무리하고 다음 세션 인계를 준비하세요.`,
@@ -548,12 +829,60 @@ function buildContextAlert(band, usedTokens, windowTokens) {
   }
 
   return {
+    severity: 2,
     markdown: [
       '> [!NOTE]',
       `> **컨텍스트 사용량 ${usageLabel}:** 불필요한 파일 탐색·전체 로그 출력을 중단하고 현재 작업 범위에 집중하세요.`,
     ].join('\n'),
     systemText: `[thinking-gate] 컨텍스트 사용량이 ${usageLabel}(25% 이상)입니다. 불필요한 파일 탐색과 전체 로그 출력을 중단하고 현재 작업 범위에 집중하세요.`,
   };
+}
+
+/**
+ * `PreToolUse` 차단(`TransitionBlock`)을 사용자 안내용 `deny` 사유 문자열로 포맷한다.
+ * `human-gates-agy.mjs`에서도 동일한 문구를 재사용해 훅 순서와 무관한 일관 응답을 낸다.
+ *
+ * @param {TransitionBlock} blocked
+ * @returns {string}
+ */
+export function formatTransitionDenyReason(blocked) {
+  const actualText = blocked.actual ?? '추론 수준 미확인';
+  const reApproveHint = GATE_COMMANDS.has(blocked.subcommand)
+    ? ' (전환 후 해당 승인 키워드를 다시 입력해 주세요.)'
+    : '';
+  return (
+    `다음 단계(${blocked.targetPhase})는 최소 생각 레벨 '${blocked.required}' 이상이 필요합니다 ` +
+    `(현재 모델: ${blocked.modelLabel}, 판정: ${actualText}). ` +
+    `상태를 바꾸기 전에 사용자에게 /model에서 '${blocked.required}' 이상 모델로 전환하도록 안내하세요.${reApproveHint}`
+  );
+}
+
+/**
+ * `PreInvocation` 차단(`ThinkingBlock`)을 `errorMessage.userMessage` 문자열로 포맷한다.
+ * 승인 턴 차단에는 대표 한국어 키워드·목표 단계·`미달`/`추론 수준 미확인` 구분·재입력 안내를 포함한다.
+ *
+ * @param {ThinkingBlock} verdict
+ * @returns {string}
+ */
+function formatPreInvocationBlockMessage(verdict) {
+  const actualText = verdict.actual ?? '추론 수준 미확인';
+  const reasonLabel =
+    verdict.reason === 'unknown_effort' ? '추론 수준 미확인' : '최소 생각 레벨 미달';
+
+  if (verdict.gateCommand && verdict.targetPhase) {
+    const keyword = GATE_RULES[verdict.gateCommand].keyword;
+    return (
+      `⛔ [thinking-gate] ${keyword}(목표: ${verdict.targetPhase}) ${reasonLabel} — ` +
+      `현재: ${verdict.modelLabel} (${actualText}), 최소 필요: ${verdict.required}. ` +
+      `\`/model\`에서 ${verdict.required} 이상 모델로 전환한 뒤 \`${keyword}\`를 다시 입력하세요.`
+    );
+  }
+
+  return (
+    `⛔ [thinking-gate] ${verdict.phase} 단계 ${reasonLabel} — ` +
+    `현재: ${verdict.modelLabel} (${actualText}), 최소 필요: ${verdict.required}. ` +
+    `\`/model\`에서 ${verdict.required} 이상 모델로 전환한 뒤 다시 진행하세요.`
+  );
 }
 
 /**
@@ -577,15 +906,10 @@ function handlePreToolUse(payload) {
 
   const blocked = evaluateTransitionGuard(commandLine, payload.modelName);
   if (blocked !== null) {
-    const actualText = blocked.actual ?? '추론 수준 미확인';
-    const reApproveHint = HUMAN_GATE_SUBCOMMANDS.has(blocked.subcommand)
-      ? ' (전환 후 해당 승인 키워드를 다시 입력해 주세요.)'
-      : '';
-    const reason =
-      `다음 단계(${blocked.targetPhase})는 최소 생각 레벨 '${blocked.required}' 이상이 필요합니다 ` +
-      `(현재 모델: ${blocked.modelLabel}, 판정: ${actualText}). ` +
-      `상태를 바꾸기 전에 사용자에게 /model에서 '${blocked.required}' 이상 모델로 전환하도록 안내하세요.${reApproveHint}`;
-    fs.writeSync(1, JSON.stringify({ decision: 'deny', reason }));
+    fs.writeSync(
+      1,
+      JSON.stringify({ decision: 'deny', reason: formatTransitionDenyReason(blocked) }),
+    );
     process.exit(0);
   }
 
@@ -601,16 +925,15 @@ function handlePreToolUse(payload) {
  */
 function handlePreInvocation(payload) {
   const root = resolveRoot(payload);
-  const phase = readPhase(root);
-  const thinkingVerdict = evaluateThinkingGuard(phase, payload.modelName);
+  const phaseState = readPhaseState(root);
+  const thinkingVerdict = evaluateThinkingGuard(phaseState, payload.modelName, {
+    lastUserInput: payload.lastUserInput,
+    invocationNum: payload.invocationNum,
+  });
 
   // 1. 하한 미달 또는 추론 수준 미확인 → 캐시 생략 없이 매번 즉시 차단
   if (thinkingVerdict.status === 'block') {
-    const actualText = thinkingVerdict.actual ?? '추론 수준 미확인';
-    const userMessage =
-      `⛔ [thinking-gate] ${thinkingVerdict.phase} 단계 최소 생각 레벨 미달 — ` +
-      `현재: ${thinkingVerdict.modelLabel} (${actualText}), 최소 필요: ${thinkingVerdict.required}. ` +
-      `\`/model\`에서 ${thinkingVerdict.required} 이상 모델로 전환한 뒤 다시 진행하세요.`;
+    const userMessage = formatPreInvocationBlockMessage(thinkingVerdict);
     fs.writeSync(
       1,
       JSON.stringify({
@@ -622,41 +945,76 @@ function handlePreInvocation(payload) {
   }
 
   const cachePath = resolveCachePath(payload.conversationId);
-  const cached = readCache(cachePath);
+  const { cache: cached, needsResetCommit } = readCache(cachePath);
   /** @type {GuardCache} */
   const nextCache = { ...cached };
-  let cacheDirty = false;
+  let cacheDirty = needsResetCommit;
 
+  /** @type {{ severity: 0 | 1 | 2 | 3; markdown: string }[]} */
+  const bannerEntries = [];
   /** @type {string[]} */
-  const userMarkdownBlocks = [];
-  /** @type {string[]} */
-  const systemTexts = [];
+  const actionTexts = [];
 
-  // 2. 생각 레벨 안내 항목은 systemTexts에 추가하지 않는다(컨텍스트 경고가 없을 때 모델 토큰 소모 0).
+  // 2. 생각 레벨 배너 판정 (승인 턴 첫 호출 deferBanner=true에서는 phase/effort 갱신과 배너를 보류)
   if (thinkingVerdict.status === 'unrestricted') {
     if (cached.phase !== null || cached.effort !== null) {
       nextCache.phase = null;
       nextCache.effort = null;
       cacheDirty = true;
     }
-  } else if (thinkingVerdict.status === 'match' || thinkingVerdict.status === 'above') {
+  } else if (thinkingVerdict.status === 'advisory') {
+    const changed =
+      cached.phase !== thinkingVerdict.phase || cached.effort !== thinkingVerdict.actual;
+    if (changed) {
+      if (thinkingVerdict.aboveRecommended) {
+        bannerEntries.push({
+          severity: 1,
+          markdown: [
+            '> [!WARNING]',
+            `> **상위 생각 레벨 사용 중 (\`done\`):** 현재 \`${thinkingVerdict.actual}\` (권장 \`${thinkingVerdict.recommended}\` 초과). 비용 절약을 위해 \`/model\`에서 낮출 수 있으며, 다음 \`기획시작\` 시 \`xhigh\`가 필요합니다.`,
+          ].join('\n'),
+        });
+      } else if (thinkingVerdict.actual !== null) {
+        bannerEntries.push({
+          severity: 3,
+          markdown: [
+            '> [!TIP]',
+            `> **생각 레벨 확인 (\`done\`):** 현재 \`${thinkingVerdict.actual}\` (권장 \`${thinkingVerdict.recommended}\`, 차단 없음) — 다음 \`기획시작\` 시 \`xhigh\`가 필요합니다.`,
+          ].join('\n'),
+        });
+      } else {
+        bannerEntries.push({
+          severity: 3,
+          markdown: [
+            '> [!TIP]',
+            `> **생각 레벨 확인 (\`done\`):** 현재 \`${thinkingVerdict.modelLabel}\` (추론 수준 미확인, 차단 없음) — 다음 \`기획시작\` 시 \`xhigh\` 이상이 필요합니다.`,
+          ].join('\n'),
+        });
+      }
+      nextCache.phase = thinkingVerdict.phase;
+      nextCache.effort = thinkingVerdict.actual;
+      cacheDirty = true;
+    }
+  } else if (!thinkingVerdict.deferBanner) {
     const changed =
       cached.phase !== thinkingVerdict.phase || cached.effort !== thinkingVerdict.actual;
     if (changed) {
       if (thinkingVerdict.status === 'match') {
-        userMarkdownBlocks.push(
-          [
+        bannerEntries.push({
+          severity: 3,
+          markdown: [
             '> [!TIP]',
             `> **생각 레벨 확인 (\`${thinkingVerdict.phase}\`):** 현재 \`${thinkingVerdict.actual}\` (권장 최소 \`${thinkingVerdict.required}\` 일치) — 단계 작업을 진행합니다.`,
           ].join('\n'),
-        );
+        });
       } else {
-        userMarkdownBlocks.push(
-          [
+        bannerEntries.push({
+          severity: 1,
+          markdown: [
             '> [!WARNING]',
             `> **상위 생각 레벨 사용 중 (\`${thinkingVerdict.phase}\`):** 현재 \`${thinkingVerdict.actual}\` (권장 최소 \`${thinkingVerdict.required}\` 초과). 비용 절약을 위해 필요 시 \`/model\`에서 \`${thinkingVerdict.required}\`로 낮출 수 있습니다.`,
           ].join('\n'),
-        );
+        });
       }
       nextCache.phase = thinkingVerdict.phase;
       nextCache.effort = thinkingVerdict.actual;
@@ -664,28 +1022,25 @@ function handlePreInvocation(payload) {
     }
   }
 
-  // 3. 컨텍스트 사용량 감시 (25% · 30% · 35%)
+  // 3. 컨텍스트 사용량 감시 (25% · 30% · 35%) — 승인 턴에서도 독립 판정·커밋
   const tokenInfo = extractLatestTranscriptTokens(payload.transcriptPath);
   if (tokenInfo !== null) {
     const windowTokens = resolveContextWindowTokens(payload.modelName);
     const ratio = tokenInfo.usedTokens / windowTokens;
     const band = classifyContextBand(ratio);
-    const invocationNum =
-      typeof payload.invocationNum === 'number' && Number.isFinite(payload.invocationNum)
-        ? payload.invocationNum
-        : null;
+    const invocationNum = normalizeInvocationNum(payload.invocationNum);
 
     if (band < cached.contextBand) {
-      // `/compact` 등으로 컨텍스트 구간이 내려오면 캐시도 함께 내려 재상승 시 경보를 놓치지 않는다.
+      // `/compact` 등으로 컨텍스트 구간이 내려오면 무출력 상태에서도 캐시를 커밋해 재상승 경보를 보존한다.
       nextCache.contextBand = band;
       cacheDirty = true;
     } else if (band !== 0) {
       const escalated = band > cached.contextBand;
-      const newTurnRemind = band === 35 && cached.contextBand === 35 && invocationNum === 1;
+      const newTurnRemind = band === 35 && cached.contextBand === 35 && invocationNum === 0;
       if (escalated || newTurnRemind) {
         const alert = buildContextAlert(band, tokenInfo.usedTokens, windowTokens);
-        userMarkdownBlocks.push(alert.markdown);
-        systemTexts.push(alert.systemText);
+        bannerEntries.push({ severity: alert.severity, markdown: alert.markdown });
+        actionTexts.push(alert.systemText);
         if (nextCache.contextBand !== band) {
           nextCache.contextBand = band;
           cacheDirty = true;
@@ -694,30 +1049,29 @@ function handlePreInvocation(payload) {
     }
   }
 
-  if (cacheDirty) {
-    writeCache(cachePath, nextCache);
-  }
-
-  if (userMarkdownBlocks.length === 0) {
+  if (bannerEntries.length === 0) {
+    if (cacheDirty) {
+      writeCache(cachePath, nextCache);
+    }
     process.exit(0);
   }
 
+  const systemMessage = buildHookBannerSystemMessage(bannerEntries, actionTexts);
   fs.writeSync(
     1,
     JSON.stringify({
       injectSteps: [
         {
           systemMessage: {
-            systemMessage: systemTexts.join('\n'),
-            metadata: {
-              user_markdown: userMarkdownBlocks.join('\n\n'),
-            },
+            systemMessage,
           },
         },
       ],
-      terminationBehavior: '',
     }),
   );
+  if (cacheDirty) {
+    writeCache(cachePath, nextCache);
+  }
   process.exit(0);
 }
 
