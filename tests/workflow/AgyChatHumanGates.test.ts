@@ -113,30 +113,19 @@ describe('isExplicitApproval', () => {
   it.each([
     ['기획시작', 'start'],
     ['기획 시작', 'start'],
-    ['좋아, 기획시작', 'start'],
-    ['좋아 `기획시작`', 'start'],
-    ['1번안으로 진행할게.\n기획시작', 'start'],
-    ['1번안으로 진행해줘, 기획시작!', 'start'],
-    ['기획시작 해줘', 'start'],
-    ['기획시작, 4종 통일로 진행해줘', 'start'],
     [
       '<USER_REQUEST>\n기획시작\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n2026-12-01\n</ADDITIONAL_METADATA>',
       'start',
     ],
     ['계획 승인', 'approve-plan'],
     ['계획승인', 'approve-plan'],
-    ['확인했어 계획 승인합니다', 'approve-plan'],
-    [
-      '<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
-      'approve-plan',
-    ],
     ['PR 승인', 'approve-pr'],
+    ['PR승인', 'approve-pr'],
     ['pr승인', 'approve-pr'],
-    ['확인 완료, PR 승인!', 'approve-pr'],
     ['리워크', 'rework'],
-    ['버그 발견, 리워크 해줘', 'rework'],
-    ['버그, 구현 복귀', 'rework'],
-  ] as const)('명시적 승인 입력(%s)은 %s에 대해 통과한다', (input, cmd) => {
+    ['구현복귀', 'rework'],
+    ['구현 복귀', 'rework'],
+  ] as const)('단독 3~5자 순수 키워드 승인 입력(%s)은 %s에 대해 통과한다', (input, cmd) => {
     expect(isExplicitApproval(input, cmd)).toBe(true);
   });
 
@@ -144,13 +133,27 @@ describe('isExplicitApproval', () => {
     ['', 'start'],
     ['다음 작업 체크해줘', 'start'],
     ['진행해줘', 'start'],
+    // 의도적 계약 변경: 문장 결합·어미 결합·다중 블록 앞 승인은 모두 거부한다
+    ['좋아, 기획시작', 'start'],
+    ['좋아 `기획시작`', 'start'],
+    ['1번안으로 진행할게.\n기획시작', 'start'],
+    ['1번안으로 진행해줘, 기획시작!', 'start'],
+    ['기획시작 해줘', 'start'],
+    ['기획시작, 4종 통일로 진행해줘', 'start'],
+    ['확인했어 계획 승인합니다', 'approve-plan'],
+    ['확인 완료, PR 승인!', 'approve-pr'],
+    ['버그 발견, 리워크 해줘', 'rework'],
+    ['버그, 구현 복귀', 'rework'],
+    [
+      '<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
+      'approve-plan',
+    ],
     ['기획시작이 안 나와', 'start'],
     ['기획시작 을 입력하라는 안내가 먼저 나와야하는데', 'start'],
     ['기획시작 해도 돼?', 'start'],
     ['기획시작은 아직 하지 마', 'start'],
     ['기획시작 없이 바로 해줘', 'start'],
     ['아직 기획시작', 'start'],
-    // 부정 + 수행 어미 결합 차단 (beforeKeyword 계산 회귀 방지)
     ['아직 기획시작 해줘', 'start'],
     ['안 계획 승인합니다', 'approve-plan'],
     ['없이 리워크 해줘', 'rework'],
@@ -159,19 +162,16 @@ describe('isExplicitApproval', () => {
     ['계획 승인 게이트가 이상해?', 'approve-plan'],
     ['PR 승인은 내일 할게', 'approve-pr'],
     ['리워크 없이 머지할까?', 'rework'],
-    // 평문 질문 속에 <USER_REQUEST> 리터럴이 섞인 경우 바깥 질문 문맥 유지
     ['<USER_REQUEST>기획시작</USER_REQUEST> 이거 왜 안 걸려?', 'start'],
-    // 교차 게이트 오용 차단
     ['기획시작', 'approve-plan'],
     ['기획시작', 'approve-pr'],
     ['계획 승인', 'approve-pr'],
     ['PR 승인', 'start'],
-    // 메타데이터 태그 내부에만 키워드가 있는 경우 차단
     [
       '<USER_REQUEST>\n진행해줘\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n기획시작\n</ADDITIONAL_METADATA>',
       'start',
     ],
-  ] as const)('미승인·질문·조사 결합·부정+어미·교차 입력(%s)은 %s에 대해 차단한다', (input, cmd) => {
+  ] as const)('미승인·문장 결합·다중 블록 앞 승인·질문·부정·교차 입력(%s)은 %s에 대해 차단한다', (input, cmd) => {
     expect(isExplicitApproval(input, cmd)).toBe(false);
   });
 });
@@ -235,16 +235,16 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
   });
 
   it.each([
-    ['pnpm wf start demo', '기획시작'],
-    ['node .claude/workflow.mjs approve-plan', '계획 승인'],
-    ['pnpm wf approve-pr', 'PR 승인'],
-    ['node .claude/workflow.mjs rework', '리워크'],
-  ])('일치하는 승인 키워드(%s → %s)가 있으면 빈 stdout과 종료 코드 0으로 통과한다', (cmd, input) => {
-    const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input });
+    ['done', 'pnpm wf start new-demo', '기획시작', 'gemini-4-neon-xhigh'],
+    ['planning', 'node .claude/workflow.mjs approve-plan', '계획 승인', 'gemini-4-neon-high'],
+    ['user-verification', 'pnpm wf approve-pr', 'PR 승인', 'gemini-4-neon-medium'],
+    ['user-verification', 'node .claude/workflow.mjs rework', '리워크', 'gemini-4-neon-high'],
+  ] as const)('올바른 출발 phase=%s, 단독 승인(%s → %s), 목표 레벨 충족 시 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
+    const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
+    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
 
     expect(res.status).toBe(0);
-    expect(res.stdout).toBe('');
+    expect(parseDecision(res.stdout)).toEqual({ decision: 'auto_approve' });
   });
 
   it('다른 게이트의 승인 키워드로 교차 호출하면 deny로 차단한다', () => {
@@ -298,18 +298,25 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
     expect(parseDecision(r2.stdout)?.decision).toBe('deny');
   });
 
-  it('phase=pr-ready에서는 gh pr ready · gh pr merge를 빈 stdout으로 통과시킨다', () => {
-    const repo = makeRepo({ phase: 'pr-ready', git: false });
-    const agentsDir = path.join(repo, '.agents');
+  it('phase=pr-ready에서 비-git gh pr ready는 빈 stdout, 실 git 피처 브랜치 gh pr ready는 auto_approve, gh pr merge는 force_ask다', () => {
+    const repoNoGit = makeRepo({ phase: 'pr-ready', git: false });
+    const agentsDir = path.join(repoNoGit, '.agents');
     fs.mkdirSync(agentsDir, { recursive: true });
 
-    const r1 = runAgyHumanGateHook(repo, 'gh pr ready', { execCwd: agentsDir });
-    const r2 = runAgyHumanGateHook(repo, 'gh pr merge --squash', { execCwd: agentsDir });
+    const r1 = runAgyHumanGateHook(repoNoGit, 'gh pr ready', { execCwd: agentsDir });
+    const r2 = runAgyHumanGateHook(repoNoGit, 'gh pr merge --squash', { execCwd: agentsDir });
 
     expect(r1.status).toBe(0);
     expect(r1.stdout).toBe('');
     expect(r2.status).toBe(0);
-    expect(r2.stdout).toBe('');
+    expect(parseDecision(r2.stdout)?.decision).toBe('force_ask');
+
+    const repoGit = makeRepo({ phase: 'pr-ready', feature: 'demo' });
+    const r3 = runAgyHumanGateHook(repoGit, 'gh pr ready', {
+      envOverride: { GH_REPO: undefined },
+    });
+    expect(r3.status).toBe(0);
+    expect(parseDecision(r3.stdout)).toEqual({ decision: 'auto_approve' });
   });
 
   it('커밋 메시지에 wf start나 gh pr merge 문자열이 포함되어도 빈 stdout으로 통과한다', () => {

@@ -132,10 +132,10 @@ describe('resolveContextWindowTokens — 모델별 윈도우 분모', () => {
 // 2. 단계별 생각 레벨 판정 및 전이 명령 판정
 // ---------------------------------------------------------------------------
 
-describe('evaluateThinkingGuard — 6개 활성 phase 및 무제한 상태 판정', () => {
-  it('done과 null phase에서는 모델과 무관하게 unrestricted를 반환한다', () => {
-    expect(evaluateThinkingGuard('done', 'gemini-4-neon-low').status).toBe('unrestricted');
-    expect(evaluateThinkingGuard('done', 'auto').status).toBe('unrestricted');
+describe('evaluateThinkingGuard — 6개 활성 phase · done advisory · 무제한 상태 판정', () => {
+  it('done은 비차단 advisory, null phase는 unrestricted를 반환한다', () => {
+    expect(evaluateThinkingGuard('done', 'gemini-4-neon-low').status).toBe('advisory');
+    expect(evaluateThinkingGuard('done', 'auto').status).toBe('advisory');
     expect(evaluateThinkingGuard(null, 'gemini-pro-orchestrator').status).toBe('unrestricted');
   });
 
@@ -156,13 +156,13 @@ describe('evaluateThinkingGuard — 6개 활성 phase 및 무제한 상태 판�
     expect(evaluateThinkingGuard('planning', 'gemini-4-neon-max').status).toBe('above');
   });
 
-  it('implementation·verification(high)과 qa-setup·user-verification·pr-ready(medium) 기준을 정확히 판정한다', () => {
-    for (const phase of ['implementation', 'verification']) {
+  it('qa-setup·implementation·verification(high)과 user-verification·pr-ready(medium) 기준을 정확히 판정한다', () => {
+    for (const phase of ['qa-setup', 'implementation', 'verification']) {
       expect(evaluateThinkingGuard(phase, 'gemini-4-neon-medium').status).toBe('block');
       expect(evaluateThinkingGuard(phase, 'gemini-4-neon-high').status).toBe('match');
       expect(evaluateThinkingGuard(phase, 'gemini-4-neon-xhigh').status).toBe('above');
     }
-    for (const phase of ['qa-setup', 'user-verification', 'pr-ready']) {
+    for (const phase of ['user-verification', 'pr-ready']) {
       expect(evaluateThinkingGuard(phase, 'gemini-4-neon-low').status).toBe('block');
       expect(evaluateThinkingGuard(phase, 'gemini-4-neon-medium').status).toBe('match');
       expect(evaluateThinkingGuard(phase, 'gemini-4-neon-high').status).toBe('above');
@@ -189,11 +189,12 @@ describe('evaluateTransitionGuard — 전이 명령 목표 단계 판정', () =>
       reason: 'unknown_effort',
     });
     expect(evaluateTransitionGuard('pnpm wf start-verification', 'gemini-4-neon-high')).toBeNull();
-    expect(evaluateTransitionGuard('pnpm wf approve-plan', 'gemini-4-neon-low')).toMatchObject({
+    expect(evaluateTransitionGuard('pnpm wf approve-plan', 'gemini-4-neon-medium')).toMatchObject({
       status: 'block',
       targetPhase: 'qa-setup',
-      required: 'medium',
+      required: 'high',
     });
+    expect(evaluateTransitionGuard('pnpm wf approve-plan', 'gemini-4-neon-high')).toBeNull();
     expect(evaluateTransitionGuard('pnpm wf approve-pr', 'gemini-4-neon-medium')).toBeNull();
   });
 
@@ -385,20 +386,22 @@ describe('thinking-gate-agy.mjs E2E — PreInvocation 생각 레벨 가드 및 �
     }
   });
 
-  it('권장 일치(match)는 [!TIP], 초과(above)는 [!WARNING]을 1회만 출력하고 model systemMessage는 비운다', () => {
+  it('권장 일치(match)는 [!TIP], 초과(above)는 [!WARNING]을 CLI <hook-banner>로 1회만 주입하고 중복 억제한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
     const convId = 'conv-cache-test';
 
-    // 1회차: planning + xhigh → [!TIP]
+    // 1회차: planning + xhigh → [!TIP] (metadata·terminationBehavior 없음)
     const r1 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-xhigh',
       conversationId: convId,
     });
     expect(r1.status).toBe(0);
     const out1 = parsePreInvocation(r1.stdout);
-    expect(out1?.terminationBehavior).toBe('');
-    expect(out1?.injectSteps?.[0]?.systemMessage?.systemMessage).toBe('');
-    expect(out1?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown).toContain('[!TIP]');
+    expect(out1 && 'terminationBehavior' in out1).toBe(false);
+    expect(out1?.injectSteps?.[0]?.systemMessage?.metadata).toBeUndefined();
+    expect(out1?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('<hook-banner>');
+    expect(out1?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
+    expect(out1?.injectSteps?.[0]?.systemMessage?.systemMessage).not.toContain('[hook-action');
 
     // 2회차: 동일 phase·level → 중복 억제(빈 stdout)
     const r2 = runAgyThinkingGateHook(repo, {
@@ -408,7 +411,7 @@ describe('thinking-gate-agy.mjs E2E — PreInvocation 생각 레벨 가드 및 �
     expect(r2.status).toBe(0);
     expect(r2.stdout).toBe('');
 
-    // phase를 qa-setup(medium 권장)으로 변경 + xhigh 유지 → [!WARNING] 1회 재출력
+    // phase를 qa-setup(high 최소)으로 변경 + xhigh 유지 → [!WARNING] 1회 재출력
     fs.writeFileSync(
       path.join(repo, '.claude', 'workflow-state.json'),
       JSON.stringify({ feature: 'demo', phase: 'qa-setup' }),
@@ -418,8 +421,7 @@ describe('thinking-gate-agy.mjs E2E — PreInvocation 생각 레벨 가드 및 �
       conversationId: convId,
     });
     const out3 = parsePreInvocation(r3.stdout);
-    expect(out3?.injectSteps?.[0]?.systemMessage?.systemMessage).toBe('');
-    expect(out3?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown).toContain('[!WARNING]');
+    expect(out3?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!WARNING]');
 
     // 4회차: 동일 qa-setup + xhigh → 빈 stdout
     const r4 = runAgyThinkingGateHook(repo, {
@@ -428,45 +430,50 @@ describe('thinking-gate-agy.mjs E2E — PreInvocation 생각 레벨 가드 및 �
     });
     expect(r4.stdout).toBe('');
 
-    // 5회차: 같은 qa-setup에서 모델을 medium으로 변경 → [!TIP] 1회 재출력
+    // 5회차: 같은 qa-setup에서 모델을 high로 변경 → [!TIP] 1회 재출력
     const r5 = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-medium',
+      modelName: 'gemini-4-neon-high',
       conversationId: convId,
     });
     const out5 = parsePreInvocation(r5.stdout);
-    expect(out5?.injectSteps?.[0]?.systemMessage?.systemMessage).toBe('');
-    expect(out5?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown).toContain('[!TIP]');
+    expect(out5?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
 
-    // 6회차: done(unrestricted) 경유 후 다시 qa-setup + medium 진입 → 캐시가 초기화되어 [!TIP] 재출력
+    // 6회차: done(advisory) 경유 후 다시 qa-setup + high 진입 → phase 변화로 [!TIP] 재출력
     fs.writeFileSync(
       path.join(repo, '.claude', 'workflow-state.json'),
       JSON.stringify({ feature: 'demo', phase: 'done' }),
     );
+    const rDone = runAgyThinkingGateHook(repo, {
+      modelName: 'gemini-4-neon-high',
+      conversationId: convId,
+    });
     expect(
-      runAgyThinkingGateHook(repo, { modelName: 'gemini-4-neon-medium', conversationId: convId })
-        .stdout,
-    ).toBe('');
+      parsePreInvocation(rDone.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
+    ).toContain('[!WARNING]');
     fs.writeFileSync(
       path.join(repo, '.claude', 'workflow-state.json'),
       JSON.stringify({ feature: 'demo', phase: 'qa-setup' }),
     );
     const rReenter = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-medium',
+      modelName: 'gemini-4-neon-high',
       conversationId: convId,
     });
     expect(
-      parsePreInvocation(rReenter.stdout)?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown,
+      parsePreInvocation(rReenter.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
     ).toContain('[!TIP]');
   });
 
-  it('done 상태 및 상태 파일 부재에서는 생각 레벨 제한 없이 통과하며 컨텍스트 경보는 정상 동작한다', () => {
+  it('done 상태는 비차단 advisory 배너, 상태 파일 부재는 unrestricted이며 컨텍스트 경보는 정상 동작한다', () => {
     const repo = makeRepo({ phase: 'done', git: false });
     const res = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-low',
       conversationId: 'conv-done',
     });
     expect(res.status).toBe(0);
-    expect(res.stdout).toBe('');
+    const outDone = parsePreInvocation(res.stdout);
+    expect(outDone && 'terminationBehavior' in outDone).toBe(false);
+    expect(outDone?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
+    expect(outDone?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('done');
 
     // 상태 파일 제거 후 `.agents/` 하위 실행에서도 생각 레벨은 무제한이고 컨텍스트 25% 경보는 정상 발화한다.
     fs.unlinkSync(path.join(repo, '.claude', 'workflow-state.json'));
@@ -481,10 +488,8 @@ describe('thinking-gate-agy.mjs E2E — PreInvocation 생각 레벨 가드 및 �
     });
     expect(resNoState.status).toBe(0);
     const outNoState = parsePreInvocation(resNoState.stdout);
-    expect(outNoState?.terminationBehavior).toBe('');
-    expect(outNoState?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown).toContain(
-      '[!NOTE]',
-    );
+    expect(outNoState && 'terminationBehavior' in outNoState).toBe(false);
+    expect(outNoState?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!NOTE]');
   });
 
   it('PreInvocation에서 깨진 stdin이나 배열 JSON이 들어와도 크래시 없이 유효한 계약으로 응답한다', () => {
@@ -518,19 +523,20 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const r25 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 1,
+      invocationNum: 0,
       transcriptPath: tp,
     });
     const out25 = parsePreInvocation(r25.stdout);
-    expect(out25?.terminationBehavior).toBe('');
-    expect(out25?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown).toContain('[!NOTE]');
-    expect(out25?.injectSteps?.[0]?.systemMessage?.systemMessage).not.toBe('');
+    expect(out25 && 'terminationBehavior' in out25).toBe(false);
+    expect(out25?.injectSteps?.[0]?.systemMessage?.metadata).toBeUndefined();
+    expect(out25?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!NOTE]');
+    expect(out25?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[hook-action');
 
     // 동일 25% 유지 → 중복 억제
     const r25Dup = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 2,
+      invocationNum: 1,
       transcriptPath: tp,
     });
     expect(r25Dup.stdout).toBe('');
@@ -540,11 +546,11 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const r30 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 3,
+      invocationNum: 2,
       transcriptPath: tp,
     });
     expect(
-      parsePreInvocation(r30.stdout)?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown,
+      parsePreInvocation(r30.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
     ).toContain('[!WARNING]');
 
     // 35% (360K / 1M) → [!CAUTION] + 6항목 경량 인계 포맷
@@ -552,34 +558,33 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const r35 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 4,
+      invocationNum: 3,
       transcriptPath: tp,
     });
     const out35 = parsePreInvocation(r35.stdout);
-    const md35 = out35?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown ?? '';
-    expect(md35).toContain('[!CAUTION]');
-    expect(md35).toContain('6항목');
-    expect(out35?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('35%');
+    const sys35 = out35?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+    expect(sys35).toContain('[!CAUTION]');
+    expect(sys35).toContain('6항목');
+    expect(sys35).toContain('35%');
 
-    // 35% 유지 + 같은 턴 연속 호출(invocationNum: 5) → 중복 억제
+    // 35% 유지 + 같은 턴 연속 호출(invocationNum: 4) → 중복 억제
     const r35SameTurn = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 5,
+      invocationNum: 4,
       transcriptPath: tp,
     });
     expect(r35SameTurn.stdout).toBe('');
 
-    // 35% 유지 + 새 사용자 턴(invocationNum: 1) → 리마인드 재출력
+    // 35% 유지 + 새 사용자 턴(invocationNum: 0, 0-indexed) → 리마인드 재출력
     const r35NewTurn = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 1,
+      invocationNum: 0,
       transcriptPath: tp,
     });
     expect(
-      parsePreInvocation(r35NewTurn.stdout)?.injectSteps?.[0]?.systemMessage?.metadata
-        ?.user_markdown,
+      parsePreInvocation(r35NewTurn.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
     ).toContain('[!CAUTION]');
 
     // 35% → /compact로 27%(25 구간)로 부분 감소한 뒤 다시 30% 도달 시 [!WARNING]이 정상 재발화한다.
@@ -587,7 +592,7 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const rPartialCompact = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 2,
+      invocationNum: 1,
       transcriptPath: tp,
     });
     expect(rPartialCompact.stdout).toBe('');
@@ -596,12 +601,11 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const rReEscalate30 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 3,
+      invocationNum: 2,
       transcriptPath: tp,
     });
     expect(
-      parsePreInvocation(rReEscalate30.stdout)?.injectSteps?.[0]?.systemMessage?.metadata
-        ?.user_markdown,
+      parsePreInvocation(rReEscalate30.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
     ).toContain('[!WARNING]');
 
     // /compact 후 10% (100K / 1M)로 감소 → 경고 없음 + 캐시 리셋
@@ -609,7 +613,7 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const rCompact = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 1,
+      invocationNum: 0,
       transcriptPath: tp,
     });
     expect(rCompact.stdout).toBe('');
@@ -619,15 +623,15 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     const rReAlert = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      invocationNum: 1,
+      invocationNum: 0,
       transcriptPath: tp,
     });
     expect(
-      parsePreInvocation(rReAlert.stdout)?.injectSteps?.[0]?.systemMessage?.metadata?.user_markdown,
+      parsePreInvocation(rReAlert.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
     ).toContain('[!NOTE]');
   });
 
-  it('Claude 200K 윈도우(70K=35%)에서 생각 레벨 안내와 컨텍스트 경고가 단일 systemMessage로 결합되고 conversationId 누락도 안전 처리한다', () => {
+  it('Claude 200K 윈도우(70K=35%)에서 생각 레벨 안내와 컨텍스트 경고가 심각도순 단일 <hook-banner>로 결합되고 conversationId 누락도 안전 처리한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const tp = writeTranscript(repo, 't-claude.jsonl', [plannerLine(20_000, 50_000)]);
     const res = runAgyThinkingGateHook(repo, {
@@ -637,11 +641,15 @@ describe('thinking-gate-agy.mjs E2E — 컨텍스트 감시 및 경로 안전성
     expect(res.status).toBe(0);
     const out = parsePreInvocation(res.stdout);
     const step = out?.injectSteps?.[0]?.systemMessage;
-    expect(step?.metadata?.user_markdown).toContain('[!TIP]');
-    expect(step?.metadata?.user_markdown).toContain('[!CAUTION]');
-    expect(step?.metadata?.user_markdown).toContain('70K / 200K');
-    expect(step?.systemMessage).toContain('35%');
-    expect(step?.systemMessage).not.toContain('[!TIP]');
+    expect(step?.metadata).toBeUndefined();
+    const sys = step?.systemMessage ?? '';
+    expect(sys).toContain('<hook-banner>');
+    expect(sys).toContain('[!CAUTION]');
+    expect(sys).toContain('[!TIP]');
+    expect(sys.indexOf('[!CAUTION]')).toBeLessThan(sys.indexOf('[!TIP]'));
+    expect(sys).toContain('70K / 200K');
+    expect(sys).toContain('[hook-action');
+    expect(sys).toContain('35%');
   });
 
   it('경로 순회 문자가 포함된 conversationId도 격리된 임시 캐시 폴더 밖으로 파일을 쓰지 않는다', () => {

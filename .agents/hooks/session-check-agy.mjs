@@ -3,15 +3,22 @@
 // Antigravity SessionStart 점검 훅.
 // 세션 시작 시 필수 gstack 스킬(`gstack-cso`, `gstack-browse`) 존재 여부, 현재 워크플로우
 // `phase`, `~/.gbrain/brain.pglite/.gbrain-lock/lock`의 타 세션 점유 여부를 확인한다.
-// 이상이 있으면 `injectSteps[].systemMessage.metadata.user_markdown`으로 빨간 경고 배너를 띄우고,
-// 이상이 없으면 빈 출력 + 종료 코드 0으로 조용히 종료한다.
+// 이상이 있으면 Antigravity CLI 호환 `<hook-banner>` `systemMessage`(단일 블록, `metadata` 없음)로
+// 경고를 주입하고, 이상이 없으면 빈 출력 + 종료 코드 0으로 조용히 종료한다.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildHookBannerSystemMessage, readPhaseState } from './thinking-gate-agy.mjs';
 
 const REQUIRED_GSTACK_SKILLS = ['gstack-cso', 'gstack-browse'];
+
+/** JavaScript `Date`가 `toISOString()`을 안전하게 생성할 수 있는 최대 epoch ms 절대값. */
+const MAX_VALID_DATE_MS = 8.64e15;
+
+/** 잠금 파일 `subcommand`에 허용하는 안전한 식별자 형식(마크다운·프롬프트 주입 차단). */
+const SAFE_SUBCOMMAND_RE = /^[a-z0-9_-]{1,24}$/;
 
 /** Antigravity 표면별 `~/.gemini/<dir>/skills` 후보(CLI · 2.0 App · IDE). */
 const ANTIGRAVITY_PRODUCT_DIRS = ['antigravity-cli', 'antigravity', 'antigravity-ide'];
@@ -68,22 +75,6 @@ function resolveRoot(payload) {
 }
 
 /**
- * 현재 `.claude/workflow-state.json`의 `phase`를 읽는다. 없거나 손상되면 `null`을 반환한다.
- * @param {string} root
- * @returns {string | null}
- */
-function readPhase(root) {
-  const statePath = path.join(root, '.claude', 'workflow-state.json');
-  if (!fs.existsSync(statePath)) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    return typeof parsed?.phase === 'string' ? parsed.phase : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * 주어진 PID 프로세스가 현재 살아 있는지 확인한다.
  * `process.kill(pid, 0)`은 시그널을 보내지 않고 존재·권한만 확인한다.
  * `EPERM`은 다른 사용자/권한의 살아 있는 프로세스를 뜻하므로 alive로 판정한다.
@@ -122,14 +113,20 @@ function parseLockInfo(raw) {
     const parsed = JSON.parse(trimmed);
     if (typeof parsed?.pid === 'number' && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
       const acquiredAt =
-        typeof parsed.acquired_at === 'number' && Number.isFinite(parsed.acquired_at)
+        typeof parsed.acquired_at === 'number' &&
+        Number.isFinite(parsed.acquired_at) &&
+        Math.abs(parsed.acquired_at) <= MAX_VALID_DATE_MS
           ? parsed.acquired_at
+          : null;
+      const safeSubcommand =
+        typeof parsed.subcommand === 'string' && SAFE_SUBCOMMAND_RE.test(parsed.subcommand)
+          ? parsed.subcommand
           : null;
       return {
         pid: parsed.pid,
         acquiredAt,
-        command: typeof parsed.command === 'string' ? parsed.command : null,
-        subcommand: typeof parsed.subcommand === 'string' ? parsed.subcommand : null,
+        command: null,
+        subcommand: safeSubcommand,
       };
     }
   } catch {
@@ -244,7 +241,7 @@ async function main() {
 
   const root = resolveRoot(payload);
   const homeDir = os.homedir();
-  const phase = readPhase(root);
+  const phaseState = readPhaseState(root);
 
   /** @type {string[]} */
   const warnings = [];
@@ -254,8 +251,6 @@ async function main() {
     const details = [`PID ${lockHolder.pid}`];
     if (lockHolder.subcommand !== null) {
       details.push(`subcommand=${lockHolder.subcommand}`);
-    } else if (lockHolder.command !== null) {
-      details.push(`command=${lockHolder.command}`);
     }
     if (lockHolder.acquiredAt !== null) {
       details.push(`acquired_at=${new Date(lockHolder.acquiredAt).toISOString()}`);
@@ -276,8 +271,14 @@ async function main() {
     process.exit(0);
   }
 
-  const phaseNote = phase !== null ? `현재 워크플로 상태: \`phase=${phase}\`` : null;
-  const userMarkdown = [
+  const phaseNote =
+    phaseState.kind === 'known'
+      ? `현재 워크플로 상태: \`phase=${phaseState.phase}\``
+      : phaseState.kind === 'unknown' || phaseState.kind === 'error'
+        ? '현재 워크플로 상태: (알 수 없는 phase)'
+        : null;
+
+  const bannerMarkdown = [
     '> [!CAUTION]',
     '> # 🚨 Antigravity 세션 환경 점검 경고',
     '>',
@@ -285,11 +286,12 @@ async function main() {
     ...(phaseNote !== null ? ['>', `> - ${phaseNote}`] : []),
   ].join('\n');
 
-  const systemSummary = [
-    '[session-check-agy] 세션 시작 환경 점검 경고:',
-    ...warnings.map((w) => `- ${w}`),
-    ...(phaseNote !== null ? [`- ${phaseNote}`] : []),
-  ].join('\n');
+  const systemMessage = buildHookBannerSystemMessage(
+    [{ severity: 0, markdown: bannerMarkdown }],
+    [
+      '[session-check-agy] 세션 시작 환경 점검 경고가 감지되었습니다. 첫 응답 최상단에 위 경고 배너를 출력하고 필요 시 사용자에게 확인을 안내하세요.',
+    ],
+  );
 
   fs.writeSync(
     1,
@@ -297,10 +299,7 @@ async function main() {
       injectSteps: [
         {
           systemMessage: {
-            systemMessage: systemSummary,
-            metadata: {
-              user_markdown: userMarkdown,
-            },
+            systemMessage,
           },
         },
       ],

@@ -4,15 +4,17 @@ phase 하나에 문서 하나다. `pnpm wf` 전이가 성공하면 그 순간 �
 
 ## 계획에서 머지까지
 
-| phase | 문서 | 하는 일 | 나가는 게이트 |
-|---|---|---|---|
-| `planning` | `planning.md` | 백로그 확인, 요구사항 정리, 계획 문서 작성 | `approve-plan` (사용자 `계획 승인`) |
-| `qa-setup` | `qa-setup.md` | QA 문서 + 실패하는 테스트 | `ready-impl` |
-| `implementation` | `implementation.md` | 구현 (GREEN → REFACTOR) | `start-verification` |
-| `verification` | `verification.md` | (`/cso`를 해야 할 때만 보안 점검) · 커밋 · 코드 리뷰 | `pass cso`·`pass review` |
-| `user-verification` | `user-verification.md` | Draft PR, 사용자 에디터·인게임 테스트 | `approve-pr` (사용자 `PR 승인`) 또는 `rework` |
-| `pr-ready` | `pr-ready.md` | 상태 표시 확정, Draft 해제, squash merge | `pr-done` |
-| `done` | — | 절차 없음 | — |
+| phase | 문서 | 하는 일 | 최소 생각 레벨 (Antigravity) | 나가는 게이트 |
+|---|---|---|---|---|
+| `planning` | `planning.md` | 백로그 확인, 요구사항 정리, 계획 문서 작성 | `xhigh` (최소) | `approve-plan` (사용자 `계획 승인`) |
+| `qa-setup` | `qa-setup.md` | QA 문서 + 실패하는 테스트 | `high` (최소) | `ready-impl` |
+| `implementation` | `implementation.md` | 구현 (GREEN → REFACTOR) | `high` (최소) | `start-verification` |
+| `verification` | `verification.md` | (`/cso`를 해야 할 때만 보안 점검) · 커밋 · 코드 리뷰 | `high` (최소) | `pass cso`·`pass review` |
+| `user-verification` | `user-verification.md` | Draft PR, 사용자 에디터·인게임 테스트 | `medium` (최소) | `approve-pr` (사용자 `PR 승인`) 또는 `rework` |
+| `pr-ready` | `pr-ready.md` | 상태 표시 확정, Draft 해제, squash merge | `medium` (최소) | `pr-done` |
+| `done` | — | 절차 없음 | `medium` (권장, 비차단) | — |
+
+Antigravity 생각 레벨의 런타임 강제 수치 소유자는 `.agents/hooks/thinking-gate-agy.mjs`의 `PHASE_MIN_EFFORT`다. 사람 개입 지점에 맞춰 4구간으로 전환한다 — `done`(`medium` 권장) → `XHigh` 전환 후 `기획시작`(`planning`) → `High` 전환 후 `계획 승인`(`qa-setup`~`verification`) → `user-verification` 진입 후 `Medium` 전환(`PR 승인`·`pr-ready`·`done`, 버그 복귀 시 `High` 전환 후 `리워크`).
 
 어느 검사를 언제 하는지는 `pnpm wf status`가 보여 주고, 규칙은 `.claude/lib/change-set.mjs`의 상수 위 주석에 적혀 있다.
 

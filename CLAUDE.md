@@ -138,7 +138,7 @@ planning → qa-setup → implementation → verification → user-verification 
 > | `기획시작` | `pnpm wf start <feature>` |
 > | `계획 승인` | `pnpm wf approve-plan` |
 > | `PR 승인` | `pnpm wf approve-pr` |
-> | `리워크` (또는 "버그, 구현 복귀") | `pnpm wf rework` |
+> | `리워크` (또는 `구현 복귀`) | `pnpm wf rework` |
 >
 > 나머지 커맨드는 AI가 절차에 따라 자동 실행한다.
 >

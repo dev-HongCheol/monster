@@ -103,6 +103,8 @@ export interface RepoOptions {
   checkout?: 'main';
   /** false면 git 저장소 없이 폴더만 만든다. 기본 true */
   git?: boolean;
+  /** true면 `.claude/workflow.mjs`·`.claude/lib/gbrain-sync.mjs` 스텁 파일을 배치한다 (`node` 실경로 검증용) */
+  stubClaudeScripts?: boolean;
 }
 
 /** 실제 프로세스를 띄운 결과. */
@@ -348,6 +350,10 @@ export function makeRepo(opts: RepoOptions = {}): string {
   const c3: Record<string, string> = { [STATE_FILE]: stateJson(state) };
   if (opts.gameChange === true) c3['game/assets/scripts/x.ts'] = 'export const x = 1;\n';
   if (opts.csoApplicable === true) c3['.claude/wf-sandbox.mjs'] = 'export {};\n';
+  if (opts.stubClaudeScripts === true) {
+    c2['.claude/workflow.mjs'] = '// stub\n';
+    c2['.claude/lib/gbrain-sync.mjs'] = '// stub\n';
+  }
 
   if (useGit) {
     // HEAD가 설 브랜치를 init에서 정하면 뒤에 switch를 띄우지 않아도 된다. fast-import가 끝나도 index와
@@ -595,10 +601,26 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
+/** `runAgyHumanGateHook`에서 테스트 덮어쓰기를 허용하는 환경변수 키 목록. */
+export type AllowedHumanGateEnvKey = 'GH_REPO' | 'CLAUDE_PROJECT_DIR';
+
+const ALLOWED_HUMAN_GATE_ENV_KEYS: ReadonlySet<string> = new Set<AllowedHumanGateEnvKey>([
+  'GH_REPO',
+  'CLAUDE_PROJECT_DIR',
+]);
+
 /** Antigravity 사람 게이트 훅(`human-gates-agy.mjs`) 호출 옵션. */
 export interface AgyHumanGateOptions {
   /** `PreToolUse` stdin의 `lastUserInput` 값 (채팅 승인 키워드 검증용). */
-  lastUserInput?: string;
+  lastUserInput?: unknown;
+  /** `PreToolUse` stdin의 `modelName` 값 (전이 명령 자동 허용 전 생각 레벨 충족 검증용). */
+  modelName?: string;
+  /** `PreToolUse` stdin의 최상위 `cwd` 값. 생략 시 `repo`를 전달한다. */
+  payloadCwd?: string;
+  /** `toolCall.args.Cwd` 값 (타 작업트리·상대 경로·비문자열 차단 검증용). */
+  commandCwd?: unknown;
+  /** 훅 프로세스에 덮어쓸 허용 환경변수 (`undefined` 값은 해당 키를 제거한다). */
+  envOverride?: Partial<Record<AllowedHumanGateEnvKey, string | undefined>>;
   /** 원문 stdin을 직접 주입할 때 사용 (파싱 실패 `force_ask` 시험용). */
   rawStdin?: string;
   /** 훅 프로세스의 실제 작업 디렉터리 (`.agents/` 시뮬레이션용). */
@@ -610,7 +632,7 @@ export interface AgyHumanGateOptions {
  *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
  * @param commandLine `run_command`의 `CommandLine` 인자 값
- * @param rawStdinOrOpts 원문 stdin 문자열 또는 `lastUserInput`·`execCwd`를 담은 옵션 객체
+ * @param rawStdinOrOpts 원문 stdin 문자열 또는 `lastUserInput`·`modelName`·`payloadCwd`·`commandCwd`·`envOverride`·`execCwd`를 담은 옵션 객체
  */
 export function runAgyHumanGateHook(
   repo: string,
@@ -619,21 +641,42 @@ export function runAgyHumanGateHook(
 ): RunResult {
   const opts: AgyHumanGateOptions =
     typeof rawStdinOrOpts === 'string' ? { rawStdin: rawStdinOrOpts } : (rawStdinOrOpts ?? {});
+  const toolArgs: Record<string, unknown> = { CommandLine: commandLine };
+  if (opts.commandCwd !== undefined) {
+    toolArgs.Cwd = opts.commandCwd;
+  }
   const payload: Record<string, unknown> = {
     toolCall: {
       name: 'run_command',
-      args: { CommandLine: commandLine },
+      args: toolArgs,
     },
     workspacePaths: [repo],
+    cwd: opts.payloadCwd ?? repo,
   };
   if (opts.lastUserInput !== undefined) {
     payload.lastUserInput = opts.lastUserInput;
+  }
+  if (opts.modelName !== undefined) {
+    payload.modelName = opts.modelName;
+  }
+  const env: NodeJS.ProcessEnv = { ...envFor(repo) };
+  if (opts.envOverride) {
+    for (const [k, v] of Object.entries(opts.envOverride)) {
+      if (!ALLOWED_HUMAN_GATE_ENV_KEYS.has(k)) {
+        throw new Error(`허용되지 않은 envOverride 키: ${k}`);
+      }
+      if (v === undefined) {
+        delete env[k];
+      } else {
+        env[k] = v;
+      }
+    }
   }
   const r = spawnSync(process.execPath, [AGY_HUMAN_GATE_HOOK], {
     cwd: opts.execCwd ?? repo,
     encoding: 'utf8',
     input: opts.rawStdin ?? JSON.stringify(payload),
-    env: envFor(repo),
+    env,
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
@@ -656,6 +699,8 @@ export interface AgySessionCheckOptions {
    * 이전 세션 점유 상태를 시뮬레이션한다. `Date.now()`를 주면 방금 기동된 현재 세션 락을 흉내 낸다.
    */
   gbrainLockAcquiredAtMs?: number;
+  /** 잠금 JSON 본문을 직접 덮어쓸 필드 (비신뢰 `command`/`subcommand`/`acquired_at` 정화 시험용). */
+  gbrainLockRaw?: Record<string, unknown>;
 }
 
 /**
@@ -697,6 +742,7 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
         refreshed_at: Date.now(),
         command: 'gbrain/src/cli.ts serve',
         subcommand: 'serve',
+        ...opts.gbrainLockRaw,
       }),
     );
   }
@@ -735,8 +781,10 @@ export interface AgyThinkingGateOptions {
   modelName?: string;
   /** 대화 ID — 같은 저장소 임시 폴더 안에서 캐시 키로 쓰인다. */
   conversationId?: string;
-  /** `PreInvocation`의 턴 내 호출 번호 (1이면 새 사용자 턴 시작). */
+  /** `PreInvocation`의 턴 내 호출 번호 (0이면 새 사용자 턴 시작, 0-indexed). */
   invocationNum?: number;
+  /** `PreInvocation`의 `lastUserInput` 값 (승인 턴 목표 단계 판정 검증용). */
+  lastUserInput?: unknown;
   /** `transcript_full.jsonl` 파일 경로. */
   transcriptPath?: string;
   /** `PreToolUse` (`run_command`)일 때 검사할 `CommandLine`. */
@@ -797,6 +845,7 @@ export function runAgyThinkingGateHook(
   if (opts.modelName !== undefined) payload.modelName = opts.modelName;
   if (opts.conversationId !== undefined) payload.conversationId = opts.conversationId;
   if (opts.invocationNum !== undefined) payload.invocationNum = opts.invocationNum;
+  if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
   if (opts.transcriptPath !== undefined) payload.transcriptPath = opts.transcriptPath;
   if (eventName === 'PreToolUse') {
     payload.toolCall = {
@@ -817,6 +866,42 @@ export function runAgyThinkingGateHook(
     env: envWithIsolatedTmp(envFor(repo), tmpDir),
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', tmpDir };
+}
+
+/**
+ * 실제 호스트 셸(Windows PowerShell 5.1 / POSIX `sh`)에서 고정 `echo-argv.cjs`에
+ * 지정 인자 문자열(`argsText`)만 넘겨 최종 `process.argv.slice(2)` 배열을 반환한다.
+ * 임의 셸 명령 실행을 열지 않기 위해 고정 스크립트 실행과 셸 메타문자 금지로 API를 좁혀 둔다.
+ * (`WorkflowDiet` W1 규정에 따라 프로세스 기동은 `helpers/` 안에만 둔다.)
+ */
+export function probeDirectCommandArgvInPlatformShell(repo: string, argsText: string): string[] {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error(
+      `probeDirectCommandArgvInPlatformShell은 makeRepo 임시 저장소에만 쓸 수 있다: ${repo}`,
+    );
+  }
+  if (/[;&|<>()$`\\\r\n]/.test(argsText)) {
+    throw new Error(`허용되지 않은 셸 메타문자가 포함된 테스트 인자: ${argsText}`);
+  }
+  const echoScript = path.join(repo, 'echo-argv.cjs');
+  fs.writeFileSync(
+    echoScript,
+    'process.stdout.write(JSON.stringify(process.argv.slice(2)));',
+    'utf8',
+  );
+  const cmd = `node echo-argv.cjs ${argsText}`;
+  const r =
+    process.platform === 'win32'
+      ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
+          cwd: repo,
+          encoding: 'utf8',
+        })
+      : spawnSync('sh', ['-c', cmd], { cwd: repo, encoding: 'utf8' });
+  if (r.status !== 0) {
+    throw new Error(`platform shell probe failed (status=${r.status}): ${r.stderr ?? ''}`);
+  }
+  return JSON.parse(r.stdout ?? '[]') as string[];
 }
 
 /**
