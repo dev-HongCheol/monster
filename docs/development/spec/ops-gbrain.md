@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-07-25
 - **상태:** CONFIRMED
-- **이력:** 2026-12-02 — §6.2에 잠금 해제·문서/코드 `--full` 동기화·상태 확인을 한 번에 처리하고 핵심 5줄만 요약 출력하는 `node .claude/lib/gbrain-sync.mjs` 절차를 추가했다 · 2026-08-14 — `spec/`으로 이전(`gbrain-setup.md` → `ops-gbrain.md`). 함께 §6.2 갱신 절차를 실행 가능하게 고쳤다(서버가 DB를 잡고 있어 19일간 조용히 건너뛰어졌다). 이 장비 실측(구 §2)과 도입 판단 근거(구 §7)는 시점 기록이라 `sessions/`로 내렸고, **번호는 밖에서 §6.2·§8을 부르는 참조를 지키려고 비워 두었다** — 옮기면 그 참조가 조용히 어긋난다. 기각: 손수 관리하는 AI 인덱스(`.ai/*.json`) — 문서에서 파생된 사본이라 드리프트를 막을 게이트가 없으면 반드시 낡는다(2026-07-25)
+- **이력:** 2026-12-05 — §4.8에 Antigravity MCP 등록 절차를, §5.10에 다중 세션 PGLite 잠금 무음 누락과 경고 배너 정책을 추가하고 §6.2 재연결 안내를 Antigravity까지 넓혔다. · 2026-12-02 — §6.2에 잠금 해제·문서/코드 `--full` 동기화·상태 확인을 한 번에 처리하고 핵심 5줄만 요약 출력하는 `node .claude/lib/gbrain-sync.mjs` 절차를 추가했다 · 2026-08-14 — `spec/`으로 이전(`gbrain-setup.md` → `ops-gbrain.md`). 함께 §6.2 갱신 절차를 실행 가능하게 고쳤다(서버가 DB를 잡고 있어 19일간 조용히 건너뛰어졌다). 이 장비 실측(구 §2)과 도입 판단 근거(구 §7)는 시점 기록이라 `sessions/`로 내렸고, **번호는 밖에서 §6.2·§8을 부르는 참조를 지키려고 비워 두었다** — 옮기면 그 참조가 조용히 어긋난다. 기각: 손수 관리하는 AI 인덱스(`.ai/*.json`) — 문서에서 파생된 사본이라 드리프트를 막을 게이트가 없으면 반드시 낡는다(2026-07-25)
 
 ---
 
@@ -160,9 +160,20 @@ claude mcp list        # gbrain: ... - ✔ Connected
 
 **등록 후 Claude Code를 재시작해야 한다.** MCP 서버는 세션이 시작될 때 로드되므로, 재시작 전에는 등록만 되고 도구로는 잡히지 않는다.
 
+### 4.8 Antigravity에 MCP로 연결
+
+Antigravity에서는 아래 명령으로 `~/.gemini/config/mcp_config.json`에 Stdio 서버를 등록한다(`-`로 시작하는 인자가 없으므로 `--` 구분자가 필요 없다).
+
+```bash
+agy mcp add gbrain bun <홈>/gbrain/src/cli.ts serve
+agy mcp list
+```
+
+등록 후 새 Antigravity 세션을 열면 `gbrain` 도구가 Lazy 형태로 연결된다.
+
 ---
 
-## 5. 알려진 함정 (전부 2026-07-25에 겪음)
+## 5. 알려진 함정
 
 ### 5.1 `gbrain` 명령이 실행되지 않는다
 
@@ -262,6 +273,14 @@ export const SYNC_SKIP_FILES = ['schema.md', 'index.md', 'log.md', 'README.md', 
 
 `sources_status`가 돌려주는 `clone_state`가 같은 색인을 두고 `healthy`와 `corrupted` 사이를 오간다. 2026-08-14에 브랜치를 옮긴 전후로 값이 뒤집히는 것을 관측했고, 그때 색인 자체는 정상이었다(352페이지, 체크포인트가 `main` tip). 원인은 파지 않았다. **이 값이 `corrupted`라고 해서 색인이 깨진 것으로 읽지 않는다** — 색인 건강은 `page_count`·`last_sync_at`·`last_commit`으로 판단한다.
 
+### 5.10 다중 세션 동시 실행 시 PGLite 잠금으로 `gbrain`이 조용히 빠진다
+
+PGLite는 단일 쓰기 잠금 구조이므로 Claude Code와 Antigravity를 동시에 열거나, Antigravity CLI 창을 두 개 이상 띄우면 먼저 잠금을 잡은 한 세션만 `gbrain` MCP를 연결한다. 후발 세션에서는 별도 오류 창 없이 도구 목록에서 `gbrain`만 조용히 빠진다.
+
+Antigravity에서는 백그라운드 프로세스를 강제 종료해 자동 복구하지 않고, 강한 경고 배너(`> [!CAUTION]` + `# 🚨`)로 사용자에게 알리는 정책을 쓴다(`.agents/hooks/session-check-agy.mjs` 및 `GEMINI.md` 4번 규칙). 경고가 뜨면 다른 세션을 닫은 뒤 `/mcp`로 다시 연결하거나 새 세션을 연다.
+
+또한 `gbrain serve` PID를 종료한 뒤의 재기동 동작은 MCP 호스트에 따라 다르다. 일부 호스트는 동기화 도중 서버를 즉시 재기동하기도 하지만(§6.2 `gbrain-sync.mjs`가 이 재잠금을 자동 재시도한다), Antigravity `agy` 세션은 종료된 서버를 자동으로 다시 띄우지 않으므로 색인 갱신 뒤 재연결 절차를 반드시 거친다.
+
 ---
 
 ## 6. 운영
@@ -295,7 +314,7 @@ bun src/cli.ts code-refs <심볼명>                   # 그 심볼을 쓰는 �
 node .claude/lib/gbrain-sync.mjs
 ```
 
-`gbrain serve`를 중지한 이력이 있으면 마지막 줄에 재연결 안내가 출력된다. gbrain MCP를 사용 중인 세션에서는 `/mcp`로 다시 연결한다.
+`gbrain serve`를 중지한 이력이 있으면 마지막 줄에 재연결 안내가 출력된다. Claude Code와 Antigravity 세션 모두 `/mcp`로 다시 연결하고(Antigravity에서 `/mcp` 재연결이 되지 않으면 새 세션을 연다), `sources_status`로 `last_sync_at`과 `last_commit`을 확인한다.
 
 #### 수동 절차 (원리·폴백)
 
@@ -340,7 +359,7 @@ bun src/cli.ts sync --source monster --strategy code --full
 bun src/cli.ts delete <슬러그>     # 예: docs/temp/claude_code_knowledge_strategy
 ```
 
-**마지막으로 Claude Code에서 `/mcp`로 gbrain을 다시 붙인다.** stdio 서버는 Claude Code가 자식 프로세스로 띄운 것이라 CLI로는 되살릴 수 없다. 이 단계를 빠뜨리면 그 세션에서 의미 검색이 통째로 죽는다.
+**마지막으로 에이전트 세션에서 `/mcp`로 gbrain을 다시 붙인다.** stdio 서버는 호스트가 자식 프로세스로 띄운 것이라 CLI로는 되살릴 수 없다. Antigravity 세션에서 `/mcp` 재연결이 되지 않으면 새 세션을 연다. 이 단계를 빠뜨리면 그 세션에서 의미 검색이 통째로 죽는다.
 
 #### 돌렸다는 것과 됐다는 것은 다르다
 
