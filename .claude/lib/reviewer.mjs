@@ -122,26 +122,22 @@ export function parseSetReviewerArgs(args) {
  * 파싱된 동작을 상태 객체에 반영한다.
  * 폴백 없이 재지정하면 이전 `reviewer_fallback_reason`을 지워 낡은 사유가 남지 않게 한다.
  *
- * @template {Record<string, any>} S
- * @param {S} state
+ * @param {Record<string, unknown>} state
  * @param {ReviewerAction} action
- * @returns {S}
+ * @returns {void}
  */
 export function applyReviewerAction(state, action) {
-  /** @type {Record<string, any>} */
-  const target = state;
   if (action.kind === 'clear') {
-    delete target.reviewer;
-    delete target.reviewer_fallback_reason;
-    return state;
+    delete state.reviewer;
+    delete state.reviewer_fallback_reason;
+    return;
   }
-  target.reviewer = action.reviewer;
+  state.reviewer = action.reviewer;
   if (action.fallbackReason !== null) {
-    target.reviewer_fallback_reason = action.fallbackReason;
+    state.reviewer_fallback_reason = action.fallbackReason;
   } else {
-    delete target.reviewer_fallback_reason;
+    delete state.reviewer_fallback_reason;
   }
-  return state;
 }
 
 /**

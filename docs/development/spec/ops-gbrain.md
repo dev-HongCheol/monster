@@ -169,7 +169,7 @@ agy mcp add gbrain bun <홈>/gbrain/src/cli.ts serve
 agy mcp list
 ```
 
-등록 후 새 Antigravity 세션을 열면 `gbrain` 도구가 Lazy 형태로 연결된다.
+등록 후 새 Antigravity 세션을 열면 `gbrain` 도구가 지연 로드 방식으로 연결된다. 새 세션에서 `sources_status`를 호출해 `page_count`와 `last_commit`이 반환되면 정상이다.
 
 ---
 

@@ -15,7 +15,7 @@
 ## 설치 순서 요약
 
 ```
-1. Claude Code 또는 Antigravity CLI(`agy`) 설치
+1. Claude Code 설치 (Antigravity 공존 시에도 superpowers 가져오기를 위해 먼저 설치) + Antigravity CLI(`agy`) 설치
 2. gstack 설치 (Claude: `./setup --team` / Antigravity: `./setup --host agy --no-browser`)
 3. superpowers 플러그인 활성화 (Claude 설치 후 Antigravity는 `agy plugin import claude`)
 4. Context7 MCP 등록 (Claude: `~/.claude.json` / Antigravity: `~/.gemini/config/mcp_config.json`)
@@ -25,11 +25,13 @@
 
 ---
 
-## 1. Claude Code
+## 1. Claude Code 및 Antigravity CLI
 
 ```bash
 npm install -g @anthropic-ai/claude-code
 ```
+
+Antigravity(Gemini)를 함께 쓰는 장비에서는 공식 배포 경로로 `agy` CLI를 설치한다(`agy --version`으로 확인). `superpowers` 가져오기(§3)가 Claude Code 로컬 플러그인 캐시를 사용하므로 Claude Code를 먼저 설치한다.
 
 ---
 

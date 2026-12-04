@@ -27,7 +27,7 @@
 
 Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다.
 
-- **상시 활성 핵심 스킬:** `gstack-cso`(보안 점검)와 `gstack-browse`(브라우저 확인)만 활성 유지한다. 미사용 `gstack` 스킬은 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
+- **상시 활성 핵심 스킬:** `gstack-cso`(보안 점검), `gstack-browse`(브라우저 확인)와 두 스킬이 공유하는 `gstack` 런타임 루트만 활성 경로에 남긴다. 나머지 미사용 `gstack` 스킬은 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
 - **조건부 호출:** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `/grill-me`는 요구사항 불확실성이 클 때만 해결할 쟁점과 종료 조건을 명시해 선택 호출한다.
 - **내장 규율 대체:** Antigravity 경량 운용에서는 `TDD`·`verification-before-completion` 외부 스킬을 매번 불러오지 않고, RED 실패 원인 확인·승인 범위 준수·최신 변경본 실행 증거 확인을 직접 점검한다.
 

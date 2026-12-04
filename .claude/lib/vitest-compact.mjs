@@ -36,6 +36,8 @@ const SUMMARY_LINE_RE = /^\s*(Test Files|Tests|Errors|Duration)\s{2,}(.+)$/;
 const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
 const START_AT_RE = /^Start at\s{2,}/;
 const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
+const VITEST_EXECUTION_SIGNAL_RE =
+  /(?:^|\n)\s*(?:RUN\s+v\d+\.\d+|(?:Test Files|Tests|Errors|Duration)\s{2,}\S|FAIL\s+|⎯+\s*Failed\s+(?:Tests|Suites)\b)/;
 
 /**
  * @typedef {{ status: number | null, stdout?: string | null, stderr?: string | null, error?: Error }} SpawnResult
@@ -111,7 +113,9 @@ export function buildVitestArgs(extraArgs) {
 function buildRerunCommand(extraArgs, env) {
   const base = `pnpm exec vitest run ${extraArgs.join(' ')} --reporter=dot`.trim();
   const qaDoc = env?.WF_QA_DOC;
-  return qaDoc ? `WF_QA_DOC=${qaDoc} ${base}` : base;
+  return qaDoc
+    ? `WF_QA_DOC=${qaDoc} ${base} (PowerShell: $env:WF_QA_DOC='${qaDoc}'; ${base})`
+    : base;
 }
 
 /**
@@ -162,6 +166,18 @@ function detectNotRunReason(r, rerun) {
   }
   if (r.status === null) {
     return `실행기 \`vitest\`가 종료 코드 없이 중단되었다 — \`${rerun}\`으로 직접 확인한다`;
+  }
+  // Windows `shell: true`에서 없는 명령이나 `pnpm exec` 미설치 오류도 종료 코드 `1`로 끝난다.
+  // 비-0 종료인데 stdout·stderr 어디에도 Vitest 실행 신호가 없으면 테스트 실패(RED)가 아닌
+  // 실행기 시작 실패로 판정해 fail-closed로 차단한다.
+  if (
+    r.status !== 0 &&
+    !VITEST_EXECUTION_SIGNAL_RE.test(r.stdout) &&
+    !VITEST_EXECUTION_SIGNAL_RE.test(r.stderr)
+  ) {
+    const firstMsg = (firstErr || r.stdout.split('\n')[0]?.trim() || '').slice(0, 160);
+    const tail = firstMsg ? `: ${firstMsg}` : '';
+    return `실행기 \`vitest\`가 테스트를 시작하지 못하고 종료했다(exit=${r.status})${tail}`;
   }
   return null;
 }
@@ -232,14 +248,7 @@ export function formatCompactVitest({
 
   // 실패 시 Vitest 3.x `--reporter=dot`은 FAIL·단언 본문을 stderr로, 요약을 stdout으로 보낸다.
   // 따라서 stderr 본문을 먼저 두고 stdout의 잔여 비노이즈 줄을 뒤에 붙인다.
-  /** @type {string[]} */
-  const stderrBody = [];
-  for (const raw of stderrLines) {
-    const trimmed = raw.trim();
-    if (trimmed === '' || UNICODE_RULE_RE.test(trimmed)) continue;
-    stderrBody.push(raw.trimEnd());
-  }
-
+  // stdout에 요약 줄이 비어 있으면 stderr에서 요약 줄을 분리해 40줄 절단 뒤에도 보존한다.
   /** @type {string[]} */
   const tailSummary = [];
   /** @type {string[]} */
@@ -260,6 +269,19 @@ export function formatCompactVitest({
       continue;
     }
     stdoutBody.push(raw.trimEnd());
+  }
+
+  const extractSummaryFromStderr = tailSummary.length === 0;
+  /** @type {string[]} */
+  const stderrBody = [];
+  for (const raw of stderrLines) {
+    const trimmed = raw.trim();
+    if (trimmed === '' || UNICODE_RULE_RE.test(trimmed)) continue;
+    if (extractSummaryFromStderr && parseSummaryLine(raw)) {
+      tailSummary.push(raw.trimEnd());
+      continue;
+    }
+    stderrBody.push(raw.trimEnd());
   }
 
   const body = [...stderrBody, ...stdoutBody];

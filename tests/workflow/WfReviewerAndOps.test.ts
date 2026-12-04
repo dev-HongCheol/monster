@@ -356,6 +356,51 @@ describe('vitest-compact.mjs — 출력 압축 및 스트림 결합', () => {
     expect(text).toContain('Test Files  1 failed (1)');
     expect(text).toContain('Tests  2 failed (2)');
     expect(text).toContain('WF_QA_DOC=docs/qa/demo-test.md');
+    expect(text).toContain("$env:WF_QA_DOC='docs/qa/demo-test.md'");
+  });
+
+  it('stdout이 비고 stderr에만 요약이 있어도 40줄 절단 뒤 요약을 보존한다', () => {
+    const manyErrors = Array.from({ length: VITEST_DETAIL_LINES + 5 }, (_, i) => `err-${i + 1}`);
+    const res = formatCompactVitest({
+      status: 1,
+      stdout: '',
+      stderr: [
+        ...manyErrors,
+        ' Test Files  1 failed (1)',
+        '      Tests  1 failed (1)',
+        '   Duration  1.50s',
+      ].join('\n'),
+      extraArgs: ['tests/logic/DocLinks.test.ts'],
+    });
+    expect(res.notRun).toBe(false);
+    expect(res.exitStatus).toBe(1);
+    const text = res.lines.join('\n');
+    expect(text).toContain('줄 생략');
+    expect(text).toContain('Test Files  1 failed (1)');
+    expect(text).toContain('Tests  1 failed (1)');
+    expect(text).toContain('Duration  1.50s');
+  });
+
+  it('Windows shell:true에서 exit=1로 끝난 미실행 오류(Vitest 실행 신호 없음)를 notRun으로 판정한다', () => {
+    const missingCmd = formatCompactVitest({
+      status: 1,
+      stdout: '',
+      stderr:
+        "'pnpm'은(는) 내부 또는 외부 명령, 실행할 수 있는 프로그램, 또는 배치 파일이 아닙니다.",
+      extraArgs: ['tests/logic/DocLinks.test.ts'],
+    });
+    expect(missingCmd.notRun).toBe(true);
+    expect(missingCmd.exitStatus).toBeNull();
+    expect(missingCmd.lines.join('\n')).toContain('테스트를 시작하지 못하고 종료했다');
+
+    const pnpmExecFail = formatCompactVitest({
+      status: 1,
+      stdout: '',
+      stderr: 'ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "vitest" not found',
+      extraArgs: ['tests/logic/DocLinks.test.ts'],
+    });
+    expect(pnpmExecFail.notRun).toBe(true);
+    expect(pnpmExecFail.exitStatus).toBeNull();
   });
 
   it('ENOENT·9009·127·ENOBUFS·시그널 종료를 notRun(exitStatus=null)으로 구분한다', () => {
@@ -514,18 +559,30 @@ describe('workflow.mjs — set-reviewer · status · runVitest E2E', () => {
   });
 
   it('ready-impl은 셸 메타문자나 경로 순회가 섞인 feature 슬러그를 RED 통과로 오인하지 않고 차단한다', () => {
-    const repoMeta = makeRepo({ phase: 'qa-setup', testSkipped: false, git: false });
-    patchState(repoMeta, { feature: 'demo$evil', test_skipped: false });
+    const repoMeta = makeRepo({ phase: 'qa-setup', testSkipped: false });
+    patchState(repoMeta, {
+      feature: 'demo$evil',
+      test_skipped: false,
+      qa_skip_reason: 'non-game test',
+    });
     writeFileRel(repoMeta, 'tests/logic/Demo$evil.test.ts', 'export {};\n');
     const rMeta = runWf(repoMeta, ['ready-impl']);
     expect(rMeta.status).toBe(1);
+    expect(rMeta.stderr).toContain('허용되지 않는 테스트 경로');
+    expect(rMeta.stderr).toContain('vitest를 실행하지 못해 RED를 확인할 수 없습니다');
     expect(stateOf(repoMeta).phase).toBe('qa-setup');
 
-    const repoTrav = makeRepo({ phase: 'qa-setup', testSkipped: false, git: false });
-    patchState(repoTrav, { feature: '../evil', test_skipped: false });
+    const repoTrav = makeRepo({ phase: 'qa-setup', testSkipped: false });
+    patchState(repoTrav, {
+      feature: '../evil',
+      test_skipped: false,
+      qa_skip_reason: 'non-game test',
+    });
     writeFileRel(repoTrav, 'tests/evil.test.ts', 'export {};\n');
     const rTrav = runWf(repoTrav, ['ready-impl']);
     expect(rTrav.status).toBe(1);
+    expect(rTrav.stderr).toContain('허용되지 않는 테스트 경로');
+    expect(rTrav.stderr).toContain('vitest를 실행하지 못해 RED를 확인할 수 없습니다');
     expect(stateOf(repoTrav).phase).toBe('qa-setup');
   });
 });

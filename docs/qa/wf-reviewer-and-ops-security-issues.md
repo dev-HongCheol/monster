@@ -1,0 +1,14 @@
+# 보안 점검 결과 — `wf-reviewer-and-ops`
+
+- **점검 일시:** 2026-12-05
+- **브랜치:** `feat/wf-reviewer-and-ops`
+- **점검 범위:** `867eb59..abb0047` (`CSO_PATHS` 대상 3개: `.claude/lib/reviewer.mjs`, `.claude/lib/vitest-compact.mjs`, `.claude/workflow.mjs` 및 문서·테스트 변경 전체)
+- **도구:** `gstack-cso` (`runId: 1796413936344-94d55fb61efd52ca`, 오프라인 정적 점검)
+- **결과:** **이슈 0건** (Critical 0 · High 0 · Medium 0 · Low 0)
+
+## 점검 요약
+
+- **명령 주입 및 경로 순회 (OWASP / STRIDE):** `.claude/lib/vitest-compact.mjs`의 `runCompactVitest`가 `shell: true`로 `pnpm`을 호출하기 전에 `validateVitestArgs`가 `SAFE_TEST_PATH_RE`(`tests/<영역>/.../*.test.ts` POSIX 상대 경로)와 세그먼트 `..`·`.`·빈 문자열 금지를 검증한다. 위반 시 `spawn`을 호출하지 않고 `exitStatus: null`을 반환하며, `.claude/workflow.mjs`의 `ready-impl`·`check-links`·`qaDocClean` 모두 `null`을 실패로 차단한다.
+- **상태 파일 변조·출력 주입:** `.claude/lib/reviewer.mjs`는 리뷰어 값을 `gpt`·`gemini`로 제한하고 폴백 사유의 C0 제어문자(`0x00~0x1f`, `0x7f`)와 200자 초과를 거부한다. `formatReviewerLine`은 손상된 `reviewer` 원시 문자열을 출력하지 않고 폴백 사유의 제어문자를 공백으로 정제한다.
+- **비밀값 노출:** `867eb59..abb0047` diff와 커밋 이력에 API 키·토큰·개인 경로 하드코딩이 없다(`https://mcp.context7.com/mcp` 공개 엔드포인트와 `<홈>` 플레이스홀더만 포함).
+- **공급망·CI/CD·훅:** `package.json`, `pnpm-lock.yaml`, `.github/**`, `.agents/hooks*` 변경 없음.
