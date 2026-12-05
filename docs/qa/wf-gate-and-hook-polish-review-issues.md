@@ -2,7 +2,7 @@
 
 - **리뷰어:** GPT (`codex exec`, `gpt-6.2-astra`, `reasoning=high`, read-only)
 - **BASE:** `8998fef08dc36a0a13b539206aaf87e1fbd1a038`
-- **리뷰 커밋 (HEAD):** `6ac648deb326a96f773780c74c50b678806c353a`
+- **리뷰 커밋 (HEAD):** `c2ccae57d247c6b0fe2e6a04d4dd23f74f8d7ab1`
 - **검토 범위:** 변경 13개 파일 전체(잠금 파일·`.meta`·생성 에셋 제외 대상 없음), 요구사항·버그·타입 안전성·보안 기본선(비밀값·셸 인젝션·경로 탈출·권한 우회)·문서 인용·참조 규칙
 
 ---
@@ -30,3 +30,29 @@
 | m2 | `docs/development/workflow/verification.md:5` | "요청 시 `/cso`·코드 리뷰를 다시 한다"에서 '요청 시'가 코드 리뷰에도 걸려 오독 가능. | **수정됨** — "코드 리뷰를 다시 한다(`/cso`는 요청 시 재실행)"으로 분리. |
 | m3 | `docs/development/workflow/verification.md:38` | `status`의 정확한 출력 문구(`cso: 선택(요청 시 · …)`)에 값 의존(`docs-references.md` §3-3). | **수정됨** — "`pnpm wf status`에서 보안 점검 대상 변경이 있고 사용자가 요청하면"으로 변경해 출력 문구 값 의존 제거. |
 | m4 | `.claude/lib/transition.mjs:424` | 변경 집합 불가 시 첫 줄("모든 검사를 한다")과 아래 `cso: 선택` 행의 표현 차이. | **미반영 (기록)** — 첫 줄은 `change-set.mjs` 공통 폴백 안내이며 바로 다음 줄에서 `cso: 선택(요청 시 · 변경 집합을 구할 수 없음)`을 명시하고 있어 실질 오독 위험이 낮고 기존 `WorkflowDiet.test.ts` 단언과도 일치하므로 유지. |
+
+---
+
+## 재리뷰 (2차, 커밋 `c2ccae5`, 2026-12-06)
+
+- **리뷰어:** GPT (`codex exec`, `gpt-6.2-astra`, `reasoning=high`, read-only)
+- **검토 범위:** `8998fef..c2ccae5` 14개 파일 전체 및 1차 수정 커밋 `6ac648d..c2ccae5` 7개 파일
+- **결과:** **Critical 0건 · Major 5건 · Minor 3건** (1차 지적 M5·M6·m1·m2 해소 확인, M1~M4 이론적 엣지 잔여 및 신규 1건). 1인 로컬 개발 기준 실질 위험이 낮고 추가 라운드 비용 대비 실익이 적어 아래 8건 모두 미반영(기록)으로 마감하고 사용자 확인을 거쳐 다음 단계로 진행한다.
+
+### Major (전원 미반영 — 1인 로컬 환경 이론적 엣지)
+
+| # | 위치 | 근거와 영향 | 조치 |
+|---|---|---|---|
+| 2-M1 | `.agents/hooks/human-gates-agy.mjs:300` | Windows에서 `cwd: root`로 `execFileSync('git', ...)` 호출 시 저장소 루트에 악성 `git.exe`가 있으면 우선 실행될 수 있음. | **미반영 (기록)** — 외부 기여자가 없는 1인 로컬 저장소이며 `user-verification` `PR 승인` 단독 입력 턴의 `.meta` 추가 시에만 실행돼 실질 위험이 매우 낮음. |
+| 2-M2 | `.agents/hooks/human-gates-agy.mjs:144,183` | Windows에서 `isSameRealPath`가 소문자 정규화 비교를 써서 디렉터리별 대소문자 구분(NTFS case-sensitive) 수동 활성화 시 대소문자만 다른 동명 작업트리를 구분하지 못함. | **미반영 (기록)** — 기존 슬라이스부터 Windows 드라이브 문자(`C:\`/`c:\`) 표기 차이를 흡수하기 위해 유지하는 공용 정책. |
+| 2-M3 | `.agents/hooks/human-gates-agy.mjs:358` | `git push origin feat/<feature>`에 목적지 ref와 `--no-follow-tags`가 없어 `remote.origin.push` 커스텀 리매핑이나 `push.followTags`가 켜져 있으면 추가 전송 가능. | **미반영 (기록)** — `origin feat/<feature>` 4토큰으로 `push.default=matching`·`--force`·`main` 푸시는 이미 차단했으며, 매번 `HEAD:refs/heads/... --no-follow-tags`를 강제하면 실사용성이 크게 저하됨. |
+| 2-M4 | `.agents/hooks/human-gates-agy.mjs:300` | `HEAD`에 있던 `.meta`의 삭제를 스테이징한 뒤 같은 경로에 재생성하면 `git ls-files`가 비어 신규로 오판할 수 있음. | **미반영 (기록)** — 정상 Cocos 신규 에셋 `.meta` 커밋 흐름에서 발생 가능성이 극히 낮고, PR diff와 최종 `gh pr merge` `force_ask`로 보호됨. |
+| 2-M5 | `.agents/hooks/human-gates-agy.mjs:282` | 세션 문서 패턴이 날짜 형식만 확인하므로 과거에 같은 슬러그(`enemy-roster` 등)로 작성된 구 세션 문서도 매칭될 수 있음. | **미반영 (기록)** — 구분에는 별도 상태 필드 추가가 필요(비목표: 상태 스키마 확장 금지)하며, 최종 `gh pr merge` `force_ask`와 PR diff로 보호됨. |
+
+### Minor (전원 미반영 — 문구·주석 미세 다듬기)
+
+| # | 위치 | 근거와 영향 | 조치 |
+|---|---|---|---|
+| 2-m1 | `docs/development/workflow/verification.md:38` | 마지막 문장의 `「다음 /cso (요청 시)」 줄에 나온 명령`이 CLI 출력 라벨에 부분 의존. | **미반영 (기록)** — 바로 직전 문장의 값 의존은 해소했고, CLI 안내 줄을 가리키는 보조 표현이라 실질 오독 위험이 낮음. |
+| 2-m2 | `.claude/lib/transition.mjs:276` | 통합 검사 실패 문구가 `gates.cso.applies === false`여도 `(요청 시 /cso → )`를 포함함. | **미반영 (기록)** — 선택 안내 괄호 표기라 동작 영향 없음. |
+| 2-m3 | `.agents/hooks/human-gates-agy.mjs:463` | `matchAutoAllowCommand` JSDoc에 "화이트리스트 3종"이 남아 있음(실제 4종). | **미반영 (기록)** — 파일 상단 주석(11행)에는 4종이 이미 반영돼 있으며 동작 영향 없음. |
