@@ -9,7 +9,7 @@ phase 하나에 문서 하나다. `pnpm wf` 전이가 성공하면 그 순간 �
 | `planning` | `planning.md` | 백로그 확인, 요구사항 정리, 계획 문서 작성 | `xhigh` (최소) | `approve-plan` (사용자 `계획 승인`) |
 | `qa-setup` | `qa-setup.md` | QA 문서 + 실패하는 테스트 | `high` (최소) | `ready-impl` |
 | `implementation` | `implementation.md` | 구현 (GREEN → REFACTOR) | `high` (최소) | `start-verification` |
-| `verification` | `verification.md` | (`/cso`를 해야 할 때만 보안 점검) · 커밋 · 코드 리뷰 | `high` (최소) | `pass cso`·`pass review` |
+| `verification` | `verification.md` | (`/cso`는 요청 시 선택) · 커밋 · 코드 리뷰 | `high` (최소) | `pass review` (`pass cso` 선택) |
 | `user-verification` | `user-verification.md` | Draft PR, 사용자 에디터·인게임 테스트 | `medium` (최소) | `approve-pr` (사용자 `PR 승인`) 또는 `rework` |
 | `pr-ready` | `pr-ready.md` | 상태 표시 확정, Draft 해제, squash merge | `medium` (최소) | `pr-done` |
 | `done` | — | 절차 없음 | `medium` (권장, 비차단) | — |

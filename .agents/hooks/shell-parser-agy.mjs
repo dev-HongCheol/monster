@@ -75,7 +75,7 @@ export const GATE_RULES = Object.freeze({
 export const GATE_COMMANDS = new Set(Object.keys(GATE_RULES));
 
 /** `parseSingleDirectCommand`가 허용하는 정확한 소문자 직접 실행 파일명. */
-const ALLOWED_DIRECT_EXECUTABLES = new Set(['pnpm', 'node', 'gh']);
+const ALLOWED_DIRECT_EXECUTABLES = new Set(['pnpm', 'node', 'gh', 'git']);
 
 /**
  * `parseSingleDirectCommand` 원문 선제 차단 패턴:
@@ -88,8 +88,12 @@ const STRICT_FORBIDDEN_RAW =
   // biome-ignore lint/suspicious/noControlCharactersInRegex: C0·DEL·C1 제어문자 전체를 선제 차단해야 한다.
   /[\x00-\x1f\x7f-\x9f\u00A0\u1680\u2000-\u200F\u2028\u2029\u202F\u205F\u3000\uFEFF\u2018-\u201F\u00AB\u00BB\uFF02\uFF07\u2010-\u2015\u2212\uFE58\uFE63\uFF0D]/;
 
-/** 따옴표 밖 순수 토큰에서 금지하는 셸 메타문자. */
-const STRICT_UNQUOTED_FORBIDDEN = /[;'"|&(){}<>`$\\#@*?[\]~!^%,]/;
+/**
+ * 따옴표 밖 순수 토큰에서 금지하는 셸 메타문자.
+ * `=`는 macOS 기본 실행 셸인 `zsh`의 `EQUALS` 옵션(`=ls` → `/bin/ls` 확장)으로
+ * `parseSingleDirectCommand` 토큰과 실제 `argv`가 어긋나는 것을 막기 위해 포함한다.
+ */
+const STRICT_UNQUOTED_FORBIDDEN = /[;'"|&(){}<>`$\\#@*?[\]~!^%,=]/;
 
 /**
  * 닫는 백틱 인덱스를 찾는다.
