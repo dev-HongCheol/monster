@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-05
 - **브랜치:** `feat/wf-reviewer-and-ops`
-- **상태:** 구현·검증 진행 중 (계획 승인 완료)
+- **상태:** 완료
 - **확정 리뷰어:** `gpt` (`codex exec`, 오류·할당량 소진 시 Gemini 독립 서브에이전트 자동 폴백 — `wf set-reviewer gpt` 기록)
 - **정본:** [`spec/ops-environment.md`](../spec/ops-environment.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) — Antigravity 설치·Context7 3.8 ID·스킬 다이어트·리뷰어 스위칭 및 자동 폴백·Vitest 경량 실행 규칙·gbrain 다중 세션 잠금 대응을 반영한다. CLI 런타임 규칙은 `.claude/lib/reviewer.mjs`·`.claude/lib/vitest-compact.mjs`·`.claude/workflow.mjs`와 그 JSDoc이 소유한다.
 
