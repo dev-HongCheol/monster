@@ -41,6 +41,14 @@ import {
 /** 같은 파일 목록을 안내 문구에 다 늘어놓지 않는다. */
 const LIST_LIMIT = 5;
 
+/**
+ * `/cso` 보안 점검을 `pass review` 전이 필수 조건으로 강제할지 여부.
+ * 로컬 1인 개발·미배포 단계에서는 매 슬라이스 독립 코드 리뷰를 필수로 두고 `/cso`는 사용자 요청 시
+ * 실행·기록하는 온디맨드 모드로 운용한다. 배포 직전·결제/외부 API 도입 시 이 상수만 `true`로
+ * 바꾸면 판정(`decideTransition`)과 CLI 안내(`csoGuideLine`·`formatGateLines`)가 함께 필수 모드로 전환된다.
+ */
+export const DEFAULT_CSO_REQUIRED = false;
+
 /** @param {string[]} files */
 function listFiles(files) {
   if (files.length <= LIST_LIMIT) return files.join(', ');
@@ -86,17 +94,23 @@ export function qaMissingMessage(qa, qaDocRel) {
 
 /**
  * 다음 `/cso`를 어떻게 돌릴지 한 줄. `cso_commit`을 기준으로 쓸 수 있으면 바뀐 부분만 보고, 쓸 수 없으면
- * 그 까닭과 함께 처음부터 전체를 본다.
+ * 그 까닭과 함께 처음부터 전체를 본다. `csoRequired`가 거짓이면 사용자 요청 시 선택 실행임을 표시한다.
  *
  * @param {{ cso: { applies: boolean } }} gates
  * @param {{ usable: true } | { usable: false, reason: string }} usable `csoBaseUsable`의 결과
  * @param {string | null | undefined} csoCommit 상태 파일의 `cso_commit`
+ * @param {boolean} [csoRequired] `/cso` 필수 여부 (기본 `DEFAULT_CSO_REQUIRED`)
  */
-export function csoGuideLine(gates, usable, csoCommit) {
+export function csoGuideLine(gates, usable, csoCommit, csoRequired = DEFAULT_CSO_REQUIRED) {
   if (!gates.cso.applies) return '`/cso` 해당 없음 — `CSO_PATHS`에 해당하는 변경이 없다';
+  if (csoRequired) {
+    if (usable.usable)
+      return `\`/cso\`는 바뀐 부분만 다시 본다: \`${CSO_DIFF_COMMAND} ${csoCommit}\``;
+    return `\`/cso\`는 처음부터 전체를 본다(기준 커밋: ${usable.reason}): \`/cso\``;
+  }
   if (usable.usable)
-    return `\`/cso\`는 바뀐 부분만 다시 본다: \`${CSO_DIFF_COMMAND} ${csoCommit}\``;
-  return `\`/cso\`는 처음부터 전체를 본다(기준 커밋: ${usable.reason}): \`/cso\``;
+    return `\`/cso\` 선택(요청 시) — 바뀐 부분만 다시 본다: \`${CSO_DIFF_COMMAND} ${csoCommit}\``;
+  return `\`/cso\` 선택(요청 시) — 처음부터 전체를 본다(기준 커밋: ${usable.reason}): \`/cso\``;
 }
 
 /**
@@ -162,8 +176,8 @@ export function applyPatch(state, patch) {
 /**
  * `pass`가 `user-verification`으로 넘길지 판정한다. 순서는 이렇다.
  *
- * 1. `pass`로 기록하는 판단 검사 두 개를 통과했는가. `code_review_clean`은 항상 보고, `cso_done`은
- *    `/cso`를 해야 할 때만 본다(`gates.cso`).
+ * 1. `pass`로 기록하는 판단 검사를 통과했는가. `code_review_clean`은 항상 보고, `cso_done`은
+ *    `csoRequired`(기본 `DEFAULT_CSO_REQUIRED`)가 참이고 `/cso` 대상 변경이 있을 때만(`gates.cso`) 본다.
  * 2. QA 문서가 필요하면(`qa.required`) 확정됐는가. `qaClean`이 없으면 `needsQa`를 돌려준다 — 호출자가
  *    그때 QA 판정을 실행해서 결과를 넣고 다시 부른다. 1번이 다 통과하지 않았으면 QA 판정을 부르지 않는다.
  *    QA 문서가 필요하면 파일이 꼭 있어야 한다(`qaClean: 'missing'`이면 막는다).
@@ -186,6 +200,7 @@ export function applyPatch(state, patch) {
  * @param {boolean | 'missing'} [input.qaClean] QA 판정 결과. 파일이 없으면 `'missing'`
  * @param {boolean} input.canonDeclared 정본 갱신을 기록했는가
  * @param {string} input.csoCommand 안내에 넣을 `/cso` 명령(`csoCommand`의 결과)
+ * @param {boolean} [input.csoRequired] `/cso`를 전이 필수 조건으로 강제할지 여부(기본 `DEFAULT_CSO_REQUIRED`)
  * @param {VerifyResult} [input.verifyResult] 통합 검사 결과
  * @param {string | null} [input.qaFingerprint] 실제 실패일 때 적을 QA 문서 해시값
  * @returns {{ transition: boolean, needsQa: boolean, needsVerify: boolean, blockers: Blocker[],
@@ -193,6 +208,7 @@ export function applyPatch(state, patch) {
  */
 export function decideTransition(input) {
   const v = input.state.verification ?? {};
+  const csoRequired = input.csoRequired ?? DEFAULT_CSO_REQUIRED;
   const stop = (/** @type {Blocker[]} */ blockers, patch = {}, flags = {}) => ({
     transition: false,
     needsQa: false,
@@ -204,7 +220,7 @@ export function decideTransition(input) {
 
   /** @type {Blocker[]} */
   const judgement = [];
-  if (input.gates.cso.applies && !v.cso_done) {
+  if (csoRequired && input.gates.cso.applies && !v.cso_done) {
     judgement.push({
       stage: 'judgement',
       message: `\`/cso\`가 남았다 — \`${input.csoCommand}\` 뒤 \`pnpm wf pass cso\``,
@@ -257,14 +273,16 @@ export function decideTransition(input) {
     };
   }
   if (kind === 'real') {
+    const csoStep = csoRequired
+      ? `\`/cso\`를 해야 하면 \`${input.csoCommand}\` → 리뷰 → \`pass review\``
+      : `(요청 시 \`${input.csoCommand}\` → )리뷰 → \`pass review\``;
     return stop(
       [
         {
           stage: 'verify',
           message:
             '통합 검사 실패 — 판단 검사 결과를 지웠다. 고친 뒤 절차대로 다시 한다' +
-            '(정본 갱신 기록 → QA 문서가 필요하면 갱신 → 커밋 → ' +
-            `\`/cso\`를 해야 하면 \`${input.csoCommand}\` → 리뷰 → \`pass review\`)`,
+            `(정본 갱신 기록 → QA 문서가 필요하면 갱신 → 커밋 → ${csoStep})`,
         },
       ],
       {
@@ -384,9 +402,16 @@ function firstAndRest(files) {
  * @param {{ feature?: string | null, qa_skip_reason?: string | null, cso_commit?: string | null }} state
  * @param {{ usable: true } | { usable: false, reason: string }} csoUsable `csoBaseUsable`의 결과.
  *   `/cso`가 해당 없으면 쓰지 않는다
+ * @param {boolean} [csoRequired] `/cso` 필수 여부 (기본 `DEFAULT_CSO_REQUIRED`)
  * @returns {string[]}
  */
-export function formatGateLines(gates, changeSet, state, csoUsable) {
+export function formatGateLines(
+  gates,
+  changeSet,
+  state,
+  csoUsable,
+  csoRequired = DEFAULT_CSO_REQUIRED,
+) {
   const lines = [
     changeSet.measurable
       ? `적용 판정 — 갈라진 커밋 ${changeSet.base.slice(0, 7)} · 변경 ${changeSet.items.length}개`
@@ -395,7 +420,11 @@ export function formatGateLines(gates, changeSet, state, csoUsable) {
   for (const [name, patterns, constName] of GATE_PATHS) {
     const g = gates[name];
     let text;
-    if (!changeSet.measurable) text = '적용 (변경 집합을 구할 수 없음)';
+    if (name === 'cso' && !csoRequired) {
+      if (!changeSet.measurable) text = '선택(요청 시 · 변경 집합을 구할 수 없음)';
+      else if (g.applies) text = `선택(요청 시 · ${firstAndRest(g.matches)})`;
+      else text = `해당 없음 (${constName}에 해당하는 변경 없음)`;
+    } else if (!changeSet.measurable) text = '적용 (변경 집합을 구할 수 없음)';
     else if (g.applies) text = `적용 (${firstAndRest(g.matches)})`;
     else if (patterns.length <= 2) text = `해당 없음 (${patterns.join(' · ')} 변경 없음)`;
     else text = `해당 없음 (${constName}에 해당하는 변경 없음)`;
@@ -415,10 +444,11 @@ export function formatGateLines(gates, changeSet, state, csoUsable) {
   }
 
   if (gates.cso.applies) {
+    const prefix = csoRequired ? '다음 /cso' : '다음 /cso (요청 시)';
     lines.push(
       csoUsable.usable
-        ? `다음 /cso: ${CSO_DIFF_COMMAND} ${state.cso_commit}`
-        : `다음 /cso: 전체 (${csoUsable.reason})`,
+        ? `${prefix}: ${CSO_DIFF_COMMAND} ${state.cso_commit}`
+        : `${prefix}: 전체 (${csoUsable.reason})`,
     );
   }
   return lines;

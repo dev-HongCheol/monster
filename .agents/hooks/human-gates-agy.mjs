@@ -8,8 +8,9 @@
 // 3. `wf` 목표 생각 레벨 미달·미확인(`evaluateTransitionGuard`) → `deny` (훅 순서 독립)
 // 4. `pr-ready` 단계에서 `extractPrPublishCommands`에 `'pr merge'` 포함 → `force_ask` (엔터 확정)
 // 5. `wf start` 비허용 출발 상태(`error`·`unknown`·진행 중 `known`) 또는 기존 `feat/<slug>` 존재 → `force_ask`
-// 6. 엄격 파서(`parseSingleDirectCommand`)·작업트리 실경로·화이트리스트 3종 통과 → `auto_approve`
-//    (wf 게이트 4종 · `gh pr ready`[번호 생략] · `node .claude/lib/gbrain-sync.mjs`)
+// 6. 엄격 파서(`parseSingleDirectCommand`)·작업트리 실경로·화이트리스트 4종 통과 → `auto_approve`
+//    (wf 게이트 4종 · `gh pr ready`[번호 생략] · `node .claude/lib/gbrain-sync.mjs` ·
+//     `pr-ready`/승인 턴 `user-verification`의 한정 `git add`/`commit -m`/`push`)
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,6 +50,58 @@ export {
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WORKFLOW_SCRIPT_REL = '.claude/workflow.mjs';
 const GBRAIN_SYNC_SCRIPT_REL = '.claude/lib/gbrain-sync.mjs';
+const EXPLICIT_CWD_KEYS = ['Cwd', 'cwd', 'WorkingDirectory'];
+
+/** Windows 예약 장치명(확장자 유무·대소문자 무관) — 경로 토큰 검증에서 OS 무관하게 차단한다. */
+const WINDOWS_RESERVED_NAME_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+
+/** 경로 토큰에서 금지하는 구분자·글롭 문자. */
+const FORBIDDEN_PATH_CHARS_RE = /[\\:*?[\]]/;
+
+/** `pr-ready` 단계에서 `git add`를 허용하는 고정 백로그 문서 5종. */
+const PR_READY_BACKLOG_PATHS = new Set([
+  'docs/development/backlog.md',
+  'docs/development/backlog-implement.md',
+  'docs/development/backlog-docs.md',
+  'docs/development/backlog-archive.md',
+  'docs/development/backlog-implement-archive.md',
+]);
+
+/** `pr-ready` 단계 현재 슬라이스 세션 문서 경로 패턴. */
+const SESSION_DOC_PATH_RE = /^docs\/development\/sessions\/([A-Za-z0-9][A-Za-z0-9._-]*)\.md$/;
+
+/** `user-verification` `PR 승인` 턴의 신규 Cocos `.meta` 경로 패턴. */
+const ASSET_META_PATH_RE =
+  /^game\/assets\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*\.meta$/;
+
+/** `git` 자동 승인 시 값과 무관하게 허용하는 무해 메타·표시 `GIT_*` 키 목록(대문자). */
+const SAFE_GIT_ENV_KEYS = new Set([
+  'GIT_AUTHOR_NAME',
+  'GIT_AUTHOR_EMAIL',
+  'GIT_AUTHOR_DATE',
+  'GIT_COMMITTER_NAME',
+  'GIT_COMMITTER_EMAIL',
+  'GIT_COMMITTER_DATE',
+  'GIT_TERMINAL_PROMPT',
+  'GIT_OPTIONAL_LOCKS',
+]);
+
+/**
+ * 정규식 메타문자를 이스케이프한다.
+ * @param {string} text
+ * @returns {string}
+ */
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 실측 통과 자동 승인 응답 JSON을 단일 위치에서 생성한다.
+ * @returns {string}
+ */
+function buildAutoAllowResponse() {
+  return JSON.stringify({ decision: 'auto_approve' });
+}
 
 /**
  * Antigravity PreToolUse 페이로드에서 저장소 루트를 구한다.
@@ -121,8 +174,12 @@ function hasMatchingEffectiveCwd(payload, root) {
 
   /** @type {string | null} */
   let rawCwd = null;
-  if (argsRec !== null && argsKeys !== null && (argsKeys.has('Cwd') || argsKeys.has('cwd'))) {
-    const explicit = argsKeys.has('Cwd') ? argsRec.Cwd : argsRec.cwd;
+  const matchedExplicitKey =
+    argsRec !== null && argsKeys !== null
+      ? (EXPLICIT_CWD_KEYS.find((k) => argsKeys.has(k)) ?? null)
+      : null;
+  if (argsRec !== null && matchedExplicitKey !== null) {
+    const explicit = argsRec[matchedExplicitKey];
     if (typeof explicit !== 'string' || explicit === '') return false;
     rawCwd = explicit;
   } else {
@@ -140,9 +197,49 @@ function hasMatchingEffectiveCwd(payload, root) {
 }
 
 /**
+ * 경로 토큰이 저장소 루트 안의 실존하는 일반 파일(단일 링크, 심볼릭 링크·하드 링크·대소문자 변조·
+ * 예약 장치명·끝 점/공백 거부)을 정확히 가리키는지 검증한다.
+ *
+ * @param {string} root
+ * @param {string | undefined} token
+ * @param {{ allowLeadingDotSlash?: boolean }} [opts]
+ * @returns {boolean}
+ */
+function hasExactRepoFile(root, token, opts = {}) {
+  if (typeof token !== 'string' || token === '') return false;
+  let normalized = token;
+  if (opts.allowLeadingDotSlash && normalized.startsWith('./')) {
+    normalized = normalized.slice(2);
+  }
+  if (normalized === '' || normalized.startsWith('-') || FORBIDDEN_PATH_CHARS_RE.test(normalized)) {
+    return false;
+  }
+  const segments = normalized.split('/');
+  for (const seg of segments) {
+    if (seg === '' || seg === '.' || seg === '..') return false;
+    if (/[ .]$/.test(seg)) return false;
+    if (WINDOWS_RESERVED_NAME_RE.test(seg)) return false;
+  }
+
+  const abs = path.resolve(root, normalized);
+  try {
+    const lstat = fs.lstatSync(abs);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) return false;
+    // 하드 링크(`nlink > 1`)를 통한 저장소 밖/비허용 파일 우회를 차단한다(NTFS·APFS 공통).
+    if (lstat.nlink !== 1) return false;
+    const realRoot = fs.realpathSync.native(root);
+    const realFile = fs.realpathSync.native(abs);
+    const rel = path.relative(realRoot, realFile).split(path.sep).join('/');
+    return rel === normalized;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `node <script>` 토큰이 원문 상대 경로(`.claude/...` 또는 `./.claude/...`)와
- * 저장소 실경로(`realpath(root)/expectedRel`) 모두에 일치하는지 검증해
- * 저장소 밖을 가리키는 심볼릭 링크·junction 우회를 차단한다.
+ * 저장소 실경로(`hasExactRepoFile`) 모두에 일치하는지 검증해
+ * 저장소 밖을 가리키는 심볼릭 링크·junction·하드 링크 우회를 차단한다.
  *
  * @param {string} root
  * @param {string | undefined} token
@@ -151,17 +248,98 @@ function hasMatchingEffectiveCwd(payload, root) {
  */
 function hasExactRepoScript(root, token, expectedRel) {
   if (token !== expectedRel && token !== `./${expectedRel}`) return false;
-  try {
-    const realRoot = fs.realpathSync.native(root);
-    const realScript = fs.realpathSync.native(path.resolve(root, token));
-    const expectedPath = path.join(realRoot, expectedRel);
-    if (process.platform === 'win32') {
-      return realScript.toLowerCase() === expectedPath.toLowerCase();
+  return hasExactRepoFile(root, token, { allowLeadingDotSlash: true });
+}
+
+/**
+ * `git` 실행·설정·훅 동작을 변조할 수 있는 환경변수가 설정돼 있는지 검사한다.
+ * `^GIT_` 키는 무해 메타·표시 변수 허용 목록과 `GIT_PAGER === 'cat'`만 허용하고 나머지를 전면 거부하며,
+ * `SSH_ASKPASS*`·`HUSKY=0`도 대소문자 무관하게 거부해 Windows 혼합 대소문자 우회를 막는다.
+ *
+ * @returns {boolean}
+ */
+function hasUnsafeGitEnv() {
+  for (const [key, value] of Object.entries(process.env)) {
+    if (typeof value !== 'string' || value === '') continue;
+    const upper = key.toUpperCase();
+    if (upper === 'SSH_ASKPASS' || upper === 'SSH_ASKPASS_REQUIRE') return true;
+    if (upper === 'HUSKY' && value === '0') return true;
+    if (upper.startsWith('GIT_')) {
+      if (upper === 'GIT_PAGER') {
+        if (value !== 'cat') return true;
+        continue;
+      }
+      if (!SAFE_GIT_ENV_KEYS.has(upper)) return true;
     }
-    return realScript === expectedPath;
-  } catch {
-    return false;
   }
+  return false;
+}
+
+/**
+ * `pr-ready` 단계에서 `git add`를 허용하는 상태 확정 문서 경로인지 판별한다.
+ * 세션 문서는 현재 슬라이스 슬러그가 구분자 경계로 일치하는 파일만 허용해 과거 세션 문서 수정을 막는다.
+ *
+ * @param {string} relPath
+ * @param {string | null} feature
+ * @returns {boolean}
+ */
+function isAllowedPrReadyDocPath(relPath, feature) {
+  if (PR_READY_BACKLOG_PATHS.has(relPath)) return true;
+  if (feature === null || !SLUG_RE.test(feature)) return false;
+  const match = SESSION_DOC_PATH_RE.exec(relPath);
+  if (!match) return false;
+  const stem = match[1];
+  const boundaryRe = new RegExp(`(?:^|[-_.])${escapeRegExp(feature)}(?:[-_.]|$)`);
+  return boundaryRe.test(stem);
+}
+
+/**
+ * `PR 승인` 직후(`user-verification` 승인 턴 신규 `.meta` 또는 `pr-ready` 상태 확정 문서)의
+ * 한정된 `git add` · `git commit -m` · `git push` 명령인지 판별한다.
+ *
+ * @param {readonly string[]} tokens
+ * @param {string} root
+ * @param {PhaseState} state
+ * @param {Record<string, unknown>} payload
+ * @returns {boolean}
+ */
+function matchPostApprovalGitCommand(tokens, root, state, payload) {
+  if (tokens[0] !== 'git') return false;
+  if (state.kind !== 'known') return false;
+  if (!isHeadOnFeatureBranch(root, state.feature)) return false;
+  if (hasUnsafeGitEnv()) return false;
+
+  const isPrReady = state.phase === 'pr-ready';
+  const isApprovePrTurn =
+    state.phase === 'user-verification' &&
+    resolveExplicitApproval(payload.lastUserInput) === 'approve-pr';
+  if (!isPrReady && !isApprovePrTurn) return false;
+
+  const sub = tokens[1];
+  if (sub === 'add') {
+    if (tokens.length < 3 || tokens.length > 64) return false;
+    for (let i = 2; i < tokens.length; i++) {
+      const p = tokens[i];
+      const allowedPath = isPrReady
+        ? isAllowedPrReadyDocPath(p, state.feature)
+        : ASSET_META_PATH_RE.test(p);
+      if (!allowedPath || !hasExactRepoFile(root, p)) return false;
+    }
+    return true;
+  }
+
+  if (sub === 'commit') {
+    if (tokens.length !== 4 || tokens[2] !== '-m') return false;
+    const msg = tokens[3];
+    if (msg.trim() === '' || msg === '--' || msg.length > 200) return false;
+    return true;
+  }
+
+  if (sub === 'push') {
+    return tokens.length === 2;
+  }
+
+  return false;
 }
 
 /**
@@ -335,6 +513,11 @@ function matchAutoAllowCommand(tokens, root, state, payload) {
     return true;
   }
 
+  // 4. `PR 승인` 이후 한정 `git add`/`commit -m`/`push`
+  if (matchPostApprovalGitCommand(tokens, root, state, payload)) {
+    return true;
+  }
+
   return false;
 }
 
@@ -500,13 +683,13 @@ async function main() {
       }
     }
 
-    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 3종 통과 → `auto_approve`
+    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 4종 통과 → 실측 통과 응답
     if (
       strictTokens !== null &&
       hasMatchingEffectiveCwd(payload, root) &&
       matchAutoAllowCommand(strictTokens, root, state, payload)
     ) {
-      fs.writeSync(1, JSON.stringify({ decision: 'auto_approve' }));
+      fs.writeSync(1, buildAutoAllowResponse());
       process.exit(0);
     }
 

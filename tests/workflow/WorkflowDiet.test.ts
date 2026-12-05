@@ -913,12 +913,20 @@ describe('W2 — decideTransition: 전이 판정', () => {
     expect(d.transition).toBe(true);
   });
 
-  it('/cso를 해야 하는데 안 했으면 막히고, QA 판정과 통합 검사는 돌리지 않는다', () => {
-    const d = decideTransition(input({}, { cso_done: false }));
-    expect(d.transition).toBe(false);
-    expect(d.needsQa).toBe(false);
-    expect(d.needsVerify).toBe(false);
-    expect(stages(d)).toEqual(['judgement']);
+  it('기본(csoRequired 생략)에서는 cso_done이 거짓이어도 통과하고, csoRequired: true일 때만 막는다', () => {
+    const allowed = decideTransition(
+      input({ qaClean: true, verifyResult: vr('pass') }, { cso_done: false }),
+    );
+    expect(allowed.transition).toBe(true);
+
+    const blocked = decideTransition({
+      ...input({}, { cso_done: false }),
+      csoRequired: true,
+    });
+    expect(blocked.transition).toBe(false);
+    expect(blocked.needsQa).toBe(false);
+    expect(blocked.needsVerify).toBe(false);
+    expect(stages(blocked)).toEqual(['judgement']);
   });
 
   it('판단 검사가 다 찼고 QA 문서가 필요하면 needsQa다', () => {
@@ -1006,6 +1014,9 @@ describe('W2 — csoGuideLine: 다음 /cso 안내', () => {
   it('해당 없음 · 바뀐 부분만 · 처음부터 전체를 구분한다', () => {
     expect(csoGuideLine({ cso: gate(false) }, { usable: true }, 'abc')).toContain('해당 없음');
     expect(csoGuideLine({ cso: gate(true) }, { usable: true }, 'abc')).toBe(
+      '`/cso` 선택(요청 시) — 바뀐 부분만 다시 본다: `/cso --diff --base abc`',
+    );
+    expect(csoGuideLine({ cso: gate(true) }, { usable: true }, 'abc', true)).toBe(
       '`/cso`는 바뀐 부분만 다시 본다: `/cso --diff --base abc`',
     );
     const full = csoGuideLine({ cso: gate(true) }, { usable: false, reason: '기록 없음' }, null);
@@ -1101,13 +1112,13 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
     expect(s.cso_commit).toBe(base);
   });
 
-  it('/cso를 해야 하는데 pass cso 전에 pass review를 치면 통합 검사를 돌리지 않는다', () => {
-    const repo = csoRepo();
+  it('cso 대상 변경이 있어도 기본 선택 모드에서는 pass cso 없이 pass review만으로 전이한다', () => {
+    const repo = makeRepo({ csoApplicable: true });
     patchState(repo, { canon_skip_reason: '없음' });
     const r = runWf(repo, ['pass', 'review']);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).not.toContain('▶ 통합 검사');
-    expect(stateOf(repo).phase).toBe('verification');
+    expect(r.stdout).toContain('▶ 통합 검사');
+    expect(stateOf(repo).phase).toBe('user-verification');
   });
 
   it('cso_commit이 HEAD의 조상이 아니면(리베이스 뒤) invalidate가 전체 /cso를 안내한다', () => {
@@ -1383,10 +1394,10 @@ describe('W3 — formatGateLines: 적용 판정 출력', () => {
       '적용 판정 — 갈라진 커밋 abcdef1 · 변경 5개',
       '  meta: 적용 (game/assets/scripts/a.ts)',
       '  fullTypecheck: 적용 (game/assets/scripts/a.ts)',
-      '  cso: 적용 (.claude/lib/x.mjs 외 2개)',
+      '  cso: 선택(요청 시 · .claude/lib/x.mjs 외 2개)',
       '  qa: 적용 (game/assets/scripts/a.ts)',
       'QA 문서 생략: 없음',
-      '다음 /cso: /cso --diff --base 2c41977',
+      '다음 /cso (요청 시): /cso --diff --base 2c41977',
     ]);
   });
 
@@ -1438,10 +1449,10 @@ describe('W3 — formatGateLines: 적용 판정 출력', () => {
       '기준을 구할 수 없어 모든 검사를 한다 — origin/main 참조가 없다. `git fetch origin main`',
       '  meta: 적용 (변경 집합을 구할 수 없음)',
       '  fullTypecheck: 적용 (변경 집합을 구할 수 없음)',
-      '  cso: 적용 (변경 집합을 구할 수 없음)',
+      '  cso: 선택(요청 시 · 변경 집합을 구할 수 없음)',
       '  qa: 적용 (변경 집합을 구할 수 없음)',
       'QA 문서 생략: 없음',
-      '다음 /cso: 전체 (기록 없음)',
+      '다음 /cso (요청 시): 전체 (기록 없음)',
     ]);
   });
 });
@@ -1457,7 +1468,7 @@ describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
   /** 변경이 없는 user-verification 저장소. approve-pr과 check-meta 테스트가 돌려쓴다. */
   const uvRepo = sharedRepo(() => makeRepo({ phase: 'user-verification' }));
 
-  it('옛 형식 상태 파일로 status가 적용 판정 표와 「다음 /cso: 전체 (기록 없음)」을 출력하고, approve-pr이 판정을 낸다', () => {
+  it('옛 형식 상태 파일로 status가 적용 판정 표와 「다음 /cso (요청 시): 전체 (기록 없음)」을 출력하고, approve-pr이 판정을 낸다', () => {
     const repo = csoRepo();
     fs.copyFileSync(
       path.join(HERE, 'fixtures/workflow-state/user-verification-legacy.json'),
@@ -1466,8 +1477,8 @@ describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
     const st = runWf(repo, ['status']);
     expect(st.status, st.stderr).toBe(0);
     expect(st.stdout).toContain('  meta: 해당 없음 (game/assets/** 변경 없음)');
-    expect(st.stdout).toContain('  cso: 적용 (.claude/wf-sandbox.mjs)');
-    expect(st.stdout).toContain('다음 /cso: 전체 (기록 없음)');
+    expect(st.stdout).toContain('  cso: 선택(요청 시 · .claude/wf-sandbox.mjs)');
+    expect(st.stdout).toContain('다음 /cso (요청 시): 전체 (기록 없음)');
 
     const pr = runWf(repo, ['approve-pr']);
     expect(pr.status, pr.stderr).toBe(0);
@@ -1478,7 +1489,9 @@ describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
     const repo = csoRepo();
     const base = git(repo, 'rev-parse', 'HEAD~1').trim();
     patchState(repo, { cso_commit: base });
-    expect(runWf(repo, ['status']).stdout).toContain(`다음 /cso: /cso --diff --base ${base}`);
+    expect(runWf(repo, ['status']).stdout).toContain(
+      `다음 /cso (요청 시): /cso --diff --base ${base}`,
+    );
   });
 
   it('status의 마지막 줄은 「절차: …」이고, 명령 목록의 verify에 「(phase가 바뀌지 않음)」이 붙는다', () => {
