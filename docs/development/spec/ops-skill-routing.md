@@ -44,7 +44,7 @@ pnpm wf set-reviewer --clear
 2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `git merge-base origin/main HEAD`와 `git rev-parse HEAD`로 분기점과 리뷰 커밋을 확정한다. 잠금 파일(`pnpm-lock.yaml`)·`.meta`·생성 에셋은 diff 검토에서 제외한다. 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 요구사항이나 계획 문서 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다.
 
 ```powershell
-"" | codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high '요구사항: <계획 또는 요구사항>. git diff <BASE_SHA> <HEAD_SHA>로 변경 전체를 검토하라(잠금 파일·.meta·생성 에셋 제외). 요구사항 누락, 버그, 타입 안전성, 비밀값 노출을 확인하라. 각 지적에 심각도, 파일과 줄, 근거와 영향을 적고 비밀값은 가려라. 지적이 없으면 그 결과와 확인 범위를 적어라. 파일은 수정하지 마라.'
+"" | codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high '요구사항: <계획 또는 요구사항>. git diff <BASE_SHA> <HEAD_SHA>로 변경 전체를 검토하라(잠금 파일·.meta·생성 에셋 제외). 요구사항 누락, 버그, 타입 안전성, 보안 기본선(비밀값 노출·셸 인젝션·경로 탈출·권한 우회)을 확인하라. 각 지적에 심각도, 파일과 줄, 근거와 영향을 적고 비밀값은 가려라. 지적이 없으면 그 결과와 확인 범위를 적어라. 파일은 수정하지 마라.'
 ```
 
 3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 계획 문서와 `BASE..HEAD` diff를 검토한다. `verification` 단계의 최소 추론 수준(`high`)을 유지하며, GPT·Gemini 리뷰 모두 요구사항·버그·타입 안전성과 함께 보안 기본선(비밀값·셸 인젝션·경로 탈출·권한 우회)을 점검한다.

@@ -12,6 +12,7 @@
 //    (wf 게이트 4종 · `gh pr ready`[번호 생략] · `node .claude/lib/gbrain-sync.mjs` ·
 //     `pr-ready`/승인 턴 `user-verification`의 한정 `git add`/`commit -m`/`push`)
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -149,16 +150,19 @@ function isSameRealPath(a, b) {
 }
 
 /**
- * `toolCall.args.Cwd ?? toolCall.args.cwd ?? payload.cwd` 실효 작업 디렉터리가
+ * `payload.cwd`와 `toolCall.args`의 모든 명시적 경로 키(`Cwd`·`cwd`·`WorkingDirectory`)가
  * 상태를 읽은 저장소 루트(`root`)와 실경로 기준으로 정확히 일치하는지 검증한다.
- * 명시적 `Cwd`/`cwd` 키가 존재하지만 빈 문자열·비문자열이면 `payload.cwd`로 폴백하지 않고
- * 즉시 거부하며, 상대 경로는 훅 프로세스(`.agents/`)가 아니라 `payload.cwd` 기준으로 해석한다.
+ * `payload.cwd`가 비어 있거나 루트와 다르면 즉시 거부하고, `args`에 여러 경로 키가
+ * 함께 들어 있는 경우에도 하나라도 비문자열·빈 문자열·루트 불일치면 거부한다.
  *
  * @param {Record<string, unknown>} payload
  * @param {string} root
  * @returns {boolean}
  */
 function hasMatchingEffectiveCwd(payload, root) {
+  const baseCwd = typeof payload.cwd === 'string' && payload.cwd !== '' ? payload.cwd : null;
+  if (baseCwd === null || !isSameRealPath(baseCwd, root)) return false;
+
   const toolCall = payload.toolCall;
   const args =
     typeof toolCall === 'object' && toolCall !== null
@@ -168,32 +172,17 @@ function hasMatchingEffectiveCwd(payload, root) {
     typeof args === 'object' && args !== null
       ? /** @type {Record<string, unknown>} */ (args)
       : null;
+  if (argsRec === null) return true;
 
-  const baseCwd = typeof payload.cwd === 'string' && payload.cwd !== '' ? payload.cwd : null;
-  const argsKeys = argsRec !== null ? new Set(Object.keys(argsRec)) : null;
-
-  /** @type {string | null} */
-  let rawCwd = null;
-  const matchedExplicitKey =
-    argsRec !== null && argsKeys !== null
-      ? (EXPLICIT_CWD_KEYS.find((k) => argsKeys.has(k)) ?? null)
-      : null;
-  if (argsRec !== null && matchedExplicitKey !== null) {
-    const explicit = argsRec[matchedExplicitKey];
+  const argsKeys = new Set(Object.keys(argsRec));
+  for (const key of EXPLICIT_CWD_KEYS) {
+    if (!argsKeys.has(key)) continue;
+    const explicit = argsRec[key];
     if (typeof explicit !== 'string' || explicit === '') return false;
-    rawCwd = explicit;
-  } else {
-    rawCwd = baseCwd;
+    const resolvedCwd = path.isAbsolute(explicit) ? explicit : path.resolve(baseCwd, explicit);
+    if (!isSameRealPath(resolvedCwd, root)) return false;
   }
-  if (rawCwd === null) return false;
-
-  const resolvedCwd = path.isAbsolute(rawCwd)
-    ? rawCwd
-    : baseCwd !== null
-      ? path.resolve(baseCwd, rawCwd)
-      : null;
-  if (resolvedCwd === null) return false;
-  return isSameRealPath(resolvedCwd, root);
+  return true;
 }
 
 /**
@@ -277,7 +266,8 @@ function hasUnsafeGitEnv() {
 
 /**
  * `pr-ready` 단계에서 `git add`를 허용하는 상태 확정 문서 경로인지 판별한다.
- * 세션 문서는 현재 슬라이스 슬러그가 구분자 경계로 일치하는 파일만 허용해 과거 세션 문서 수정을 막는다.
+ * 세션 문서는 `YYYY-MM-DD-<feature>(?:-plan|-design)?.md` 형식만 허용해
+ * 짧은 슬러그(`hook` 등)가 과거 세션 문서(`2026-12-03-agy-hook-ux-polish-plan.md`)와 오매칭되는 사고를 막는다.
  *
  * @param {string} relPath
  * @param {string | null} feature
@@ -289,13 +279,39 @@ function isAllowedPrReadyDocPath(relPath, feature) {
   const match = SESSION_DOC_PATH_RE.exec(relPath);
   if (!match) return false;
   const stem = match[1];
-  const boundaryRe = new RegExp(`(?:^|[-_.])${escapeRegExp(feature)}(?:[-_.]|$)`);
-  return boundaryRe.test(stem);
+  const exactSessionRe = new RegExp(
+    `^\\d{4}-\\d{2}-\\d{2}-${escapeRegExp(feature)}(?:-(?:plan|design))?$`,
+  );
+  return exactSessionRe.test(stem);
+}
+
+/**
+ * `user-verification` `PR 승인` 턴의 `.meta` 추가 경로가 모두 Git 미추적(신규) 파일인지 확인한다.
+ * 기존 추적 중인 `.meta`의 UUID 변경이 자동 승인되는 사고를 막기 위해 해당 분기에서만 1회 실행하며,
+ * 실행 실패·타임아웃 시 fail-closed(`false`)로 기본 확인창에 위임한다.
+ *
+ * @param {string} root
+ * @param {readonly string[]} relPaths
+ * @returns {boolean}
+ */
+function areAllPathsUntrackedInGit(root, relPaths) {
+  if (relPaths.length === 0) return false;
+  try {
+    const tracked = execFileSync('git', ['ls-files', '--', ...relPaths], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 3000,
+    });
+    return tracked.trim() === '';
+  } catch {
+    return false;
+  }
 }
 
 /**
  * `PR 승인` 직후(`user-verification` 승인 턴 신규 `.meta` 또는 `pr-ready` 상태 확정 문서)의
- * 한정된 `git add` · `git commit -m` · `git push` 명령인지 판별한다.
+ * 한정된 `git add` · `git commit -m` · `git push origin feat/<feature>` 명령인지 판별한다.
  *
  * @param {readonly string[]} tokens
  * @param {string} root
@@ -318,13 +334,14 @@ function matchPostApprovalGitCommand(tokens, root, state, payload) {
   const sub = tokens[1];
   if (sub === 'add') {
     if (tokens.length < 3 || tokens.length > 64) return false;
-    for (let i = 2; i < tokens.length; i++) {
-      const p = tokens[i];
+    const relPaths = tokens.slice(2);
+    for (const p of relPaths) {
       const allowedPath = isPrReady
         ? isAllowedPrReadyDocPath(p, state.feature)
         : ASSET_META_PATH_RE.test(p);
       if (!allowedPath || !hasExactRepoFile(root, p)) return false;
     }
+    if (!isPrReady && !areAllPathsUntrackedInGit(root, relPaths)) return false;
     return true;
   }
 
@@ -336,7 +353,9 @@ function matchPostApprovalGitCommand(tokens, root, state, payload) {
   }
 
   if (sub === 'push') {
-    return tokens.length === 2;
+    // 무인자 `git push`는 `push.default=matching` 설정 시 타 브랜치까지 전송할 수 있어
+    // 원격(`origin`)과 현재 기능 브랜치(`feat/<feature>`)가 명시된 4토큰만 허용한다.
+    return tokens.length === 4 && tokens[2] === 'origin' && tokens[3] === `feat/${state.feature}`;
   }
 
   return false;

@@ -289,5 +289,6 @@
   - `BypassSandbox: true`에서 `probe-control`(빈 stdout) · `probe-auto-approve`(`{"decision":"auto_approve"}`) · `probe-allow`(`{"decision":"allow"}`) 모두 오류 없이 통과했다.
   - 추가 대조군 `node .claude/lib/gbrain-sync.mjs --dry-run` · `pnpm wf check-docs` · `git push --dry-run` · `git push`(0 ahead) 역시 현재 `auto` 모드에서는 모두 확인창 없이 통과했다.
   - Google Antigravity 공식 문서(`antigravity.google/docs/hooks`)에서 `"allow"`는 기본 정책 위임, `"auto_approve"`는 기본 정책 프롬프트 자동 승인으로 정의돼 있음을 확인했다.
-- **최종 분기 확정 (분기 1 유지):**
-  - 양 OS 모두 `payload.cwd`가 저장소 루트와 일치해 H1이 배제됐고, H3(자동 승인 실패)도 입증되지 않았다. 공식 `decision: "auto_approve"` 응답과 `PR 승인` 이후 한정 `git` 화이트리스트를 유지하며(분기 1), `docs/development/spec/ops-environment.md`는 수정하지 않는다. 실제 `auto` 모드 분류기가 확인창을 띄우는 명령(`gh pr ready` · `gbrain-sync.mjs` · 차기 슬라이스 `wf start`)에서의 생략 여부는 `pr-ready`와 차기 슬라이스 실전에서 이어서 확인한다.
+- **잠정 분기 결정 (잠정 분기 1 유지 — 대조군 미재현):**
+  - 확인된 사실: 양 OS 모두 `payload.cwd`가 저장소 루트와 일치해 H1이 배제됐고, `{"decision":"auto_approve"}`가 런타임 오류 없이 통과하며 공식 문서 스펙과 일치함을 확인했다.
+  - 미확인 한계와 진행 기준: macOS·Windows 양쪽 모두 사용자가 상시 `auto` 모드를 유지해 확인창이 뜨는 대조군이 재현되지 않았으므로, 단일 호출 자동 승인 효력 자체는 현 시점 미입증 상태다. 사용자가 상시 `auto` 모드 기준 현재 동작에 문제가 없음을 확인함에 따라 `{"decision":"auto_approve"}`와 `PR 승인` 이후 한정 `git` 화이트리스트를 잠정 유지하고 `docs/development/spec/ops-environment.md`는 수정하지 않는다. 향후 `pr-ready`나 차기 슬라이스 실전에서 확인창이 재발하면 별도 후속으로 H3 분기(`/permissions` 최소 안내)를 적용한다.
