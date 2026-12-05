@@ -107,6 +107,7 @@ planning → qa-setup → implementation → verification → user-verification 
 | `pnpm wf approve-plan` | 사용자 트리거(`계획 승인`)→AI | `planning` → `qa-setup` (**계획 문서 존재** 확인 후 전환) |
 | `pnpm wf skip-test "<사유>"` | AI | 테스트 스킵 (순수 로직 없음, 사유 필수) |
 | `pnpm wf skip-qa "<사유>"` | AI | QA 문서 생략 (`game/**` 변경이 없을 때만 유효) |
+| `pnpm wf set-reviewer <gpt\|gemini> [--fallback "<사유>"]` | AI | 코드 리뷰어·폴백 사유 기록 (`--clear`로 제거) |
 | `pnpm wf ready-impl` | AI | `qa-setup` → `implementation` (문서·테스트 파일 확인 + 피처 테스트 **RED** 검증) |
 | `pnpm wf start-verification` | AI | `implementation` → `verification` (통합 검사: biome·타입·전체 테스트 통과 후 전환) |
 | `pnpm wf verify` | AI | 통합 검사만 다시 실행 (phase는 그대로) |

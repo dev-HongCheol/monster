@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-08-12
 - **상태:** CONFIRMED
-- **이력:** 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
+- **이력:** 2026-12-05 — Antigravity 스킬 다이어트 기준, GPT↔Gemini 리뷰어 스위칭(`wf set-reviewer`)과 자동 폴백 규칙, PowerShell `codex exec` 표준 입력 주의, Vitest 출력 경량화 규칙을 추가했다. · 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
 
 ---
 
@@ -23,17 +23,45 @@
 | 복잡한 기능 분해 | `superpowers:brainstorming` |
 | 병렬 구현 (worktree) | `superpowers:dispatching-parallel-agents` |
 
-## Codex에서 독립 코드 리뷰를 요청하는 방법
+## Antigravity 스킬 다이어트와 조건부 호출
 
-구현을 커밋한 뒤 저장소 루트에서 `git merge-base origin/main HEAD`와 `git rev-parse HEAD`로 분기점과 리뷰 커밋을 확정한다. 아래 명령의 꺾쇠 부분을 실제 SHA와 계획 문서 경로로 바꾼다. 계획 문서가 없는 문서 작업이면 요구사항을 직접 적는다. 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 리뷰에 필요한 요구사항을 요청에 포함한다.
+Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다.
 
-```sh
-codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high "요구사항: <계획 또는 요구사항>. git diff <BASE_SHA> <HEAD_SHA>로 변경 전체를 검토하라. 요구사항 누락, 버그, 타입 안전성, 비밀값 노출을 확인하라. 각 지적에 심각도, 파일과 줄, 근거와 영향을 적고 비밀값은 가려라. 지적이 없으면 그 결과와 확인 범위를 적어라. 파일은 수정하지 마라."
+- **상시 활성 핵심 스킬:** `gstack-cso`(보안 점검), `gstack-browse`(브라우저 확인)와 두 스킬이 공유하는 `gstack` 런타임 루트만 활성 경로에 남긴다. 나머지 미사용 `gstack` 스킬은 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
+- **조건부 호출:** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `/grill-me`는 요구사항 불확실성이 클 때만 해결할 쟁점과 종료 조건을 명시해 선택 호출한다.
+- **내장 규율 대체:** Antigravity 경량 운용에서는 `TDD`·`verification-before-completion` 외부 스킬을 매번 불러오지 않고, RED 실패 원인 확인·승인 범위 준수·최신 변경본 실행 증거 확인을 직접 점검한다.
+
+## 독립 코드 리뷰어 스위칭과 자동 폴백
+
+슬라이스마다 독립 코드 리뷰어로 **GPT(`codex exec`)** 또는 **Gemini(독립 서브에이전트)**를 선택할 수 있으며, 확정값은 `pnpm wf set-reviewer`로 `.claude/workflow-state.json` 최상위 선택 필드에 기록한다.
+
+```bash
+pnpm wf set-reviewer <gpt|gemini> [--fallback "<사유>"]
+pnpm wf set-reviewer --clear
 ```
+
+1. **기획 단계 선택:** `planning` 말미에 변경 규모와 위험도를 바탕으로 권장 리뷰어(`gpt` 또는 `gemini`)를 안내하고, 사용자 선택을 계획 문서와 `pnpm wf set-reviewer`에 기록한다.
+2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `git merge-base origin/main HEAD`와 `git rev-parse HEAD`로 분기점과 리뷰 커밋을 확정한다. 잠금 파일(`pnpm-lock.yaml`)·`.meta`·생성 에셋은 diff 검토에서 제외한다. 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 요구사항이나 계획 문서 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다.
+
+```powershell
+"" | codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high '요구사항: <계획 또는 요구사항>. git diff <BASE_SHA> <HEAD_SHA>로 변경 전체를 검토하라(잠금 파일·.meta·생성 에셋 제외). 요구사항 누락, 버그, 타입 안전성, 비밀값 노출을 확인하라. 각 지적에 심각도, 파일과 줄, 근거와 영향을 적고 비밀값은 가려라. 지적이 없으면 그 결과와 확인 범위를 적어라. 파일은 수정하지 마라.'
+```
+
+3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 계획 문서와 `BASE..HEAD` diff를 검토한다. `verification` 단계의 최소 추론 수준(`high`)을 유지한다.
+4. **GPT → Gemini 자동 폴백:** `codex exec`가 비정상 종료(`exitCode !== 0`)하거나, 할당량·토큰 소진 오류를 내거나, 결론 없이 중간에 잘린 것이 감지되면 아래 형식의 경고 배너를 먼저 출력하고 즉시 Gemini 독립 서브에이전트로 리뷰를 이어간다.
+   - 경고 배너: `> [!WARNING]`과 `# 🔄` 제목으로 폴백 사유를 알린다.
+   - 상태·문서 기록: `pnpm wf set-reviewer gemini --fallback "<사유>"`를 실행하고, `docs/qa/<feature>-review-issues.md`에도 폴백 사유를 남긴다.
+5. **2차 재리뷰 전환 옵션:** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 Gemini 전환 옵션을 안내할 수 있다.
 
 구현 세션에서 리뷰가 끝났는지와 대상 커밋을 확인하고 결과를 검증 절차의 리뷰 문서에 옮긴다. 중단되거나 diff를 읽지 못한 리뷰는 다시 실행한다.
 
-보안 점검이 적용되면 같은 worktree에서 `/cso`가 동작하는 세션에 `pnpm wf status`가 표시한 범위를 넘긴다. 결과를 확인한 뒤에만 `pass cso`를 기록한다. 실행할 수 없으면 점검을 대기 상태로 두고 위 표의 대체 절차를 따른다.
+보안 점검이 적용되면 같은 worktree에서 `/cso`(Antigravity에서는 `/gstack-cso`)가 동작하는 세션에 `pnpm wf status`가 표시한 범위를 넘긴다. 결과를 확인한 뒤에만 `pass cso`를 기록한다. 실행할 수 없으면 점검을 대기 상태로 두고 위 표의 대체 절차를 따른다.
+
+## 테스트 실행 출력 경량화
+
+- 전체 검증은 `pnpm wf verify`를 사용한다(검사별 1줄 요약 출력).
+- 단일 테스트 파일만 따로 실행할 때는 `pnpm exec vitest run <파일> --reporter=dot`으로 출력 토큰을 줄인다.
+- `pnpm wf ready-impl`·`check-qa`·`check-links`는 내부에서 `--reporter=dot` 기반 요약 실행기(`.claude/lib/vitest-compact.mjs`)를 사용한다.
 
 ## 도구 스택과의 관계
 

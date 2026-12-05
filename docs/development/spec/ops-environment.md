@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-05-21
 - **상태:** CONFIRMED
-- **이력:** 2026-11-30 — Codex에서 Context7 연결을 확인하는 방법과 매뉴얼 조회 예시를 갱신했다. · 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
+- **이력:** 2026-12-05 — Antigravity(Gemini) 공존 설치(gstack `--host agy`·Windows `node_modules` 정션·`skills-disabled/` 다이어트, `agy plugin import claude`, Context7 3.8 고정 ID 및 Streamable HTTP, `.agents/` 프로젝트 설정)를 추가했다. · 2026-11-30 — Codex에서 Context7 연결을 확인하는 방법과 매뉴얼 조회 예시를 갱신했다. · 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
 
 ---
 
@@ -15,21 +15,23 @@
 ## 설치 순서 요약
 
 ```
-1. Claude Code 설치
-2. gstack 설치
-3. superpowers 플러그인 활성화
-4. Context7 MCP → ~/.claude.json에 추가
-5. Claude Code 재시작
+1. Claude Code 설치 (+ Antigravity 공존 시 Antigravity CLI(`agy`) 함께 설치)
+2. gstack 설치 (Claude: `./setup --team` / Antigravity: `./setup --host agy --no-browser`)
+3. superpowers 플러그인 활성화 (Claude 설치 후 Antigravity는 `agy plugin import claude`)
+4. Context7 MCP 등록 (Claude: `~/.claude.json` / Antigravity: `~/.gemini/config/mcp_config.json`)
+5. 에이전트 재시작
 6. (선택) gbrain → 레포 의미 검색. 별도 문서 참고
 ```
 
 ---
 
-## 1. Claude Code
+## 1. Claude Code 및 Antigravity CLI
 
 ```bash
 npm install -g @anthropic-ai/claude-code
 ```
+
+Antigravity(Gemini)를 함께 쓰는 장비에서는 공식 배포 경로로 `agy` CLI를 설치한다(`agy --version`으로 확인). `superpowers` 가져오기(§3)가 Claude Code 로컬 플러그인 캐시를 사용하므로 Claude Code를 먼저 설치한다.
 
 ---
 
@@ -48,6 +50,20 @@ cd ~/.claude/skills/gstack && ./setup --team
 > 사전 요구사항: `bun` (`npm i -g bun`), Git Bash 또는 WSL bash. PowerShell에서는 `./setup` 직접 실행이 안 되므로 Git Bash로 실행한다.
 
 설치 확인: Claude Code 재시작 후 `/browse`, `/office-hours` 등 gstack 스킬이 노출되는지 확인.
+
+### Antigravity(Gemini) 호스트 설치 및 스킬 다이어트
+
+Antigravity에서는 같은 `gstack` 클론에서 호스트 전용 설치만 한 번 더 실행한다(Git Bash 기준).
+
+```bash
+cd ~/.claude/skills/gstack && ./setup --host agy --no-browser
+```
+
+- **Windows `gstack-browse` 정션 연결(1회):** `setup --host agy`가 런타임 루트에 `node_modules`를 연결하지 않아 `gstack-browser-ensure`가 실패할 수 있다. PowerShell에서 디렉터리 정션을 한 번 연결하면 `BROWSER_OK`로 통과한다.
+  ```powershell
+  New-Item -ItemType Junction -Path "$HOME\.gemini\antigravity-cli\skills\gstack\node_modules" -Target "$HOME\.claude\skills\gstack\node_modules"
+  ```
+- **스킬 다이어트(권장):** 매 턴 로드되는 스킬 메타데이터 토큰을 줄이려면 `gstack-cso`·`gstack-browse`·`gstack` 루트만 활성 경로(`~/.gemini/antigravity-cli/skills/`)에 남기고, 나머지 미사용 스킬은 삭제 대신 인접 폴더(`~/.gemini/antigravity-cli/skills-disabled/`)로 옮겨 보관한다. 필요할 때 해당 폴더만 원래 위치로 되돌리면 즉시 복원된다.
 
 ---
 
@@ -77,6 +93,16 @@ Claude Code 재시작 후, 다음 스킬이 사용 가능하면 정상:
 | `superpowers:dispatching-parallel-agents` | 여러 worktree 병렬 구현 |
 | `superpowers:verification-before-completion` | 브랜치 완료 전 검증 |
 
+### Antigravity 플러그인 가져오기
+
+Claude Code에 `superpowers`를 먼저 설치한 뒤, Antigravity에서 아래 명령으로 플러그인을 가져온다.
+
+```bash
+agy plugin import claude
+```
+
+가져오기 직후 `superpowers`의 `SessionStart` 훅에서 `protojson` 경고가 보일 수 있으나 스킬 실행에는 영향이 없다. Antigravity에서의 조건부 호출 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)를 따른다.
+
 ---
 
 ## 4. Context7 MCP
@@ -100,6 +126,15 @@ Cocos Creator 공식 문서를 실시간 조회하는 MCP 서버. **Cocos 관련
 
 `~/.claude.json`에 `mcpServers` 키가 없으면 새로 추가, 있으면 merge.
 
+### Antigravity 설정 (Streamable HTTP)
+
+Antigravity에서는 원격 Streamable HTTP 엔드포인트(`https://mcp.context7.com/mcp`)를 `~/.gemini/config/mcp_config.json`에 등록한다.
+
+```bash
+agy mcp add context7 https://mcp.context7.com/mcp
+agy mcp list
+```
+
 ### 가격
 
 - Free: 월 1,000 API 호출 (개인 프로젝트 수준으로 충분)
@@ -109,7 +144,8 @@ Cocos Creator 공식 문서를 실시간 조회하는 MCP 서버. **Cocos 관련
 
 | ID | 내용 |
 |----|------|
-| `/websites/cocos_creator_manual_en` | 영문 매뉴얼. 응답의 출처 URL에서 Creator 버전을 확인한다 |
+| `/websites/cocos_creator_manual_en/3.8` | Creator 3.8 영문 매뉴얼 고정 ID(Antigravity·Claude 공용). 구 ID(`/websites/cocos_creator_3_8_manual_en`)는 404를 반환하므로 쓰지 않는다 |
+| `/websites/cocos_creator_manual_en` | 영문 매뉴얼 전체. 응답의 출처 URL에서 Creator 버전을 확인한다 |
 | `/cocos/cocos-engine` | Cocos Engine v3.8.8 소스 |
 
 ### 설치 확인
@@ -145,9 +181,9 @@ Codex CLI를 쓰는 장비에서는 `codex mcp add context7 -- npx -y @upstash/c
 
 `<username>` 부분을 실제 사용자명으로 변경.
 
-### .claude/settings.json (프로젝트, git 관리)
+### .claude/settings.json 및 Antigravity 프로젝트 설정 (프로젝트, git 관리)
 
-이미 레포에 포함되어 있으므로 별도 설정 불필요.
+`.claude/settings.json`, `GEMINI.md`, `.geminiignore`, `.agents/hooks.json`, `.agents/hooks/*.mjs`는 이미 레포에 포함되어 있으므로 새 장비에서 별도 복사할 필요가 없다.
 
 ### git blame 무시 목록 (새 장비마다 한 번)
 
