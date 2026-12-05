@@ -1,10 +1,14 @@
 {
   "feature": "wf-gate-and-hook-polish",
-  "phase": "implementation",
+  "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
-  "canon_updated": [],
+  "canon_updated": [
+    "docs/development/spec/ops-skill-routing.md",
+    "docs/development/workflow/README.md",
+    "docs/development/workflow/verification.md"
+  ],
   "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
   "verification": {
@@ -14,7 +18,7 @@
     "code_review_clean": false
   },
   "docs_delivered": [
-    "implementation"
+    "verification"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "game/** 변경 없음 — 워크플로 CSO 옵셔널 전환 및 Antigravity 훅 자동 승인 보정"

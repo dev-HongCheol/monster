@@ -4,7 +4,7 @@
 - **브랜치:** `feat/wf-gate-and-hook-polish`
 - **상태:** 계획 작성 완료 (2차 리뷰 반영 완료 · 승인 대기)
 - **권장 리뷰어:** `gpt` (`codex exec`, 오류·할당량 소진 시 Gemini 독립 서브에이전트 자동 폴백 — 승인 시 `wf set-reviewer`로 확정 기록)
-- **정본:** [`workflow/verification.md`](../workflow/verification.md) · [`workflow/README.md`](../workflow/README.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`spec/ops-environment.md`](../spec/ops-environment.md) — `/cso` 보안 점검의 기본 선택(사용자 요청 시 실행) 정책과 Antigravity `pr-ready`·훅 자동 승인(양 OS 모두 H3 또는 Windows 전용 H3-b 확정 시 `ops-environment.md`에 최소 `/permissions` 안내 추가, 양 OS 모두 H1/H2 확정 시 `ops-environment.md`는 미수정하며 `user-verification` 정리 때 이 줄을 맞춘다) 기준을 반영한다. 런타임 판정 규칙은 `.claude/lib/transition.mjs` · `.claude/workflow.mjs` · `.agents/hooks/shell-parser-agy.mjs` · `.agents/hooks/human-gates-agy.mjs`와 그 JSDoc이 소유한다.
+- **정본:** [`workflow/verification.md`](../workflow/verification.md) · [`workflow/README.md`](../workflow/README.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) — `/cso` 보안 점검의 기본 선택(사용자 요청 시 실행) 정책과 Antigravity `pr-ready`·훅 자동 승인 기준을 반영한다(양 OS 0단계 실측 결과 분기 1을 유지해 `spec/ops-environment.md`는 수정하지 않았다). 런타임 판정 규칙은 `.claude/lib/transition.mjs` · `.claude/workflow.mjs` · `.agents/hooks/shell-parser-agy.mjs` · `.agents/hooks/human-gates-agy.mjs`와 그 JSDoc이 소유한다.
 
 ---
 
@@ -276,6 +276,18 @@
     - 훅 `process.env` 비어 있지 않은 대상 키: `["GIT_ASKPASS"]` (VS Code 통합 터미널 상속)
   - **대조군 실측 결과:** 비화이트리스트 `BypassSandbox: true` 명령(`node -e "console.log('control-probe')"`)도 확인창 없이 통과했다. 즉 현재 macOS `agy` 세션은 `BypassSandbox: true` 자체에 확인창이 뜨지 않는 승인 모드이므로, 앞서 관측된 `gbrain-sync.mjs` 무확인 통과는 `{"decision":"auto_approve"}`의 프롬프트 생략 효력을 단독 입증하지 않는다. 따라서 `auto_approve` · `allow` · `permissionOverrides`의 실제 프롬프트 생략 여부와 최종 3-상태 분기는 **기본 확인창이 실제로 뜨는 Windows 0단계-B 격리 실측**으로 확정한다.
 
-### 7.2 Windows `agy 1.5.25` 0단계-B 합류 실측 (대기)
+### 7.2 Windows `agy 1.5.25` 0단계-B 합류 실측 (2026-12-06 완료)
 
-*(macOS `implementation` 푸시 후 Windows `git pull` 직후 `PreToolUse` 페이로드 6개 항목, 응답 형식별 확인창 여부, 최종 3-상태 분기 확정 결과를 기록한다.)*
+- **장비·권한 환경:** Windows / `agy` CLI (`auto` 모드 상시 사용) / 글로벌 `/permissions` 허용 목록 13건(`node` · `pnpm wf` · `gh` · `git push` 미포함).
+- **`PreToolUse` 페이로드 실측(`human-gates-agy.mjs` 임시 진단 → 즉시 삭제 및 `git diff` 원복·임시 파일 삭제 확인):**
+  - `topKeys`: `["artifactDirectoryPath","conversationId","cwd","hookEventName","lastUserInput","modelName","rootConversationId","stepIdx","toolCall","transcriptPath","workspacePaths"]` (macOS와 동일)
+  - `hasCwd`: `true`, `cwdType`: `"string"`, `cwdShape`: `"matches_root"` (훅 프로세스 `process.cwd()`는 `<root>\.agents`이고 `payload.cwd`는 `<root>`와 일치)
+  - `workspaceCount`: `1`, `toolName`: `"run_command"`, `argKeys`: `["BypassSandbox","CommandLine","WaitMsBeforeAsync","toolSummary"]`
+  - `hasMatchingEffectiveCwd`: `true` (**H1 가설 배제 확정**)
+  - 훅 `process.env` 비어 있지 않은 대상 키: `["GIT_ASKPASS"]` (VS Code 통합 터미널 상속, macOS와 동일)
+- **응답 형식 및 대조군 실측:**
+  - `BypassSandbox: true`에서 `probe-control`(빈 stdout) · `probe-auto-approve`(`{"decision":"auto_approve"}`) · `probe-allow`(`{"decision":"allow"}`) 모두 오류 없이 통과했다.
+  - 추가 대조군 `node .claude/lib/gbrain-sync.mjs --dry-run` · `pnpm wf check-docs` · `git push --dry-run` · `git push`(0 ahead) 역시 현재 `auto` 모드에서는 모두 확인창 없이 통과했다.
+  - Google Antigravity 공식 문서(`antigravity.google/docs/hooks`)에서 `"allow"`는 기본 정책 위임, `"auto_approve"`는 기본 정책 프롬프트 자동 승인으로 정의돼 있음을 확인했다.
+- **최종 분기 확정 (분기 1 유지):**
+  - 양 OS 모두 `payload.cwd`가 저장소 루트와 일치해 H1이 배제됐고, H3(자동 승인 실패)도 입증되지 않았다. 공식 `decision: "auto_approve"` 응답과 `PR 승인` 이후 한정 `git` 화이트리스트를 유지하며(분기 1), `docs/development/spec/ops-environment.md`는 수정하지 않는다. 실제 `auto` 모드 분류기가 확인창을 띄우는 명령(`gh pr ready` · `gbrain-sync.mjs` · 차기 슬라이스 `wf start`)에서의 생략 여부는 `pr-ready`와 차기 슬라이스 실전에서 이어서 확인한다.
