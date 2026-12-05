@@ -111,7 +111,7 @@ planning → qa-setup → implementation → verification → user-verification 
 | `pnpm wf ready-impl` | AI | `qa-setup` → `implementation` (문서·테스트 파일 확인 + 피처 테스트 **RED** 검증) |
 | `pnpm wf start-verification` | AI | `implementation` → `verification` (통합 검사: biome·타입·전체 테스트 통과 후 전환) |
 | `pnpm wf verify` | AI | 통합 검사만 다시 실행 (phase는 그대로) |
-| `pnpm wf pass <cso\|review>` | AI | 판단 검사 통과 기록(`cso`는 해야 할 때만). 둘 다 통과하면 **QA 확정 게이트** · **정본 선언 게이트** · 통합 검사를 거쳐 자동 `user-verification` |
+| `pnpm wf pass <cso\|review>` | AI | 판단 검사 통과 기록(`cso`는 요청 시 선택). `pass review` 시 **QA 확정 게이트** · **정본 선언 게이트** · 통합 검사를 거쳐 자동 `user-verification` |
 | `pnpm wf invalidate` | AI | `verification` 중 코드 변경 → 판단 검사 초기화 |
 | `pnpm wf rework` | 사용자 트리거(`리워크`)→AI | `user-verification` → `implementation` (버그 발견 복귀) |
 | `pnpm wf approve-pr` | 사용자 트리거(`PR 승인`)→AI | `user-verification` → `pr-ready` (해당 변경이 있을 때만 **에셋 `.meta` 게이트** · **타입체크 범위 게이트**) |
@@ -156,7 +156,7 @@ planning → qa-setup → implementation → verification → user-verification 
                → wf ready-impl (RED 게이트)
 5   구현       GREEN → REFACTOR → wf start-verification (통합 검사 게이트)
 6   AI 검증    QA 문서 확정(잠정→확정) → 정본 갱신(wf canon/canon-done/canon-skip)
-               → 기능 단위 커밋 → (해야 할 때만 /cso → pass cso) → 코드리뷰 → pass review
+               → 기능 단위 커밋 → (요청 시 /cso → pass cso) → 코드리뷰 → pass review
                코드를 고치면 invalidate 후 정본 선언부터 다시
 7   사용자 검증 정본 갱신·문서 정리 → gh pr create --draft → 사용자 에디터 세팅·인게임 테스트
                버그 발견 시 사용자 `리워크`

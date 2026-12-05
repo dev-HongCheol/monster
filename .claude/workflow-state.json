@@ -1,21 +1,21 @@
 {
-  "feature": "gemini-coexistence-core",
-  "phase": "pr-ready",
+  "feature": "wf-gate-and-hook-polish",
+  "phase": "implementation",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [],
-  "canon_skip_reason": "Antigravity 공존 코어 어댑터와 훅 추가 — 운영 정본 3종 갱신은 후속 PR 1c에서 반영",
+  "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
   "verification": {
-    "cso_done": true,
+    "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": true
+    "code_review_clean": false
   },
   "docs_delivered": [
-    "pr-ready"
+    "implementation"
   ],
-  "qa_skip_reason": "game/** 변경 없는 Antigravity 공존 훅·규칙 하네스 슬라이스",
-  "cso_commit": "f4b740d84c18ebd653a0732103cf79db090dce4c"
+  "reviewer": "gpt",
+  "qa_skip_reason": "game/** 변경 없음 — 워크플로 CSO 옵셔널 전환 및 Antigravity 훅 자동 승인 보정"
 }
