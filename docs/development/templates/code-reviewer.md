@@ -23,7 +23,7 @@
 - **변경 요약:** `{DESCRIPTION}`
 - **요구사항 · 계획:** `{PLAN_OR_REQUIREMENTS}`
 - **검토 범위:** `{BASE_SHA}..{HEAD_SHA}` — `git diff --stat {BASE_SHA}..{HEAD_SHA}`로 변경 파일 전체를 먼저 확인한 뒤 `git diff {BASE_SHA}..{HEAD_SHA}`를 검토한다.
-- **제외 대상과 `.meta` 확인:** `pnpm-lock.yaml`과 생성된 바이너리·이미지·모델 에셋은 diff 분석에서 제외한다. `.meta` 파일은 먼저 `git diff --stat`에서 추가·수정 여부를 확인해 AI 구현 단계에서 `.meta`를 직접 만들거나 고친 정황이 있으면 지적한다(7단계 사용자 테스트 뒤 리워크 재리뷰에서 Cocos 에디터가 만든 정상 `.meta`만 예외). 예외에 해당하는 정상 `.meta`의 대량 본문 분석만 생략한다.
+- **제외 대상과 `.meta` 확인:** `pnpm-lock.yaml`과 생성된 바이너리·이미지·모델 에셋은 diff 분석에서 제외한다. `.meta` 파일은 먼저 `git diff --stat`에서 추가·수정 여부를 확인한다. AI가 `.meta`를 직접 만들거나 고친 정황이 있으면 지적하고, Cocos 에디터가 만든 신규 `.meta`라도 `PR 승인` 전 리뷰 diff에 조기 커밋됐으면 함께 지적한다(`docs/development/workflow/user-verification.md`의 `.meta` 규칙 참조). 생성 주체와 커밋 시점이 모두 정상인 기존 `.meta` 수정분에 대해서만 대량 본문 분석을 생략한다.
 
 ### 검토 기준
 
@@ -36,12 +36,12 @@
 4. **보안 기본선:** diff에 API 키·비밀값 노출이 없는지(발견 시 출력에서 값을 가린다), 셸 인젝션·경로 탈출·권한 및 워크플로 게이트 우회가 없는지 확인한다.
 5. **변경 영역별 추가 확인 (해당 경로가 바뀐 경우만):**
    - **게임 · Cocos 코드(`game/**`):** 컴포넌트 수명주기, 이벤트·타이머 해제, 풀 재사용, 프레임률 의존성, 씬·프리팹·`.meta`·UUID 정합성(`docs/development/spec/ops-cocos-assets.md`), 그리고 핵심 규약(`logic/`의 `cc` import·표시 문자열 금지, 싱글톤 진입부 1회 조회, 풀링 노드 `this.enabled = false` 금지, `!` 단언 금지 — `docs/development/spec/code-conventions.md`).
-   - **도구 · 워크플로 · 훅(`.claude/**`, `.agents/**`, `tools/**`):** Windows/macOS 셸 이식성, 예외·오류 시 안전 실패(fail-closed) 여부, `CSO_PATHS` 해당 변경에 보안 기본선 누락이 없는지 확인한다.
+   - **도구 · 워크플로 · 훅(`pnpm wf status`의 `cso` 대상 경로 — `.claude/lib/change-set.mjs`의 `CSO_PATHS` 및 실행 스크립트·훅 전반):** 실행 스크립트·훅 변경에 Windows/macOS 셸 이식성, 예외·오류 시 안전 실패(fail-closed) 여부가 지켜졌는지 확인하고, `CSO_PATHS` 해당 변경에 보안 기본선 누락이 없는지 확인한다.
    - **문서(`docs/**`, `CLAUDE.md`, `GEMINI.md`):** 자연스러운 한국어 서술형과 비유·굳은 말투 금지(`docs/development/spec/docs-writing-style.md`), 기계 검사가 잡지 못하는 문서 참조 규칙 5가지 — 소유권 중복, 정본 간 블록인용 형식, 값 의존, 순환 참조, 세션 문서 자기완결성(`docs/development/spec/docs-references.md` §12).
 
 ### 심각도 기준과 주의 규칙
 
-- **Critical (즉시 수정 필수):** 실제 버그, 데이터·에셋 참조 손상, 보안 결함, 깨진 기능, AI의 무단 `.meta` 생성·수정.
+- **Critical (즉시 수정 필수):** 실제 버그, 데이터·에셋 참조 손상, 보안 결함, 깨진 기능, AI의 무단 `.meta` 생성·수정 또는 신규 `.meta` 조기 커밋.
 - **Important (수정 필요):** 요구사항 누락, 설계·아키텍처 결함, 예외 처리·테스트 공백, 승인자 가독성의 중대한 누락.
 - **Minor (개선 권고):** 코드 스타일, 문서 문체·표현 다듬기, 작은 개선점.
 - **정책 · 설계 의견 (기록 전용):** 게임 정책이나 설계 방향에 대한 의견은 버그와 섞지 않고 별도 절에 적는다(구현자가 임의로 고치지 않고 사용자 판단에 넘긴다).
