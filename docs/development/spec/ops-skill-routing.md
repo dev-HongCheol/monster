@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-08-12
 - **상태:** CONFIRMED
-- **이력:** 2026-12-06 — `/cso` 보안 점검을 개발 단계 기본 선택(사용자 요청 시 실행)으로 전환하고, 독립 코드 리뷰의 보안 기본선 확인을 명시했다. · 2026-12-05 — Antigravity 스킬 다이어트 기준, GPT↔Gemini 리뷰어 스위칭(`wf set-reviewer`)과 자동 폴백 규칙, PowerShell `codex exec` 표준 입력 주의, Vitest 출력 경량화 규칙을 추가했다. · 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
+- **이력:** 2026-12-07 — 독립 코드 리뷰 실행 안내(GPT·Gemini·Claude)가 공통 리뷰 템플릿(docs/development/templates/code-reviewer.md)을 따르도록 연결하고 중복 기준을 템플릿으로 모았다. · 2026-12-06 — `/cso` 보안 점검을 개발 단계 기본 선택(사용자 요청 시 실행)으로 전환하고, 독립 코드 리뷰의 보안 기본선 확인을 명시했다. · 2026-12-05 — Antigravity 스킬 다이어트 기준, GPT↔Gemini 리뷰어 스위칭(`wf set-reviewer`)과 자동 폴백 규칙, PowerShell `codex exec` 표준 입력 주의, Vitest 출력 경량화 규칙을 추가했다. · 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
 
 ---
 
@@ -41,17 +41,18 @@ pnpm wf set-reviewer --clear
 ```
 
 1. **기획 단계 선택:** `planning` 말미에 변경 규모와 위험도를 바탕으로 권장 리뷰어(`gpt` 또는 `gemini`)를 안내하고, 사용자 선택을 계획 문서와 `pnpm wf set-reviewer`에 기록한다.
-2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `git merge-base origin/main HEAD`와 `git rev-parse HEAD`로 분기점과 리뷰 커밋을 확정한다. 잠금 파일(`pnpm-lock.yaml`)·`.meta`·생성 에셋은 diff 검토에서 제외한다. 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 요구사항이나 계획 문서 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다.
+2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `BASE_SHA`와 `HEAD_SHA`를 확정한다(계산 명령은 [`verification.md`](../workflow/verification.md#필수-게이트--코드-리뷰-pass-review) 참조). 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 계획 문서 경로와 [`code-reviewer.md`](../templates/code-reviewer.md) 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다.
 
 ```powershell
-"" | codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high '요구사항: <계획 또는 요구사항>. git diff <BASE_SHA> <HEAD_SHA>로 변경 전체를 검토하라(잠금 파일·.meta·생성 에셋 제외). 요구사항 누락, 버그, 타입 안전성, 보안 기본선(비밀값 노출·셸 인젝션·경로 탈출·권한 우회)을 확인하라. 각 지적에 심각도, 파일과 줄, 근거와 영향을 적고 비밀값은 가려라. 지적이 없으면 그 결과와 확인 범위를 적어라. 파일은 수정하지 마라.'
+"" | codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 먼저 docs/development/templates/code-reviewer.md를 읽고 그 검토 기준·제외 대상·출력 형식을 그대로 따라 git diff <BASE_SHA> <HEAD_SHA> 전체를 검토하라. 파일은 수정하지 마라.'
 ```
 
-3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 계획 문서와 `BASE..HEAD` diff를 검토한다. `verification` 단계의 최소 추론 수준(`high`)을 유지하며, GPT·Gemini 리뷰 모두 요구사항·버그·타입 안전성과 함께 보안 기본선(비밀값·셸 인젝션·경로 탈출·권한 우회)을 점검한다.
-4. **GPT → Gemini 자동 폴백:** `codex exec`가 비정상 종료(`exitCode !== 0`)하거나, 할당량·토큰 소진 오류를 내거나, 결론 없이 중간에 잘린 것이 감지되면 아래 형식의 경고 배너를 먼저 출력하고 즉시 Gemini 독립 서브에이전트로 리뷰를 이어간다.
+3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 [`code-reviewer.md`](../templates/code-reviewer.md)의 검토 기준·제외 대상·출력 형식대로 변경 요약·계획 문서·`BASE..HEAD` diff를 검토한다. `verification` 단계의 최소 추론 수준(`high`)을 유지한다.
+4. **Claude Code(독립 서브에이전트) 실행:** 별도 읽기 전용 서브에이전트에 [`code-reviewer.md`](../templates/code-reviewer.md)의 변경 요약·계획 문서·`BASE..HEAD`를 채워 넘겨 검토한다.
+5. **GPT → Gemini 자동 폴백:** `codex exec`가 비정상 종료(`exitCode !== 0`)하거나, 할당량·토큰 소진 오류를 내거나, 결론 없이 중간에 잘린 것이 감지되면 아래 형식의 경고 배너를 먼저 출력하고 즉시 Gemini 독립 서브에이전트로 리뷰를 이어간다.
    - 경고 배너: `> [!WARNING]`과 `# 🔄` 제목으로 폴백 사유를 알린다.
    - 상태·문서 기록: `pnpm wf set-reviewer gemini --fallback "<사유>"`를 실행하고, `docs/qa/<feature>-review-issues.md`에도 폴백 사유를 남긴다.
-5. **2차 재리뷰 전환 옵션:** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 Gemini 전환 옵션을 안내할 수 있다.
+6. **2차 재리뷰 전환 옵션:** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 Gemini 전환 옵션을 안내할 수 있다.
 
 구현 세션에서 리뷰가 끝났는지와 대상 커밋을 확인하고 결과를 검증 절차의 리뷰 문서에 옮긴다. 중단되거나 diff를 읽지 못한 리뷰는 다시 실행한다.
 

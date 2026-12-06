@@ -101,3 +101,4 @@
 ### 워크플로 문서 리팩터 (2026-11-10)
 
 - **F76** QA 문서의 「이전 문서 링크」 규칙이 실행 불가능 → **완료**(`docs/workflow-refactor-2-procedure-trim`, 2026-11-10). 처방이던 머리말 `이전 문서:` 필드를 만들지 않고, 규칙 자체를 `workflow/qa-setup.md`에서 지웠다. 슬라이스가 병렬로 진행되거나 영역이 다르면 바로 이전 문서를 정할 방법이 없기 때문이다. → [`sessions/2026-11-10-workflow-docs-refactor.md`](sessions/2026-11-10-workflow-docs-refactor.md) §4
+- **F156** 코드 리뷰 기준에 「승인자가 코드를 읽고 흐름을 따라갈 수 있나」를 넣는다 → **완료**(`feat/workflow-refactor-4`, PR #117, 2026-12-07). 독립 코드 리뷰 템플릿(`templates/code-reviewer.md`)을 저장소 안에 신설해 승인자 가독성 기준 세 가지(흐름 입구 요약 · 미정의 이름 금지 · 「왜」 중심 설명)를 넣고, `workflow/verification.md`와 `spec/ops-skill-routing.md`가 같은 템플릿을 가리키도록 연결했다. → [`sessions/2026-12-06-workflow-refactor-4-plan.md`](sessions/2026-12-06-workflow-refactor-4-plan.md)

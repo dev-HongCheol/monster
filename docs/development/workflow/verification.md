@@ -41,11 +41,11 @@ Codex에서 보안 도구를 호출하는 방법은 [스킬 라우팅](../spec/o
 
 ## 필수 게이트 — 코드 리뷰 (`pass review`)
 
-Codex는 [도구별 리뷰 절차](../spec/ops-skill-routing.md)에 따라 계획과 BASE·HEAD를 새 읽기 전용 세션에 넘긴다. Claude는 `superpowers:requesting-code-review`가 제공하는 `code-reviewer.md`에 설명·계획·BASE(`git merge-base origin/main HEAD`)·HEAD(`git rev-parse HEAD`)를 채워 별도 `general-purpose` 에이전트에 넘긴다.
+구현 대화와 분리된 읽기 전용 리뷰어에 [리뷰 템플릿](../templates/code-reviewer.md)의 변경 요약·계획·BASE(`git merge-base origin/main HEAD`)·HEAD(`git rev-parse HEAD`)를 채워 넘긴다. 도구별 호출·스위칭·자동 폴백은 [스킬 라우팅](../spec/ops-skill-routing.md#독립-코드-리뷰어-스위칭과-자동-폴백)을 따른다.
 
 검토한 BASE·HEAD, 각 이슈의 심각도·위치·근거를 `docs/qa/<feature>-review-issues.md`에 기록한다. 이슈가 없으면 확인한 범위와 결과를 적는다. 문서가 이미 있으면 덮어쓰지 말고 기존 항목을 보존한 채 하단에 "재리뷰 (커밋 SHA 또는 차수)" 섹션으로 더하며, 이미 "수정됨"인 항목은 그대로 둔다. 상단의 리뷰 커밋만 최신 SHA로 갱신한다.
 
-- **코드 품질·타입 안전성·실제 버그** — 즉시 고치고 "수정됨"을 표시한다. diff에 API 키·비밀값이 없는지도 본다.
+- **Critical·Important (버그·타입·보안·요구사항·가독성)** — 즉시 고치고 "수정됨"을 표시한다. Minor는 판단해 고치거나 백로그로 남긴다.
 - **게임 정책·설계에 대한 지적** — 문서에 기록만 하고 넘어간다. 수정은 사용자가 요청할 때만 한다.
 
 추가 수정이 없으면 `pnpm wf pass review`.
