@@ -9,8 +9,8 @@
 
 - `{DESCRIPTION}` — 이번 변경의 짧은 요약
 - `{PLAN_OR_REQUIREMENTS}` — 승인된 계획 문서 경로 또는 요구사항
-- `{BASE_SHA}` — 분기점 커밋 (`git merge-base origin/main HEAD`)
-- `{HEAD_SHA}` — 검토 대상 커밋 (`git rev-parse HEAD`)
+- `{BASE_SHA}` — 분기점 커밋 (계산 명령은 [`verification.md`](../workflow/verification.md#필수-게이트--코드-리뷰-pass-review) 참조)
+- `{HEAD_SHA}` — 검토 대상 커밋
 
 ---
 
@@ -23,7 +23,7 @@
 - **변경 요약:** `{DESCRIPTION}`
 - **요구사항 · 계획:** `{PLAN_OR_REQUIREMENTS}`
 - **검토 범위:** `{BASE_SHA}..{HEAD_SHA}` — `git diff --stat {BASE_SHA}..{HEAD_SHA}`로 변경 파일 전체를 먼저 확인한 뒤 `git diff {BASE_SHA}..{HEAD_SHA}`를 검토한다.
-- **제외 대상과 `.meta` 확인:** `pnpm-lock.yaml`과 생성된 바이너리·이미지·모델 에셋은 diff 분석에서 제외한다. `.meta` 파일은 먼저 `git diff --name-status {BASE_SHA}..{HEAD_SHA} -- '*.meta'`로 변경 목록을 확인한다. Git 설정(`diff.renames`)에 따라 에셋 이동이 `R`이나 `D`+`A`로 달라지고 서로 다른 에셋의 `.meta`가 `R`로 묶일 수도 있으므로, 신규 `.meta` 여부는 상태 문자가 아니라 최상위 `uuid`와 원본 에셋으로 판정한다. 추가·이동·복사(`A`·`R`·`C`)된 `.meta`의 최상위 `uuid`가 `{BASE_SHA}` 시점의 삭제·이전된 `.meta` 최상위 `uuid`와 일치하고 원본 에셋도 같은 이동이면 기존 `.meta`의 이동으로 보고, `{BASE_SHA}`에 없던 새 최상위 `uuid`가 들어왔으면 신규 `.meta`로 판정한다. AI가 `.meta`를 직접 만들거나 고친 정황이 있으면 지적하고, Cocos 에디터가 만든 신규 `.meta`라도 `PR 승인` 전 리뷰 diff에 조기 커밋됐으면 함께 지적한다(`docs/development/workflow/user-verification.md`의 `.meta` 규칙 참조). 생성 주체와 커밋 시점이 모두 정상인 기존 `.meta` 변경분에 대해서만 대량 본문 분석을 생략한다.
+- **제외 대상과 `.meta` 확인:** `pnpm-lock.yaml`과 생성된 바이너리·이미지·모델 에셋은 diff 분석에서 제외한다. `.meta` 파일은 먼저 `git diff --name-status {BASE_SHA}..{HEAD_SHA} -- '*.meta'`로 변경 목록을 확인하되, Git 상태 문자(`A`·`M`·`R`·`C`·`D`)에 의존하지 않고 `{BASE_SHA}`와 `{HEAD_SHA}` 사이의 최상위 `uuid`와 원본 에셋 변경을 대조한다. AI가 `.meta`를 직접 만들거나 고친 정황, `PR 승인` 전 신규 `.meta` 조기 커밋, 같은 경로에서의 `uuid` 교체, 서로 다른 에셋 간 `uuid` 중복 사용이 있으면 지적한다(`docs/development/workflow/user-verification.md`의 `.meta` 규칙 참조). 기존 에셋의 정상 수정 또는 원본·대상이 1:1로 대응하는 이동에 해당하는 `.meta` 변경분에 대해서만 대량 본문 분석을 생략한다.
 
 ### 검토 기준
 
