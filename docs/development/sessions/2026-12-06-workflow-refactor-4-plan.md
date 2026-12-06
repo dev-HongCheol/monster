@@ -202,7 +202,7 @@
      ```
 
   4. `verification`에서 `pnpm wf canon-done docs/development/templates/code-reviewer.md docs/development/workflow/verification.md docs/development/spec/ops-skill-routing.md`를 기록하고 기능 단위로 커밋한다. 확정된 리뷰어로 **새 리뷰 템플릿(`docs/development/templates/code-reviewer.md`) 자체를 실제 적용**해 독립 코드 리뷰를 수행하고 결과를 `docs/qa/workflow-refactor-4-review-issues.md`에 남긴 뒤 `pnpm wf pass review`를 통과시킨다(`/cso`는 요청 시 선택).
-  5. `user-verification`에서 문서를 정리하고 Draft PR을 올린다(PR 본문에 §3.2·§3.3·§3.4 계획 문구·구현 문구 대조표와 §3.1 전문 일치 확인을 포함한다).
+  5. `user-verification`에서 문서를 정리하고 Draft PR을 올린다(PR 본문에 §3.2·§3.3·§3.4 계획 문구·구현 문구 대조표와 §3.1 초안 대비 최종본 차이·리뷰 수정 근거를 포함한다).
   6. 사용자 `PR 승인` → `pnpm wf approve-pr` → `pr-ready`에서 이 계획 문서 상태를 `완료`로 바꾸고 `F156`을 `backlog-docs.md`에서 빼 `backlog-implement-archive.md`로 옮겨 push한 뒤 Draft 해제·squash merge·`pnpm wf pr-done`으로 마친다(`gbrain` 색인 갱신은 §5 예외에 따라 7단계까지 건너뛴다).
 
 - **손 확인 목록 (Draft PR 검토용):**
