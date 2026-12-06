@@ -23,7 +23,7 @@
 - **변경 요약:** `{DESCRIPTION}`
 - **요구사항 · 계획:** `{PLAN_OR_REQUIREMENTS}`
 - **검토 범위:** `{BASE_SHA}..{HEAD_SHA}` — `git diff --stat {BASE_SHA}..{HEAD_SHA}`로 변경 파일 전체를 먼저 확인한 뒤 `git diff {BASE_SHA}..{HEAD_SHA}`를 검토한다.
-- **제외 대상과 `.meta` 확인:** `pnpm-lock.yaml`과 생성된 바이너리·이미지·모델 에셋은 diff 분석에서 제외한다. `.meta` 파일은 먼저 `git diff --name-status {BASE_SHA}..{HEAD_SHA} -- '*.meta'`로 추가(`A`)·수정(`M`)·이동(`R`)·삭제(`D`) 상태를 확인한다. Git은 서로 다른 에셋의 `.meta`도 본문이 비슷하면 `R`로 표시할 수 있으므로, `R`로 표시된 `.meta`는 원본 에셋의 변경 상태와 이전·이후 최상위 `uuid`를 대조해 새 `uuid`가 부여됐으면 신규 `.meta`로 판정한다. AI가 `.meta`를 직접 만들거나 고친 정황이 있으면 지적하고, Cocos 에디터가 만든 신규 `.meta`(`A` 또는 새 `uuid`의 `R`)라도 `PR 승인` 전 리뷰 diff에 조기 커밋됐으면 함께 지적한다(`docs/development/workflow/user-verification.md`의 `.meta` 규칙 참조). 생성 주체와 커밋 시점이 모두 정상인 기존 `.meta` 변경분에 대해서만 대량 본문 분석을 생략한다.
+- **제외 대상과 `.meta` 확인:** `pnpm-lock.yaml`과 생성된 바이너리·이미지·모델 에셋은 diff 분석에서 제외한다. `.meta` 파일은 먼저 `git diff --name-status {BASE_SHA}..{HEAD_SHA} -- '*.meta'`로 변경 목록을 확인한다. Git 설정(`diff.renames`)에 따라 에셋 이동이 `R`이나 `D`+`A`로 달라지고 서로 다른 에셋의 `.meta`가 `R`로 묶일 수도 있으므로, 신규 `.meta` 여부는 상태 문자가 아니라 최상위 `uuid`와 원본 에셋으로 판정한다. 추가·이동·복사(`A`·`R`·`C`)된 `.meta`의 최상위 `uuid`가 `{BASE_SHA}` 시점의 삭제·이전된 `.meta` 최상위 `uuid`와 일치하고 원본 에셋도 같은 이동이면 기존 `.meta`의 이동으로 보고, `{BASE_SHA}`에 없던 새 최상위 `uuid`가 들어왔으면 신규 `.meta`로 판정한다. AI가 `.meta`를 직접 만들거나 고친 정황이 있으면 지적하고, Cocos 에디터가 만든 신규 `.meta`라도 `PR 승인` 전 리뷰 diff에 조기 커밋됐으면 함께 지적한다(`docs/development/workflow/user-verification.md`의 `.meta` 규칙 참조). 생성 주체와 커밋 시점이 모두 정상인 기존 `.meta` 변경분에 대해서만 대량 본문 분석을 생략한다.
 
 ### 검토 기준
 
