@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-05 (1차·2차 독립 설계 리뷰 및 2026-12-06 macOS 선행 실측 반영)
 - **브랜치:** `feat/wf-gate-and-hook-polish`
-- **상태:** 계획 작성 완료 (2차 리뷰 반영 완료 · 승인 대기)
+- **상태:** 완료
 - **권장 리뷰어:** `gpt` (`codex exec`, 오류·할당량 소진 시 Gemini 독립 서브에이전트 자동 폴백 — 승인 시 `wf set-reviewer`로 확정 기록)
 - **정본:** [`workflow/verification.md`](../workflow/verification.md) · [`workflow/README.md`](../workflow/README.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) — `/cso` 보안 점검의 기본 선택(사용자 요청 시 실행) 정책과 Antigravity `pr-ready`·훅 자동 승인 기준을 반영한다(양 OS 0단계 실측 결과 분기 1을 유지해 `spec/ops-environment.md`는 수정하지 않았다). 런타임 판정 규칙은 `.claude/lib/transition.mjs` · `.claude/workflow.mjs` · `.agents/hooks/shell-parser-agy.mjs` · `.agents/hooks/human-gates-agy.mjs`와 그 JSDoc이 소유한다.
 
