@@ -602,11 +602,39 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
 }
 
 /** `runAgyHumanGateHook`에서 테스트 덮어쓰기를 허용하는 환경변수 키 목록. */
-export type AllowedHumanGateEnvKey = 'GH_REPO' | 'CLAUDE_PROJECT_DIR';
+export type AllowedHumanGateEnvKey =
+  | 'GH_REPO'
+  | 'CLAUDE_PROJECT_DIR'
+  | 'GIT_DIR'
+  | 'GIT_WORK_TREE'
+  | 'GIT_SSH_COMMAND'
+  | 'GIT_CONFIG_GLOBAL'
+  | 'GIT_ASKPASS'
+  | 'GIT_EDITOR'
+  | 'GIT_PAGER'
+  | 'GIT_AUTHOR_NAME'
+  | 'SSH_ASKPASS'
+  | 'SSH_ASKPASS_REQUIRE'
+  | 'HUSKY'
+  | 'Husky'
+  | 'ssh_askpass';
 
 const ALLOWED_HUMAN_GATE_ENV_KEYS: ReadonlySet<string> = new Set<AllowedHumanGateEnvKey>([
   'GH_REPO',
   'CLAUDE_PROJECT_DIR',
+  'GIT_DIR',
+  'GIT_WORK_TREE',
+  'GIT_SSH_COMMAND',
+  'GIT_CONFIG_GLOBAL',
+  'GIT_ASKPASS',
+  'GIT_EDITOR',
+  'GIT_PAGER',
+  'GIT_AUTHOR_NAME',
+  'SSH_ASKPASS',
+  'SSH_ASKPASS_REQUIRE',
+  'HUSKY',
+  'Husky',
+  'ssh_askpass',
 ]);
 
 /** Antigravity 사람 게이트 훅(`human-gates-agy.mjs`) 호출 옵션. */
@@ -617,9 +645,15 @@ export interface AgyHumanGateOptions {
   modelName?: string;
   /** `PreToolUse` stdin의 최상위 `cwd` 값. 생략 시 `repo`를 전달한다. */
   payloadCwd?: string;
+  /** true면 `PreToolUse` stdin에서 최상위 `cwd` 키 자체를 생략한다. */
+  omitPayloadCwd?: boolean;
+  /** `PreToolUse` stdin의 `workspacePaths` 덮어쓰기 값. */
+  workspacePaths?: string[];
   /** `toolCall.args.Cwd` 값 (타 작업트리·상대 경로·비문자열 차단 검증용). */
   commandCwd?: unknown;
-  /** 훅 프로세스에 덮어쓸 허용 환경변수 (`undefined` 값은 해당 키를 제거한다). */
+  /** `toolCall.args`에 넣을 경로 키 이름. 기본 `'Cwd'` */
+  commandCwdKey?: 'Cwd' | 'cwd' | 'WorkingDirectory';
+  /** 훅 프로세스에 덮어쓸 허용 환경변수 (`undefined` 값은 대소문자 무관하게 해당 키를 제거한다). */
   envOverride?: Partial<Record<AllowedHumanGateEnvKey, string | undefined>>;
   /** 원문 stdin을 직접 주입할 때 사용 (파싱 실패 `force_ask` 시험용). */
   rawStdin?: string;
@@ -630,9 +664,13 @@ export interface AgyHumanGateOptions {
 /**
  * Antigravity 사람 게이트 훅(`.agents/hooks/human-gates-agy.mjs`)을 실제 프로세스로 실행한다.
  *
+ * 호스트 터미널(예: VS Code 통합 터미널의 `GIT_ASKPASS`·`GIT_EDITOR`)과 `envFor`가 주입하는
+ * `GIT_*`·`SSH_ASKPASS*`·`HUSKY` 키를 `envOverride` 적용 전에 대소문자 무관하게 제거해
+ * 테스트 결과를 실행 터미널 환경과 격리한다.
+ *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
  * @param commandLine `run_command`의 `CommandLine` 인자 값
- * @param rawStdinOrOpts 원문 stdin 문자열 또는 `lastUserInput`·`modelName`·`payloadCwd`·`commandCwd`·`envOverride`·`execCwd`를 담은 옵션 객체
+ * @param rawStdinOrOpts 원문 stdin 문자열 또는 호출 옵션 객체
  */
 export function runAgyHumanGateHook(
   repo: string,
@@ -643,16 +681,18 @@ export function runAgyHumanGateHook(
     typeof rawStdinOrOpts === 'string' ? { rawStdin: rawStdinOrOpts } : (rawStdinOrOpts ?? {});
   const toolArgs: Record<string, unknown> = { CommandLine: commandLine };
   if (opts.commandCwd !== undefined) {
-    toolArgs.Cwd = opts.commandCwd;
+    toolArgs[opts.commandCwdKey ?? 'Cwd'] = opts.commandCwd;
   }
   const payload: Record<string, unknown> = {
     toolCall: {
       name: 'run_command',
       args: toolArgs,
     },
-    workspacePaths: [repo],
-    cwd: opts.payloadCwd ?? repo,
+    workspacePaths: opts.workspacePaths ?? [repo],
   };
+  if (opts.omitPayloadCwd !== true) {
+    payload.cwd = opts.payloadCwd ?? repo;
+  }
   if (opts.lastUserInput !== undefined) {
     payload.lastUserInput = opts.lastUserInput;
   }
@@ -660,14 +700,27 @@ export function runAgyHumanGateHook(
     payload.modelName = opts.modelName;
   }
   const env: NodeJS.ProcessEnv = { ...envFor(repo) };
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase();
+    if (
+      upper.startsWith('GIT_') ||
+      upper === 'SSH_ASKPASS' ||
+      upper === 'SSH_ASKPASS_REQUIRE' ||
+      upper === 'HUSKY'
+    ) {
+      delete env[key];
+    }
+  }
   if (opts.envOverride) {
     for (const [k, v] of Object.entries(opts.envOverride)) {
       if (!ALLOWED_HUMAN_GATE_ENV_KEYS.has(k)) {
         throw new Error(`허용되지 않은 envOverride 키: ${k}`);
       }
-      if (v === undefined) {
-        delete env[k];
-      } else {
+      const targetUpper = k.toUpperCase();
+      for (const existing of Object.keys(env)) {
+        if (existing.toUpperCase() === targetUpper) delete env[existing];
+      }
+      if (v !== undefined) {
         env[k] = v;
       }
     }
@@ -891,17 +944,39 @@ export function probeDirectCommandArgvInPlatformShell(repo: string, argsText: st
     'utf8',
   );
   const cmd = `node echo-argv.cjs ${argsText}`;
-  const r =
-    process.platform === 'win32'
-      ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
-          cwd: repo,
-          encoding: 'utf8',
-        })
-      : spawnSync('sh', ['-c', cmd], { cwd: repo, encoding: 'utf8' });
-  if (r.status !== 0) {
-    throw new Error(`platform shell probe failed (status=${r.status}): ${r.stderr ?? ''}`);
+  if (process.platform === 'win32') {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], {
+      cwd: repo,
+      encoding: 'utf8',
+    });
+    if (r.status !== 0) {
+      throw new Error(`platform shell probe failed (status=${r.status}): ${r.stderr ?? ''}`);
+    }
+    return JSON.parse(r.stdout ?? '[]') as string[];
   }
-  return JSON.parse(r.stdout ?? '[]') as string[];
+
+  const shResult = spawnSync('sh', ['-c', cmd], { cwd: repo, encoding: 'utf8' });
+  if (shResult.status !== 0) {
+    throw new Error(`sh probe failed (status=${shResult.status}): ${shResult.stderr ?? ''}`);
+  }
+  const shArgv = JSON.parse(shResult.stdout ?? '[]') as string[];
+
+  if (process.platform === 'darwin') {
+    // macOS `run_command`는 `zsh`로 실행되므로 `~/.zshenv`를 배제한 `zsh -f -c` 결과도 함께 대조한다.
+    const zshResult = spawnSync('zsh', ['-f', '-c', cmd], { cwd: repo, encoding: 'utf8' });
+    if (zshResult.status !== 0) {
+      throw new Error(`zsh probe failed (status=${zshResult.status}): ${zshResult.stderr ?? ''}`);
+    }
+    const zshArgv = JSON.parse(zshResult.stdout ?? '[]') as string[];
+    if (JSON.stringify(zshArgv) !== JSON.stringify(shArgv)) {
+      throw new Error(
+        `macOS zsh/sh argv mismatch: zsh=${JSON.stringify(zshArgv)} vs sh=${JSON.stringify(shArgv)}`,
+      );
+    }
+    return zshArgv;
+  }
+
+  return shArgv;
 }
 
 /**

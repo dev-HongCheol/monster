@@ -1,12 +1,12 @@
 # verification — AI 검증
 
-통합 검사(biome·타입 검사·전체 테스트)는 `start-verification`에서 통과했다. 이 phase에 남은 것은 `pnpm wf pass <cso|review>`로 기록하는 판단 검사 두 개(보안 점검·코드 리뷰)다. 둘을 기록하면 `pass`가 통합 검사를 한 번 더 돌리고, 통과하면 `user-verification`으로 넘어가면서 코드 편집이 잠긴다. 할 검사는 `pnpm wf status`의 적용 판정 표가 보여 준다.
+통합 검사(biome·타입 검사·전체 테스트)는 `start-verification`에서 통과했다. 이 phase에 남은 것은 `pnpm wf pass review`로 기록하는 코드 리뷰다(`/cso`는 요청 시 선택). `pass review`가 통합 검사를 한 번 더 돌리고, 통과하면 `user-verification`으로 넘어가면서 코드 편집이 잠긴다. 할 검사는 `pnpm wf status`의 적용 판정 표가 보여 준다.
 
-**중간에 코드를 고쳤으면 `pnpm wf invalidate`로 판단 검사 기록을 지우고 (`/cso`를 해야 할 때만) 보안 점검부터 다시 한다.** 코드 리뷰에서 나온 수정도 예외가 아니다. 고친 코드가 보안 점검 없이 머지되는 일을 막기 위해서다. biome이 고친 형식 차이만 있으면 예외다.
+**중간에 코드를 고쳤으면 `pnpm wf invalidate`로 판단 검사 기록을 지우고 코드 리뷰를 다시 한다(`/cso`는 요청 시 재실행).** 리뷰에서 나온 수정도 예외가 아니다. 고친 코드가 재검토 없이 머지되는 일을 막기 위해서다. biome이 고친 형식 차이만 있으면 예외다.
 
 ## GREEN 직후 — QA 문서를 먼저 맞춘다
 
-아래 1·2를 하지 않으면 판단 검사를 다 기록해도 `pass`가 넘기지 않는다.
+아래 1·2를 하지 않으면 `pass review`를 쳐도 `pass`가 넘기지 않는다.
 
 1. `docs/qa/<feature>-test.md`의 `## N. 자동 …` 절 항목을 `[ ]`에서 `[x]`로 바꾸고, 절 머리에 통과 근거를 적는다(날짜, 피처 테스트 N/N, 전체 스위트 M/M — 통합 검사의 vitest 줄에서 옮긴다). 자동 검사가 없는 슬라이스는 `스킵 — <사유>`. PR 번호는 적지 않는다(Draft PR은 다음 phase에서 만든다).
 2. 프리팹·씬·에디터 연결 섹션을 **실제 구현된 컴포넌트**(`@property` 이름·노드·부모)에 맞춰 확정하고 `(잠정 …)`·`(가칭 …)` 태그를 `(확정)`으로 바꾼다. 문서와 코드가 어긋나면 코드가 기준이다.
@@ -31,15 +31,15 @@
 
 ## 커밋
 
-기능 단위로 나눠 순차 커밋한다. husky가 staged 파일에 `biome check --write`를 자동 실행한다. 보안 점검보다 커밋을 먼저 하는 이유는 `pass cso`가 그때의 커밋을 다음 점검의 기준으로 적기 때문이다. 점검한 변경이 그 커밋에 들어 있어야 다음 점검이 이미 본 부분을 다시 보지 않는다. 새 문서를 가리키는 링크는 그 문서를 `git add`한 뒤에야 링크 검사를 통과한다.
+기능 단위로 나눠 순차 커밋한다. husky가 staged 파일에 `biome check --write`를 자동 실행한다. 리뷰·`/cso`보다 커밋을 먼저 해야 대상 커밋이 고정되고, 요청 시 `pass cso`가 다음 점검 기준 커밋을 정확히 적는다. 새 문서를 가리키는 링크는 그 문서를 `git add`한 뒤에야 링크 검사를 통과한다.
 
-## 게이트 1 — 보안 (`pass cso`, 해당할 때만)
+## 선택 — 보안 (`pass cso`, 요청 시만)
 
-Codex에서 보안 도구를 호출하는 방법은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `status`가 `cso: 적용`이면 `/cso`로 OWASP·STRIDE 점검을 한다. 대상은 개발 장비에서 실행되는 코드·자동화·의존성 파일(`CSO_PATHS`)이다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니고, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 코드를 고친 뒤의 점검은 바뀐 부분만 본다. `status`의 「다음 /cso」 줄에 나온 명령을 쓴다.
+Codex에서 보안 도구를 호출하는 방법은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `pnpm wf status`에서 보안 점검 대상 변경이 있고 사용자가 요청하면 `/cso`로 OWASP·STRIDE 점검을 한다. 대상은 개발 장비에서 실행되는 코드·자동화·의존성 파일(`CSO_PATHS`)이다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니고, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 코드를 고친 뒤의 점검은 바뀐 부분만 본다. `status`의 「다음 /cso (요청 시)」 줄에 나온 명령을 쓴다.
 
 이슈가 나오면 `docs/qa/<feature>-security-issues.md`에 기록하고 즉시 고친 뒤 해당 항목에 "수정됨"을 표시하고 `pnpm wf invalidate`를 친다. 재실행할 때 기존 문서는 그대로 두고 신규 이슈만 더한다. 모든 이슈가 "수정됨"이면 `pnpm wf pass cso`.
 
-## 게이트 2 — 코드 리뷰 (`pass review`)
+## 필수 게이트 — 코드 리뷰 (`pass review`)
 
 Codex는 [도구별 리뷰 절차](../spec/ops-skill-routing.md)에 따라 계획과 BASE·HEAD를 새 읽기 전용 세션에 넘긴다. Claude는 `superpowers:requesting-code-review`가 제공하는 `code-reviewer.md`에 설명·계획·BASE(`git merge-base origin/main HEAD`)·HEAD(`git rev-parse HEAD`)를 채워 별도 `general-purpose` 에이전트에 넘긴다.
 
