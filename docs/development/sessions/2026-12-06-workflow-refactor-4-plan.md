@@ -2,7 +2,7 @@
 
 - **작성:** 2026-12-06 (독립 설계 리뷰 1차 개정 반영)
 - **브랜치:** `feat/workflow-refactor-4`
-- **상태:** 구현 완료 (사용자 검증 대기)
+- **상태:** 완료 (PR #117)
 - **확정 리뷰어:** `gpt` (`codex exec`, 오류·할당량 소진 시 Gemini 독립 서브에이전트 자동 폴백 — 사용자 선택 반영, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`templates/code-reviewer.md`](../templates/code-reviewer.md)(새로 만듦) · [`workflow/verification.md`](../workflow/verification.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) — 독립 코드 리뷰 기준과 프롬프트 템플릿을 레포 안에 두고, `verification.md`와 `ops-skill-routing.md`가 같은 템플릿을 가리키게 한다
 - **백로그:** `F156`(승인자 가독성 리뷰 기준 3가지)을 닫고, `F121`의 절차 문서 합계 실측과 `F160` 출처 칸을 갱신한다
