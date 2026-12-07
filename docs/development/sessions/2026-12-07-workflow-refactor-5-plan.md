@@ -3,7 +3,7 @@
 - **작성:** 2026-12-07 (독립 설계 리뷰 1차 개정 반영)
 - **브랜치:** `feat/workflow-refactor-5`
 - **이름:** 브랜치와 파일명의 `workflow-refactor-5`는 5a를 가리킨다
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **확정 리뷰어:** `gemini` (독립 서브에이전트 — 사용자 선택 반영, `pnpm wf set-reviewer gemini` 기록 완료)
 - **정본:** [`workflow/planning.md`](../workflow/planning.md) · [`workflow/qa-setup.md`](../workflow/qa-setup.md) · [`workflow/implementation.md`](../workflow/implementation.md) — 전반부 절차 문서 3종의 문체·어순을 다듬고 도구 중립화·작은 PR 분할·컨텍스트 35% 관리·리뷰어 선택·스킬 다이어트 규율·`F149` 쉬운 풀이 형식을 반영하며 글자 수를 줄인다
 - **백로그:** `F149`(계획 문서 구현 절 쉬운 풀이 형식)를 닫고, `F121`의 배달 절차 문서 합계 실측과 `F160` 출처 칸을 갱신한다
