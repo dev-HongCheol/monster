@@ -4,16 +4,16 @@
 
 - **최초 작성:** 2026-08-12
 - **상태:** CONFIRMED
-- **이력:** 2026-12-07 — 독립 코드 리뷰 실행 안내(GPT·Gemini·Claude)가 공통 리뷰 템플릿(docs/development/templates/code-reviewer.md)을 따르도록 연결하고 중복 기준을 템플릿으로 모았다. · 2026-12-06 — `/cso` 보안 점검을 개발 단계 기본 선택(사용자 요청 시 실행)으로 전환하고, 독립 코드 리뷰의 보안 기본선 확인을 명시했다. · 2026-12-05 — Antigravity 스킬 다이어트 기준, GPT↔Gemini 리뷰어 스위칭(`wf set-reviewer`)과 자동 폴백 규칙, PowerShell `codex exec` 표준 입력 주의, Vitest 출력 경량화 규칙을 추가했다. · 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
+- **이력:** 2026-12-07 — 대형 기획 스킬·executing-plans·TDD·verification-before-completion 상시 호출 의무 제거를 Claude·Antigravity 공존 전체 기준으로 동기화하고 설치 절 번호·굳은 말투를 다듬었다. · 2026-12-07 — 독립 코드 리뷰 실행 안내(GPT·Gemini·Claude)가 공통 리뷰 템플릿(docs/development/templates/code-reviewer.md)을 따르도록 연결하고 중복 기준을 템플릿으로 모았다. · 2026-12-06 — `/cso` 보안 점검을 개발 단계 기본 선택(사용자 요청 시 실행)으로 전환하고, 독립 코드 리뷰의 보안 기본선 확인을 명시했다. · 2026-12-05 — Antigravity 스킬 다이어트 기준, GPT↔Gemini 리뷰어 스위칭(`wf set-reviewer`)과 자동 폴백 규칙, PowerShell `codex exec` 표준 입력 주의, Vitest 출력 경량화 규칙을 추가했다. · 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
 
 ---
 
-스킬 전체 목록은 세션이 열릴 때 자동으로 로드되므로 여기에 다시 적지 않는다. 이 문서가 드는 것은 **이름만으로 용도가 분명하지 않은 것들의 매핑**뿐이다.
+스킬 전체 목록은 세션이 열릴 때 자동으로 로드되므로 여기에 다시 적지 않는다. 이 문서에 적는 것은 **이름만으로 용도가 분명하지 않은 것들의 매핑**뿐이다. 아래 표의 스킬은 상시 호출 의무가 아니며, 조건부 선택과 내장 규율 대체 기준은 다음 절을 따른다.
 
 | 하려는 일 | 스킬 |
 |---|---|
 | 제품 아이디어·브레인스토밍 | `/office-hours` |
-| 전략·스코프 결정 | `/plan-ceo-review` |
+| 전략·범위 결정 | `/plan-ceo-review` |
 | 아키텍처 설계 | `/plan-eng-review` |
 | 디자인 리뷰 | `/design-consultation` 또는 `/plan-design-review` |
 | 전체 리뷰 파이프라인 | `/autoplan` |
@@ -23,13 +23,13 @@
 | 복잡한 기능 분해 | `superpowers:brainstorming` |
 | 병렬 구현 (worktree) | `superpowers:dispatching-parallel-agents` |
 
-## Antigravity 스킬 다이어트와 조건부 호출
+## 스킬 다이어트와 조건부 호출
 
-Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다.
+Claude·Antigravity 공존 기준에서는 외부 워크플로·방법론 스킬을 상시로 부르지 않고, 핵심 규율은 절차 문서에 내장한 채 필요할 때만 조건부로 호출한다.
 
-- **상시 활성 핵심 스킬:** `gstack-cso`(보안 점검, 요청 시 선택), `gstack-browse`(브라우저 확인)와 두 스킬이 공유하는 `gstack` 런타임 루트만 활성 경로에 남긴다. 나머지 미사용 `gstack` 스킬은 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
-- **조건부 호출:** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `/grill-me`는 요구사항 불확실성이 클 때만 해결할 쟁점과 종료 조건을 명시해 선택 호출한다.
-- **내장 규율 대체:** Antigravity 경량 운용에서는 `TDD`·`verification-before-completion` 외부 스킬을 매번 불러오지 않고, RED 실패 원인 확인·승인 범위 준수·최신 변경본 실행 증거 확인을 직접 점검한다.
+- **조건부 호출 (공통):** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `/grill-me`는 요구사항 불확실성이 클 때만 해결할 쟁점과 종료 조건을 명시해 선택 호출한다.
+- **내장 규율 대체 (공통):** 대형 기획 스킬(`/office-hours`·`/autoplan`)과 `superpowers`의 `executing-plans`·`test-driven-development`·`verification-before-completion`을 매번 불러오지 않고, 절차 문서(`planning.md`·`qa-setup.md`·`implementation.md`·`verification.md`)에 내장된 설계 점검·RED 실패 원인 확인·승인 범위 준수·최신 변경본 실행 증거 확인을 직접 따른다.
+- **Antigravity 전용 활성 경로와 명칭:** Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다. 상시 활성 경로에는 `gstack-cso`(보안 점검, 요청 시 선택)·`gstack-browse`(브라우저 확인)와 두 스킬이 공유하는 `gstack` 런타임 루트만 남기고, 나머지 미사용 `gstack` 스킬은 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
 
 ## 독립 코드 리뷰어 스위칭과 자동 폴백
 
@@ -66,8 +66,8 @@ pnpm wf set-reviewer --clear
 
 ## 도구 스택과의 관계
 
-세 도구가 서로 다른 구간을 든다. **gstack**은 제품 워크플로(기획 리뷰·설계 검토·QA·보안·배포)라 기획부터 배포까지 전 구간에서 쓰고, **superpowers**는 구현 방법론(TDD·작은 태스크·subagent 병렬 개발)이라 코드를 쓰기 시작하는 시점에 켠다. **Context7 MCP**는 Cocos Creator 공식 문서를 실시간으로 조회한다.
+세 도구는 역할을 나눠 필요할 때 선택해 쓴다. **gstack**은 제품 워크플로(기획 리뷰·설계 검토·QA·보안·배포)를 보조할 때, **superpowers**는 체계적 디버깅·복잡한 기능 분해·병렬 구현 같은 구현 방법론을 보조할 때 조건부로 호출해 쓴다. **Context7 MCP**는 Cocos Creator 공식 문서를 실시간으로 조회한다.
 
-설치 방법은 [`ops-environment.md`](ops-environment.md) § 3에 있다. 설치 후에는 Claude Code를 재시작해야 한다.
+설치 방법은 [`ops-environment.md`](ops-environment.md) §2~§4에 있다. 설치 후에는 에이전트(Claude Code·Antigravity)를 재시작하거나 새 세션을 연다.
 
-웹 브라우징은 항상 gstack의 `/browse`를 쓴다. `mcp__claude-in-chrome__*` 도구는 쓰지 않는다.
+웹 브라우징은 항상 gstack의 `/browse`(Antigravity에서는 `/gstack-browse`)를 쓴다. `mcp__claude-in-chrome__*` 도구는 쓰지 않는다.
