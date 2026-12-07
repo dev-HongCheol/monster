@@ -10,6 +10,10 @@
 
 ---
 
+### 워크플로 문서 리팩터 5a (2026-12-07)
+
+- **F149** 계획 문서의 구현 절에 사용자가 읽을 쉬운 풀이를 붙인다 → **완료**(`feat/workflow-refactor-5`, PR #119, 2026-12-07). 구현 상세는 유지한 채 각 함수·모듈 묶음 제목 바로 아래에 `> **쉬운 풀이:** ...` 인용 1~2문장으로 화면·게임·작업 흐름의 변화를 적는 규칙을 [`workflow/planning.md`](workflow/planning.md) 「계획 문서 작성」 절에 반영했다. 출처: [`sessions/2026-11-01-ui-font-probe-plan.md`](sessions/2026-11-01-ui-font-probe-plan.md) §3 · [`sessions/2026-12-07-workflow-refactor-5-plan.md`](sessions/2026-12-07-workflow-refactor-5-plan.md)
+
 ### UI 폰트 실행 탐침 (2026-11-05)
 
 - **F145** UI 2층 Cocos 실행 탐침과 본문 폰트 최종 판정 → **완료**(`feat/ui-font-probe`, PR #102, 2026-11-05). 실제 Cocos Label로 그린 판정 화면(`?lab=font`)에서 Noto Sans KR · 본문 500 · 제목 800 · 기준 16px · 단계 비율 1.25 · 줄 높이 1.5를 골랐고, 측정 모드(`?lab=measure&off=ui`)로 UI 몫(+0.30ms, 상한 1ms)과 폰트 용량(874KB, 상한 1.5MB)을 쟀다. 지금 값은 [`../design/spec/art-asset-spec.md`](../design/spec/art-asset-spec.md) §8.5 · §10.1이 든다. 사용자 검증 뒤 주석 리워크에서 F153~F157이 나왔다. → [`sessions/2026-11-01-ui-font-probe-plan.md`](sessions/2026-11-01-ui-font-probe-plan.md) §10
