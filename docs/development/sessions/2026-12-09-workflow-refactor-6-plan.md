@@ -2,7 +2,7 @@
 
 - **작성:** 2026-12-09 (독립 설계 리뷰 1차 개정 반영)
 - **브랜치:** `feat/workflow-refactor-6`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **확정 리뷰어:** `gemini` (독립 서브에이전트 — 사용자 선택 반영, `pnpm wf set-reviewer gemini` 기록 완료)
 - **정본:** [`ops-gbrain.md`](../spec/ops-gbrain.md) · [`docs-references.md`](../spec/docs-references.md) — `CLAUDE.md`의 `gbrain` 검색 라우팅 상세를 `ops-gbrain.md` §6.1로 옮기고, `docs/development/templates/`를 `docs-references.md` §1과 링크 검사 정본 범위에 편입한다(`CLAUDE.md`는 루트 상시 지시 문서)
 - **백로그:** `F96`(후보 가·나·다 및 요약 문단 감축 진척 반영), `F75`(삭제된 `CLAUDE.md` 절 참조 갱신), `F159`(보류 처리), `F160`(출처 칸 인수인계 링크 갱신)
