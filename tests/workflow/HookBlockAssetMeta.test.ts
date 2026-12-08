@@ -1,0 +1,823 @@
+/**
+ * 편집 잠금 훅의 Cocos 에셋 `.meta` 상시 차단 회귀 테스트.
+ *
+ * 정본 `docs/development/spec/ops-cocos-assets.md` §5 규칙을 순수 판정 함수
+ * (`editDenialReason`·`editDenialReasonForFile`·`editablePhasesFor`)와
+ * 세 편집 경로(Claude Code 훅, Antigravity 훅, Codex 패치 게이트)에서 검증한다.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import {
+  assertSafeWindowsPathChain,
+  editablePhasesFor,
+  editDenialReason,
+  editDenialReasonForFile,
+} from '../../.claude/hooks/gate-scripts.mjs';
+import { codexPatchDenialReason } from '../../.claude/lib/codex-patch-gate.mjs';
+import {
+  cleanupSandboxes,
+  createRepoLinkAlias,
+  DELIVERED_PHASES,
+  makeRepo,
+  runAgyGateHook,
+  runGateHook,
+  runLinkedGateHook,
+} from './helpers/WfSandbox';
+
+const ALL_PHASES = [...DELIVERED_PHASES, 'done'];
+const CANON_DOC_PATH = 'docs/development/spec/ops-cocos-assets.md';
+const SANDBOX = { timeout: 30_000 };
+const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
+
+afterAll(cleanupSandboxes);
+
+/** `gate-scripts-agy.mjs` 출력을 파싱한다. 허용(빈 출력)이면 `null`, 차단이면 JSON 객체를 반환한다. */
+function parseAgyGate(stdout: string): { decision: string; reason?: string } | null {
+  if (stdout === '') return null;
+  return JSON.parse(stdout) as { decision: string; reason?: string };
+}
+
+/** Claude Code 훅 원시 stdout을 파싱한다. 허용(빈 출력)이면 `null`, 차단이면 결정값과 사유를 반환한다. */
+function parseClaudeGate(stdout: string): { decision?: string; reason: string | null } | null {
+  const trimmed = stdout.trim();
+  if (trimmed === '') return null;
+  const parsed = JSON.parse(trimmed) as {
+    hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string };
+  };
+  return {
+    decision: parsed.hookSpecificOutput?.permissionDecision,
+    reason: parsed.hookSpecificOutput?.permissionDecisionReason ?? null,
+  };
+}
+
+/** Codex `apply_patch` 명령 문자열을 조립한다. */
+function patch(...lines: string[]): string {
+  return ['*** Begin Patch', ...lines, '*** End Patch'].join('\n');
+}
+
+/** Codex 패치의 파일 수정 블록을 만든다. */
+function update(file: string): string[] {
+  return [`*** Update File: ${file}`, '@@', '-before', '+after'];
+}
+
+/** Codex 패치의 파일 이동 블록을 만든다. */
+function move(source: string, destination: string): string {
+  return patch(
+    `*** Update File: ${source}`,
+    `*** Move to: ${destination}`,
+    '@@',
+    '-before',
+    '+after',
+  );
+}
+
+/** `.meta` 차단 메시지의 필수 4요소(대상 경로·이유·대응 행동·정본 경로)를 확인한다. */
+function expectMetaDenialMessage(reason: string | null, expectedPath: string): void {
+  expect(reason).not.toBeNull();
+  const text = reason ?? '';
+  expect(text).toContain('⛔ [GATE]');
+  expect(text).toContain(expectedPath);
+  expect(text).toContain('Cocos 에디터');
+  expect(text).toContain('UUID');
+  expect(text).toContain('참조가 깨질 수 있습니다');
+  expect(text).toContain('만들지 마세요');
+  expect(text).toContain('병합 충돌');
+  expect(text).toContain('사용자에게 알리세요');
+  expect(text).toContain(CANON_DOC_PATH);
+}
+
+// ---------------------------------------------------------------------------
+// 1~3. 순수 판정 함수 — editDenialReason · editablePhasesFor · 거부 메시지 4요소
+// ---------------------------------------------------------------------------
+
+describe('editDenialReason — game/assets/**/*.meta 상시 차단', () => {
+  it.each([
+    'game/assets/scripts/logic/Foo.ts.meta',
+    'game/assets/art/hero.png.meta',
+    'game/assets/scenes/main.scene.meta',
+    'game/assets/resources/data/enemies.json.meta',
+    'game/assets/art.meta',
+    'game/assets/art/player.meta',
+    'game/assets/.meta',
+    'GAME/ASSETS/Scripts/Foo.ts.META',
+    'Game/Assets/Art.Meta',
+  ])('%s 경로는 getPhase를 부르지 않고 즉시 차단한다', (relPath) => {
+    const getPhase = vi.fn(() => 'implementation');
+    const reason = editDenialReason(relPath, getPhase);
+
+    expectMetaDenialMessage(reason, relPath);
+    expect(getPhase).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'game/assets.meta',
+    'game/assets-backup/a.png.meta',
+    'docs/sample.meta',
+    'tests/workflow/fixtures/sample.meta',
+    '../other/game/assets/a.png.meta',
+    'game/assets/resources/i18n/ko.json',
+    'game/assets/resources/sample.meta.json',
+  ])('비대상 경로 %s는 .meta 차단에 걸리지 않고 통과한다', (relPath) => {
+    const getPhase = vi.fn(() => 'planning');
+    expect(editDenialReason(relPath, getPhase)).toBeNull();
+    expect(getPhase).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'game/assets/scripts/Player.ts',
+    'game/assets/scripts/meta.ts',
+  ])('game/assets/ 아래 비-.meta 코드 파일 %s는 기존 단계 규칙만 적용한다', (relPath) => {
+    expect(editDenialReason(relPath, () => 'implementation')).toBeNull();
+    const planningReason = editDenialReason(relPath, () => 'planning');
+    expect(planningReason).toContain('현재 phase="planning"');
+    expect(planningReason).not.toContain(CANON_DOC_PATH);
+  });
+
+  it('editablePhasesFor는 .meta 파일에 대해 기존 계약(null)을 유지한다', () => {
+    expect(editablePhasesFor('game/assets/scripts/logic/Foo.ts.meta')).toBeNull();
+    expect(editablePhasesFor('game/assets/art.meta')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Claude Code 훅 · Antigravity 훅 프로세스 검증
+// ---------------------------------------------------------------------------
+
+describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', SANDBOX, () => {
+  it.each(
+    ALL_PHASES,
+  )('phase=%s에서 파일·디렉터리 .meta를 두 훅 모두 동일한 사유로 차단한다', (phase) => {
+    const repo = makeRepo({ phase, git: false });
+    for (const relPath of ['game/assets/scripts/logic/Foo.ts.meta', 'game/assets/art.meta']) {
+      const claudeReason = runGateHook(repo, relPath);
+      const agy = runAgyGateHook(repo, { filePath: relPath });
+
+      expect(agy.status, `${phase} / ${relPath}`).toBe(0);
+      expectMetaDenialMessage(claudeReason, relPath);
+      const parsed = parseAgyGate(agy.stdout);
+      expect(parsed?.decision, `${phase} / ${relPath}`).toBe('deny');
+      expect(parsed?.reason, `${phase} / ${relPath}`).toBe(claudeReason);
+    }
+  });
+
+  it.each([
+    'Write',
+    'Edit',
+    'MultiEdit',
+  ] as const)('Claude Code %s 도구 모두 .meta 편집을 deny 결정과 함께 차단한다', (tool) => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const stdout = runLinkedGateHook(repo, 'direct', tool, 'game/assets/scripts/Foo.ts.meta');
+    const parsed = parseClaudeGate(stdout);
+    expect(parsed?.decision).toBe('deny');
+    expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+  });
+
+  it.each([
+    { toolName: 'write_file' as const, pathKey: 'Path' as const },
+    { toolName: 'edit_file' as const, pathKey: 'Path' as const },
+    { toolName: 'write_to_file' as const, pathKey: 'TargetFile' as const },
+    { toolName: 'replace_file_content' as const, pathKey: 'TargetFile' as const },
+    { toolName: 'multi_replace_file_content' as const, pathKey: 'file_path' as const },
+  ])('Antigravity $toolName($pathKey) 도구도 .meta 편집을 차단한다', ({ toolName, pathKey }) => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgyGateHook(repo, {
+      toolName,
+      pathKey,
+      filePath: 'game/assets/scripts/Foo.ts.meta',
+    });
+
+    expect(res.status).toBe(0);
+    const parsed = parseAgyGate(res.stdout);
+    expect(parsed?.decision).toBe('deny');
+    expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+  });
+
+  it('절대 경로·.. 경로·대소문자 변형·플랫폼 구분자를 두 훅 모두 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const cases: Array<{ input: string; expectedRel: string }> = [
+      {
+        input: path.join(repo, 'game', 'assets', 'scripts', 'Foo.ts.meta'),
+        expectedRel: 'game/assets/scripts/Foo.ts.meta',
+      },
+      {
+        input: 'game/assets/scripts/../art.meta',
+        expectedRel: 'game/assets/art.meta',
+      },
+      {
+        input: 'GAME/ASSETS/Scripts/Foo.ts.META',
+        expectedRel: 'GAME/ASSETS/Scripts/Foo.ts.META',
+      },
+      {
+        input: path.join('game', 'assets', 'scripts', 'Foo.ts.meta'),
+        expectedRel: 'game/assets/scripts/Foo.ts.meta',
+      },
+    ];
+    if (process.platform === 'win32') {
+      cases.push({
+        input: 'game\\assets\\scripts\\Foo.ts.meta',
+        expectedRel: 'game/assets/scripts/Foo.ts.meta',
+      });
+    }
+
+    for (const tc of cases) {
+      const claudeReason = runGateHook(repo, tc.input);
+      const agy = runAgyGateHook(repo, { filePath: tc.input });
+      const parsed = parseAgyGate(agy.stdout);
+
+      expectMetaDenialMessage(claudeReason, tc.expectedRel);
+      expect(parsed?.decision, tc.input).toBe('deny');
+      expect(parsed?.reason, tc.input).toBe(claudeReason);
+    }
+  });
+
+  it('심볼릭 링크·junction 우회(밖→안, 안→안, 안→밖)를 두 훅 모두 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const alias = createRepoLinkAlias(repo);
+    const assetsDir = path.join(repo, 'game', 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+
+    // 저장소 안 docs/link-to-assets → game/assets 링크
+    const docsDir = path.join(repo, 'docs');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.symlinkSync(assetsDir, path.join(docsDir, 'link-to-assets'), LINK_TYPE);
+
+    // 저장소 안 game/assets/link-outside → 저장소 밖 폴더 링크 (안→밖)
+    const outsideDir = path.join(path.dirname(repo), 'outside-assets');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(assetsDir, 'link-outside'), LINK_TYPE);
+
+    const cases: Array<{ label: string; target: string; expectedRel: string }> = [
+      {
+        label: '저장소 밖 alias → game/assets',
+        target: path.join(alias, 'game', 'assets', 'scripts', 'New.ts.meta'),
+        expectedRel: 'game/assets/scripts/New.ts.meta',
+      },
+      {
+        label: '저장소 안 docs/link-to-assets → game/assets',
+        target: 'docs/link-to-assets/New.ts.meta',
+        expectedRel: 'game/assets/New.ts.meta',
+      },
+      {
+        label: '저장소 안 game/assets/link-outside → 저장소 밖 (논리 경로 차단)',
+        target: 'game/assets/link-outside/a.meta',
+        expectedRel: 'game/assets/link-outside/a.meta',
+      },
+      {
+        label: '루트 별칭 + 저장소 안→밖 링크 조합 (조상 실경로 차단)',
+        target: path.join(alias, 'game', 'assets', 'link-outside', 'a.meta'),
+        expectedRel: 'game/assets/link-outside/a.meta',
+      },
+      {
+        label: '저장소 안 링크 + 저장소 안→밖 링크 다중 조합 (조상 실경로 차단)',
+        target: 'docs/link-to-assets/link-outside/a.meta',
+        expectedRel: 'game/assets/link-outside/a.meta',
+      },
+    ];
+
+    for (const tc of cases) {
+      const claudeReason = runGateHook(repo, tc.target);
+      const agy = runAgyGateHook(repo, {
+        filePath: tc.target,
+        workspacePaths: [repo],
+        clearClaudeProjectDir: true,
+      });
+      const parsed = parseAgyGate(agy.stdout);
+
+      expect(agy.status, tc.label).toBe(0);
+      expectMetaDenialMessage(claudeReason, tc.expectedRel);
+      expect(parsed?.decision, tc.label).toBe('deny');
+      expect(parsed?.reason, tc.label).toBe(claudeReason);
+    }
+
+    // 반대 방향: workspacePaths가 루트 별칭이고 대상이 실경로 아래 안→밖 링크인 조합도 차단한다.
+    const reverseTarget = path.join(repo, 'game', 'assets', 'link-outside', 'b.meta');
+    const reverseAgy = runAgyGateHook(repo, {
+      filePath: reverseTarget,
+      workspacePaths: [alias],
+      clearClaudeProjectDir: true,
+    });
+    const reverseParsed = parseAgyGate(reverseAgy.stdout);
+    expect(reverseAgy.status).toBe(0);
+    expect(reverseParsed?.decision).toBe('deny');
+    expectMetaDenialMessage(reverseParsed?.reason ?? null, 'game/assets/link-outside/b.meta');
+  });
+
+  it('끊어진 심볼릭 링크·junction과 기존 .meta의 하드 링크를 두 훅 모두 fail-closed로 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const docsDir = path.join(repo, 'docs');
+    const assetsDir = path.join(repo, 'game', 'assets');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.mkdirSync(assetsDir, { recursive: true });
+
+    // 끊어진 디렉터리 링크(대상 폴더 생성 → 링크 생성 → 대상 삭제)
+    const deletedDir = path.join(assetsDir, 'deleted-dir');
+    fs.mkdirSync(deletedDir);
+    fs.symlinkSync(deletedDir, path.join(docsDir, 'dangling-dir'), LINK_TYPE);
+    fs.rmSync(deletedDir, { recursive: true, force: true });
+
+    // 기존 .meta 파일을 보호 범위 밖 이름으로 가리키는 하드 링크
+    const existingMeta = path.join(assetsDir, 'existing.ts.meta');
+    fs.writeFileSync(existingMeta, '{"ver":"1.0.0"}\n');
+    fs.linkSync(existingMeta, path.join(docsDir, 'meta-hardlink.md'));
+
+    for (const target of ['docs/dangling-dir/new.ts.meta', 'docs/meta-hardlink.md']) {
+      const claudeReason = runGateHook(repo, target);
+      const agy = runAgyGateHook(repo, { filePath: target });
+      const parsed = parseAgyGate(agy.stdout);
+
+      expect(claudeReason, `Claude deny: ${target}`).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(agy.status, `Agy exit: ${target}`).toBe(0);
+      expect(parsed?.decision, `Agy deny: ${target}`).toBe('deny');
+      expect(parsed?.reason, `Agy reason: ${target}`).toBe(claudeReason);
+    }
+  });
+
+  it('끊어진 파일 심볼릭 링크와 Windows UNC·모호 경로는 파일시스템 조회 없이 또는 즉시 차단한다', () => {
+    // 끊어진 파일 심볼릭 링크: lstat은 성공(항목 존재)하지만 realpath가 ENOENT를 던지는 경우
+    const posixRoot = '/repo';
+    const enoent = Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    const danglingReason = editDenialReasonForFile(
+      posixRoot,
+      'docs/dangling-file.md',
+      () => 'implementation',
+      {
+        pathApi: path.posix,
+        lstat: (() => ({})) as unknown as typeof fs.lstatSync,
+        realpath: ((p: fs.PathLike) => {
+          if (String(p) === '/repo/docs/dangling-file.md') throw enoent;
+          return String(p);
+        }) as unknown as typeof fs.realpathSync.native,
+        stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+      },
+    );
+    expect(danglingReason).toContain('실제 경로를 확정할 수 없어 차단');
+
+    // Windows UNC 공유 경로·NTFS ADS·끝 점/공백·드라이브 상대 경로는 파일시스템 조회 전에 거절한다.
+    const probed: string[] = [];
+    const probe = ((p: fs.PathLike) => {
+      probed.push(String(p));
+      return String(p);
+    }) as unknown as typeof fs.realpathSync.native;
+    const winRoot = 'C:\\Work\\Monster';
+    const ambiguousTargets = [
+      '//example.invalid/share/notes.md',
+      '\\\\example.invalid\\share\\notes.md',
+      'game\\assets\\a.meta:stream',
+      'game\\assets\\a.meta.',
+      'game\\assets\\a.meta ',
+      'C:relative.meta',
+    ];
+    for (const target of ambiguousTargets) {
+      const reason = editDenialReasonForFile(winRoot, target, () => 'implementation', {
+        pathApi: path.win32,
+        lstat: probe as unknown as typeof fs.lstatSync,
+        realpath: probe,
+        stat: probe as unknown as typeof fs.statSync,
+      });
+      expect(reason, target).toContain('실제 경로를 확정할 수 없어 차단');
+    }
+    expect(probed).toEqual([]);
+
+    // Windows 호스트에서는 실제 두 훅 프로세스에서도 UNC 경로를 즉시 차단한다.
+    if (process.platform === 'win32') {
+      const repo = makeRepo({ phase: 'implementation', git: false });
+      const unc = '//example.invalid/share/notes.md';
+      const claudeReason = runGateHook(repo, unc);
+      const agy = runAgyGateHook(repo, { filePath: unc });
+      const parsed = parseAgyGate(agy.stdout);
+      expect(claudeReason).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(parsed?.decision).toBe('deny');
+      expect(parsed?.reason).toBe(claudeReason);
+    }
+  });
+
+  it('조상 디렉터리 조회에서 ENOENT 외 권한 오류가 나면 허용하지 않고 fail-closed로 차단한다', () => {
+    const eacces = Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    let docsRealpathCalls = 0;
+    const reason = editDenialReasonForFile('/repo', 'docs/sub/note.md', () => 'implementation', {
+      pathApi: path.posix,
+      lstat: (() => ({})) as unknown as typeof fs.lstatSync,
+      realpath: ((p: fs.PathLike) => {
+        const s = String(p);
+        // 1차 최종 실경로 해석은 통과시키고, 조상 루프의 /repo/docs 조회에서만 EACCES를 유발한다.
+        if (s === '/repo/docs') {
+          docsRealpathCalls += 1;
+          throw eacces;
+        }
+        return s;
+      }) as unknown as typeof fs.realpathSync.native,
+      stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+    });
+    expect(docsRealpathCalls).toBe(1);
+    expect(reason).toContain('실제 경로를 확정할 수 없어 차단');
+  });
+
+  it('디렉터리 링크 뒤에 ..가 이어지는 경로는 POSIX에서는 순차 해석으로 차단하고 Windows에서는 Win32 규칙에 맞춰 오탐하지 않는다', () => {
+    // 1) POSIX 단위 검증: docs/link-to-scripts → /repo/game/assets/scripts 일 때
+    //    path.resolve는 docs/art.meta로 풀지만 POSIX 커널 순차 해석은 game/assets/art.meta에 닿는다.
+    const posixReason = editDenialReasonForFile(
+      '/repo',
+      'docs/link-to-scripts/../art.meta',
+      () => 'implementation',
+      {
+        pathApi: path.posix,
+        lstat: ((p: fs.PathLike) => {
+          if (String(p).endsWith('.meta')) {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+          }
+          return {};
+        }) as unknown as typeof fs.lstatSync,
+        realpath: ((p: fs.PathLike) => {
+          if (String(p) === '/repo/docs/link-to-scripts') return '/repo/game/assets/scripts';
+          return String(p);
+        }) as unknown as typeof fs.realpathSync.native,
+        stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+      },
+    );
+    expectMetaDenialMessage(posixReason, 'game/assets/art.meta');
+
+    // 2) 실제 임시 저장소와 두 훅 프로세스 검증
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const scriptsDir = path.join(repo, 'game', 'assets', 'scripts');
+    const docsDir = path.join(repo, 'docs');
+    const normalSub = path.join(docsDir, 'sub');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.mkdirSync(normalSub, { recursive: true });
+    fs.symlinkSync(scriptsDir, path.join(docsDir, 'link-to-scripts'), LINK_TYPE);
+
+    const viaLinkParent = 'docs/link-to-scripts/../art.meta';
+    const claudeReason = runGateHook(repo, viaLinkParent);
+    const agy = runAgyGateHook(repo, { filePath: viaLinkParent });
+
+    if (process.platform === 'win32') {
+      // Windows Win32 경로 정규화는 junction/..를 입력 경로 부모(docs/art.meta)로 상쇄한다.
+      expect(claudeReason).toBeNull();
+      expect(agy.status).toBe(0);
+      expect(agy.stdout).toBe('');
+      // 반면 링크 안쪽의 실제 .meta 대상은 두 훅 모두 차단한다.
+      const insideLink = 'docs/link-to-scripts/New.ts.meta';
+      expectMetaDenialMessage(runGateHook(repo, insideLink), 'game/assets/scripts/New.ts.meta');
+      expect(parseAgyGate(runAgyGateHook(repo, { filePath: insideLink }).stdout)?.decision).toBe(
+        'deny',
+      );
+    } else {
+      // POSIX 커널은 심볼릭 링크를 먼저 해석한 뒤 ..로 올라가 game/assets/art.meta를 연다.
+      const parsed = parseAgyGate(agy.stdout);
+      expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
+      expect(parsed?.decision).toBe('deny');
+      expect(parsed?.reason).toBe(claudeReason);
+    }
+
+    // 링크 없는 일반 폴더의 .. 경로(docs/sub/../note.md)는 OS 무관하게 허용한다.
+    expect(runGateHook(repo, 'docs/sub/../note.md')).toBeNull();
+    expect(runAgyGateHook(repo, { filePath: 'docs/sub/../note.md' }).stdout).toBe('');
+  });
+
+  it('공백만으로 된 경로와 비어 있는 경로도 판정기를 건너뛰지 않고 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+
+    // 1) 두 훅 프로세스에서 빈 경로·누락 경로는 fail-closed 차단한다.
+    expect(runGateHook(repo, '')).toContain('파일 경로를 확인할 수 없어 차단');
+    const emptyAgy = parseAgyGate(runAgyGateHook(repo, { argsOverride: {} }).stdout);
+    expect(emptyAgy?.decision).toBe('deny');
+    expect(emptyAgy?.reason).toContain('파일 경로를 확인할 수 없어 차단');
+
+    // 1-b) Antigravity에서 허용되는 Path와 보호 대상 TargetFile이 함께 오면 모든 후보를 검사해 차단한다.
+    const multiAgy = parseAgyGate(
+      runAgyGateHook(repo, {
+        toolName: 'replace_file_content',
+        argsOverride: {
+          Path: 'docs/note.md',
+          TargetFile: 'game/assets/scripts/Foo.ts.meta',
+        },
+      }).stdout,
+    );
+    expect(multiAgy?.decision).toBe('deny');
+    expectMetaDenialMessage(multiAgy?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+
+    // 2) 공백만으로 된 경로(" ")를 버리지 않고 공통 판정기에 넘긴다.
+    //    POSIX에서 " "가 보호 대상 .meta를 가리키는 링크라면 실경로 검사로 차단된다.
+    const posixSpaceReason = editDenialReasonForFile('/repo', ' ', () => 'implementation', {
+      pathApi: path.posix,
+      lstat: (() => ({})) as unknown as typeof fs.lstatSync,
+      realpath: ((p: fs.PathLike) => {
+        if (String(p) === '/repo/ ') return '/repo/game/assets/space.meta';
+        return String(p);
+      }) as unknown as typeof fs.realpathSync.native,
+      stat: (() => ({ isFile: () => true, nlink: 1 })) as unknown as typeof fs.statSync,
+    });
+    expectMetaDenialMessage(posixSpaceReason, 'game/assets/space.meta');
+
+    if (process.platform === 'win32') {
+      // Windows에서는 공백만으로 된 경로가 끝 공백 모호 경로로 즉시 차단된다.
+      const spaceClaude = runGateHook(repo, ' ');
+      const spaceAgy = parseAgyGate(runAgyGateHook(repo, { filePath: ' ' }).stdout);
+      expect(spaceClaude).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(spaceAgy?.decision).toBe('deny');
+      expect(spaceAgy?.reason).toBe(spaceClaude);
+    }
+  });
+
+  it('Windows에서 로컬 링크가 UNC 공유를 가리키면 하위 경로나 realpath 조회 전에 차단한다', () => {
+    for (const uncTarget of ['\\\\example.invalid\\share', '\\\\?\\UNC\\example.invalid\\share']) {
+      const lstatOrder: string[] = [];
+      const realpathCalls: string[] = [];
+      const linkPath = 'C:\\Work\\Monster\\docs\\net-link';
+      const target = 'C:\\Work\\Monster\\docs\\net-link\\file.md';
+
+      const io = {
+        pathApi: path.win32,
+        lstat: ((p: fs.PathLike) => {
+          const s = String(p);
+          lstatOrder.push(s);
+          return { isSymbolicLink: () => s === linkPath };
+        }) as unknown as typeof fs.lstatSync,
+        readlink: ((p: fs.PathLike) => {
+          if (String(p) === linkPath) return uncTarget;
+          throw new Error(`unexpected readlink: ${String(p)}`);
+        }) as unknown as typeof fs.readlinkSync,
+        realpath: ((p: fs.PathLike) => {
+          const s = String(p);
+          realpathCalls.push(s);
+          return s;
+        }) as unknown as typeof fs.realpathSync.native,
+        stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+      };
+
+      // assertSafeWindowsPathChain 단독 검증(Codex canonicalNativePath와 공통)
+      expect(() => assertSafeWindowsPathChain(target, io)).toThrow();
+      expect(lstatOrder).toEqual([
+        'C:\\Work',
+        'C:\\Work\\Monster',
+        'C:\\Work\\Monster\\docs',
+        linkPath,
+      ]);
+      expect(lstatOrder).not.toContain(target);
+      expect(realpathCalls).toEqual([]);
+
+      // editDenialReasonForFile 통합 검증: root는 정상 해석되지만 target의 net-link 하위 조회 전에 차단
+      const fileLstat: string[] = [];
+      const fileRealpath: string[] = [];
+      const reason = editDenialReasonForFile(
+        'C:\\Work\\Monster',
+        'docs\\net-link\\file.md',
+        () => 'implementation',
+        {
+          ...io,
+          lstat: ((p: fs.PathLike) => {
+            const s = String(p);
+            fileLstat.push(s);
+            return { isSymbolicLink: () => s === linkPath };
+          }) as unknown as typeof fs.lstatSync,
+          realpath: ((p: fs.PathLike) => {
+            const s = String(p);
+            fileRealpath.push(s);
+            return s;
+          }) as unknown as typeof fs.realpathSync.native,
+        },
+      );
+      expect(reason).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(fileLstat).not.toContain(target);
+      expect(fileRealpath).not.toContain(linkPath);
+      expect(fileRealpath).not.toContain(target);
+    }
+
+    // 중첩 링크(link1 → link2 → Real\Deep\Dir) 뒤에 상대 링크(..\net-link → UNC)가 이어져도
+    // 재귀 해석된 최종 기준 디렉터리에서 상대 목적지를 추적해 원격 조회 전에 차단한다.
+    const nestedLstat: string[] = [];
+    const nestedIo = {
+      pathApi: path.win32,
+      lstat: ((p: fs.PathLike) => {
+        const s = String(p);
+        nestedLstat.push(s);
+        const links = new Set([
+          'C:\\Work\\link1',
+          'C:\\Alias\\link2',
+          'C:\\Real\\Deep\\Dir\\rel-unc',
+          'C:\\Real\\Deep\\net-link',
+        ]);
+        return { isSymbolicLink: () => links.has(s) };
+      }) as unknown as typeof fs.lstatSync,
+      readlink: ((p: fs.PathLike) => {
+        const map: Record<string, string> = {
+          'C:\\Work\\link1': 'C:\\Alias\\link2',
+          'C:\\Alias\\link2': 'C:\\Real\\Deep\\Dir',
+          'C:\\Real\\Deep\\Dir\\rel-unc': '..\\net-link',
+          'C:\\Real\\Deep\\net-link': '\\\\example.invalid\\share',
+        };
+        const hit = map[String(p)];
+        if (hit !== undefined) return hit;
+        throw new Error(`unexpected readlink: ${String(p)}`);
+      }) as unknown as typeof fs.readlinkSync,
+    };
+    const nestedTarget = 'C:\\Work\\link1\\rel-unc\\file.md';
+    expect(() => assertSafeWindowsPathChain(nestedTarget, nestedIo)).toThrow();
+    expect(nestedLstat).toContain('C:\\Real\\Deep\\net-link');
+    expect(nestedLstat).not.toContain(nestedTarget);
+
+    // 드라이브 문자 없는 볼륨 루트 상대 링크(\Real\net-link)는 process.cwd() 드라이브가 아니라
+    // 링크가 놓인 드라이브(D:) 기준으로 해석해 원격 조회 전에 차단한다.
+    const rootRelLstat: string[] = [];
+    const rootRelIo = {
+      pathApi: path.win32,
+      lstat: ((p: fs.PathLike) => {
+        const s = String(p);
+        rootRelLstat.push(s);
+        const links = new Set(['D:\\Work\\docs\\vol-link', 'D:\\Real\\net-link']);
+        return { isSymbolicLink: () => links.has(s) };
+      }) as unknown as typeof fs.lstatSync,
+      readlink: ((p: fs.PathLike) => {
+        const map: Record<string, string> = {
+          'D:\\Work\\docs\\vol-link': '\\Real\\net-link',
+          'D:\\Real\\net-link': '\\\\example.invalid\\share',
+        };
+        const hit = map[String(p)];
+        if (hit !== undefined) return hit;
+        throw new Error(`unexpected readlink: ${String(p)}`);
+      }) as unknown as typeof fs.readlinkSync,
+    };
+    const rootRelTarget = 'D:\\Work\\docs\\vol-link\\file.md';
+    expect(() => assertSafeWindowsPathChain(rootRelTarget, rootRelIo)).toThrow();
+    expect(rootRelLstat).toContain('D:\\Real\\net-link');
+    expect(rootRelLstat).not.toContain(rootRelTarget);
+
+    // Windows 호스트에서는 두 훅의 loadPhase가 상태 파일 경로 체인 오류(순환 junction)를
+    // existsSync/readFileSync 전에 차단하는지 실제 프로세스로 확인한다.
+    if (process.platform === 'win32') {
+      const repo = makeRepo({ phase: 'implementation', git: false });
+      const claudeDir = path.join(repo, '.claude');
+      fs.rmSync(claudeDir, { recursive: true, force: true });
+      const loopA = path.join(path.dirname(repo), 'state-loop-a');
+      const loopB = path.join(path.dirname(repo), 'state-loop-b');
+      fs.mkdirSync(loopA);
+      fs.symlinkSync(loopA, loopB, 'junction');
+      fs.rmSync(loopA, { recursive: true, force: true });
+      fs.symlinkSync(loopB, loopA, 'junction');
+      fs.symlinkSync(loopA, claudeDir, 'junction');
+
+      const claudeReason = runGateHook(repo, 'game/assets/scripts/Player.ts');
+      const agy = parseAgyGate(
+        runAgyGateHook(repo, { filePath: 'game/assets/scripts/Player.ts' }).stdout,
+      );
+      expect(claudeReason).toContain('workflow-state.json 경로를 안전하게 확인할 수 없어 차단');
+      expect(agy?.decision).toBe('deny');
+      expect(agy?.reason).toBe(claudeReason);
+    }
+  });
+
+  it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const statePath = path.join(repo, '.claude', 'workflow-state.json');
+    const target = 'game/assets/scripts/a.ts.meta';
+
+    fs.writeFileSync(statePath, '{broken');
+    const brokenClaude = runGateHook(repo, target);
+    const brokenAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
+    expectMetaDenialMessage(brokenClaude, target);
+    expect(brokenAgy?.decision).toBe('deny');
+    expect(brokenAgy?.reason).toBe(brokenClaude);
+
+    fs.rmSync(statePath);
+    const missingClaude = runGateHook(repo, target);
+    const missingAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
+    expectMetaDenialMessage(missingClaude, target);
+    expect(missingAgy?.decision).toBe('deny');
+    expect(missingAgy?.reason).toBe(missingClaude);
+  });
+
+  it('비대상 .meta와 game/assets 아래 비코드 파일은 두 훅 모두 허용한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const outsideTarget = path.join(path.dirname(repo), 'other-repo', 'game', 'assets', 'a.meta');
+    const allowedPaths = [
+      'game/assets.meta',
+      'game/assets-backup/a.png.meta',
+      'docs/sample.meta',
+      outsideTarget,
+      'game/assets/resources/i18n/ko.json',
+      'game/assets/resources/sample.meta.json',
+    ];
+
+    for (const target of allowedPaths) {
+      expect(runGateHook(repo, target), `Claude allow: ${target}`).toBeNull();
+      const agy = runAgyGateHook(repo, { filePath: target });
+      expect(agy.status, `Agy exit: ${target}`).toBe(0);
+      expect(agy.stdout, `Agy allow: ${target}`).toBe('');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Codex 패치 게이트(codexPatchDenialReason) 회귀 검증
+// ---------------------------------------------------------------------------
+
+describe('Codex 패치 게이트 — .meta 상시 차단', SANDBOX, () => {
+  const posixRoot = '/Users/dev/Monster Project';
+  const identity = (absolute: string) => absolute;
+
+  function checkPosix(command: string, phase = 'implementation') {
+    return codexPatchDenialReason(command, {
+      root: posixRoot,
+      cwd: posixRoot,
+      phase,
+      pathApi: path.posix,
+      canonicalize: identity,
+    });
+  }
+
+  it.each(ALL_PHASES)('phase=%s에서 .meta Add·Update·Delete를 모두 차단한다', (phase) => {
+    const target = 'game/assets/scripts/Foo.ts.meta';
+    const commands = [
+      patch(`*** Add File: ${target}`, '+{}'),
+      patch(...update(target)),
+      patch(`*** Delete File: ${target}`),
+    ];
+    for (const cmd of commands) {
+      expectMetaDenialMessage(checkPosix(cmd, phase), target);
+    }
+  });
+
+  it('Move to(원본·목적지)와 정상 문서 혼합 패치를 모두 차단한다', () => {
+    expectMetaDenialMessage(
+      checkPosix(move('docs/note.md', 'game/assets/a.meta')),
+      'game/assets/a.meta',
+    );
+    expectMetaDenialMessage(
+      checkPosix(move('game/assets/a.meta', 'docs/a.meta')),
+      'game/assets/a.meta',
+    );
+    const mixed = patch(...update('docs/note.md'), ...update('game/assets/art/hero.png.meta'));
+    expectMetaDenialMessage(checkPosix(mixed), 'game/assets/art/hero.png.meta');
+  });
+
+  it('Windows 대소문자·CRLF 경로에서 .meta를 차단한다', () => {
+    const command = patch(...update('GAME\\ASSETS\\Art.Meta')).replace(/\n/g, '\r\n');
+    const reason = codexPatchDenialReason(command, {
+      root: 'C:\\Work\\Monster Project',
+      cwd: 'C:\\Work\\Monster Project',
+      phase: 'implementation',
+      pathApi: path.win32,
+      canonicalize: identity,
+    });
+    expectMetaDenialMessage(reason, 'GAME/ASSETS/Art.Meta');
+  });
+
+  it('실제 심볼릭 링크·junction 경로의 .meta 패치를 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const alias = createRepoLinkAlias(repo);
+    const assetsDir = path.join(repo, 'game', 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const outsideDir = path.join(path.dirname(repo), 'codex-outside');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(assetsDir, 'link-outside'), LINK_TYPE);
+
+    const viaAlias = patch(
+      `*** Add File: ${path.join(alias, 'game', 'assets', 'scripts', 'New.ts.meta')}`,
+      '+{}',
+    );
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaAlias, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/scripts/New.ts.meta',
+    );
+
+    const viaOutsideLink = patch('*** Add File: game/assets/link-outside/a.meta', '+{}');
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaOutsideLink, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/link-outside/a.meta',
+    );
+
+    // 루트 별칭 + 저장소 안→밖 링크 조합도 조상 실경로 검사로 차단한다.
+    const viaCombined = patch(
+      `*** Add File: ${path.join(alias, 'game', 'assets', 'link-outside', 'a.meta')}`,
+      '+{}',
+    );
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaCombined, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/link-outside/a.meta',
+    );
+
+    // 저장소 안 링크 + 저장소 안→밖 링크 다중 조합도 차단한다.
+    const docsDir = path.join(repo, 'docs');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.symlinkSync(assetsDir, path.join(docsDir, 'link-to-assets'), LINK_TYPE);
+    const viaNestedLinks = patch('*** Add File: docs/link-to-assets/link-outside/a.meta', '+{}');
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaNestedLinks, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/link-outside/a.meta',
+    );
+  });
+
+  it('비대상 .meta와 game/assets 아래 비코드 파일 패치는 허용한다', () => {
+    const allowed = patch(
+      '*** Add File: docs/sample.meta',
+      '+{}',
+      '*** Add File: game/assets.meta',
+      '+{}',
+      '*** Add File: game/assets-backup/a.meta',
+      '+{}',
+      ...update('game/assets/resources/i18n/ko.json'),
+    );
+    expect(checkPosix(allowed, 'planning')).toBeNull();
+  });
+});

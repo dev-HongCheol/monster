@@ -469,7 +469,20 @@ export function runFakePnpm(
 export function runGateHook(repo: string, filePath: string): string | null {
   const out = gateHookOutput(repo, [GATE_HOOK], 'Edit', filePath).trim();
   if (out === '') return null;
-  return JSON.parse(out).hookSpecificOutput.permissionDecisionReason as string;
+  const output = JSON.parse(out).hookSpecificOutput as {
+    permissionDecision?: string;
+    permissionDecisionReason?: string;
+  };
+  if (output?.permissionDecision !== 'deny') {
+    throw new Error(`WfSandbox.runGateHook: permissionDecision이 deny가 아니다: ${out}`);
+  }
+  if (
+    typeof output.permissionDecisionReason !== 'string' ||
+    output.permissionDecisionReason === ''
+  ) {
+    throw new Error(`WfSandbox.runGateHook: deny 응답에 사유가 없다: ${out}`);
+  }
+  return output.permissionDecisionReason;
 }
 
 type EditTool = 'Write' | 'Edit' | 'MultiEdit';

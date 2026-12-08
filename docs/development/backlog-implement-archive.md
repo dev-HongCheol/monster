@@ -10,6 +10,10 @@
 
 ---
 
+### 편집 잠금 훅 Cocos 에셋 `.meta` 상시 차단 (2026-12-09)
+
+- **F161** `game/assets/` 아래 `.meta`를 AI가 쓰지 못하게 훅으로 막는다 → **완료**(`feat/hook-block-asset-meta`, PR #121, 2026-12-09). `.claude/hooks/gate-scripts.mjs`에 `game/assets/**/*.meta` 상시 차단과 논리·실경로·링크 체인 정규화를 단일 진실로 두고 Antigravity(`.agents/hooks/gate-scripts-agy.mjs`)와 Codex 패치 판정기(`.claude/lib/codex-patch-gate.mjs`)가 공유하게 했으며, 규칙·예외·한계를 [`spec/ops-cocos-assets.md`](spec/ops-cocos-assets.md) §5에 반영했다. 출처: [`sessions/2026-11-12-workflow-refactor-3b-plan.md`](sessions/2026-11-12-workflow-refactor-3b-plan.md) §5 · [`sessions/2026-12-08-hook-block-asset-meta-plan.md`](sessions/2026-12-08-hook-block-asset-meta-plan.md)
+
 ### 워크플로 문서 리팩터 5a (2026-12-07)
 
 - **F149** 계획 문서의 구현 절에 사용자가 읽을 쉬운 풀이를 붙인다 → **완료**(`feat/workflow-refactor-5`, PR #119, 2026-12-07). 구현 상세는 유지한 채 각 함수·모듈 묶음 제목 바로 아래에 `> **쉬운 풀이:** ...` 인용 1~2문장으로 화면·게임·작업 흐름의 변화를 적는 규칙을 [`workflow/planning.md`](workflow/planning.md) 「계획 문서 작성」 절에 반영했다. 출처: [`sessions/2026-11-01-ui-font-probe-plan.md`](sessions/2026-11-01-ui-font-probe-plan.md) §3 · [`sessions/2026-12-07-workflow-refactor-5-plan.md`](sessions/2026-12-07-workflow-refactor-5-plan.md)

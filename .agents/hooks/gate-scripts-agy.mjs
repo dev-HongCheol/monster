@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
 // Antigravity PreToolUse 편집 잠금 훅.
-// `.claude/hooks/gate-scripts.mjs`의 `editDenialReason`을 직접 공유해 Claude Code와
-// 동일한 단계별 편집 잠금 규칙을 적용한다.
+// `.claude/hooks/gate-scripts.mjs`의 `editDenialReasonForFile`을 직접 공유해 Claude Code와
+// 동일한 단계별 편집 잠금 및 Cocos `.meta` 상시 차단 규칙을 적용한다.
 //
 // 허용 시에는 반드시 빈 stdout + 종료 코드 0으로 종료한다. 빈 JSON(`{}`)은 전면 차단으로
 // 동작하고 `{"decision":"allow"}`는 샌드박스 밖 권한 프롬프트까지 우회하는 위험이 있다.
@@ -10,7 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editDenialReason } from '../../.claude/hooks/gate-scripts.mjs';
+import {
+  assertSafeWindowsPathChain,
+  editDenialReasonForFile,
+} from '../../.claude/hooks/gate-scripts.mjs';
 
 /**
  * Antigravity PreToolUse 페이로드에서 저장소 루트를 구한다.
@@ -37,65 +40,27 @@ function resolveRoot(payload) {
 }
 
 /**
- * 도구 인자에서 비어 있지 않은 첫 번째 대상 파일 경로를 추출한다 (CLI·IDE·App 도구명 호환).
- * 빈 문자열(`Path: ""`)이 앞선 키에 들어와도 다음 키(`TargetFile`, `file_path`)로 폴백해
- * fail-open을 방지한다.
+ * 도구 인자에서 비어 있지 않은 모든 대상 파일 경로 후보를 추출한다 (CLI·IDE·App 도구명 호환).
+ * 빈 문자열(`Path: ""`)은 건너뛰되, 공백만으로 된 문자열이나 복수 키(`Path`+`TargetFile`)가
+ * 함께 전달된 경우 앞선 키만 보고 뒤쪽 보호 대상 경로를 놓치지 않도록 중복을 제거한 모든 후보를 반환한다.
  *
  * @param {Record<string, unknown>} payload
- * @returns {string | null}
+ * @returns {string[]}
  */
-function extractTargetPath(payload) {
+function extractTargetPaths(payload) {
   const toolCall = payload.toolCall;
-  if (typeof toolCall !== 'object' || toolCall === null) return null;
+  if (typeof toolCall !== 'object' || toolCall === null) return [];
   const args = /** @type {Record<string, unknown>} */ (toolCall).args;
-  if (typeof args !== 'object' || args === null) return null;
+  if (typeof args !== 'object' || args === null) return [];
   const record = /** @type {Record<string, unknown>} */ (args);
-  for (const candidate of [record.Path, record.TargetFile, record.file_path]) {
-    if (typeof candidate === 'string' && candidate.trim() !== '') {
-      return candidate;
-    }
-  }
-  return null;
-}
-
-/**
- * 존재하는 가장 가까운 상위 디렉터리까지 실경로(`fs.realpathSync.native`)로 정규화한다.
- * macOS `/var` ↔ `/private/var`나 Windows junction으로 워크스페이스와 대상 파일의 경로 표현이
- * 달라져 `path.relative`가 `../`를 내는 잠금 우회를 막기 위해서다.
- *
- * @param {string} absPath
- * @returns {string}
- */
-function canonicalizePath(absPath) {
-  const resolved = path.resolve(absPath);
   /** @type {string[]} */
-  const tail = [];
-  let current = resolved;
-  while (true) {
-    try {
-      const real = fs.realpathSync.native(current);
-      return tail.length === 0 ? real : path.join(real, ...tail);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return resolved;
-      tail.unshift(path.basename(current));
-      current = parent;
+  const paths = [];
+  for (const candidate of [record.Path, record.TargetFile, record.file_path]) {
+    if (typeof candidate === 'string' && candidate !== '' && !paths.includes(candidate)) {
+      paths.push(candidate);
     }
   }
-}
-
-/**
- * 절대·상대 경로를 저장소 루트 기준 슬래시 구분 상대 경로로 정규화한다.
- *
- * @param {string} root
- * @param {string} targetPath
- * @returns {string}
- */
-function normalizeRel(root, targetPath) {
-  const realRoot = canonicalizePath(root);
-  const realTarget = canonicalizePath(path.resolve(root, targetPath));
-  const rel = path.relative(realRoot, realTarget);
-  return rel.split(path.sep).join('/');
+  return paths;
 }
 
 /**
@@ -140,6 +105,11 @@ function readStdin() {
  */
 function loadPhase(root) {
   const statePath = path.join(root, '.claude', 'workflow-state.json');
+  try {
+    assertSafeWindowsPathChain(statePath);
+  } catch {
+    deny('⛔ [GATE] workflow-state.json 경로를 안전하게 확인할 수 없어 차단합니다.');
+  }
   if (!fs.existsSync(statePath)) {
     deny('⛔ [GATE] workflow-state.json 없음. `workflow.mjs start <feature>`부터 시작하세요.');
   }
@@ -167,12 +137,17 @@ async function main() {
     deny('⛔ [GATE] hook 입력 파싱 실패. 게이트 판단 불가로 차단합니다.');
   }
 
-  const targetPath = extractTargetPath(payload);
-  if (targetPath === null) allow();
+  const targetPaths = extractTargetPaths(payload);
+  if (targetPaths.length === 0) {
+    deny('⛔ [GATE] 편집 대상 파일 경로를 확인할 수 없어 차단합니다.');
+  }
 
   const root = resolveRoot(payload);
-  const reason = editDenialReason(normalizeRel(root, targetPath), () => loadPhase(root));
-  if (reason !== null) deny(reason);
+  const getPhase = () => loadPhase(root);
+  for (const targetPath of targetPaths) {
+    const reason = editDenialReasonForFile(root, targetPath, getPhase);
+    if (reason !== null) deny(reason);
+  }
   allow();
 }
 
