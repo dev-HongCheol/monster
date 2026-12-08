@@ -392,6 +392,73 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     }
   });
 
+  it('조상 디렉터리 조회에서 ENOENT 외 권한 오류가 나면 허용하지 않고 fail-closed로 차단한다', () => {
+    const eacces = Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    let docsRealpathCalls = 0;
+    const reason = editDenialReasonForFile('/repo', 'docs/sub/note.md', () => 'implementation', {
+      pathApi: path.posix,
+      lstat: (() => ({})) as unknown as typeof fs.lstatSync,
+      realpath: ((p: fs.PathLike) => {
+        const s = String(p);
+        // 1차 최종 실경로 해석은 통과시키고, 조상 루프의 /repo/docs 조회에서만 EACCES를 유발한다.
+        if (s === '/repo/docs') {
+          docsRealpathCalls += 1;
+          throw eacces;
+        }
+        return s;
+      }) as unknown as typeof fs.realpathSync.native,
+      stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+    });
+    expect(docsRealpathCalls).toBe(1);
+    expect(reason).toContain('실제 경로를 확정할 수 없어 차단');
+  });
+
+  it('디렉터리 링크 뒤에 ..가 이어지는 경로는 OS 순차 해석으로도 검사해 .meta 우회를 차단한다', () => {
+    // 1) POSIX 단위 검증: docs/link-to-scripts → /repo/game/assets/scripts 일 때
+    //    path.resolve는 docs/art.meta로 풀지만 OS 순차 해석은 game/assets/art.meta에 닿는다.
+    const posixReason = editDenialReasonForFile(
+      '/repo',
+      'docs/link-to-scripts/../art.meta',
+      () => 'implementation',
+      {
+        pathApi: path.posix,
+        lstat: ((p: fs.PathLike) => {
+          if (String(p).endsWith('.meta')) {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+          }
+          return {};
+        }) as unknown as typeof fs.lstatSync,
+        realpath: ((p: fs.PathLike) => {
+          if (String(p) === '/repo/docs/link-to-scripts') return '/repo/game/assets/scripts';
+          return String(p);
+        }) as unknown as typeof fs.realpathSync.native,
+        stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+      },
+    );
+    expectMetaDenialMessage(posixReason, 'game/assets/art.meta');
+
+    // 2) 실제 임시 저장소와 두 훅 프로세스 검증 (링크 + .. 차단, 일반 폴더 + ..는 오탐 없이 허용)
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const scriptsDir = path.join(repo, 'game', 'assets', 'scripts');
+    const docsDir = path.join(repo, 'docs');
+    const normalSub = path.join(docsDir, 'sub');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.mkdirSync(normalSub, { recursive: true });
+    fs.symlinkSync(scriptsDir, path.join(docsDir, 'link-to-scripts'), LINK_TYPE);
+
+    const viaLinkParent = 'docs/link-to-scripts/../art.meta';
+    const claudeReason = runGateHook(repo, viaLinkParent);
+    const agy = runAgyGateHook(repo, { filePath: viaLinkParent });
+    const parsed = parseAgyGate(agy.stdout);
+    expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
+    expect(parsed?.decision).toBe('deny');
+    expect(parsed?.reason).toBe(claudeReason);
+
+    // 링크 없는 일반 폴더의 .. 경로(docs/sub/../note.md)는 오탐 없이 허용한다.
+    expect(runGateHook(repo, 'docs/sub/../note.md')).toBeNull();
+    expect(runAgyGateHook(repo, { filePath: 'docs/sub/../note.md' }).stdout).toBe('');
+  });
+
   it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const statePath = path.join(repo, '.claude', 'workflow-state.json');
@@ -509,6 +576,26 @@ describe('Codex 패치 게이트 — .meta 상시 차단', SANDBOX, () => {
     const viaOutsideLink = patch('*** Add File: game/assets/link-outside/a.meta', '+{}');
     expectMetaDenialMessage(
       codexPatchDenialReason(viaOutsideLink, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/link-outside/a.meta',
+    );
+
+    // 루트 별칭 + 저장소 안→밖 링크 조합도 조상 실경로 검사로 차단한다.
+    const viaCombined = patch(
+      `*** Add File: ${path.join(alias, 'game', 'assets', 'link-outside', 'a.meta')}`,
+      '+{}',
+    );
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaCombined, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/link-outside/a.meta',
+    );
+
+    // 저장소 안 링크 + 저장소 안→밖 링크 다중 조합도 차단한다.
+    const docsDir = path.join(repo, 'docs');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.symlinkSync(assetsDir, path.join(docsDir, 'link-to-assets'), LINK_TYPE);
+    const viaNestedLinks = patch('*** Add File: docs/link-to-assets/link-outside/a.meta', '+{}');
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaNestedLinks, { root: repo, cwd: repo, phase: 'implementation' }),
       'game/assets/link-outside/a.meta',
     );
   });

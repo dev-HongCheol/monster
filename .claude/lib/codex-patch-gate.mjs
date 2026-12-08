@@ -193,6 +193,21 @@ export function codexPatchDenialReason(
       const absolute = pathApi.resolve(cwd, target);
       const reason = check(root, absolute) ?? check(actualRoot, canonicalize(absolute));
       if (reason) return reason;
+
+      // 루트 별칭과 저장소 안→밖 링크가 겹치면 논리·최종 실경로가 모두 저장소 밖으로 빠질 수 있다.
+      // 각 상위 디렉터리의 실경로에 남은 꼬리를 붙여 중간 저장소 경로에도 동일한 규칙을 적용한다.
+      /** @type {string[]} */
+      const tail = [];
+      let cursor = absolute;
+      for (;;) {
+        const parent = pathApi.dirname(cursor);
+        if (parent === cursor) break;
+        tail.unshift(pathApi.basename(cursor));
+        cursor = parent;
+
+        const ancestorReason = check(actualRoot, pathApi.join(canonicalize(cursor), ...tail));
+        if (ancestorReason) return ancestorReason;
+      }
     }
     return null;
   } catch {

@@ -20,7 +20,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 ### 성공 기준
 
 1. `game/assets/` 아래의 모든 `.meta` 파일(파일 메타 및 하위 디렉터리 메타 포함)에 대한 AI 파일 편집 시도를 모든 워크플로 단계(`planning`·`qa-setup`·`implementation`·`verification`·`user-verification`·`pr-ready`·`done`)와 상태 파일 누락·손상 상황에서도 상시 차단한다.
-2. 차단 판정은 단일 진실인 `.claude/hooks/gate-scripts.mjs`에 두어 Claude Code(`Write|Edit|MultiEdit`), Antigravity(`.agents/hooks/gate-scripts-agy.mjs`), Codex(`.claude/lib/codex-patch-gate.mjs`의 `apply_patch`) 세 경로가 동일한 규칙과 거부 메시지로 동작하게 한다.
+2. 차단 판정은 단일 진실인 `.claude/hooks/gate-scripts.mjs`에 두어 실제 프로젝트 훅으로 연결된 Claude Code(`Write|Edit|MultiEdit`)·Antigravity(`.agents/hooks/gate-scripts-agy.mjs`) 두 경로가 동일한 규칙과 거부 메시지로 동작하고, 후속 훅 등록 대기 중인 Codex 패치 판정기(`.claude/lib/codex-patch-gate.mjs`)도 같은 판정 함수와 조상 실경로 검사를 공유하게 한다.
 3. Windows 대소문자 변형, 경로 구분자(`\`), `..` 상대 경로, 심볼릭 링크·Windows junction 별칭(저장소 밖→안, 저장소 안→밖 양방향)을 통한 우회를 모두 차단한다.
 4. `game/assets/` 밖의 `.meta` 파일(`docs/sample.meta`, `game/assets.meta`, `game/assets-backup/a.meta`, 저장소 밖 파일)과 `game/assets/` 안의 비-`.meta` 파일(`ko.json`, `Player.ts`, `sample.meta.json`)에는 오탐 없이 기존 규칙을 유지한다.
 5. 거부 메시지에 무엇이 막혔는지, 왜 막혔는지, 어떻게 처리해야 하는지, 정본 경로(`docs/development/spec/ops-cocos-assets.md`)를 모두 담는다.
@@ -28,6 +28,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 ### 범위 밖 (비목표)
 
+- **실제 Codex `apply_patch` 프로젝트 훅 등록:** Codex 프로젝트 훅 연결과 `.codex/` 보호·진입점 검증은 기존 Codex 패치 게이트 계획([`2026-11-30-codex-patch-gate-plan.md`](2026-11-30-codex-patch-gate-plan.md))에서 별도 후속 작업으로 분리돼 있다. 이번 슬라이스에서는 판정기(`.claude/lib/codex-patch-gate.mjs`)의 공통 `.meta` 판정·조상 실경로 검사 정합성까지만 보장하고, 정본 §5에 실제 훅 미연결 사실을 명시한다.
 - **셸 명령(`Bash`·`run_command`) 파일 쓰기 차단:** 코드 편집 잠금과 동일한 구조적 경계이며 별도 백로그 항목([`backlog-implement.md`](../backlog-implement.md) **F129**)에서 통합 처리한다. (파일 편집 훅과 Codex 경로의 Windows UNC·`:`·끝 점/공백 모호 경로 및 끊어진 링크·하드 링크는 1차 코드 리뷰 반영으로 파일시스템 조회 전 또는 해석 단계에서 fail-closed로 거절한다.)
 - **`CLAUDE.md`·`GEMINI.md`의 `.meta` 안내 문구 축소:** 워크플로 문서 리팩터 6단계가 `CLAUDE.md` 정리와 함께 다룬다(의무 독서 예산 38,000자 제약과 관심사 분리).
 - **`ops-cocos-assets.md` 기존 템플릿 안내 줄의 「든다」 문구 정리:** 정본 다섯과 `canon.mjs`를 묶어 다루는 [`backlog-docs.md`](../backlog-docs.md) **F162** 소관이므로 이번에 건드리지 않은 문장은 유지한다.
@@ -98,18 +99,18 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 ### 3.3 `.claude/lib/codex-patch-gate.mjs`
 
-> **쉬운 풀이:** Codex 패치 검증기는 이미 `editDenialReason`과 논리·실경로 이중 검사를 쓰고 있어 코드를 고치지 않아도 `.meta` 추가·수정·삭제·이동이 자동으로 차단된다.
+> **쉬운 풀이:** Codex 패치 검증기는 아직 실제 프로젝트 훅에 연결되기 전이지만, `editDenialReason`을 공유하고 있으므로 이번 2차 리뷰 반영에서 조상 실경로 검사까지 맞춰 두어 루트 별칭과 안→밖 링크 조합을 포함한 `.meta` 추가·수정·삭제·이동이 동일하게 차단된다.
 
-- 코드 변경 없음. `tests/workflow/HookBlockAssetMeta.test.ts`에서 `*** Add File:`, `*** Update File:`, `*** Delete File:`, `*** Move to:`(원본·목적지 양쪽)로 `.meta` 패치가 모든 단계에서 차단됨을 회귀 테스트로 고정한다.
+- 2차 코드 리뷰 반영으로 각 패치 대상의 상위 디렉터리 실경로 + 꼬리 검사를 추가한다(`cwd` 기준 해석과 커스텀 `canonicalize` 주입 계약 유지). `tests/workflow/HookBlockAssetMeta.test.ts`에서 `*** Add File:`, `*** Update File:`, `*** Delete File:`, `*** Move to:`(원본·목적지 양쪽) 및 루트 별칭+안→밖 링크 조합이 모든 단계에서 차단됨을 회귀 테스트로 고정한다.
 
 ### 3.4 `docs/development/spec/ops-cocos-assets.md`
 
-> **쉬운 풀이:** Cocos 에셋 정본 문서에 "AI가 `.meta`를 직접 못 쓰도록 훅이 막고 있다"는 사실과, 병합 충돌·Cocos 자동 생성·셸 한계 같은 운영 규칙을 추가한다.
+> **쉬운 풀이:** Cocos 에셋 정본 문서에 "AI가 `.meta`를 직접 못 쓰도록 훅이 막고 있다"는 사실과, 실제 훅이 연결된 경로(Claude Code·Antigravity)와 아직 훅 미연결인 Codex 판정기의 구분, 병합 충돌·Cocos 자동 생성·셸 한계 같은 운영 규칙을 추가한다.
 
 - **이력 줄:** `2026-12-08 — 편집 잠금 훅의 AI .meta 직접 쓰기 상시 차단 규칙과 예외·한계 추가(§5, §1 연결)`을 맨 앞에 추가한다.
 - **§1:** 끝에 `AI의 직접 생성·수정은 편집 잠금 훅이 단계와 무관하게 차단한다(§5).`를 추가한다.
 - **§5 (`## 5. AI의 직접 쓰기는 무엇이 막나`) 신설:**
-  - 차단 장치(`.claude/hooks/gate-scripts.mjs`의 `editDenialReason`·`editDenialReasonForFile`)와 적용 경로 3종(Claude Code·Antigravity·Codex), 대상 범위(`game/assets/**/*.meta`, 대소문자 무시, 파일·하위 디렉터리 메타 포함, 논리·실경로 이중 검사)를 명시한다.
+  - 차단 장치(`.claude/hooks/gate-scripts.mjs`의 `editDenialReason`·`editDenialReasonForFile`), 현재 실제 프로젝트 훅이 연결된 경로 2종(Claude Code·Antigravity)과 판정기만 준비돼 후속 훅 등록을 기다리는 Codex(`.claude/lib/codex-patch-gate.mjs`)의 구분, 대상 범위(`game/assets/**/*.meta`, 대소문자 무시, 파일·하위 디렉터리 메타 포함, 논리·최종·조상 실경로 및 `..` 순차 해석, 끊어진 링크·하드 링크·조상 조회 오류·Windows 모호 경로 fail-closed 차단)를 명시한다.
   - AI용 우회 통로가 없음을 명시한다.
   - Cocos 에디터 자동 생성 `.meta`와 `git add`·`git commit`·`git checkout`은 훅 대상이 아니므로 정상 동작함을 적는다.
   - 두 장비 간 `.meta` 병합 충돌 시 AI가 편집 도구로 손대지 않고 멈춰 사용자에게 알리며, 사용자가 `git checkout --ours`/`--theirs` 또는 직접 수정 후 Cocos 에디터에서 재임포트 확인하는 절차를 적는다.
@@ -150,7 +151,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 `game/**` 변경이 없으므로 `qa-setup`에서 `pnpm wf skip-qa "game/** 변경 없음 — 편집 잠금 훅과 정본·워크플로 테스트만 변경"`으로 QA 문서를 생략하고, 아래 수동 확인으로 갈음한다.
 
-- [x] `pnpm wf verify` (biome·타입체크·전체 테스트·링크 검사) 전체 통과 확인 (2026-12-09 — biome 통과, typecheck full 통과, vitest 파일 62개 · 통과 2155 · 실패 0 · 스킵 1)
+- [x] `pnpm wf verify` (biome·타입체크·전체 테스트·링크 검사) 전체 통과 확인 (2026-12-09 — biome 통과, typecheck full 통과, vitest 파일 62개 · 통과 2157 · 실패 0 · 스킵 1)
 - [x] 실제 Antigravity 세션에서 `game/assets/scripts/__probe__.ts.meta` 쓰기 시도 시 훅이 거부 메시지와 함께 차단하는지 1회 확인(파일이 생성되지 않았는지 `git status`로 확인) (2026-12-09 — PreToolUse 훅 차단 및 `git status` 미생성 확인)
 
 ---
@@ -159,10 +160,11 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 | 파일 | 변경 종류 | 역할 |
 |---|---|---|
-| `.claude/hooks/gate-scripts.mjs` | 수정 | `isAssetMetaPath`·`assetMetaDeniedReason`·`canonicalizePath`·`editDenialReasonForFile` 추가, `editDenialReason`·`main` 연동 |
+| `.claude/hooks/gate-scripts.mjs` | 수정 | `isAssetMetaPath`·`assetMetaDeniedReason`·`canonicalizePath`·`editDenialReasonForFile` 추가, `editDenialReason`·`main` 연동 (1·2차 리뷰 반영: 끊어진 링크·하드 링크·조상 실경로·조회 오류 fail-closed·Windows UNC/모호 경로·링크+`..` 순차 해석) |
 | `.agents/hooks/gate-scripts-agy.mjs` | 수정 | `editDenialReasonForFile` 공유, 중복 경로 정규화 제거 |
+| `.claude/lib/codex-patch-gate.mjs` | 수정 | 조상 실경로 + 꼬리 검사 추가 (2차 리뷰 반영) |
 | `tests/workflow/HookBlockAssetMeta.test.ts` | 신규 | F161 RED→GREEN 회귀 테스트 스위트 |
-| `tests/workflow/helpers/WfSandbox.ts` | 수정 | `runGateHook`이 Claude 훅의 `permissionDecision === 'deny'`까지 검증하도록 강화 (1차 리뷰 반영) |
+| `tests/workflow/helpers/WfSandbox.ts` | 수정 | `runGateHook`이 Claude 훅의 `permissionDecision === 'deny'`와 비어 있지 않은 사유를 검증하도록 강화 (1·2차 리뷰 반영) |
 | `docs/development/spec/ops-cocos-assets.md` | 수정 | 정본 이력·§1 연결·§5 신설 |
 | `docs/development/sessions/2026-12-08-hook-block-asset-meta-plan.md` | 신규 | 이 계획 문서 |
 | `docs/development/backlog-implement.md` / `backlog-implement-archive.md` | 수정(`pr-ready`) | 머지 전 F161 완료 아카이브 이동 |

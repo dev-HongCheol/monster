@@ -476,7 +476,13 @@ export function runGateHook(repo: string, filePath: string): string | null {
   if (output?.permissionDecision !== 'deny') {
     throw new Error(`WfSandbox.runGateHook: permissionDecision이 deny가 아니다: ${out}`);
   }
-  return output.permissionDecisionReason ?? null;
+  if (
+    typeof output.permissionDecisionReason !== 'string' ||
+    output.permissionDecisionReason === ''
+  ) {
+    throw new Error(`WfSandbox.runGateHook: deny 응답에 사유가 없다: ${out}`);
+  }
+  return output.permissionDecisionReason;
 }
 
 type EditTool = 'Write' | 'Edit' | 'MultiEdit';

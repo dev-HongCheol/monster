@@ -203,11 +203,54 @@ export function canonicalizePath(absPath, io = {}) {
 }
 
 /**
+ * 경로에 `..` 세그먼트가 포함돼 있으면 OS 커널의 순차 해석 순서(심볼릭 링크를 먼저 따라간 뒤
+ * `..`로 부모 이동)로 최종 대상 경로를 계산한다. `..`가 없으면 `null`을 돌려준다.
+ *
+ * @param {string} resolvedRoot 절대 경로로 정리된 저장소 루트
+ * @param {string} targetPath 훅이 받은 원본 대상 경로
+ * @param {typeof path} pathApi
+ * @param {{ pathApi?: typeof path, lstat?: typeof fs.lstatSync, realpath?: typeof fs.realpathSync.native, stat?: typeof fs.statSync }} io
+ * @returns {string | null}
+ */
+function resolveSequentialTarget(resolvedRoot, targetPath, pathApi, io) {
+  const splitRe = pathApi.sep === "\\" ? /[\\/]+/ : /\/+/;
+  const rawParts = targetPath.split(splitRe);
+  if (!rawParts.includes("..")) return null;
+
+  let current;
+  /** @type {string[]} */
+  let parts;
+  if (pathApi.isAbsolute(targetPath)) {
+    const parsed = pathApi.parse(targetPath);
+    current = parsed.root;
+    parts = targetPath
+      .slice(parsed.root.length)
+      .split(splitRe)
+      .filter((part) => part !== "" && part !== ".");
+  } else {
+    current = resolvedRoot;
+    parts = rawParts.filter((part) => part !== "" && part !== ".");
+  }
+
+  for (const part of parts) {
+    if (part === "..") {
+      // OS가 `..`를 해석할 때는 직전 디렉터리 심볼릭 링크를 먼저 따라간 뒤 부모로 올라간다.
+      current = pathApi.dirname(canonicalizePath(current, io));
+    } else {
+      current = pathApi.join(current, part);
+    }
+  }
+  return current;
+}
+
+/**
  * 저장소 루트와 대상 파일 경로를 논리 경로·최종 실경로·중간 조상 실경로로 정규화해 편집 차단 사유를 판정한다.
  * - Windows에서는 파일시스템 조회 전에 UNC·콜론·끝 점/공백 등 모호한 경로를 거절한다.
  * - 논리 경로를 먼저 검사해 저장소 안→밖 링크의 우회를 막는다.
  * - 최종 실경로(끊어진 링크·하드 링크 시 fail-closed)와 존재하는 모든 상위 디렉터리 실경로(+ 남은 꼬리)를
  *   저장소 실경로 기준으로 검사해, 루트 별칭과 안→밖 링크가 조합된 우회까지 차단한다.
+ * - 대상 경로에 `..`가 포함돼 있으면 OS 순차 해석(링크 먼저 해석 후 `..` 이동) 결과도 함께 검사해
+ *   `path.resolve`와 OS 커널의 해석 순서 차이로 생기는 POSIX 링크+`..` 우회를 막는다.
  *
  * @param {string} root 저장소 루트 경로
  * @param {string} targetPath 편집 대상 파일 경로(상대·절대 모두 허용)
@@ -217,6 +260,7 @@ export function canonicalizePath(absPath, io = {}) {
  */
 export function editDenialReasonForFile(root, targetPath, getPhase, io = {}) {
   const pathApi = io.pathApi ?? path;
+  const lstat = io.lstat ?? fs.lstatSync;
   const realpath = io.realpath ?? fs.realpathSync.native;
   const windows = pathApi.sep === "\\";
 
@@ -247,40 +291,82 @@ export function editDenialReasonForFile(root, targetPath, getPhase, io = {}) {
     return editDenialReason(rel, getPhase);
   };
 
-  const logicalReason = checkCandidate(resolvedRoot, resolvedTarget);
-  if (logicalReason !== null) return logicalReason;
+  /**
+   * 정리된 절대 경로 후보 하나에 대해 논리 경로·최종 실경로·상위 조상 실경로를 모두 검사한다.
+   *
+   * @param {string} candidateTarget
+   * @param {string} realRoot
+   * @returns {string | null}
+   */
+  const inspectResolvedTarget = (candidateTarget, realRoot) => {
+    const logicalReason = checkCandidate(resolvedRoot, candidateTarget);
+    if (logicalReason !== null) return logicalReason;
+
+    let realTarget;
+    try {
+      realTarget = canonicalizePath(candidateTarget, io);
+    } catch {
+      return PATH_UNRESOLVED_REASON;
+    }
+
+    const realReason = checkCandidate(realRoot, realTarget);
+    if (realReason !== null) return realReason;
+
+    // 루트 별칭(<alias>/game/assets/link-outside/a.meta)처럼 최종 실경로가 저장소 밖으로
+    // 다시 빠져나가는 조합도 잡기 위해, 각 상위 디렉터리의 실경로에 남은 꼬리를 붙여 검사한다.
+    // 아직 생성되지 않은 디렉터리(ENOENT)만 건너뛰며, 권한·I/O·링크 해석 오류는 fail-closed로 차단한다.
+    /** @type {string[]} */
+    const tail = [];
+    let cursor = candidateTarget;
+    while (true) {
+      const parent = pathApi.dirname(cursor);
+      if (parent === cursor) break;
+      tail.unshift(pathApi.basename(cursor));
+      cursor = parent;
+
+      try {
+        lstat(cursor);
+      } catch (error) {
+        if (/** @type {NodeJS.ErrnoException} */ (error)?.code === "ENOENT") continue;
+        return PATH_UNRESOLVED_REASON;
+      }
+
+      let realAncestor;
+      try {
+        realAncestor = realpath(cursor);
+      } catch {
+        return PATH_UNRESOLVED_REASON;
+      }
+
+      const hybridReason = checkCandidate(realRoot, pathApi.join(realAncestor, ...tail));
+      if (hybridReason !== null) return hybridReason;
+    }
+
+    return null;
+  };
+
+  // 논리 경로는 파일시스템 조회 없이 즉시 판정 가능하므로(상태 파일 누락·손상·빠른 차단) 먼저 본다.
+  const firstLogicalReason = checkCandidate(resolvedRoot, resolvedTarget);
+  if (firstLogicalReason !== null) return firstLogicalReason;
 
   let realRoot;
-  let realTarget;
   try {
     realRoot = canonicalizePath(resolvedRoot, io);
-    realTarget = canonicalizePath(resolvedTarget, io);
   } catch {
     return PATH_UNRESOLVED_REASON;
   }
 
-  const realReason = checkCandidate(realRoot, realTarget);
-  if (realReason !== null) return realReason;
+  const primaryReason = inspectResolvedTarget(resolvedTarget, realRoot);
+  if (primaryReason !== null) return primaryReason;
 
-  // 루트 별칭(<alias>/game/assets/link-outside/a.meta)처럼 최종 실경로가 저장소 밖으로
-  // 다시 빠져나가는 조합도 잡기 위해, 각 상위 디렉터리의 실경로에 남은 꼬리를 붙여 검사한다.
-  /** @type {string[]} */
-  const tail = [];
-  let cursor = resolvedTarget;
-  while (true) {
-    const parent = pathApi.dirname(cursor);
-    if (parent === cursor) break;
-    tail.unshift(pathApi.basename(cursor));
-    cursor = parent;
-
-    let realAncestor;
-    try {
-      realAncestor = realpath(cursor);
-    } catch {
-      continue;
-    }
-    const hybridReason = checkCandidate(realRoot, pathApi.join(realAncestor, ...tail));
-    if (hybridReason !== null) return hybridReason;
+  let sequentialTarget;
+  try {
+    sequentialTarget = resolveSequentialTarget(resolvedRoot, targetPath, pathApi, io);
+  } catch {
+    return PATH_UNRESOLVED_REASON;
+  }
+  if (sequentialTarget !== null && sequentialTarget !== resolvedTarget) {
+    return inspectResolvedTarget(sequentialTarget, realRoot);
   }
 
   return null;
