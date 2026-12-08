@@ -2,7 +2,7 @@
 
 - **작성:** 2026-12-07 (독립 설계 리뷰 1차 개정 반영)
 - **브랜치:** `feat/workflow-refactor-5b`
-- **상태:** 진행 중
+- **상태:** 완료
 - **확정 리뷰어:** `gpt` (`codex exec` — 사용자 선택 반영, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`workflow/verification.md`](../workflow/verification.md) · [`workflow/user-verification.md`](../workflow/user-verification.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) · [`workflow/README.md`](../workflow/README.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) — 후반부 절차 문서 4종의 문체·어순을 다듬고 도구 중립화·검증 완료 증거 규율을 반영하며 글자 수를 줄이고, 스킬 라우팅 정본을 Claude·Antigravity 공존 기준으로 동기화한다
 - **백로그:** `F121`(배달 절차 문서 합계 실측 갱신 및 목표치 조정안 제시), `F116`(`workflow/*.md` 전체 정리 완료 진척 기록), `F160`(출처 칸 인수인계 링크 갱신), `F164`(`stash@{0}` `backlog-F164-pending` 1줄 정식 등재 및 스태시 정리)
