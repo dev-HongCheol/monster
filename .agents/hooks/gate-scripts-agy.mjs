@@ -10,7 +10,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editDenialReasonForFile } from '../../.claude/hooks/gate-scripts.mjs';
+import {
+  assertSafeWindowsPathChain,
+  editDenialReasonForFile,
+} from '../../.claude/hooks/gate-scripts.mjs';
 
 /**
  * Antigravity PreToolUse 페이로드에서 저장소 루트를 구한다.
@@ -37,27 +40,27 @@ function resolveRoot(payload) {
 }
 
 /**
- * 도구 인자에서 비어 있지 않은 첫 번째 대상 파일 경로를 추출한다 (CLI·IDE·App 도구명 호환).
- * 빈 문자열(`Path: ""`)이 앞선 키에 들어와도 다음 키(`TargetFile`, `file_path`)로 폴백해
- * fail-open을 방지한다.
+ * 도구 인자에서 비어 있지 않은 모든 대상 파일 경로 후보를 추출한다 (CLI·IDE·App 도구명 호환).
+ * 빈 문자열(`Path: ""`)은 건너뛰되, 공백만으로 된 문자열이나 복수 키(`Path`+`TargetFile`)가
+ * 함께 전달된 경우 앞선 키만 보고 뒤쪽 보호 대상 경로를 놓치지 않도록 중복을 제거한 모든 후보를 반환한다.
  *
  * @param {Record<string, unknown>} payload
- * @returns {string | null}
+ * @returns {string[]}
  */
-function extractTargetPath(payload) {
+function extractTargetPaths(payload) {
   const toolCall = payload.toolCall;
-  if (typeof toolCall !== 'object' || toolCall === null) return null;
+  if (typeof toolCall !== 'object' || toolCall === null) return [];
   const args = /** @type {Record<string, unknown>} */ (toolCall).args;
-  if (typeof args !== 'object' || args === null) return null;
+  if (typeof args !== 'object' || args === null) return [];
   const record = /** @type {Record<string, unknown>} */ (args);
+  /** @type {string[]} */
+  const paths = [];
   for (const candidate of [record.Path, record.TargetFile, record.file_path]) {
-    // POSIX에서는 공백만으로 된 파일명도 유효하므로 빈 문자열(`""`)만 다음 키로 폴백하고
-    // 비어 있지 않은 문자열은 공백 포함 원문 그대로 공통 판정기에 넘긴다.
-    if (typeof candidate === 'string' && candidate !== '') {
-      return candidate;
+    if (typeof candidate === 'string' && candidate !== '' && !paths.includes(candidate)) {
+      paths.push(candidate);
     }
   }
-  return null;
+  return paths;
 }
 
 /**
@@ -102,6 +105,11 @@ function readStdin() {
  */
 function loadPhase(root) {
   const statePath = path.join(root, '.claude', 'workflow-state.json');
+  try {
+    assertSafeWindowsPathChain(statePath);
+  } catch {
+    deny('⛔ [GATE] workflow-state.json 경로를 안전하게 확인할 수 없어 차단합니다.');
+  }
   if (!fs.existsSync(statePath)) {
     deny('⛔ [GATE] workflow-state.json 없음. `workflow.mjs start <feature>`부터 시작하세요.');
   }
@@ -129,14 +137,17 @@ async function main() {
     deny('⛔ [GATE] hook 입력 파싱 실패. 게이트 판단 불가로 차단합니다.');
   }
 
-  const targetPath = extractTargetPath(payload);
-  if (targetPath === null) {
+  const targetPaths = extractTargetPaths(payload);
+  if (targetPaths.length === 0) {
     deny('⛔ [GATE] 편집 대상 파일 경로를 확인할 수 없어 차단합니다.');
   }
 
   const root = resolveRoot(payload);
-  const reason = editDenialReasonForFile(root, targetPath, () => loadPhase(root));
-  if (reason !== null) deny(reason);
+  const getPhase = () => loadPhase(root);
+  for (const targetPath of targetPaths) {
+    const reason = editDenialReasonForFile(root, targetPath, getPhase);
+    if (reason !== null) deny(reason);
+  }
   allow();
 }
 

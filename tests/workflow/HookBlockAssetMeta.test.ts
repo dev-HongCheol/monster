@@ -484,6 +484,19 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expect(emptyAgy?.decision).toBe('deny');
     expect(emptyAgy?.reason).toContain('파일 경로를 확인할 수 없어 차단');
 
+    // 1-b) Antigravity에서 허용되는 Path와 보호 대상 TargetFile이 함께 오면 모든 후보를 검사해 차단한다.
+    const multiAgy = parseAgyGate(
+      runAgyGateHook(repo, {
+        toolName: 'replace_file_content',
+        argsOverride: {
+          Path: 'docs/note.md',
+          TargetFile: 'game/assets/scripts/Foo.ts.meta',
+        },
+      }).stdout,
+    );
+    expect(multiAgy?.decision).toBe('deny');
+    expectMetaDenialMessage(multiAgy?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+
     // 2) 공백만으로 된 경로(" ")를 버리지 않고 공통 판정기에 넘긴다.
     //    POSIX에서 " "가 보호 대상 .meta를 가리키는 링크라면 실경로 검사로 차단된다.
     const posixSpaceReason = editDenialReasonForFile('/repo', ' ', () => 'implementation', {
@@ -570,6 +583,39 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
       expect(fileRealpath).not.toContain(linkPath);
       expect(fileRealpath).not.toContain(target);
     }
+
+    // 중첩 링크(link1 → link2 → Real\Deep\Dir) 뒤에 상대 링크(..\net-link → UNC)가 이어져도
+    // 재귀 해석된 최종 기준 디렉터리에서 상대 목적지를 추적해 원격 조회 전에 차단한다.
+    const nestedLstat: string[] = [];
+    const nestedIo = {
+      pathApi: path.win32,
+      lstat: ((p: fs.PathLike) => {
+        const s = String(p);
+        nestedLstat.push(s);
+        const links = new Set([
+          'C:\\Work\\link1',
+          'C:\\Alias\\link2',
+          'C:\\Real\\Deep\\Dir\\rel-unc',
+          'C:\\Real\\Deep\\net-link',
+        ]);
+        return { isSymbolicLink: () => links.has(s) };
+      }) as unknown as typeof fs.lstatSync,
+      readlink: ((p: fs.PathLike) => {
+        const map: Record<string, string> = {
+          'C:\\Work\\link1': 'C:\\Alias\\link2',
+          'C:\\Alias\\link2': 'C:\\Real\\Deep\\Dir',
+          'C:\\Real\\Deep\\Dir\\rel-unc': '..\\net-link',
+          'C:\\Real\\Deep\\net-link': '\\\\example.invalid\\share',
+        };
+        const hit = map[String(p)];
+        if (hit !== undefined) return hit;
+        throw new Error(`unexpected readlink: ${String(p)}`);
+      }) as unknown as typeof fs.readlinkSync,
+    };
+    const nestedTarget = 'C:\\Work\\link1\\rel-unc\\file.md';
+    expect(() => assertSafeWindowsPathChain(nestedTarget, nestedIo)).toThrow();
+    expect(nestedLstat).toContain('C:\\Real\\Deep\\net-link');
+    expect(nestedLstat).not.toContain(nestedTarget);
   });
 
   it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {

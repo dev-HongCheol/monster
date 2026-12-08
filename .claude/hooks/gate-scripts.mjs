@@ -200,24 +200,26 @@ function resolveSafeWindowsLinkTarget(linkPath, rawTarget, pathApi) {
 
 /**
  * Windows에서 상위 디렉터리부터 한 세그먼트씩 내려오며 로컬 `lstat`·`readlink`만으로
- * 중간 심볼릭 링크·junction이 UNC 공유나 모호한 경로를 가리키지 않는지 사전 검증한다.
+ * 중간 심볼릭 링크·junction이 UNC 공유나 모호한 경로를 가리키지 않는지 사전 검증하고,
+ * 링크 체인을 따라 최종적으로 도달한 정규화 경로를 돌려준다.
  * 전체 경로에 `lstat`·`realpath`를 먼저 호출하면 중간 링크를 따라 원격 SMB 조회가 발생할 수 있어
  * 그 전에 차단한다.
  *
  * @param {string} absPath 검사할 절대 경로
  * @param {{ pathApi?: typeof path, lstat?: typeof fs.lstatSync, readlink?: typeof fs.readlinkSync }} [io]
  * @param {number} [depth] 링크 체인 재귀 깊이
+ * @returns {string}
  */
 export function assertSafeWindowsPathChain(absPath, io = {}, depth = 0) {
   const pathApi = io.pathApi ?? path;
-  if (pathApi.sep !== "\\") return;
+  const resolved = pathApi.resolve(absPath);
+  if (pathApi.sep !== "\\") return resolved;
   if (depth > MAX_LINK_CHAIN_DEPTH) {
     throw new Error("심볼릭 링크 체인이 너무 깊습니다.");
   }
 
   const lstat = io.lstat ?? fs.lstatSync;
   const readlink = io.readlink ?? fs.readlinkSync;
-  const resolved = pathApi.resolve(absPath);
   if (isAmbiguousWindowsPath(resolved)) {
     throw new Error("모호한 Windows 경로입니다.");
   }
@@ -227,7 +229,8 @@ export function assertSafeWindowsPathChain(absPath, io = {}, depth = 0) {
   const segments = rest.split(/[\\/]+/).filter(Boolean);
 
   let current = parsed.root;
-  for (const seg of segments) {
+  for (let i = 0; i < segments.length; i += 1) {
+    const seg = segments[i];
     current = pathApi.join(current, seg);
     let info;
     try {
@@ -235,7 +238,8 @@ export function assertSafeWindowsPathChain(absPath, io = {}, depth = 0) {
     } catch (error) {
       if (/** @type {NodeJS.ErrnoException} */ (error)?.code === "ENOENT") {
         // 이 세그먼트부터는 아직 없는 경로이므로 하위에 링크가 존재할 수 없다.
-        return;
+        const remaining = segments.slice(i + 1);
+        return remaining.length === 0 ? current : pathApi.join(current, ...remaining);
       }
       throw error;
     }
@@ -246,11 +250,11 @@ export function assertSafeWindowsPathChain(absPath, io = {}, depth = 0) {
         throw new Error("링크 대상을 문자열로 읽을 수 없습니다.");
       }
       const nextTarget = resolveSafeWindowsLinkTarget(current, linkTarget, pathApi);
-      assertSafeWindowsPathChain(nextTarget, io, depth + 1);
-      // 링크 목적지로 커서를 옮겨 남은 세그먼트도 링크 너머에서 로컬 lstat으로 이어 검증한다.
-      current = nextTarget;
+      // 재귀 검사가 끝난 최종 경로로 커서를 옮겨야 다음 상대 링크(`..`)의 기준 디렉터리가 정확하다.
+      current = assertSafeWindowsPathChain(nextTarget, io, depth + 1);
     }
   }
+  return current;
 }
 
 /**
@@ -522,6 +526,11 @@ async function main() {
 }
 
 function loadPhase() {
+  try {
+    assertSafeWindowsPathChain(STATE_PATH);
+  } catch {
+    deny("⛔ [GATE] workflow-state.json 경로를 안전하게 확인할 수 없어 차단합니다.");
+  }
   if (!fs.existsSync(STATE_PATH)) {
     deny("⛔ [GATE] workflow-state.json 없음. `workflow.mjs start <feature>`부터 시작하세요.");
   }
