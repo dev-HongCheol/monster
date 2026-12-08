@@ -13,24 +13,13 @@ docs/
 ├── development/            # 개발 (정본·절차·세션 기록)
 │   ├── spec/               # 개발 정본 (code-·game-·docs-·ops- 접두사)
 │   ├── workflow/           # phase별 절차 문서 (정본 — pnpm wf가 배달)
+│   ├── templates/          # 공용 리뷰·문서 템플릿 (정본)
 │   ├── sessions/           # 개발 세션/의사결정 기록 (날짜-주제.md)
 │   └── troubleshooting/    # 운영/도구 이슈 + 복구 절차 (에러 발생 시 참조)
-├── decisions/              # Architecture Decision Records (ADR, NNN-title.md)
+├── decisions/              # Architecture Decision Records (ADR, 폐지 예정 — F75)
 ├── qa/                     # QA (테스트 체크리스트, 버그 리포트)
-└── etc/                    # 미정리 초안 문서
+└── etc/                    # 미정리 초안 문서 (참조 금지)
 ```
-
-| 역할 | 참고 폴더 |
-|------|-----------|
-| 개발자 | `docs/development/`, `docs/planning/` |
-| 디자이너 | `docs/design/`, `docs/planning/` |
-| QA | `docs/qa/`, `docs/development/sessions/` |
-
-### 주요 결정 기록 (ADR)
-
-ADR 층은 폐지 예정이다(2026-09-28, 백로그 F75) — **새 ADR을 쓰지 않는다.** 결정은 세션 문서(왜)와 정본의 절 · 이력 줄(지금)에 적는다. 남은 ADR 일곱과 접을 자리는 [`docs/decisions/README.md`](docs/decisions/README.md)가 든다.
-
-> 세션 작업 문서(design doc, plan 등)는 `docs/development/sessions/`에 보관되며 CLAUDE.md에서 별도 관리하지 않는다.
 
 ## Safety Rules
 
@@ -48,48 +37,40 @@ ADR 층은 폐지 예정이다(2026-09-28, 백로그 F75) — **새 ADR을 쓰�
 - 도구·검사 고장 시 우회 말고 멈춰 알린 뒤 확인받는다
 - 현재 작업과 무관한 파일 수정 금지
 - 발견한 무관 이슈 → 즉시 수정하지 말고 언급만 (슬라이스 밖 항목은 백로그로)
-- **이번에 건드리지 않은 코드의 주석은 손대지 않는다** — 한 함수를 고치면서 같은 파일 다른 함수의 주석이 딸려 지워지는 사고를 막는 규칙이다. **바꾼 코드의 주석은 반드시 함께 갱신하고**(`@param` 포함), 지운 코드의 주석은 함께 지운다.
-- **설명 주석·문서는 읽는 사람이 인과를 복원할 수 있게 쓴다** — 원칙 세 가지와 예시는 `docs/development/spec/docs-writing-style.md`가 정본이고, 코드 주석에도 그대로 적용한다. **주석·문서를 쓰기 전에 그쪽을 읽는다.** 같은 설명이 코드·테스트·문서에 복사돼 있으면 **함께 고친다**(한 곳만 고치면 나머지가 낡은 채로 남는다)
+- **작은 PR 유지:** PR 하나에 관심사 하나만 담고, 핵심 변경 파일 5~8개 또는 코드 300~400줄을 넘으면 하위 슬라이스(`a`·`b`)로 분할한다
+- **컨텍스트 35% 전환:** 컨텍스트 사용량이 35%에 닿으면 새 작업을 멈추고 커밋 뒤 새 세션으로 전환한다(`/compact` 지양)
+- **건드리지 않은 코드의 주석은 손대지 않는다** — 바꾼 코드의 주석(`@param` 포함)은 함께 갱신하고, 지운 코드의 주석은 함께 지운다(`docs/development/spec/code-conventions.md` 「주석 기준」)
+- **설명 주석·문서는 독자가 인과를 복원할 수 있게 쓴다** — 원칙과 예시는 `docs/development/spec/docs-writing-style.md`를 따르며, 복사된 설명은 함께 고친다
 
 ### 루프 방지
 같은 파일을 5번 이상 수정해도 진전 없으면 → STOP하고 방향 재확인 요청
 
 ## Knowledge Base
 
-모든 최신 정보는 아래에 있다. `docs/etc/`는 초안 폴더이므로 참조하지 않는다.
+모든 최신 정보는 아래 표에 있다. `docs/etc/`는 초안 폴더이므로 참조하지 않는다.
 
-**정본은 질문 종류마다 다르다.** 문서끼리, 또는 문서와 코드가 어긋나면 **코드가 이긴다** — 구현이 실제로 무엇을 하는지는 코드와 그 JSDoc이 쥐고 있고 QA 문서는 그 거울이다. 검색으로 얻은 발췌도 같은 기준으로 판단한다(지나간 세션 기록이 현재 코드보다 위에 뜰 수 있다 — 유사도는 최신성을 걸러 주지 않는다).
+**정본은 질문 종류마다 다르다.** 문서끼리나 문서·코드가 어긋나면 **코드가 이긴다**(구현은 코드와 JSDoc이 기준, QA 문서는 시점 기록). 검색 발췌도 최신성을 보장하지 않으므로 현재 코드와 정본으로 확인한다.
 
 | 질문 | 정본 |
 |------|------|
-| 구현이 무엇을 하나, 왜 그렇게 짰나 | `game/assets/scripts/**/*.ts` + JSDoc. 좌표계 순서·불변식처럼 화면에 안 드러나는 결정은 해당 순수 함수의 JSDoc이 든다 |
+| 구현이 무엇을 하나, 왜 그렇게 짰나 | `game/assets/scripts/**/*.ts` + JSDoc (좌표계·불변식은 해당 순수 함수 JSDoc) |
 | 이 동작이 맞나 | `tests/logic/*.test.ts` — 실행 가능한 명세 |
 | 코드를 어떻게 쓰나 | `docs/development/spec/code-conventions.md` — **코드 작성 전 항상 읽는다** |
 | 문서를 어떻게 쓰나 | `docs/development/spec/docs-writing-style.md` — **문서 작성 전 항상 읽는다** |
-| 문서끼리 어떻게 참조하나 | `docs/development/spec/docs-references.md` — 층·링크 방향·순환 참조·절 번호·과거 기록 불수정·이력. **문서 작성 전 항상 읽는다** |
+| 문서끼리 어떻게 참조하나 | `docs/development/spec/docs-references.md` — 층·링크·절 번호·과거 기록·이력. **문서 작성 전 항상 읽는다** |
 | 그 밖의 개발 정본 — 용어·판정·빌드·환경·검색 | `docs/development/spec/README.md`가 목록 |
 | 지금 단계에서 뭘 하나 | `docs/development/workflow/<phase>.md` — **절차의 정본.** `pnpm wf` 전이가 배달하고 `pnpm wf steps`로 다시 본다 |
 | 게임을 어떻게 만드나 | `docs/planning/` — 게임 디자인·컨셉·로드맵 |
-| 무엇을 왜 그리나, 몇 px로 뽑나 | `docs/design/spec/README.md`가 목록 — 아트 정본 둘이 방향·규격을 든다 |
+| 무엇을 왜 그리나, 몇 px로 뽑나 | `docs/design/spec/README.md`가 목록 — 아트 정본 둘이 방향·규격을 맡는다 |
 | 다음에 뭘 하나 | `docs/development/backlog.md`(게임) + `backlog-implement.md`(코드) + `backlog-docs.md`(문서) |
 | 그 결정이 어느 슬라이스에서 났나 | `backlog-archive.md`·`backlog-implement-archive.md` — 세션 문서로 가는 실질 인덱스 |
 | 이 에러를 어떻게 고치나 | `docs/development/troubleshooting/` |
 | 그때 왜 그렇게 정했나 | `docs/development/sessions/`, `docs/decisions/` — **시점 기록이지 현재 명세가 아니다** |
 
-- `docs/development/sessions/` — 시스템별 설계 근거는 ADR이 아니라 대개 여기 `*-plan.md`에 있다. "지금 어떻게 되어 있나"는 위 정본에 묻고, 여기는 **왜 그렇게 됐나**를 되짚을 때만 연다. 뒤집힌 내용이 그대로 남아 있어도 정상이며 표시를 달지 않는다(`docs-references.md` §9). 파일명이 날짜로 시작하므로 정본 이력 줄의 날짜로 찾아 들어간다 — 정본은 여기로 링크하지 않는다
-- `docs/decisions/` — ADR. 횡단 규칙·플랫폼·프로세스 결정 위주다. 세션 문서와 같은 **결정 기록**이고 폐지 예정이다(F75) — 기존 ADR을 고치지 않고 새 ADR도 쓰지 않는다. 결정이 뒤집히면 정본 이력 줄에 무엇을 반전시켰는지와 세션 문서의 날짜를 적는다(링크는 걸지 않는다 — `docs-references.md` §2 · §11)
-- `docs/qa/` — 슬라이스별 시점 기록이라 코드와 어긋나면 코드 기준
-- **백로그 3분할** — 슬라이스를 가로지르는 차기 TODO의 정본. `backlog.md`=게임(콘텐츠·밸런스·게임필·UI/UX), `backlog-implement.md`=코드(아키텍처·리팩터·타입·성능), `backlog-docs.md`=문서(정본 구조·문서 규칙·검사 도구·색인). **항목 ID(`F27`·`G1`·`B2`)는 영구하며 파일이 갈려도 따라간다 — 재번호 금지.** 운영 규칙·상태 어휘의 정본은 `backlog.md` 머리말. **슬라이스 시작 조회에는 아카이브를 열지 않는다** — 그때 필요한 것은 열린 항목뿐이다
+- **ADR 층은 폐지 예정이다(F75) — 새 ADR을 쓰지 않는다.** 결정은 세션 문서에 「왜」를, 정본의 해당 절·이력 줄에 「지금」을 적는다(남은 ADR과 접을 자리: [`docs/decisions/README.md`](docs/decisions/README.md)).
+- **규칙·사양을 바꿨으면 해당 정본을 함께 고친다.** 세션·QA에만 남기면 다음 작업에서 시점 기록을 현재 명세로 오독한다(층별 참조·백로그 운영은 `docs-references.md`·`backlog.md` 머리말을 따른다).
 
-**검색 라우팅 (gbrain 설치 시).** 찾을 대상의 **단어를 이미 아는** 검색은 Grep이 빠르고 정확하다. 반대로 **단어를 모르는** 검색(개념·증상·"예전에 왜 이렇게 했더라")은 gbrain 의미 검색을 먼저 쓴다 — 그 경우 Grep은 무관한 문서를 주거나 0건을 낸다. 심볼의 정의·참조 위치는 `code-def`·`code-refs`가 파일과 줄 범위를 바로 준다. **색인은 특정 커밋 기준이라 낡을 수 있다** — 검색 결과는 단서로만 쓰고 최종 판단은 현재 코드로 확인한다. **결과가 비었거나 엉뚱하면 없다고 결론짓기 전에 MCP `sources_status`로 `last_sync_at`·`last_commit`을 본다** — 낡은 색인은 침묵하지 않고 가장 비슷한 것을 그럴듯한 점수로 돌려주므로, 지연을 모르면 조용히 틀린 답을 믿게 된다. CLI는 `serve` 잠금에 막힌다(`spec/ops-gbrain.md` §6.2). 미설치 환경이면 그냥 Grep으로 진행한다.
-
-지식 추가 기준:
-- **이번 슬라이스가 바꾼 명세** → 위 표의 해당 정본을 고친다(없으면 만든다). 세션·ADR에만 적으면 다음 사람이 시점 기록을 명세로 읽는다
-- 주요 기술/설계 결정 → 세션 문서에 「왜」를, 정본의 해당 절과 이력 줄에 「지금」을 적는다(새 ADR은 쓰지 않는다, F75)
-- 개발 세션 기록 → `docs/development/sessions/YYYY-MM-DD-topic.md`
-- 재발하는 운영/도구 이슈 + 복구 절차 → `docs/development/troubleshooting/<topic>.md` (세션 기록 아님 — 에러 발생 시 찾아보는 레퍼런스)
-- 새 기획/디자인 문서 → gstack 스킬로 정리 후 해당 폴더에 저장
-- **슬라이스 밖 차기 TODO** → 성격에 맞는 백로그에 추가한다. 각 슬라이스 `*-review-issues.md`·`*-followups.md`에 흩어 두지 말 것 — 그 출처 문서는 시점 기록으로 **보존**하고, 백로그가 **출처 역링크로 집약**한다. 요약은 1~2문장으로 짧게 쓰고 상세는 출처 링크에 맡긴다. 항목이 한 슬라이스 분량으로 커지면 plan 문서로 승격하고 아카이브 파일에 링크로 남긴다
+**검색 라우팅 (`gbrain` 설치 시):** 단어를 알면 Grep, 개념·증상·과거 이유는 `gbrain` 의미 검색과 `code-def`·`code-refs`를 먼저 쓰되 최종 판단은 현재 코드로 확인한다. 색인 지연 확인(`sources_status`)과 잠금 주의 등 상세 규칙은 [`ops-gbrain.md`](docs/development/spec/ops-gbrain.md) §6.1을 따른다(미설치 시 Grep).
 
 ## Workflow
 
@@ -150,7 +131,7 @@ planning → qa-setup → implementation → verification → user-verification 
 상세 절차는 `pnpm wf`가 phase 문서로 배달한다. 여기 있는 것은 **커맨드 순서**뿐이다.
 
 ```
-1~2 계획       wf start <feature> → 백로그 3종 확인 → /office-hours → /autoplan
+1~2 계획       wf start <feature> → 백로그 3종 확인 → 설계 점검(필요 시 독립 설계 리뷰)
                → sessions/<날짜>-<feature>-plan.md 작성 → 사용자 `계획 승인`
 3~4 QA·테스트  docs/qa/<feature>-test.md + tests/<영역>/<Feature>.test.ts(RED)
                → wf ready-impl (RED 게이트)
@@ -168,31 +149,20 @@ planning → qa-setup → implementation → verification → user-verification 
 
 ### 문서/설계 작업 (코드 없음)
 
-`/office-hours` 또는 `/plan-ceo-review`로 방향을 검토하고, 결과물을 해당 `docs/` 하위 폴더에 저장한다. 주요 결정은 세션 문서와 정본 이력 줄에 기록한다(새 ADR은 쓰지 않는다).
+요구사항과 방향을 검토하고(불확실할 때만 `/office-hours`·`/plan-ceo-review` 선택 호출), 결과물을 해당 `docs/` 하위 폴더에 저장한다. 주요 결정은 세션 문서와 정본 이력 줄에 기록한다.
 
 이 경로는 `wf` phase를 안 거치므로 절차 문서가 배달되지 않는다. PR을 올리기 전 문서 정리는 `docs/development/workflow/user-verification.md` §1을 직접 열어 훑는다.
 
 ## Cocos Creator 구현 규칙
 
-Cocos Creator 관련 코드/문서 작성 전 반드시 Context7로 공식 문서를 먼저 조회한다. 훈련 데이터 기반으로 추측하지 않는다. 조회 방법은 [개발 환경 설정 가이드](docs/development/spec/ops-environment.md)의 Context7 절을 따른다. 확인이 필요한 주제: Canvas 계층 구조, 컴포넌트 생성 방법, SpriteFrame 경로, 좌표계, 레이어 설정, Layout·Widget 동작.
+Cocos Creator 관련 코드·문서 작성 전 반드시 Context7로 공식 문서를 먼저 조회하고 훈련 데이터로 추측하지 않는다(조회 절차: [`ops-environment.md`](docs/development/spec/ops-environment.md) Context7 절). 확인 대상: Canvas 계층 구조, 컴포넌트 생성, SpriteFrame 경로, 좌표계, 레이어 설정, Layout·Widget 동작.
 
 ### 에셋 `.meta` 관리 규칙
 
-Cocos는 `game/assets/` 아래 **모든 파일·디렉터리에 `.meta`(UUID 보관)** 를 만든다. 엔진은 자산을 경로가 아니라 UUID로 참조하고, **씬/프리팹은 참조 대상의 UUID를 저장**한다. `.meta`가 커밋되지 않으면 클론·타 환경에서 UUID가 재생성돼 **씬/프리팹 참조가 깨진다**(공식 매뉴얼: ".meta should be included in version control"). 그래서 `.gitignore`도 `*.meta` 추적을 강제한다.
-
-**핵심 원칙: `.meta`는 Cocos 에디터만 생성한다. AI는 `.meta`를 절대 직접 만들지 않는다.** `.meta`는 Cocos가 자산을 임포트할 때 **동적으로 생성하는 산출물**이라, AI가 포맷만 맞춰 손으로 만들면 최종 Cocos가 생성하는 것과 내용이 달라질 수 있다. **최종 사용 주체인 Cocos가 만든 것이 유일한 진실**이다. 따라서 순수 로직 `.ts`·`resources/*.json`을 포함한 **모든 `.meta`는 사용자가 7단계에서 Cocos로 최종 테스트할 때 생성**되고 **8단계 `PR 승인` 시점에 일괄 커밋**한다. (테스트·빌드는 `.meta`가 없어도 동작 — vitest/tsc는 경로로 import한다.)
-
-| 시점 | `.meta` 처리 |
-|------|--------------|
-| AI 구현 중 (5~6단계) | AI는 신규 `.ts`/`.json`만 만들고 **`.meta`는 만들지 않는다.** |
-| 7단계 진입 Draft PR | **신규 `.meta` 0개.** AI가 만든 것도, 작업 중 생긴 것도 **비포함**한다. |
-| 7단계 사용자 테스트 | 사용자가 Cocos 에디터로 인게임 테스트 → Cocos가 신규 자산의 `.meta`를 모두 생성 |
-| 8단계 `PR 승인` | Cocos가 생성한 **모든 신규 `.meta`를 먼저 커밋·push**한 뒤 `pnpm wf approve-pr` |
-
-**게이트:** 에셋 변경이 있으면 `pnpm wf approve-pr`이 추적되지 않은 `.meta`를 자동 검사해 **누락 시 PR 승인을 차단**한다(머지 후 모든 환경에서 UUID 재생성 → 참조 깨짐 방지). 언제든 `pnpm wf check-meta`로 확인.
+**`.meta`는 Cocos 에디터만 생성하며 AI는 직접 만들거나 수정하지 않는다.** 편집 잠금 훅이 모든 단계에서 AI의 `.meta` 직접 쓰기를 차단하고, `pnpm wf approve-pr`(`check-meta`)이 커밋 누락을 검사한다. 배경·이유·예외·병합 충돌 대응은 [`ops-cocos-assets.md`](docs/development/spec/ops-cocos-assets.md)를 따른다.
 
 ## 도구 스택
 
-**gstack**(제품 워크플로) · **superpowers**(구현 방법론, 코드 작성 시점에 활성화) · **Context7 MCP**(Cocos 공식 문서 조회) 셋을 쓴다. **어느 구간에 무엇을 쓰고 어떻게 까는지, 이름만으로 용도가 안 드러나는 스킬의 매핑은 `docs/development/spec/ops-skill-routing.md`가 정본이다.**
+**gstack**(제품 워크플로 보조) · **superpowers**(구현 방법론 보조) · **Context7 MCP**(Cocos 공식 문서 조회) 셋을 쓰며, `gstack`·`superpowers`는 상시 호출이 아니라 필요할 때 조건부로 선택한다. 스킬 매핑과 조건부 호출 기준은 [`ops-skill-routing.md`](docs/development/spec/ops-skill-routing.md)가 정본이다.
 
-웹 브라우징은 항상 gstack의 `/browse` 사용. `mcp__claude-in-chrome__*` 도구는 사용 금지.
+웹 브라우징은 항상 gstack의 `/browse`(Antigravity에서는 `/gstack-browse`)를 쓴다. `mcp__claude-in-chrome__*` 도구는 사용 금지.
