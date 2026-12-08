@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-08-18
 - **상태:** CONFIRMED
-- **이력:** 2026-08-20 — §1 백로그 층에 `backlog-docs.md`를 더했다(문서 항목 분리) · 2026-08-19 — §3-2 인용 형식을 「기계 있음」에서 「불가」로 옮기고(검사기 폐기) §13의 소급 재고표를 걷었다 · 2026-08-18 — 신설. `CLAUDE.md` 「문서 정리 규칙」에 흩어져 있던 참조 조항 다섯(링크 방향·순환 참조·절 번호·과거 기록 불수정·이력 축약)을 이 문서로 모았다. 옮기면서 기각 이력의 처방을 바꿨다(§11)
+- **이력:** 2026-12-09 — §1 정본 층 위치 표와 §12 기계 검사 표에 공용 리뷰·문서 템플릿 폴더(docs/development/templates/)를 편입했다 · 2026-08-20 — §1 백로그 층에 `backlog-docs.md`를 더했다(문서 항목 분리) · 2026-08-19 — §3-2 인용 형식을 「기계 있음」에서 「불가」로 옮기고(검사기 폐기) §13의 소급 재고표를 걷었다 · 2026-08-18 — 신설. `CLAUDE.md` 「문서 정리 규칙」에 흩어져 있던 참조 조항 다섯(링크 방향·순환 참조·절 번호·과거 기록 불수정·이력 축약)을 이 문서로 모았다. 옮기면서 기각 이력의 처방을 바꿨다(§11)
 
 ---
 
@@ -17,7 +17,7 @@
 
 | 층 | 답하는 질문 | 시간이 지나면 | 어디 |
 |---|---|---|---|
-| **정본** | 지금 무엇인가 | 계속 고친다 | 두 `spec/` · `docs/planning/` · `docs/development/workflow/` · 코드와 JSDoc |
+| **정본** | 지금 무엇인가 | 계속 고친다 | 두 `spec/` · `docs/planning/` · `docs/development/workflow/` · `docs/development/templates/` · 코드와 JSDoc |
 | **결정 기록** | 그때 무엇을 왜 정했나 | 고치지 않는다 | `docs/development/sessions/` · `docs/decisions/` |
 | **백로그** | 다음에 무엇을 하나 | 완료하면 아카이브로 옮긴다 | `backlog.md` · `backlog-implement.md` · `backlog-docs.md` |
 | **QA** | 그 슬라이스에서 무엇을 확인했나 | 고치지 않는다 | `docs/qa/` |
@@ -167,7 +167,7 @@
 
 | 조항 | 기계 | 무엇이 잡나 |
 |---|---|---|
-| §2 정본 → 결정 기록 금지 | 있음 | `DocLinks.test.ts` — 정본 층 네 곳의 `sessions/`·`decisions/` 링크 |
+| §2 정본 → 결정 기록 금지 | 있음 | `DocLinks.test.ts` — 정본 층 다섯 곳의 `sessions/`·`decisions/` 링크 |
 | §5 앵커가 붙은 절 참조 | 있음 | `wf check-links`의 `missing-anchor` |
 | §7 `정본:` 줄 | 있음 | `DocsReferences.test.ts` — 경계 이후 세션 문서의 머리말 |
 | §10 깨진 링크 | 있음 | `wf check-links`의 `missing-file` |
