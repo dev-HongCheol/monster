@@ -2,7 +2,7 @@
 
 - **작성:** 2026-12-08
 - **브랜치:** `feat/hook-block-asset-meta`
-- **상태:** 구현 진행 중
+- **상태:** 완료
 - **정본:** [`spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md) — AI의 `game/assets/**/*.meta` 직접 생성·수정을 편집 잠금 훅이 모든 단계에서 상시 차단하는 규칙과 예외·한계(§5, §1 연결)를 추가한다
 - **닫는 백로그:** [`backlog-implement.md`](../backlog-implement.md) **F161** (`game/assets/` 아래 `.meta`를 AI가 쓰지 못하게 훅으로 막는다)
 - **코드 리뷰어:** `gpt` (`codex exec` — 사용자 선택 확정, `pnpm wf set-reviewer gpt` 기록 완료)
