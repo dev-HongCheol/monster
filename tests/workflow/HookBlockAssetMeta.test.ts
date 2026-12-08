@@ -616,6 +616,55 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expect(() => assertSafeWindowsPathChain(nestedTarget, nestedIo)).toThrow();
     expect(nestedLstat).toContain('C:\\Real\\Deep\\net-link');
     expect(nestedLstat).not.toContain(nestedTarget);
+
+    // 드라이브 문자 없는 볼륨 루트 상대 링크(\Real\net-link)는 process.cwd() 드라이브가 아니라
+    // 링크가 놓인 드라이브(D:) 기준으로 해석해 원격 조회 전에 차단한다.
+    const rootRelLstat: string[] = [];
+    const rootRelIo = {
+      pathApi: path.win32,
+      lstat: ((p: fs.PathLike) => {
+        const s = String(p);
+        rootRelLstat.push(s);
+        const links = new Set(['D:\\Work\\docs\\vol-link', 'D:\\Real\\net-link']);
+        return { isSymbolicLink: () => links.has(s) };
+      }) as unknown as typeof fs.lstatSync,
+      readlink: ((p: fs.PathLike) => {
+        const map: Record<string, string> = {
+          'D:\\Work\\docs\\vol-link': '\\Real\\net-link',
+          'D:\\Real\\net-link': '\\\\example.invalid\\share',
+        };
+        const hit = map[String(p)];
+        if (hit !== undefined) return hit;
+        throw new Error(`unexpected readlink: ${String(p)}`);
+      }) as unknown as typeof fs.readlinkSync,
+    };
+    const rootRelTarget = 'D:\\Work\\docs\\vol-link\\file.md';
+    expect(() => assertSafeWindowsPathChain(rootRelTarget, rootRelIo)).toThrow();
+    expect(rootRelLstat).toContain('D:\\Real\\net-link');
+    expect(rootRelLstat).not.toContain(rootRelTarget);
+
+    // Windows 호스트에서는 두 훅의 loadPhase가 상태 파일 경로 체인 오류(순환 junction)를
+    // existsSync/readFileSync 전에 차단하는지 실제 프로세스로 확인한다.
+    if (process.platform === 'win32') {
+      const repo = makeRepo({ phase: 'implementation', git: false });
+      const claudeDir = path.join(repo, '.claude');
+      fs.rmSync(claudeDir, { recursive: true, force: true });
+      const loopA = path.join(path.dirname(repo), 'state-loop-a');
+      const loopB = path.join(path.dirname(repo), 'state-loop-b');
+      fs.mkdirSync(loopA);
+      fs.symlinkSync(loopA, loopB, 'junction');
+      fs.rmSync(loopA, { recursive: true, force: true });
+      fs.symlinkSync(loopB, loopA, 'junction');
+      fs.symlinkSync(loopA, claudeDir, 'junction');
+
+      const claudeReason = runGateHook(repo, 'game/assets/scripts/Player.ts');
+      const agy = parseAgyGate(
+        runAgyGateHook(repo, { filePath: 'game/assets/scripts/Player.ts' }).stdout,
+      );
+      expect(claudeReason).toContain('workflow-state.json 경로를 안전하게 확인할 수 없어 차단');
+      expect(agy?.decision).toBe('deny');
+      expect(agy?.reason).toBe(claudeReason);
+    }
   });
 
   it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {

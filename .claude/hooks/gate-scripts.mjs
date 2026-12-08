@@ -193,9 +193,9 @@ function resolveSafeWindowsLinkTarget(linkPath, rawTarget, pathApi) {
     throw new Error("링크가 UNC 또는 모호한 Windows 경로를 가리킵니다.");
   }
 
-  return pathApi.isAbsolute(candidate)
-    ? pathApi.resolve(candidate)
-    : pathApi.resolve(pathApi.dirname(linkPath), candidate);
+  // `pathApi.resolve(base, candidate)`는 `E:\...` 타 드라이브 절대 경로, `\...` 동일 드라이브 루트 상대 경로,
+  // `..\...` 상대 경로를 모두 `linkPath`의 드라이브 기준으로 정확히 해석한다.
+  return pathApi.resolve(pathApi.dirname(linkPath), candidate);
 }
 
 /**

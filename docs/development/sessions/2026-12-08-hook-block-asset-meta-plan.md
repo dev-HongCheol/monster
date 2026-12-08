@@ -160,8 +160,8 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 | 파일 | 변경 종류 | 역할 |
 |---|---|---|
-| `.claude/hooks/gate-scripts.mjs` | 수정 | `isAssetMetaPath`·`assetMetaDeniedReason`·`canonicalizePath`·`editDenialReasonForFile` 추가, `editDenialReason`·`main` 연동 (1·2차 리뷰 반영: 끊어진 링크·하드 링크·조상 실경로·조회 오류 fail-closed·Windows UNC/모호 경로·링크+`..` 순차 해석) |
-| `.agents/hooks/gate-scripts-agy.mjs` | 수정 | `editDenialReasonForFile` 공유, 중복 경로 정규화 제거 |
+| `.claude/hooks/gate-scripts.mjs` | 수정 | `isAssetMetaPath`·`assetMetaDeniedReason`·`assertSafeWindowsPathChain`·`canonicalizePath`·`editDenialReasonForFile` 추가, `editDenialReason`·`loadPhase`·`main` 연동 (1~5차 리뷰 반영: 끊어진 링크·하드 링크·조상 실경로·조회 오류 fail-closed·Windows UNC/모호 경로·UNC 링크 체인 사전 차단·POSIX 링크+`..` 순차 해석·빈 경로 fail-closed·`loadPhase` 체인 검사) |
+| `.agents/hooks/gate-scripts-agy.mjs` | 수정 | `editDenialReasonForFile`·`assertSafeWindowsPathChain` 공유, 중복 경로 정규화 제거, 복수 경로 후보 전체 검사·빈 경로 fail-closed·`loadPhase` 체인 검사 반영 |
 | `.claude/lib/codex-patch-gate.mjs` | 수정 | 조상 실경로 + 꼬리 검사 추가 (2차 리뷰 반영) |
 | `tests/workflow/HookBlockAssetMeta.test.ts` | 신규 | F161 RED→GREEN 회귀 테스트 스위트 |
 | `tests/workflow/helpers/WfSandbox.ts` | 수정 | `runGateHook`이 Claude 훅의 `permissionDecision === 'deny'`와 비어 있지 않은 사유를 검증하도록 강화 (1·2차 리뷰 반영) |
