@@ -151,7 +151,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 `game/**` 변경이 없으므로 `qa-setup`에서 `pnpm wf skip-qa "game/** 변경 없음 — 편집 잠금 훅과 정본·워크플로 테스트만 변경"`으로 QA 문서를 생략하고, 아래 수동 확인으로 갈음한다.
 
-- [x] `pnpm wf verify` (biome·타입체크·전체 테스트·링크 검사) 전체 통과 확인 (2026-12-09 — biome 통과, typecheck full 통과, vitest 파일 62개 · 통과 2157 · 실패 0 · 스킵 1)
+- [x] `pnpm wf verify` (biome·타입체크·전체 테스트·링크 검사) 전체 통과 확인 (2026-12-09 — biome 통과, typecheck full 통과, vitest 파일 62개 · 통과 2159 · 실패 0 · 스킵 1)
 - [x] 실제 Antigravity 세션에서 `game/assets/scripts/__probe__.ts.meta` 쓰기 시도 시 훅이 거부 메시지와 함께 차단하는지 1회 확인(파일이 생성되지 않았는지 `git status`로 확인) (2026-12-09 — PreToolUse 훅 차단 및 `git status` 미생성 확인)
 
 ---

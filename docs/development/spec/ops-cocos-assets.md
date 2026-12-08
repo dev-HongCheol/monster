@@ -35,7 +35,9 @@ Cocos는 `game/assets/` 아래의 파일과 폴더마다 같은 이름의 `.meta
 
 ## 5. AI의 직접 쓰기는 무엇이 막나
 
-`.claude/hooks/gate-scripts.mjs`의 `editDenialReason`과 `editDenialReasonForFile`이 `game/assets/` 아래의 모든 `.meta` 파일(파일 메타와 하위 디렉터리 메타 포함)에 대한 AI 파일 편집 시도를 모든 워크플로 단계에서 상시 차단한다. 현재 실제 프로젝트 훅에 연결돼 편집 요청을 차단하는 경로는 Claude Code(`Write`·`Edit`·`MultiEdit`)와 Antigravity(`.agents/hooks/gate-scripts-agy.mjs`) 둘이다. Codex용 패치 판정기(`.claude/lib/codex-patch-gate.mjs`)도 같은 판정 함수와 조상 실경로 검사를 공유하지만, 실제 Codex `apply_patch` 프로젝트 훅 연결은 아직 되어 있지 않아 후속 훅 등록 작업이 완료된 뒤 실제 편집 요청에 적용된다. 경로 비교는 대소문자를 구분하지 않고 논리 경로·최종 실경로·중간 조상 디렉터리 실경로(및 `..`가 섞인 경로의 OS 순차 해석)를 함께 검사하므로 Windows 대소문자 변형이나 심볼릭 링크·junction 별칭(루트 별칭과 안→밖 링크 조합, 링크 뒤 `..` 이동 포함)을 통한 우회도 막히며, 끊어진 심볼릭 링크·하드 링크·조상 조회 오류·Windows 모호 경로(UNC 공유 경로·콜론·끝 점/공백)처럼 실제 대상을 확정할 수 없는 경우와 상태 파일(`.claude/workflow-state.json`)이 없거나 손상된 상황에서도 안전하게 차단된다.
+`.claude/hooks/gate-scripts.mjs`의 `editDenialReason`과 `editDenialReasonForFile`이 `game/assets/` 아래의 모든 `.meta` 파일(파일 메타와 하위 디렉터리 메타 포함)에 대한 AI 파일 편집 시도를 모든 워크플로 단계에서 상시 차단한다. 현재 실제 프로젝트 훅에 연결돼 편집 요청을 차단하는 경로는 Claude Code(`Write`·`Edit`·`MultiEdit`)와 Antigravity(`.agents/hooks/gate-scripts-agy.mjs`) 둘이다. Codex용 패치 판정기(`.claude/lib/codex-patch-gate.mjs`)도 같은 `.meta` 판정 함수와 조상 실경로 검사를 공유하지만, 실제 Codex `apply_patch` 프로젝트 훅 연결은 아직 되어 있지 않아 후속 훅 등록 작업이 완료된 뒤 실제 편집 요청에 적용된다.
+
+공통 경로 판정은 대소문자를 구분하지 않고 논리 경로·최종 실경로·중간 조상 디렉터리 실경로를 함께 검사하므로 Windows 대소문자 변형이나 심볼릭 링크·junction 별칭(루트 별칭과 안→밖 링크 조합 포함)을 통한 우회도 막는다. 대상 경로가 비어 있거나 누락된 요청, 끊어진 심볼릭 링크·하드 링크·조상 조회 오류, Windows 모호 경로(UNC 공유 경로·콜론·끝 점/공백)와 UNC 원격 공유를 가리키는 로컬 링크 목적지처럼 실제 대상을 확정할 수 없는 경우와 상태 파일(`.claude/workflow-state.json`)이 없거나 손상된 상황에서도 안전하게 차단한다. `..` 세그먼트의 해석 순서는 실행 환경과 도구의 실제 파일 열기 규칙을 따른다. Claude Code·Antigravity 편집 훅은 POSIX에서 `path.resolve` 해석과 OS 순차 해석(심볼릭 링크를 먼저 따라간 뒤 `..`로 이동)을 모두 검사하고 Windows에서는 Win32 규칙대로 `..`를 먼저 정리해 검사하며, Codex 패치 판정기는 패치 도구의 동작에 맞춰 `cwd` 기준으로 `..`를 먼저 정리한 뒤 조상·최종 실경로를 검사한다.
 
 이 훅에는 환경변수나 임시 승인 플래그 같은 AI용 우회 통로를 두지 않는다. 정상 워크플로에서는 AI가 파일 편집 도구로 `.meta`를 직접 수정할 일이 없기 때문이다. 예외적으로 `.meta` 파일을 직접 손봐야 하는 상황이 생기면 AI는 작업을 멈추고 사용자에게 알리며, 사용자가 직접 에디터나 텍스트 편집기에서 수정한다.
 

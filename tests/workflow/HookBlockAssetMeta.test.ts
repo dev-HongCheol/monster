@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
+  assertSafeWindowsPathChain,
   editablePhasesFor,
   editDenialReason,
   editDenialReasonForFile,
@@ -413,9 +414,9 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expect(reason).toContain('실제 경로를 확정할 수 없어 차단');
   });
 
-  it('디렉터리 링크 뒤에 ..가 이어지는 경로는 OS 순차 해석으로도 검사해 .meta 우회를 차단한다', () => {
+  it('디렉터리 링크 뒤에 ..가 이어지는 경로는 POSIX에서는 순차 해석으로 차단하고 Windows에서는 Win32 규칙에 맞춰 오탐하지 않는다', () => {
     // 1) POSIX 단위 검증: docs/link-to-scripts → /repo/game/assets/scripts 일 때
-    //    path.resolve는 docs/art.meta로 풀지만 OS 순차 해석은 game/assets/art.meta에 닿는다.
+    //    path.resolve는 docs/art.meta로 풀지만 POSIX 커널 순차 해석은 game/assets/art.meta에 닿는다.
     const posixReason = editDenialReasonForFile(
       '/repo',
       'docs/link-to-scripts/../art.meta',
@@ -437,7 +438,7 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     );
     expectMetaDenialMessage(posixReason, 'game/assets/art.meta');
 
-    // 2) 실제 임시 저장소와 두 훅 프로세스 검증 (링크 + .. 차단, 일반 폴더 + ..는 오탐 없이 허용)
+    // 2) 실제 임시 저장소와 두 훅 프로세스 검증
     const repo = makeRepo({ phase: 'implementation', git: false });
     const scriptsDir = path.join(repo, 'game', 'assets', 'scripts');
     const docsDir = path.join(repo, 'docs');
@@ -449,14 +450,126 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     const viaLinkParent = 'docs/link-to-scripts/../art.meta';
     const claudeReason = runGateHook(repo, viaLinkParent);
     const agy = runAgyGateHook(repo, { filePath: viaLinkParent });
-    const parsed = parseAgyGate(agy.stdout);
-    expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
-    expect(parsed?.decision).toBe('deny');
-    expect(parsed?.reason).toBe(claudeReason);
 
-    // 링크 없는 일반 폴더의 .. 경로(docs/sub/../note.md)는 오탐 없이 허용한다.
+    if (process.platform === 'win32') {
+      // Windows Win32 경로 정규화는 junction/..를 입력 경로 부모(docs/art.meta)로 상쇄한다.
+      expect(claudeReason).toBeNull();
+      expect(agy.status).toBe(0);
+      expect(agy.stdout).toBe('');
+      // 반면 링크 안쪽의 실제 .meta 대상은 두 훅 모두 차단한다.
+      const insideLink = 'docs/link-to-scripts/New.ts.meta';
+      expectMetaDenialMessage(runGateHook(repo, insideLink), 'game/assets/scripts/New.ts.meta');
+      expect(parseAgyGate(runAgyGateHook(repo, { filePath: insideLink }).stdout)?.decision).toBe(
+        'deny',
+      );
+    } else {
+      // POSIX 커널은 심볼릭 링크를 먼저 해석한 뒤 ..로 올라가 game/assets/art.meta를 연다.
+      const parsed = parseAgyGate(agy.stdout);
+      expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
+      expect(parsed?.decision).toBe('deny');
+      expect(parsed?.reason).toBe(claudeReason);
+    }
+
+    // 링크 없는 일반 폴더의 .. 경로(docs/sub/../note.md)는 OS 무관하게 허용한다.
     expect(runGateHook(repo, 'docs/sub/../note.md')).toBeNull();
     expect(runAgyGateHook(repo, { filePath: 'docs/sub/../note.md' }).stdout).toBe('');
+  });
+
+  it('공백만으로 된 경로와 비어 있는 경로도 판정기를 건너뛰지 않고 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+
+    // 1) 두 훅 프로세스에서 빈 경로·누락 경로는 fail-closed 차단한다.
+    expect(runGateHook(repo, '')).toContain('파일 경로를 확인할 수 없어 차단');
+    const emptyAgy = parseAgyGate(runAgyGateHook(repo, { argsOverride: {} }).stdout);
+    expect(emptyAgy?.decision).toBe('deny');
+    expect(emptyAgy?.reason).toContain('파일 경로를 확인할 수 없어 차단');
+
+    // 2) 공백만으로 된 경로(" ")를 버리지 않고 공통 판정기에 넘긴다.
+    //    POSIX에서 " "가 보호 대상 .meta를 가리키는 링크라면 실경로 검사로 차단된다.
+    const posixSpaceReason = editDenialReasonForFile('/repo', ' ', () => 'implementation', {
+      pathApi: path.posix,
+      lstat: (() => ({})) as unknown as typeof fs.lstatSync,
+      realpath: ((p: fs.PathLike) => {
+        if (String(p) === '/repo/ ') return '/repo/game/assets/space.meta';
+        return String(p);
+      }) as unknown as typeof fs.realpathSync.native,
+      stat: (() => ({ isFile: () => true, nlink: 1 })) as unknown as typeof fs.statSync,
+    });
+    expectMetaDenialMessage(posixSpaceReason, 'game/assets/space.meta');
+
+    if (process.platform === 'win32') {
+      // Windows에서는 공백만으로 된 경로가 끝 공백 모호 경로로 즉시 차단된다.
+      const spaceClaude = runGateHook(repo, ' ');
+      const spaceAgy = parseAgyGate(runAgyGateHook(repo, { filePath: ' ' }).stdout);
+      expect(spaceClaude).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(spaceAgy?.decision).toBe('deny');
+      expect(spaceAgy?.reason).toBe(spaceClaude);
+    }
+  });
+
+  it('Windows에서 로컬 링크가 UNC 공유를 가리키면 하위 경로나 realpath 조회 전에 차단한다', () => {
+    for (const uncTarget of ['\\\\example.invalid\\share', '\\\\?\\UNC\\example.invalid\\share']) {
+      const lstatOrder: string[] = [];
+      const realpathCalls: string[] = [];
+      const linkPath = 'C:\\Work\\Monster\\docs\\net-link';
+      const target = 'C:\\Work\\Monster\\docs\\net-link\\file.md';
+
+      const io = {
+        pathApi: path.win32,
+        lstat: ((p: fs.PathLike) => {
+          const s = String(p);
+          lstatOrder.push(s);
+          return { isSymbolicLink: () => s === linkPath };
+        }) as unknown as typeof fs.lstatSync,
+        readlink: ((p: fs.PathLike) => {
+          if (String(p) === linkPath) return uncTarget;
+          throw new Error(`unexpected readlink: ${String(p)}`);
+        }) as unknown as typeof fs.readlinkSync,
+        realpath: ((p: fs.PathLike) => {
+          const s = String(p);
+          realpathCalls.push(s);
+          return s;
+        }) as unknown as typeof fs.realpathSync.native,
+        stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+      };
+
+      // assertSafeWindowsPathChain 단독 검증(Codex canonicalNativePath와 공통)
+      expect(() => assertSafeWindowsPathChain(target, io)).toThrow();
+      expect(lstatOrder).toEqual([
+        'C:\\Work',
+        'C:\\Work\\Monster',
+        'C:\\Work\\Monster\\docs',
+        linkPath,
+      ]);
+      expect(lstatOrder).not.toContain(target);
+      expect(realpathCalls).toEqual([]);
+
+      // editDenialReasonForFile 통합 검증: root는 정상 해석되지만 target의 net-link 하위 조회 전에 차단
+      const fileLstat: string[] = [];
+      const fileRealpath: string[] = [];
+      const reason = editDenialReasonForFile(
+        'C:\\Work\\Monster',
+        'docs\\net-link\\file.md',
+        () => 'implementation',
+        {
+          ...io,
+          lstat: ((p: fs.PathLike) => {
+            const s = String(p);
+            fileLstat.push(s);
+            return { isSymbolicLink: () => s === linkPath };
+          }) as unknown as typeof fs.lstatSync,
+          realpath: ((p: fs.PathLike) => {
+            const s = String(p);
+            fileRealpath.push(s);
+            return s;
+          }) as unknown as typeof fs.realpathSync.native,
+        },
+      );
+      expect(reason).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(fileLstat).not.toContain(target);
+      expect(fileRealpath).not.toContain(linkPath);
+      expect(fileRealpath).not.toContain(target);
+    }
   });
 
   it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {

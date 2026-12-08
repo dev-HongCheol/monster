@@ -2,7 +2,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { editDenialReason } from '../hooks/gate-scripts.mjs';
+import { assertSafeWindowsPathChain, editDenialReason } from '../hooks/gate-scripts.mjs';
 
 const FILE_HEADER = /^\*\*\* (Add|Delete|Update) File: (.+)$/s;
 const PATCH_WHITESPACE = /\p{White_Space}/u;
@@ -123,6 +123,7 @@ function ambiguousWindowsPath(target) {
  * @returns {string}
  */
 function canonicalNativePath(absolute) {
+  assertSafeWindowsPathChain(absolute);
   const missing = [];
   let current = absolute;
   for (;;) {

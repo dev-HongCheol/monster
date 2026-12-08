@@ -51,7 +51,9 @@ function extractTargetPath(payload) {
   if (typeof args !== 'object' || args === null) return null;
   const record = /** @type {Record<string, unknown>} */ (args);
   for (const candidate of [record.Path, record.TargetFile, record.file_path]) {
-    if (typeof candidate === 'string' && candidate.trim() !== '') {
+    // POSIX에서는 공백만으로 된 파일명도 유효하므로 빈 문자열(`""`)만 다음 키로 폴백하고
+    // 비어 있지 않은 문자열은 공백 포함 원문 그대로 공통 판정기에 넘긴다.
+    if (typeof candidate === 'string' && candidate !== '') {
       return candidate;
     }
   }
@@ -128,7 +130,9 @@ async function main() {
   }
 
   const targetPath = extractTargetPath(payload);
-  if (targetPath === null) allow();
+  if (targetPath === null) {
+    deny('⛔ [GATE] 편집 대상 파일 경로를 확인할 수 없어 차단합니다.');
+  }
 
   const root = resolveRoot(payload);
   const reason = editDenialReasonForFile(root, targetPath, () => loadPhase(root));
