@@ -1,57 +1,53 @@
 # verification — AI 검증
 
-통합 검사(biome·타입 검사·전체 테스트)는 `start-verification`에서 통과했다. 이 phase에 남은 것은 `pnpm wf pass review`로 기록하는 코드 리뷰다(`/cso`는 요청 시 선택). `pass review`가 통합 검사를 한 번 더 돌리고, 통과하면 `user-verification`으로 넘어가면서 코드 편집이 잠긴다. 할 검사는 `pnpm wf status`의 적용 판정 표가 보여 준다.
+통합 검사(biome·타입·전체 테스트)는 `start-verification`에서 통과했다. 이 단계의 필수 검사는 `pnpm wf pass review`로 기록하는 코드 리뷰다(`/cso`는 요청 시 선택). `pass review`가 통합 검사를 재실행해 통과하면 `user-verification`으로 넘어가며 코드 편집이 잠긴다. 적용 대상은 `pnpm wf status`에서 확인한다.
 
-**중간에 코드를 고쳤으면 `pnpm wf invalidate`로 판단 검사 기록을 지우고 코드 리뷰를 다시 한다(`/cso`는 요청 시 재실행).** 리뷰에서 나온 수정도 예외가 아니다. 고친 코드가 재검토 없이 머지되는 일을 막기 위해서다. biome이 고친 형식 차이만 있으면 예외다.
+**중간에 코드를 고쳤으면(리뷰 지적 수정 포함) `pnpm wf invalidate`로 판단 검사 기록을 지우고 리뷰를 다시 한다(`/cso`는 요청 시 재실행).** 고친 코드가 재검토 없이 머지되는 일을 막기 위해서다(biome 형식 수정만 있으면 예외).
 
-## GREEN 직후 — QA 문서를 먼저 맞춘다
+## QA 문서 확정 (`check-qa`)
 
-아래 1·2를 하지 않으면 `pass review`를 쳐도 `pass`가 넘기지 않는다.
+유효한 `skip-qa`가 아니면 아래 둘을 마쳐야 `pass review` 전이가 통과한다(`pnpm wf check-qa`로 사전 확인).
 
-1. `docs/qa/<feature>-test.md`의 `## N. 자동 …` 절 항목을 `[ ]`에서 `[x]`로 바꾸고, 절 머리에 통과 근거를 적는다(날짜, 피처 테스트 N/N, 전체 스위트 M/M — 통합 검사의 vitest 줄에서 옮긴다). 자동 검사가 없는 슬라이스는 `스킵 — <사유>`. PR 번호는 적지 않는다(Draft PR은 다음 phase에서 만든다).
-2. 프리팹·씬·에디터 연결 섹션을 **실제 구현된 컴포넌트**(`@property` 이름·노드·부모)에 맞춰 확정하고 `(잠정 …)`·`(가칭 …)` 태그를 `(확정)`으로 바꾼다. 문서와 코드가 어긋나면 코드가 기준이다.
+1. `docs/qa/<feature>-test.md`의 `## N. 자동 …` 절 항목을 `[x]`로 바꾸고 절 머리에 통과 근거를 적는다(날짜, 피처 N/N, 전체 스위트 M/M — 통합 검사 vitest 줄을 옮기며, 자동 검사가 없으면 `스킵 — <사유>`로 적는다). Draft PR은 다음 단계에서 만드므로 PR 번호는 적지 않는다.
+2. 프리팹·씬·에디터 연결을 실제 컴포넌트(`@property`·노드·부모)에 맞춰 확정하고 `(잠정 …)`·`(가칭 …)`를 `(확정)`으로 바꾼다. 문서와 코드가 어긋나면 코드가 기준이다.
 
-태그가 남아 있으면 전이가 막힌다. `pnpm wf check-qa`로 미리 확인할 수 있다. `skip-qa`로 QA 문서를 생략했고 그 생략이 아직 유효하면 이 절은 건너뛴다.
+## 정본 맞춤 (`canon-done` · `canon` · `canon-skip`)
 
-## 그다음 — 정본을 맞춘다
-
-이번 슬라이스가 **"지금 이렇다"를 바꿨다면** 그 내용은 정본에 실려야 한다. 세션 문서와 QA 문서에만 적고 넘어가면 다음 사람이 그 규칙을 찾을 곳이 없어서, 결국 시점 기록을 열어 명세로 읽는다.
-
-물을 것은 하나다. **이 변경 뒤에 누가 "지금 어떻게 되어 있나"를 물으면 어느 문서를 열게 되는가.** 어느 문서인지는 `CLAUDE.md`의 Knowledge Base 표가 질문별로 든다.
+이번 슬라이스가 현재 명세를 바꿨다면 정본에 반영한다(세션·QA에만 남기면 다음 사람이 시점 기록을 명세로 읽는다). 질문별 정본은 `CLAUDE.md` Knowledge Base 표에 있다.
 
 | 상황 | 명령 |
 |---|---|
-| 기존 정본을 고쳤다 | `pnpm wf canon-done <경로...>` |
-| 답할 정본이 없어 새로 만든다 | `pnpm wf canon <분류>-<주제> "<제목>" "<답하는 질문>"` (디자인 정본은 `--design`) |
-| 바꾼 명세가 없다 | `pnpm wf canon-skip "<사유>"` |
+| 기존 정본 수정 | `pnpm wf canon-done <경로...>` |
+| 새 정본 생성 | `pnpm wf canon <분류>-<주제> "<제목>" "<답하는 질문>"` (디자인은 `--design`) |
+| 바꾼 명세 없음 | `pnpm wf canon-skip "<사유>"` |
 
-**코드 동작만 바뀌었으면 JSDoc이 정본이다.** 별도 문서를 만들지 말고 `canon-skip`에 그렇게 적는다. 새로 만들 때 파일명 규칙은 [`../spec/README.md`](../spec/README.md)에, 디자인 정본의 접두사는 [`../../design/spec/README.md`](../../design/spec/README.md)에 있다.
+코드 동작만 바뀌었으면 JSDoc이 정본이므로 별도 문서를 만들지 말고 `canon-skip`에 그렇게 적는다. 새 개발 정본의 파일명 규칙은 [`../spec/README.md`](../spec/README.md)에, 디자인 정본 접두사는 [`../../design/spec/README.md`](../../design/spec/README.md)에 있다.
 
-셋 중 아무것도 선언하지 않으면 전이가 막힌다. `invalidate`와 `start-verification`이 이 선언을 함께 지우므로 **선언은 이 phase에 들어온 뒤에 한다** — 코드가 바뀌면 "명세도 바뀌었나"라는 판단이 낡기 때문이다. 구현 중에 이미 `canon`으로 문서를 만들었다면 문서는 그대로 있으니 `canon-done`으로 다시 기록하면 된다.
+셋 중 하나를 기록하지 않으면 정본 선언 게이트가 전이를 막는다. `invalidate`·`start-verification`이 기록을 지우므로(코드가 바뀌면 명세 판단도 낡는다) 이 단계 진입 뒤에 기록하며, 구현 중 `canon`으로 만든 문서는 `canon-done`으로 다시 기록한다.
 
 ## 커밋
 
-기능 단위로 나눠 순차 커밋한다. husky가 staged 파일에 `biome check --write`를 자동 실행한다. 리뷰·`/cso`보다 커밋을 먼저 해야 대상 커밋이 고정되고, 요청 시 `pass cso`가 다음 점검 기준 커밋을 정확히 적는다. 새 문서를 가리키는 링크는 그 문서를 `git add`한 뒤에야 링크 검사를 통과한다.
+기능 단위로 순차 커밋한다(husky가 스테이징된 파일에 `biome check --write`를 자동 실행한다). 리뷰·`/cso` 전에 커밋해야 대상 커밋이 고정되고 요청 시 `pass cso` 기준 커밋이 정확해진다. 새 문서를 가리키는 링크는 그 문서를 `git add`해야 링크 검사를 통과한다.
 
 ## 선택 — 보안 (`pass cso`, 요청 시만)
 
-Codex에서 보안 도구를 호출하는 방법은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `pnpm wf status`에서 보안 점검 대상 변경이 있고 사용자가 요청하면 `/cso`로 OWASP·STRIDE 점검을 한다. 대상은 개발 장비에서 실행되는 코드·자동화·의존성 파일(`CSO_PATHS`)이다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니고, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 코드를 고친 뒤의 점검은 바뀐 부분만 본다. `status`의 「다음 /cso (요청 시)」 줄에 나온 명령을 쓴다.
+도구별 호출은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `pnpm wf status`에 대상 변경(`CSO_PATHS` — 개발 장비 실행 코드·자동화·의존성)이 있고 사용자가 요청하면 `/cso`로 OWASP·STRIDE 점검을 한다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니며, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 수정 뒤 재점검은 `status`의 「다음 /cso (요청 시)」 명령으로 바뀐 부분만 본다.
 
-이슈가 나오면 `docs/qa/<feature>-security-issues.md`에 기록하고 즉시 고친 뒤 해당 항목에 "수정됨"을 표시하고 `pnpm wf invalidate`를 친다. 재실행할 때 기존 문서는 그대로 두고 신규 이슈만 더한다. 모든 이슈가 "수정됨"이면 `pnpm wf pass cso`.
+이슈는 `docs/qa/<feature>-security-issues.md`에 기록해 즉시 수정하고 "수정됨" 표시 뒤 `pnpm wf invalidate`를 실행한다. 재실행 시 기존 문서를 보존하고 신규 이슈만 추가하며, 모두 "수정됨"이면 `pnpm wf pass cso`를 실행한다.
 
 ## 필수 게이트 — 코드 리뷰 (`pass review`)
 
-구현 대화와 분리된 읽기 전용 리뷰어에 [리뷰 템플릿](../templates/code-reviewer.md)의 변경 요약·계획·BASE(`git merge-base origin/main HEAD`)·HEAD(`git rev-parse HEAD`)를 채워 넘긴다. 도구별 호출·스위칭·자동 폴백은 [스킬 라우팅](../spec/ops-skill-routing.md#독립-코드-리뷰어-스위칭과-자동-폴백)을 따른다.
+구현 대화와 분리된 읽기 전용 리뷰어에 [리뷰 템플릿](../templates/code-reviewer.md)의 변경 요약·계획·BASE(`git merge-base origin/main HEAD`)·HEAD(`git rev-parse HEAD`)를 채워 넘긴다(호출·스위칭·자동 폴백: [스킬 라우팅](../spec/ops-skill-routing.md#독립-코드-리뷰어-스위칭과-자동-폴백)).
 
-검토한 BASE·HEAD, 각 이슈의 심각도·위치·근거를 `docs/qa/<feature>-review-issues.md`에 기록한다. 이슈가 없으면 확인한 범위와 결과를 적는다. 문서가 이미 있으면 덮어쓰지 말고 기존 항목을 보존한 채 하단에 "재리뷰 (커밋 SHA 또는 차수)" 섹션으로 더하며, 이미 "수정됨"인 항목은 그대로 둔다. 상단의 리뷰 커밋만 최신 SHA로 갱신한다.
+검토한 BASE·HEAD와 이슈별 심각도·위치·근거(이슈가 없으면 확인 범위·결과)를 `docs/qa/<feature>-review-issues.md`에 적는다. 기존 문서가 있으면 덮어쓰지 않고 하단에 "재리뷰 (커밋 SHA 또는 차수)" 절을 추가해 "수정됨" 항목을 유지하며 상단 리뷰 커밋만 최신 SHA로 갱신한다.
 
-- **Critical·Important (버그·타입·보안·요구사항·가독성)** — 즉시 고치고 "수정됨"을 표시한다. Minor는 판단해 고치거나 백로그로 남긴다.
-- **게임 정책·설계에 대한 지적** — 문서에 기록만 하고 넘어간다. 수정은 사용자가 요청할 때만 한다.
+- **Critical·Important (버그·타입·보안·요구사항·가독성):** 즉시 고치고 "수정됨"을 표시한다. Minor는 판단해 고치거나 백로그에 남긴다.
+- **게임 정책·설계 지적:** 기록만 하고 사용자 요청 시만 수정한다.
 
-추가 수정이 없으면 `pnpm wf pass review`.
+`pass review` 전에 **최신 변경본의 실행·검사 증거**를 직접 확인하고, 미검증 항목·잔여 위험·되돌리기(롤백) 방법이 있으면 문서와 보고에 남긴다(실행 증거 없이 완료·통과 보고 금지). 추가 수정이 없으면 `pnpm wf pass review`를 실행한다.
 
 ## 마무리
 
-Claude는 `superpowers:verification-before-completion`을 호출한다. Codex는 리뷰한 변경과 최종 검사 결과를 대조한다. `pass`가 돌린 통합 검사가 형식 차이만으로 실패하면 `pnpm wf verify`로 고치고 커밋한 뒤 같은 `pass`를 다시 친다. 타입·린트·테스트로 실패하면 도구가 판단 검사 기록을 지우므로 고친 뒤 위 절차를 다시 돈다.
+`pass`가 실행한 통합 검사가 형식 차이만으로 실패하면 `pnpm wf verify`로 고쳐 커밋한 뒤 같은 `pass`를 다시 실행한다. 타입·린트·테스트 실패 시 판단 검사 기록이 초기화되므로 수정 후 위 절차를 다시 돈다.
 
-게임 코드를 바꾼 슬라이스는 Cocos로 프로젝트를 한 번 연 장비에서 검증한다. `game/temp/`가 없으면 타입 검사 범위가 `logic-only`가 되어 `approve-pr`이 막으므로, Cocos로 연 뒤 `pnpm wf rework` → `pnpm wf start-verification`으로 다시 돈다.
+게임 코드를 바꾼 슬라이스는 Cocos로 프로젝트를 한 번 연 장비에서 검증한다. `game/temp/`가 없으면 타입 검사 범위가 `logic-only`가 되어 `approve-pr`이 막히므로 Cocos로 연 뒤 `pnpm wf rework` → `pnpm wf start-verification`으로 다시 돈다.
