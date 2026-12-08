@@ -263,7 +263,36 @@ describe('findBrokenLinks — 판정', () => {
  * 넓다. `docs/design/` **바로 아래**는 일부러 뺐다 — 그 층은 인덱스가 초안과 진행 중 계획의
  * 자리라고 선언한 곳이라 결정 기록 링크가 허용된다.
  */
-const CANON_SCOPE = /^docs\/(?:(?:development|design)\/spec|planning|development\/workflow)\//;
+const CANON_SCOPE =
+  /^docs\/(?:(?:development|design)\/spec|planning|development\/(?:workflow|templates))\//;
+
+describe('CANON_SCOPE — 정본 층 판정', () => {
+  it('정본 다섯 층(templates/ 포함)은 매칭한다', () => {
+    const canonPaths = [
+      'docs/development/templates/code-reviewer.md',
+      'docs/development/spec/docs-references.md',
+      'docs/design/spec/art-direction.md',
+      'docs/planning/game-design.md',
+      'docs/development/workflow/planning.md',
+    ];
+    for (const p of canonPaths) {
+      expect(CANON_SCOPE.test(p), p).toBe(true);
+    }
+  });
+
+  it('결정 기록·QA·초안·루트 문서는 매칭하지 않는다', () => {
+    const nonCanonPaths = [
+      'docs/development/sessions/2026-12-09-workflow-refactor-6-plan.md',
+      'docs/qa/workflow-refactor-6-review-issues.md',
+      'docs/design/ui-completeness-plan.md',
+      'CLAUDE.md',
+      'docs/development/templates-extra/a.md',
+    ];
+    for (const p of nonCanonPaths) {
+      expect(CANON_SCOPE.test(p), p).toBe(false);
+    }
+  });
+});
 
 describe('레포 전체 회귀망', () => {
   // 한 번만 읽는다. 검사마다 `loadDocs()`를 다시 부르면 그때마다 `git ls-files`와 추적 마크다운
@@ -321,12 +350,13 @@ describe('레포 전체 회귀망', () => {
     //
     // 총 개수 하한이 아니라 **층마다 하나씩**을 재는 이유는, 개수로 재면 문서가 하나
     // 늘고 줄 때마다 하한이 낡아 진짜 회귀와 평범한 증감을 구분하지 못하기 때문이다.
-    // 여기서 잡고 싶은 것은 "몇 개인가"가 아니라 "네 층이 다 들어 있는가"다.
+    // 여기서 잡고 싶은 것은 "몇 개인가"가 아니라 "다섯 층이 다 들어 있는가"다.
     const layers = [
       'docs/design/spec/',
       'docs/development/spec/',
       'docs/planning/',
       'docs/development/workflow/',
+      'docs/development/templates/',
     ];
     const missing = layers.filter((l) => !inScope.some((d) => d.path.startsWith(l)));
     expect(missing).toEqual([]);
