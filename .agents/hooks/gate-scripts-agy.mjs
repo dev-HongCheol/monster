@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
 // Antigravity PreToolUse 편집 잠금 훅.
-// `.claude/hooks/gate-scripts.mjs`의 `editDenialReason`을 직접 공유해 Claude Code와
-// 동일한 단계별 편집 잠금 규칙을 적용한다.
+// `.claude/hooks/gate-scripts.mjs`의 `editDenialReasonForFile`을 직접 공유해 Claude Code와
+// 동일한 단계별 편집 잠금 및 Cocos `.meta` 상시 차단 규칙을 적용한다.
 //
 // 허용 시에는 반드시 빈 stdout + 종료 코드 0으로 종료한다. 빈 JSON(`{}`)은 전면 차단으로
 // 동작하고 `{"decision":"allow"}`는 샌드박스 밖 권한 프롬프트까지 우회하는 위험이 있다.
@@ -10,7 +10,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { editDenialReason } from '../../.claude/hooks/gate-scripts.mjs';
+import { editDenialReasonForFile } from '../../.claude/hooks/gate-scripts.mjs';
 
 /**
  * Antigravity PreToolUse 페이로드에서 저장소 루트를 구한다.
@@ -56,46 +56,6 @@ function extractTargetPath(payload) {
     }
   }
   return null;
-}
-
-/**
- * 존재하는 가장 가까운 상위 디렉터리까지 실경로(`fs.realpathSync.native`)로 정규화한다.
- * macOS `/var` ↔ `/private/var`나 Windows junction으로 워크스페이스와 대상 파일의 경로 표현이
- * 달라져 `path.relative`가 `../`를 내는 잠금 우회를 막기 위해서다.
- *
- * @param {string} absPath
- * @returns {string}
- */
-function canonicalizePath(absPath) {
-  const resolved = path.resolve(absPath);
-  /** @type {string[]} */
-  const tail = [];
-  let current = resolved;
-  while (true) {
-    try {
-      const real = fs.realpathSync.native(current);
-      return tail.length === 0 ? real : path.join(real, ...tail);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return resolved;
-      tail.unshift(path.basename(current));
-      current = parent;
-    }
-  }
-}
-
-/**
- * 절대·상대 경로를 저장소 루트 기준 슬래시 구분 상대 경로로 정규화한다.
- *
- * @param {string} root
- * @param {string} targetPath
- * @returns {string}
- */
-function normalizeRel(root, targetPath) {
-  const realRoot = canonicalizePath(root);
-  const realTarget = canonicalizePath(path.resolve(root, targetPath));
-  const rel = path.relative(realRoot, realTarget);
-  return rel.split(path.sep).join('/');
 }
 
 /**
@@ -171,7 +131,7 @@ async function main() {
   if (targetPath === null) allow();
 
   const root = resolveRoot(payload);
-  const reason = editDenialReason(normalizeRel(root, targetPath), () => loadPhase(root));
+  const reason = editDenialReasonForFile(root, targetPath, () => loadPhase(root));
   if (reason !== null) deny(reason);
   allow();
 }

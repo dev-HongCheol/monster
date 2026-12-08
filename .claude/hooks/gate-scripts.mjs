@@ -2,7 +2,8 @@
 // .claude/hooks/gate-scripts.mjs
 // PreToolUse hook (matcher: "Write|Edit|MultiEdit").
 // 1) workflow-state.json 직접 편집 차단 → 상태 변경은 workflow.mjs CLI로만.
-// 2) 저장소 안의 코드 편집은 phase가 implementation|verification일 때만 허용한다. 코드는 게임 스크립트,
+// 2) game/assets/**/*.meta 직접 편집 상시 차단 → Cocos 에디터만 생성해야 UUID·임포트 정합이 유지된다.
+// 3) 저장소 안의 코드 편집은 phase가 implementation|verification일 때만 허용한다. 코드는 게임 스크립트,
 //    워크플로우 도구와 훅, 테스트, tools/ 스크립트, 그리고 고치면 훅이나 검사를 끌 수 있는 설정 파일이다.
 //    테스트 코드는 RED 테스트를 쓰는 qa-setup에서도 허용한다.
 // 출력은 공식 스키마: hookSpecificOutput.permissionDecision.
@@ -42,8 +43,39 @@ function isCheckConfig(rel) {
 }
 
 /**
+ * Cocos 에셋 메타 파일(`game/assets/` 아래 `.meta`) 여부.
+ * 소문자로 비교해 Windows 대소문자 변형 우회를 막고, `game/assets/` 폴더 경계를 요구해
+ * `game/assets.meta`나 `game/assets-backup/a.meta` 같은 인접 경로 오탐을 피한다.
+ *
+ * @param {string} relPath `/`로 구분한 저장소 기준 상대 경로
+ * @returns {boolean}
+ */
+export function isAssetMetaPath(relPath) {
+  const rel = relPath.toLowerCase();
+  return rel.startsWith("game/assets/") && rel.endsWith(".meta");
+}
+
+/**
+ * `game/assets/` 아래 `.meta` 직접 편집을 막을 때 보여 줄 이유.
+ *
+ * @param {string} rel 막은 파일의 저장소 기준 상대 경로
+ * @returns {string}
+ */
+export function assetMetaDeniedReason(rel) {
+  return (
+    `⛔ [GATE] ${rel} 파일은 직접 만들거나 수정할 수 없습니다. ` +
+    "Cocos 에셋의 `.meta`(UUID·임포트 설정)는 Cocos 에디터만 생성해야 하며, " +
+    "AI가 손으로 쓰면 에디터 생성값과 달라져 씬·프리팹 참조가 깨질 수 있습니다. " +
+    "구현 중에는 에셋 파일만 두고 `.meta`는 만들지 마세요(테스트·타입 검사는 `.meta` 없이 동작합니다). " +
+    "신규 `.meta`는 사용자 검증 단계에서 Cocos 에디터가 생성하며, " +
+    "병합 충돌이나 예외 수정이 필요하면 멈추고 사용자에게 알리세요. " +
+    "(정본: docs/development/spec/ops-cocos-assets.md)"
+  );
+}
+
+/**
  * 저장소 기준 상대 경로의 파일을 고칠 수 있는 phase 목록. 잠그지 않는 파일이면 `null`이다.
- * 상태 파일은 여기서 다루지 않는다 — phase와 상관없이 늘 막는다.
+ * 상태 파일과 `game/assets/` 아래 `.meta`는 여기서 다루지 않는다 — phase와 상관없이 늘 막는다.
  *
  * 소문자로 바꿔서 판정한다. Windows 파일 시스템은 대소문자를 가리지 않아서, `.CLAUDE/Settings.json`처럼
  * 대소문자만 바꾼 경로로 고쳐도 같은 파일이 바뀌기 때문이다.
@@ -77,7 +109,7 @@ export function lockedReason(rel, phase, phases) {
 }
 
 /**
- * 상태 파일의 직접 변경을 막고, 잠긴 파일이면 현재 단계를 확인한다.
+ * 상태 파일과 Cocos 에셋 `.meta`의 직접 변경을 단계와 무관하게 막고, 잠긴 파일이면 현재 단계를 확인한다.
  * @param {string} rel 저장소 기준 상대 경로
  * @param {() => string | undefined} getPhase 잠긴 파일을 판정할 때 현재 단계를 불러온다
  * @returns {string | null}
@@ -89,12 +121,65 @@ export function editDenialReason(rel, getPhase) {
       "`node .claude/workflow.mjs <command>`로 전이하세요."
     );
   }
+  if (isAssetMetaPath(rel)) {
+    return assetMetaDeniedReason(rel);
+  }
 
   const phases = editablePhasesFor(rel);
   if (!phases) return null;
 
   const phase = getPhase();
   return typeof phase === "string" && phases.has(phase) ? null : lockedReason(rel, phase, phases);
+}
+
+/**
+ * 존재하는 가장 가까운 상위 디렉터리까지 실경로(`fs.realpathSync.native`)로 정규화한다.
+ * macOS `/var` ↔ `/private/var`나 Windows junction으로 워크스페이스와 대상 파일의 경로 표현이
+ * 달라져 `path.relative`가 `../`를 내는 잠금 우회를 막기 위해서다.
+ *
+ * @param {string} absPath
+ * @returns {string}
+ */
+export function canonicalizePath(absPath) {
+  const resolved = path.resolve(absPath);
+  /** @type {string[]} */
+  const tail = [];
+  let current = resolved;
+  while (true) {
+    try {
+      const real = fs.realpathSync.native(current);
+      return tail.length === 0 ? real : path.join(real, ...tail);
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return resolved;
+      tail.unshift(path.basename(current));
+      current = parent;
+    }
+  }
+}
+
+/**
+ * 저장소 루트와 대상 파일 경로를 논리 경로·실경로 이중으로 정규화해 편집 차단 사유를 판정한다.
+ * 논리 경로를 먼저 검사해 저장소 안→밖 링크의 우회를 막고, 통과하면 실경로로 다시 검사해
+ * 저장소 밖→안 링크나 junction 별칭을 통한 우회를 차단한다.
+ *
+ * @param {string} root 저장소 루트 경로
+ * @param {string} targetPath 편집 대상 파일 경로(상대·절대 모두 허용)
+ * @param {() => string | undefined} getPhase 잠긴 파일을 판정할 때 현재 단계를 불러온다
+ * @returns {string | null}
+ */
+export function editDenialReasonForFile(root, targetPath, getPhase) {
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(resolvedRoot, targetPath);
+  const logicalRel = path.relative(resolvedRoot, resolvedTarget).split(path.sep).join("/");
+  const logicalReason = editDenialReason(logicalRel, getPhase);
+  if (logicalReason !== null) return logicalReason;
+
+  const realRoot = canonicalizePath(resolvedRoot);
+  const realTarget = canonicalizePath(resolvedTarget);
+  const realRel = path.relative(realRoot, realTarget).split(path.sep).join("/");
+  if (realRel === logicalRel) return null;
+  return editDenialReason(realRel, getPhase);
 }
 
 function allow() {
@@ -123,12 +208,6 @@ function readStdin() {
   });
 }
 
-function norm(p) {
-  // 절대/상대 모두 ROOT 기준 상대경로로 정규화 (구분자 통일)
-  const rel = path.relative(ROOT, path.resolve(ROOT, p));
-  return rel.split(path.sep).join("/");
-}
-
 async function main() {
   const raw = await readStdin();
 
@@ -142,8 +221,8 @@ async function main() {
 
   if (!filePath) allow();
 
-  const reason = editDenialReason(norm(filePath), loadPhase);
-  if (reason) deny(reason);
+  const reason = editDenialReasonForFile(ROOT, filePath, loadPhase);
+  if (reason !== null) deny(reason);
   allow();
 }
 

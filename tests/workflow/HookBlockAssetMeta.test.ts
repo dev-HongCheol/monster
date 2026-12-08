@@ -1,0 +1,408 @@
+/**
+ * F161 — 편집 잠금 훅의 Cocos 에셋 `.meta` 상시 차단 회귀 테스트.
+ *
+ * 계획서 `docs/development/sessions/2026-12-08-hook-block-asset-meta-plan.md` §3~§5 계약을
+ * 순수 판정 함수(`editDenialReason`·`editablePhasesFor`)와 세 편집 경로(Claude Code 훅,
+ * Antigravity 훅, Codex 패치 게이트)에서 검증한다.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { editablePhasesFor, editDenialReason } from '../../.claude/hooks/gate-scripts.mjs';
+import { codexPatchDenialReason } from '../../.claude/lib/codex-patch-gate.mjs';
+import {
+  cleanupSandboxes,
+  createRepoLinkAlias,
+  DELIVERED_PHASES,
+  makeRepo,
+  runAgyGateHook,
+  runGateHook,
+  runLinkedGateHook,
+} from './helpers/WfSandbox';
+
+const ALL_PHASES = [...DELIVERED_PHASES, 'done'];
+const CANON_DOC_PATH = 'docs/development/spec/ops-cocos-assets.md';
+const SANDBOX = { timeout: 30_000 };
+const LINK_TYPE = process.platform === 'win32' ? 'junction' : 'dir';
+
+afterAll(cleanupSandboxes);
+
+/** `gate-scripts-agy.mjs` 출력을 파싱한다. 허용(빈 출력)이면 `null`, 차단이면 JSON 객체를 반환한다. */
+function parseAgyGate(stdout: string): { decision: string; reason?: string } | null {
+  if (stdout === '') return null;
+  return JSON.parse(stdout) as { decision: string; reason?: string };
+}
+
+/** Claude Code 훅 원시 stdout에서 차단 사유를 꺼낸다. 허용(빈 출력)이면 `null`이다. */
+function parseClaudeGate(stdout: string): string | null {
+  const trimmed = stdout.trim();
+  if (trimmed === '') return null;
+  const parsed = JSON.parse(trimmed) as {
+    hookSpecificOutput?: { permissionDecisionReason?: string };
+  };
+  return parsed.hookSpecificOutput?.permissionDecisionReason ?? null;
+}
+
+/** Codex `apply_patch` 명령 문자열을 조립한다. */
+function patch(...lines: string[]): string {
+  return ['*** Begin Patch', ...lines, '*** End Patch'].join('\n');
+}
+
+/** Codex 패치의 파일 수정 블록을 만든다. */
+function update(file: string): string[] {
+  return [`*** Update File: ${file}`, '@@', '-before', '+after'];
+}
+
+/** Codex 패치의 파일 이동 블록을 만든다. */
+function move(source: string, destination: string): string {
+  return patch(
+    `*** Update File: ${source}`,
+    `*** Move to: ${destination}`,
+    '@@',
+    '-before',
+    '+after',
+  );
+}
+
+/** `.meta` 차단 메시지의 필수 4요소(대상 경로·이유·대응 행동·정본 경로)를 확인한다. */
+function expectMetaDenialMessage(reason: string | null, expectedPath: string): void {
+  expect(reason).not.toBeNull();
+  const text = reason ?? '';
+  expect(text).toContain('⛔ [GATE]');
+  expect(text).toContain(expectedPath);
+  expect(text).toContain('Cocos 에디터');
+  expect(text).toContain('UUID');
+  expect(text).toContain('참조가 깨질 수 있습니다');
+  expect(text).toContain('만들지 마세요');
+  expect(text).toContain('병합 충돌');
+  expect(text).toContain('사용자에게 알리세요');
+  expect(text).toContain(CANON_DOC_PATH);
+}
+
+// ---------------------------------------------------------------------------
+// 1~3. 순수 판정 함수 — editDenialReason · editablePhasesFor · 거부 메시지 4요소
+// ---------------------------------------------------------------------------
+
+describe('editDenialReason — game/assets/**/*.meta 상시 차단', () => {
+  it.each([
+    'game/assets/scripts/logic/Foo.ts.meta',
+    'game/assets/art/hero.png.meta',
+    'game/assets/scenes/main.scene.meta',
+    'game/assets/resources/data/enemies.json.meta',
+    'game/assets/art.meta',
+    'game/assets/art/player.meta',
+    'game/assets/.meta',
+    'GAME/ASSETS/Scripts/Foo.ts.META',
+    'Game/Assets/Art.Meta',
+  ])('%s 경로는 getPhase를 부르지 않고 즉시 차단한다', (relPath) => {
+    const getPhase = vi.fn(() => 'implementation');
+    const reason = editDenialReason(relPath, getPhase);
+
+    expectMetaDenialMessage(reason, relPath);
+    expect(getPhase).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'game/assets.meta',
+    'game/assets-backup/a.png.meta',
+    'docs/sample.meta',
+    'tests/workflow/fixtures/sample.meta',
+    '../other/game/assets/a.png.meta',
+    'game/assets/resources/i18n/ko.json',
+    'game/assets/resources/sample.meta.json',
+  ])('비대상 경로 %s는 .meta 차단에 걸리지 않고 통과한다', (relPath) => {
+    const getPhase = vi.fn(() => 'planning');
+    expect(editDenialReason(relPath, getPhase)).toBeNull();
+    expect(getPhase).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'game/assets/scripts/Player.ts',
+    'game/assets/scripts/meta.ts',
+  ])('game/assets/ 아래 비-.meta 코드 파일 %s는 기존 단계 규칙만 적용한다', (relPath) => {
+    expect(editDenialReason(relPath, () => 'implementation')).toBeNull();
+    const planningReason = editDenialReason(relPath, () => 'planning');
+    expect(planningReason).toContain('현재 phase="planning"');
+    expect(planningReason).not.toContain(CANON_DOC_PATH);
+  });
+
+  it('editablePhasesFor는 .meta 파일에 대해 기존 계약(null)을 유지한다', () => {
+    expect(editablePhasesFor('game/assets/scripts/logic/Foo.ts.meta')).toBeNull();
+    expect(editablePhasesFor('game/assets/art.meta')).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 4. Claude Code 훅 · Antigravity 훅 프로세스 검증
+// ---------------------------------------------------------------------------
+
+describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', SANDBOX, () => {
+  it.each(
+    ALL_PHASES,
+  )('phase=%s에서 파일·디렉터리 .meta를 두 훅 모두 동일한 사유로 차단한다', (phase) => {
+    const repo = makeRepo({ phase, git: false });
+    for (const relPath of ['game/assets/scripts/logic/Foo.ts.meta', 'game/assets/art.meta']) {
+      const claudeReason = runGateHook(repo, relPath);
+      const agy = runAgyGateHook(repo, { filePath: relPath });
+
+      expect(agy.status, `${phase} / ${relPath}`).toBe(0);
+      expectMetaDenialMessage(claudeReason, relPath);
+      const parsed = parseAgyGate(agy.stdout);
+      expect(parsed?.decision, `${phase} / ${relPath}`).toBe('deny');
+      expect(parsed?.reason, `${phase} / ${relPath}`).toBe(claudeReason);
+    }
+  });
+
+  it.each([
+    'Write',
+    'Edit',
+    'MultiEdit',
+  ] as const)('Claude Code %s 도구 모두 .meta 편집을 차단한다', (tool) => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const stdout = runLinkedGateHook(repo, 'direct', tool, 'game/assets/scripts/Foo.ts.meta');
+    expectMetaDenialMessage(parseClaudeGate(stdout), 'game/assets/scripts/Foo.ts.meta');
+  });
+
+  it.each([
+    { toolName: 'write_file' as const, pathKey: 'Path' as const },
+    { toolName: 'edit_file' as const, pathKey: 'Path' as const },
+    { toolName: 'write_to_file' as const, pathKey: 'TargetFile' as const },
+    { toolName: 'replace_file_content' as const, pathKey: 'TargetFile' as const },
+    { toolName: 'multi_replace_file_content' as const, pathKey: 'file_path' as const },
+  ])('Antigravity $toolName($pathKey) 도구도 .meta 편집을 차단한다', ({ toolName, pathKey }) => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const res = runAgyGateHook(repo, {
+      toolName,
+      pathKey,
+      filePath: 'game/assets/scripts/Foo.ts.meta',
+    });
+
+    expect(res.status).toBe(0);
+    const parsed = parseAgyGate(res.stdout);
+    expect(parsed?.decision).toBe('deny');
+    expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+  });
+
+  it('절대 경로·.. 경로·대소문자 변형·플랫폼 구분자를 두 훅 모두 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const cases: Array<{ input: string; expectedRel: string }> = [
+      {
+        input: path.join(repo, 'game', 'assets', 'scripts', 'Foo.ts.meta'),
+        expectedRel: 'game/assets/scripts/Foo.ts.meta',
+      },
+      {
+        input: 'game/assets/scripts/../art.meta',
+        expectedRel: 'game/assets/art.meta',
+      },
+      {
+        input: 'GAME/ASSETS/Scripts/Foo.ts.META',
+        expectedRel: 'GAME/ASSETS/Scripts/Foo.ts.META',
+      },
+      {
+        input: path.join('game', 'assets', 'scripts', 'Foo.ts.meta'),
+        expectedRel: 'game/assets/scripts/Foo.ts.meta',
+      },
+    ];
+    if (process.platform === 'win32') {
+      cases.push({
+        input: 'game\\assets\\scripts\\Foo.ts.meta',
+        expectedRel: 'game/assets/scripts/Foo.ts.meta',
+      });
+    }
+
+    for (const tc of cases) {
+      const claudeReason = runGateHook(repo, tc.input);
+      const agy = runAgyGateHook(repo, { filePath: tc.input });
+      const parsed = parseAgyGate(agy.stdout);
+
+      expectMetaDenialMessage(claudeReason, tc.expectedRel);
+      expect(parsed?.decision, tc.input).toBe('deny');
+      expect(parsed?.reason, tc.input).toBe(claudeReason);
+    }
+  });
+
+  it('심볼릭 링크·junction 우회(밖→안, 안→안, 안→밖)를 두 훅 모두 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const alias = createRepoLinkAlias(repo);
+    const assetsDir = path.join(repo, 'game', 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+
+    // 저장소 안 docs/link-to-assets → game/assets 링크
+    const docsDir = path.join(repo, 'docs');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.symlinkSync(assetsDir, path.join(docsDir, 'link-to-assets'), LINK_TYPE);
+
+    // 저장소 안 game/assets/link-outside → 저장소 밖 폴더 링크 (안→밖)
+    const outsideDir = path.join(path.dirname(repo), 'outside-assets');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(assetsDir, 'link-outside'), LINK_TYPE);
+
+    const cases: Array<{ label: string; target: string; expectedRel: string }> = [
+      {
+        label: '저장소 밖 alias → game/assets',
+        target: path.join(alias, 'game', 'assets', 'scripts', 'New.ts.meta'),
+        expectedRel: 'game/assets/scripts/New.ts.meta',
+      },
+      {
+        label: '저장소 안 docs/link-to-assets → game/assets',
+        target: 'docs/link-to-assets/New.ts.meta',
+        expectedRel: 'game/assets/New.ts.meta',
+      },
+      {
+        label: '저장소 안 game/assets/link-outside → 저장소 밖 (논리 경로 차단)',
+        target: 'game/assets/link-outside/a.meta',
+        expectedRel: 'game/assets/link-outside/a.meta',
+      },
+    ];
+
+    for (const tc of cases) {
+      const claudeReason = runGateHook(repo, tc.target);
+      const agy = runAgyGateHook(repo, {
+        filePath: tc.target,
+        workspacePaths: [repo],
+        clearClaudeProjectDir: true,
+      });
+      const parsed = parseAgyGate(agy.stdout);
+
+      expect(agy.status, tc.label).toBe(0);
+      expectMetaDenialMessage(claudeReason, tc.expectedRel);
+      expect(parsed?.decision, tc.label).toBe('deny');
+      expect(parsed?.reason, tc.label).toBe(claudeReason);
+    }
+  });
+
+  it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const statePath = path.join(repo, '.claude', 'workflow-state.json');
+    const target = 'game/assets/scripts/a.ts.meta';
+
+    fs.writeFileSync(statePath, '{broken');
+    const brokenClaude = runGateHook(repo, target);
+    const brokenAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
+    expectMetaDenialMessage(brokenClaude, target);
+    expect(brokenAgy?.decision).toBe('deny');
+    expect(brokenAgy?.reason).toBe(brokenClaude);
+
+    fs.rmSync(statePath);
+    const missingClaude = runGateHook(repo, target);
+    const missingAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
+    expectMetaDenialMessage(missingClaude, target);
+    expect(missingAgy?.decision).toBe('deny');
+    expect(missingAgy?.reason).toBe(missingClaude);
+  });
+
+  it('비대상 .meta와 game/assets 아래 비코드 파일은 두 훅 모두 허용한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const outsideTarget = path.join(path.dirname(repo), 'other-repo', 'game', 'assets', 'a.meta');
+    const allowedPaths = [
+      'game/assets.meta',
+      'game/assets-backup/a.png.meta',
+      'docs/sample.meta',
+      outsideTarget,
+      'game/assets/resources/i18n/ko.json',
+      'game/assets/resources/sample.meta.json',
+    ];
+
+    for (const target of allowedPaths) {
+      expect(runGateHook(repo, target), `Claude allow: ${target}`).toBeNull();
+      const agy = runAgyGateHook(repo, { filePath: target });
+      expect(agy.status, `Agy exit: ${target}`).toBe(0);
+      expect(agy.stdout, `Agy allow: ${target}`).toBe('');
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. Codex 패치 게이트(codexPatchDenialReason) 회귀 검증
+// ---------------------------------------------------------------------------
+
+describe('Codex 패치 게이트 — .meta 상시 차단', SANDBOX, () => {
+  const posixRoot = '/Users/dev/Monster Project';
+  const identity = (absolute: string) => absolute;
+
+  function checkPosix(command: string, phase = 'implementation') {
+    return codexPatchDenialReason(command, {
+      root: posixRoot,
+      cwd: posixRoot,
+      phase,
+      pathApi: path.posix,
+      canonicalize: identity,
+    });
+  }
+
+  it.each(ALL_PHASES)('phase=%s에서 .meta Add·Update·Delete를 모두 차단한다', (phase) => {
+    const target = 'game/assets/scripts/Foo.ts.meta';
+    const commands = [
+      patch(`*** Add File: ${target}`, '+{}'),
+      patch(...update(target)),
+      patch(`*** Delete File: ${target}`),
+    ];
+    for (const cmd of commands) {
+      expectMetaDenialMessage(checkPosix(cmd, phase), target);
+    }
+  });
+
+  it('Move to(원본·목적지)와 정상 문서 혼합 패치를 모두 차단한다', () => {
+    expectMetaDenialMessage(
+      checkPosix(move('docs/note.md', 'game/assets/a.meta')),
+      'game/assets/a.meta',
+    );
+    expectMetaDenialMessage(
+      checkPosix(move('game/assets/a.meta', 'docs/a.meta')),
+      'game/assets/a.meta',
+    );
+    const mixed = patch(...update('docs/note.md'), ...update('game/assets/art/hero.png.meta'));
+    expectMetaDenialMessage(checkPosix(mixed), 'game/assets/art/hero.png.meta');
+  });
+
+  it('Windows 대소문자·CRLF 경로에서 .meta를 차단한다', () => {
+    const command = patch(...update('GAME\\ASSETS\\Art.Meta')).replace(/\n/g, '\r\n');
+    const reason = codexPatchDenialReason(command, {
+      root: 'C:\\Work\\Monster Project',
+      cwd: 'C:\\Work\\Monster Project',
+      phase: 'implementation',
+      pathApi: path.win32,
+      canonicalize: identity,
+    });
+    expectMetaDenialMessage(reason, 'GAME/ASSETS/Art.Meta');
+  });
+
+  it('실제 심볼릭 링크·junction 경로의 .meta 패치를 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const alias = createRepoLinkAlias(repo);
+    const assetsDir = path.join(repo, 'game', 'assets');
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const outsideDir = path.join(path.dirname(repo), 'codex-outside');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    fs.symlinkSync(outsideDir, path.join(assetsDir, 'link-outside'), LINK_TYPE);
+
+    const viaAlias = patch(
+      `*** Add File: ${path.join(alias, 'game', 'assets', 'scripts', 'New.ts.meta')}`,
+      '+{}',
+    );
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaAlias, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/scripts/New.ts.meta',
+    );
+
+    const viaOutsideLink = patch('*** Add File: game/assets/link-outside/a.meta', '+{}');
+    expectMetaDenialMessage(
+      codexPatchDenialReason(viaOutsideLink, { root: repo, cwd: repo, phase: 'implementation' }),
+      'game/assets/link-outside/a.meta',
+    );
+  });
+
+  it('비대상 .meta와 game/assets 아래 비코드 파일 패치는 허용한다', () => {
+    const allowed = patch(
+      '*** Add File: docs/sample.meta',
+      '+{}',
+      '*** Add File: game/assets.meta',
+      '+{}',
+      '*** Add File: game/assets-backup/a.meta',
+      '+{}',
+      ...update('game/assets/resources/i18n/ko.json'),
+    );
+    expect(checkPosix(allowed, 'planning')).toBeNull();
+  });
+});
