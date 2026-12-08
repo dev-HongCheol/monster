@@ -1,15 +1,19 @@
 /**
- * F161 — 편집 잠금 훅의 Cocos 에셋 `.meta` 상시 차단 회귀 테스트.
+ * 편집 잠금 훅의 Cocos 에셋 `.meta` 상시 차단 회귀 테스트.
  *
- * 계획서 `docs/development/sessions/2026-12-08-hook-block-asset-meta-plan.md` §3~§5 계약을
- * 순수 판정 함수(`editDenialReason`·`editablePhasesFor`)와 세 편집 경로(Claude Code 훅,
- * Antigravity 훅, Codex 패치 게이트)에서 검증한다.
+ * 정본 `docs/development/spec/ops-cocos-assets.md` §5 규칙을 순수 판정 함수
+ * (`editDenialReason`·`editDenialReasonForFile`·`editablePhasesFor`)와
+ * 세 편집 경로(Claude Code 훅, Antigravity 훅, Codex 패치 게이트)에서 검증한다.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { editablePhasesFor, editDenialReason } from '../../.claude/hooks/gate-scripts.mjs';
+import {
+  editablePhasesFor,
+  editDenialReason,
+  editDenialReasonForFile,
+} from '../../.claude/hooks/gate-scripts.mjs';
 import { codexPatchDenialReason } from '../../.claude/lib/codex-patch-gate.mjs';
 import {
   cleanupSandboxes,
@@ -34,14 +38,17 @@ function parseAgyGate(stdout: string): { decision: string; reason?: string } | n
   return JSON.parse(stdout) as { decision: string; reason?: string };
 }
 
-/** Claude Code 훅 원시 stdout에서 차단 사유를 꺼낸다. 허용(빈 출력)이면 `null`이다. */
-function parseClaudeGate(stdout: string): string | null {
+/** Claude Code 훅 원시 stdout을 파싱한다. 허용(빈 출력)이면 `null`, 차단이면 결정값과 사유를 반환한다. */
+function parseClaudeGate(stdout: string): { decision?: string; reason: string | null } | null {
   const trimmed = stdout.trim();
   if (trimmed === '') return null;
   const parsed = JSON.parse(trimmed) as {
-    hookSpecificOutput?: { permissionDecisionReason?: string };
+    hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string };
   };
-  return parsed.hookSpecificOutput?.permissionDecisionReason ?? null;
+  return {
+    decision: parsed.hookSpecificOutput?.permissionDecision,
+    reason: parsed.hookSpecificOutput?.permissionDecisionReason ?? null,
+  };
 }
 
 /** Codex `apply_patch` 명령 문자열을 조립한다. */
@@ -158,10 +165,12 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     'Write',
     'Edit',
     'MultiEdit',
-  ] as const)('Claude Code %s 도구 모두 .meta 편집을 차단한다', (tool) => {
+  ] as const)('Claude Code %s 도구 모두 .meta 편집을 deny 결정과 함께 차단한다', (tool) => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const stdout = runLinkedGateHook(repo, 'direct', tool, 'game/assets/scripts/Foo.ts.meta');
-    expectMetaDenialMessage(parseClaudeGate(stdout), 'game/assets/scripts/Foo.ts.meta');
+    const parsed = parseClaudeGate(stdout);
+    expect(parsed?.decision).toBe('deny');
+    expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
   });
 
   it.each([
@@ -254,6 +263,16 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
         target: 'game/assets/link-outside/a.meta',
         expectedRel: 'game/assets/link-outside/a.meta',
       },
+      {
+        label: '루트 별칭 + 저장소 안→밖 링크 조합 (조상 실경로 차단)',
+        target: path.join(alias, 'game', 'assets', 'link-outside', 'a.meta'),
+        expectedRel: 'game/assets/link-outside/a.meta',
+      },
+      {
+        label: '저장소 안 링크 + 저장소 안→밖 링크 다중 조합 (조상 실경로 차단)',
+        target: 'docs/link-to-assets/link-outside/a.meta',
+        expectedRel: 'game/assets/link-outside/a.meta',
+      },
     ];
 
     for (const tc of cases) {
@@ -269,6 +288,107 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
       expectMetaDenialMessage(claudeReason, tc.expectedRel);
       expect(parsed?.decision, tc.label).toBe('deny');
       expect(parsed?.reason, tc.label).toBe(claudeReason);
+    }
+
+    // 반대 방향: workspacePaths가 루트 별칭이고 대상이 실경로 아래 안→밖 링크인 조합도 차단한다.
+    const reverseTarget = path.join(repo, 'game', 'assets', 'link-outside', 'b.meta');
+    const reverseAgy = runAgyGateHook(repo, {
+      filePath: reverseTarget,
+      workspacePaths: [alias],
+      clearClaudeProjectDir: true,
+    });
+    const reverseParsed = parseAgyGate(reverseAgy.stdout);
+    expect(reverseAgy.status).toBe(0);
+    expect(reverseParsed?.decision).toBe('deny');
+    expectMetaDenialMessage(reverseParsed?.reason ?? null, 'game/assets/link-outside/b.meta');
+  });
+
+  it('끊어진 심볼릭 링크·junction과 기존 .meta의 하드 링크를 두 훅 모두 fail-closed로 차단한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const docsDir = path.join(repo, 'docs');
+    const assetsDir = path.join(repo, 'game', 'assets');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.mkdirSync(assetsDir, { recursive: true });
+
+    // 끊어진 디렉터리 링크(대상 폴더 생성 → 링크 생성 → 대상 삭제)
+    const deletedDir = path.join(assetsDir, 'deleted-dir');
+    fs.mkdirSync(deletedDir);
+    fs.symlinkSync(deletedDir, path.join(docsDir, 'dangling-dir'), LINK_TYPE);
+    fs.rmSync(deletedDir, { recursive: true, force: true });
+
+    // 기존 .meta 파일을 보호 범위 밖 이름으로 가리키는 하드 링크
+    const existingMeta = path.join(assetsDir, 'existing.ts.meta');
+    fs.writeFileSync(existingMeta, '{"ver":"1.0.0"}\n');
+    fs.linkSync(existingMeta, path.join(docsDir, 'meta-hardlink.md'));
+
+    for (const target of ['docs/dangling-dir/new.ts.meta', 'docs/meta-hardlink.md']) {
+      const claudeReason = runGateHook(repo, target);
+      const agy = runAgyGateHook(repo, { filePath: target });
+      const parsed = parseAgyGate(agy.stdout);
+
+      expect(claudeReason, `Claude deny: ${target}`).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(agy.status, `Agy exit: ${target}`).toBe(0);
+      expect(parsed?.decision, `Agy deny: ${target}`).toBe('deny');
+      expect(parsed?.reason, `Agy reason: ${target}`).toBe(claudeReason);
+    }
+  });
+
+  it('끊어진 파일 심볼릭 링크와 Windows UNC·모호 경로는 파일시스템 조회 없이 또는 즉시 차단한다', () => {
+    // 끊어진 파일 심볼릭 링크: lstat은 성공(항목 존재)하지만 realpath가 ENOENT를 던지는 경우
+    const posixRoot = '/repo';
+    const enoent = Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    const danglingReason = editDenialReasonForFile(
+      posixRoot,
+      'docs/dangling-file.md',
+      () => 'implementation',
+      {
+        pathApi: path.posix,
+        lstat: (() => ({})) as unknown as typeof fs.lstatSync,
+        realpath: ((p: fs.PathLike) => {
+          if (String(p) === '/repo/docs/dangling-file.md') throw enoent;
+          return String(p);
+        }) as unknown as typeof fs.realpathSync.native,
+        stat: (() => ({ isFile: () => false, nlink: 1 })) as unknown as typeof fs.statSync,
+      },
+    );
+    expect(danglingReason).toContain('실제 경로를 확정할 수 없어 차단');
+
+    // Windows UNC 공유 경로·NTFS ADS·끝 점/공백·드라이브 상대 경로는 파일시스템 조회 전에 거절한다.
+    const probed: string[] = [];
+    const probe = ((p: fs.PathLike) => {
+      probed.push(String(p));
+      return String(p);
+    }) as unknown as typeof fs.realpathSync.native;
+    const winRoot = 'C:\\Work\\Monster';
+    const ambiguousTargets = [
+      '//example.invalid/share/notes.md',
+      '\\\\example.invalid\\share\\notes.md',
+      'game\\assets\\a.meta:stream',
+      'game\\assets\\a.meta.',
+      'game\\assets\\a.meta ',
+      'C:relative.meta',
+    ];
+    for (const target of ambiguousTargets) {
+      const reason = editDenialReasonForFile(winRoot, target, () => 'implementation', {
+        pathApi: path.win32,
+        lstat: probe as unknown as typeof fs.lstatSync,
+        realpath: probe,
+        stat: probe as unknown as typeof fs.statSync,
+      });
+      expect(reason, target).toContain('실제 경로를 확정할 수 없어 차단');
+    }
+    expect(probed).toEqual([]);
+
+    // Windows 호스트에서는 실제 두 훅 프로세스에서도 UNC 경로를 즉시 차단한다.
+    if (process.platform === 'win32') {
+      const repo = makeRepo({ phase: 'implementation', git: false });
+      const unc = '//example.invalid/share/notes.md';
+      const claudeReason = runGateHook(repo, unc);
+      const agy = runAgyGateHook(repo, { filePath: unc });
+      const parsed = parseAgyGate(agy.stdout);
+      expect(claudeReason).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(parsed?.decision).toBe('deny');
+      expect(parsed?.reason).toBe(claudeReason);
     }
   });
 

@@ -132,54 +132,158 @@ export function editDenialReason(rel, getPhase) {
   return typeof phase === "string" && phases.has(phase) ? null : lockedReason(rel, phase, phases);
 }
 
+const PATH_UNRESOLVED_REASON =
+  "⛔ [GATE] 대상 파일의 실제 경로를 확정할 수 없어 차단합니다. " +
+  "끊어진 심볼릭 링크·하드 링크·모호한 Windows 경로(UNC·콜론·끝 점/공백)는 편집 잠금 판정이 불가능합니다. " +
+  "작업을 멈추고 사용자에게 알리세요.";
+
 /**
- * 존재하는 가장 가까운 상위 디렉터리까지 실경로(`fs.realpathSync.native`)로 정규화한다.
+ * Windows에서 파일 조회 전에 거절해야 할 모호한 경로 표기인지 판정한다.
+ * UNC 공유 경로(`\\host\share`, `//host/share`)는 편집 승인 전에 원격 네트워크 조회를 일으킬 수 있고,
+ * 드라이브 뒤 콜론(NTFS 대체 데이터 스트림·드라이브 상대 경로)이나 끝 점·공백 세그먼트는
+ * Windows 파일 시스템이 다른 이름으로 해석해 편집 잠금을 우회할 수 있다.
+ *
+ * @param {string} target 검사할 경로 문자열
+ * @returns {boolean}
+ */
+function isAmbiguousWindowsPath(target) {
+  const withoutDrive = target.replace(/^[a-z]:[\\/]/i, "");
+  return (
+    withoutDrive.includes(":") ||
+    /^[\\/]{2}/.test(target) ||
+    withoutDrive.split(/[\\/]/).some((part) => part !== "." && part !== ".." && /[. ]$/.test(part))
+  );
+}
+
+/**
+ * 존재하는 가장 가까운 상위 경로까지 실경로(`fs.realpathSync.native`)로 정규화한다.
  * macOS `/var` ↔ `/private/var`나 Windows junction으로 워크스페이스와 대상 파일의 경로 표현이
  * 달라져 `path.relative`가 `../`를 내는 잠금 우회를 막기 위해서다.
  *
+ * 경로 항목 자체가 없을 때(`ENOENT`)만 부모로 올라간다. 끊어진 심볼릭 링크·순환 링크처럼 항목은
+ * 존재하지만 실경로 해석에 실패하거나, 일반 파일에 하드 링크(`nlink > 1`)가 있으면 대상을 확정할 수
+ * 없으므로 예외를 던져 호출부가 안전 실패(fail-closed)로 차단하게 한다.
+ *
  * @param {string} absPath
+ * @param {{ pathApi?: typeof path, lstat?: typeof fs.lstatSync, realpath?: typeof fs.realpathSync.native, stat?: typeof fs.statSync }} [io]
  * @returns {string}
  */
-export function canonicalizePath(absPath) {
-  const resolved = path.resolve(absPath);
+export function canonicalizePath(absPath, io = {}) {
+  const pathApi = io.pathApi ?? path;
+  const lstat = io.lstat ?? fs.lstatSync;
+  const realpath = io.realpath ?? fs.realpathSync.native;
+  const stat = io.stat ?? fs.statSync;
+
+  const resolved = pathApi.resolve(absPath);
   /** @type {string[]} */
   const tail = [];
   let current = resolved;
   while (true) {
     try {
-      const real = fs.realpathSync.native(current);
-      return tail.length === 0 ? real : path.join(real, ...tail);
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return resolved;
-      tail.unshift(path.basename(current));
+      lstat(current);
+    } catch (error) {
+      const parent = pathApi.dirname(current);
+      if (/** @type {NodeJS.ErrnoException} */ (error)?.code !== "ENOENT" || parent === current) {
+        throw error;
+      }
+      const base = pathApi.basename(current);
+      if (base === "..") throw error;
+      tail.unshift(base);
       current = parent;
+      continue;
     }
+
+    const real = realpath(current);
+    const info = stat(real);
+    if (info.isFile() && info.nlink > 1) {
+      throw new Error("편집 대상 파일에 하드 링크가 있습니다.");
+    }
+    return tail.length === 0 ? real : pathApi.join(real, ...tail);
   }
 }
 
 /**
- * 저장소 루트와 대상 파일 경로를 논리 경로·실경로 이중으로 정규화해 편집 차단 사유를 판정한다.
- * 논리 경로를 먼저 검사해 저장소 안→밖 링크의 우회를 막고, 통과하면 실경로로 다시 검사해
- * 저장소 밖→안 링크나 junction 별칭을 통한 우회를 차단한다.
+ * 저장소 루트와 대상 파일 경로를 논리 경로·최종 실경로·중간 조상 실경로로 정규화해 편집 차단 사유를 판정한다.
+ * - Windows에서는 파일시스템 조회 전에 UNC·콜론·끝 점/공백 등 모호한 경로를 거절한다.
+ * - 논리 경로를 먼저 검사해 저장소 안→밖 링크의 우회를 막는다.
+ * - 최종 실경로(끊어진 링크·하드 링크 시 fail-closed)와 존재하는 모든 상위 디렉터리 실경로(+ 남은 꼬리)를
+ *   저장소 실경로 기준으로 검사해, 루트 별칭과 안→밖 링크가 조합된 우회까지 차단한다.
  *
  * @param {string} root 저장소 루트 경로
  * @param {string} targetPath 편집 대상 파일 경로(상대·절대 모두 허용)
  * @param {() => string | undefined} getPhase 잠긴 파일을 판정할 때 현재 단계를 불러온다
+ * @param {{ pathApi?: typeof path, lstat?: typeof fs.lstatSync, realpath?: typeof fs.realpathSync.native, stat?: typeof fs.statSync }} [io]
  * @returns {string | null}
  */
-export function editDenialReasonForFile(root, targetPath, getPhase) {
-  const resolvedRoot = path.resolve(root);
-  const resolvedTarget = path.resolve(resolvedRoot, targetPath);
-  const logicalRel = path.relative(resolvedRoot, resolvedTarget).split(path.sep).join("/");
-  const logicalReason = editDenialReason(logicalRel, getPhase);
+export function editDenialReasonForFile(root, targetPath, getPhase, io = {}) {
+  const pathApi = io.pathApi ?? path;
+  const realpath = io.realpath ?? fs.realpathSync.native;
+  const windows = pathApi.sep === "\\";
+
+  if (root.includes("\0") || targetPath.includes("\0")) {
+    return PATH_UNRESOLVED_REASON;
+  }
+  if (windows && (isAmbiguousWindowsPath(root) || isAmbiguousWindowsPath(targetPath))) {
+    return PATH_UNRESOLVED_REASON;
+  }
+
+  const resolvedRoot = pathApi.resolve(root);
+  const resolvedTarget = pathApi.resolve(resolvedRoot, targetPath);
+
+  /** @type {Set<string>} */
+  const seen = new Set();
+  /**
+   * @param {string} base
+   * @param {string} target
+   * @returns {string | null}
+   */
+  const checkCandidate = (base, target) => {
+    const rawRel = pathApi.relative(base, target);
+    // Windows에서 다른 드라이브에 있으면 relative()가 절대 경로를 돌려준다(저장소 밖).
+    if (pathApi.isAbsolute(rawRel)) return null;
+    const rel = rawRel.split(pathApi.sep).join("/");
+    if (seen.has(rel)) return null;
+    seen.add(rel);
+    return editDenialReason(rel, getPhase);
+  };
+
+  const logicalReason = checkCandidate(resolvedRoot, resolvedTarget);
   if (logicalReason !== null) return logicalReason;
 
-  const realRoot = canonicalizePath(resolvedRoot);
-  const realTarget = canonicalizePath(resolvedTarget);
-  const realRel = path.relative(realRoot, realTarget).split(path.sep).join("/");
-  if (realRel === logicalRel) return null;
-  return editDenialReason(realRel, getPhase);
+  let realRoot;
+  let realTarget;
+  try {
+    realRoot = canonicalizePath(resolvedRoot, io);
+    realTarget = canonicalizePath(resolvedTarget, io);
+  } catch {
+    return PATH_UNRESOLVED_REASON;
+  }
+
+  const realReason = checkCandidate(realRoot, realTarget);
+  if (realReason !== null) return realReason;
+
+  // 루트 별칭(<alias>/game/assets/link-outside/a.meta)처럼 최종 실경로가 저장소 밖으로
+  // 다시 빠져나가는 조합도 잡기 위해, 각 상위 디렉터리의 실경로에 남은 꼬리를 붙여 검사한다.
+  /** @type {string[]} */
+  const tail = [];
+  let cursor = resolvedTarget;
+  while (true) {
+    const parent = pathApi.dirname(cursor);
+    if (parent === cursor) break;
+    tail.unshift(pathApi.basename(cursor));
+    cursor = parent;
+
+    let realAncestor;
+    try {
+      realAncestor = realpath(cursor);
+    } catch {
+      continue;
+    }
+    const hybridReason = checkCandidate(realRoot, pathApi.join(realAncestor, ...tail));
+    if (hybridReason !== null) return hybridReason;
+  }
+
+  return null;
 }
 
 function allow() {
@@ -219,7 +323,7 @@ async function main() {
     deny("⛔ [GATE] hook 입력 파싱 실패. 게이트 판단 불가로 차단합니다.");
   }
 
-  if (!filePath) allow();
+  if (typeof filePath !== "string" || filePath.trim() === "") allow();
 
   const reason = editDenialReasonForFile(ROOT, filePath, loadPhase);
   if (reason !== null) deny(reason);

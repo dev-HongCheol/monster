@@ -28,7 +28,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 ### 범위 밖 (비목표)
 
-- **셸 명령(`Bash`·`run_command`) 파일 쓰기 차단과 NTFS 대체 데이터 스트림(`::$DATA`):** 코드 편집 잠금과 동일한 구조적 경계이며 별도 백로그 항목([`backlog-implement.md`](../backlog-implement.md) **F129**)에서 통합 처리한다. (Codex 경로는 `codex-patch-gate.mjs`의 `ambiguousWindowsPath`가 이미 `:`와 끝 점·공백을 거절한다.)
+- **셸 명령(`Bash`·`run_command`) 파일 쓰기 차단:** 코드 편집 잠금과 동일한 구조적 경계이며 별도 백로그 항목([`backlog-implement.md`](../backlog-implement.md) **F129**)에서 통합 처리한다. (파일 편집 훅과 Codex 경로의 Windows UNC·`:`·끝 점/공백 모호 경로 및 끊어진 링크·하드 링크는 1차 코드 리뷰 반영으로 파일시스템 조회 전 또는 해석 단계에서 fail-closed로 거절한다.)
 - **`CLAUDE.md`·`GEMINI.md`의 `.meta` 안내 문구 축소:** 워크플로 문서 리팩터 6단계가 `CLAUDE.md` 정리와 함께 다룬다(의무 독서 예산 38,000자 제약과 관심사 분리).
 - **`ops-cocos-assets.md` 기존 템플릿 안내 줄의 「든다」 문구 정리:** 정본 다섯과 `canon.mjs`를 묶어 다루는 [`backlog-docs.md`](../backlog-docs.md) **F162** 소관이므로 이번에 건드리지 않은 문장은 유지한다.
 - **`game/**` 코드·씬·프리팹·에셋 변경:** 본 슬라이스는 훅·테스트·정본 문서만 수정한다.
@@ -150,7 +150,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 
 `game/**` 변경이 없으므로 `qa-setup`에서 `pnpm wf skip-qa "game/** 변경 없음 — 편집 잠금 훅과 정본·워크플로 테스트만 변경"`으로 QA 문서를 생략하고, 아래 수동 확인으로 갈음한다.
 
-- [x] `pnpm wf verify` (biome·타입체크·전체 테스트·링크 검사) 전체 통과 확인 (2026-12-09 — biome 통과, typecheck full 통과, vitest 파일 62개 · 통과 2153 · 실패 0 · 스킵 1)
+- [x] `pnpm wf verify` (biome·타입체크·전체 테스트·링크 검사) 전체 통과 확인 (2026-12-09 — biome 통과, typecheck full 통과, vitest 파일 62개 · 통과 2155 · 실패 0 · 스킵 1)
 - [x] 실제 Antigravity 세션에서 `game/assets/scripts/__probe__.ts.meta` 쓰기 시도 시 훅이 거부 메시지와 함께 차단하는지 1회 확인(파일이 생성되지 않았는지 `git status`로 확인) (2026-12-09 — PreToolUse 훅 차단 및 `git status` 미생성 확인)
 
 ---
@@ -162,6 +162,7 @@ Cocos Creator는 `game/assets/` 아래의 모든 파일과 하위 폴더에 같�
 | `.claude/hooks/gate-scripts.mjs` | 수정 | `isAssetMetaPath`·`assetMetaDeniedReason`·`canonicalizePath`·`editDenialReasonForFile` 추가, `editDenialReason`·`main` 연동 |
 | `.agents/hooks/gate-scripts-agy.mjs` | 수정 | `editDenialReasonForFile` 공유, 중복 경로 정규화 제거 |
 | `tests/workflow/HookBlockAssetMeta.test.ts` | 신규 | F161 RED→GREEN 회귀 테스트 스위트 |
+| `tests/workflow/helpers/WfSandbox.ts` | 수정 | `runGateHook`이 Claude 훅의 `permissionDecision === 'deny'`까지 검증하도록 강화 (1차 리뷰 반영) |
 | `docs/development/spec/ops-cocos-assets.md` | 수정 | 정본 이력·§1 연결·§5 신설 |
 | `docs/development/sessions/2026-12-08-hook-block-asset-meta-plan.md` | 신규 | 이 계획 문서 |
 | `docs/development/backlog-implement.md` / `backlog-implement-archive.md` | 수정(`pr-ready`) | 머지 전 F161 완료 아카이브 이동 |
