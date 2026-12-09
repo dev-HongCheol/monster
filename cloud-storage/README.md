@@ -41,7 +41,7 @@ cloud-storage/
 │   │   └── enemies/
 │   │       ├── 2026-09-17-ghost-samples/           화풍 비교용 귀신 표본 넷 (5파일)
 │   │       ├── 2026-10-18-concept-sheets/          새 12종 컨셉 시트 · 변별 게이트 4종 초록 배경 원본 · 프롬프트 · 검토 기록 (17파일)
-│   │       ├── 2026-10-27-bg-removal/              배경 제거 도구 비교 · 측정 결과 · 탈색 스크립트 · 결과 7폴더 (45파일)
+│   │       ├── 2026-10-27-bg-removal/              배경 제거 도구 비교 · 측정 결과 · 탈색 스크립트 · 입력 1 · 결과 6폴더 (45파일)
 │   │       └── preview-tool/                       적 미리보기 HTML 조립 · 부위 맞춤 임시 스크립트 묶음 (8파일, F148 편입 대기)
 │   └── ui/                                         UI 1층 조사 · 화면 탐침 · 초안 보관 (19파일)
 │       ├── drafts-2026-10-13/                      UI 1층 계획 · GPT 검토 초안 · 핸드오프 (4파일, 최종본은 sessions/ 이관 완료)
@@ -55,8 +55,8 @@ cloud-storage/
     ├── candidate-report.json                       후보 파일의 크기 · SHA-256 · 예약 이름
     ├── font-probe-ab-fulla-20261103t212356465z.png 후보 A 전체 화면 판정 캡처
     ├── font-probe-ab-fullb-20261103t212924774z.png 후보 B 전체 화면 판정 캡처
-    ├── font-probe-ab-split-20261103t220438676z.png 후보 A · B 분할 비교 판정 캡처 1
-    ├── font-probe-ab-split-20261103t220448908z.png 후보 A · B 분할 비교 판정 캡처 2
+    ├── font-probe-ab-split-20261103t220438676z.png 최종 빌드(UiSans 한 열) 느린 4G 시간 초과 순간 캡처 (기본 토큰 ab-split)
+    ├── font-probe-ab-split-20261103t220448908z.png 최종 빌드(UiSans 한 열) 느린 4G 시간 초과 10초 뒤 캡처 (기본 토큰 ab-split)
     └── font-verdict-ab-fulla-20261103t212354818z.json 전체 화면 A 판정 단계에서 저장한 결과 JSON
 ```
 
@@ -123,8 +123,8 @@ UI 폰트 서브셋 도구(`tools/ui/make_font_subset.py`)가 읽는 원본과, 
 | `probe-map.json` | 블라인드 판정 당시 후보 A · B와 원본 폰트의 대응표(도구가 최초 실행 시 무작위 배정해 저장) | 도구 · AI(판정 완료 뒤 기록 보관) |
 | `candidate-report.json` | 후보 여섯 파일의 크기 · SHA-256 · 예약 이름 · 검사 결과. 원본 폰트를 드러내므로 레포의 `tools/ui/font-subset-report.json`과 따로 두었다 | AI(판정 완료 뒤 기록 보관) |
 | `font-probe-ab-fulla-20261103t212356465z.png` · `font-probe-ab-fullb-20261103t212924774z.png` | Cocos 폰트 판정 화면(`?lab=font`)에서 후보 A · B 전체 화면을 각각 찍은 캡처(2장) | 사람(2026-11-03 ~ 04 판정 근거) |
-| `font-probe-ab-split-20261103t220438676z.png` · `font-probe-ab-split-20261103t220448908z.png` | 후보 A · B를 좌우 분할로 나란히 띄워 찍은 판정 캡처(2장) | 사람(2026-11-03 ~ 04 판정 근거) |
-| `font-verdict-ab-fulla-20261103t212354818z.json` | 전체 화면 후보 A 판정 단계에서 K 키로 저장한 판정 결과 JSON(분할 판정 결과와 프레임 측정 JSON 6건은 `docs/qa/ui-font-probe-results/`에 보관) | 사람 · AI(판정 기록) |
+| `font-probe-ab-split-20261103t220438676z.png` · `font-probe-ab-split-20261103t220448908z.png` | 최종 빌드(`UiSans` 한 열) 「느린 4G」 시간 초과 회차에서 시간 초과 순간과 10초 뒤에 각각 찍어 대체 글꼴 잔류 여부를 확인한 캡처(2장, 파일명 토큰은 기본값 `ab-split`) | 사람(2026-11-04 느린 4G 검증 근거) |
+| `font-verdict-ab-fulla-20261103t212354818z.json` | 전체 화면 후보 A 판정 단계에서 K 키로 저장한 판정 결과 JSON(최종 빌드 용량 · 느린 4G 확인 및 UI 몫 측정 JSON 6건은 `docs/qa/ui-font-probe-results/`에 보관) | 사람 · AI(판정 기록) |
 
 재배포가 금지된 폰트를 쓰게 되면 그 원본도 이 영역에 둔다. 게임에 실리는 최종 파일만 `game/assets/`에 둔다.
 

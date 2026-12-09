@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-09
 - **브랜치:** feat/v01-design-archive-map
-- **상태:** 계획 검토 대기
+- **상태:** 구현 완료
 - **정본:** 없음 — 아카이브 박제 전 산출물 지도(`cloud-storage/README.md` · `tools/README.md`), 디자인 아카이브 마스터 인덱스, 백로그 사실 정정 및 F164 폐기 작업이며 정본 명세를 바꾸지 않는다
 - **닫는 백로그:** [`backlog-implement.md`](../backlog-implement.md) **F164** (폐기 결정 반영 → [`backlog-implement-archive.md`](../backlog-implement-archive.md) 이관). 그 외 [`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-archive.md`](../backlog-archive.md)의 사실 오류 정정 및 출처 보강
 - **독립 코드 리뷰어:** 권장 `gemini` (사용자 확정 후 `pnpm wf set-reviewer` 기록)

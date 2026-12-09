@@ -21,7 +21,7 @@
 
 ### 순수 TypeScript 모듈 (3파일)
 
-별도 CLI 진입점이 없는 순수 모듈이다. `tests/logic/SpriteMetrics.test.ts`와 외부 후처리 스크립트(`cloud-storage/art/evidence/enemies/2026-10-27-bg-removal/scripts/`)가 import해 사용한다.
+별도 CLI 진입점이 없는 순수 모듈이다. `tests/logic/SpriteMetrics.test.ts`와 외부 후처리 스크립트(`cloud-storage/art/evidence/enemies/2026-10-27-bg-removal/scripts/`)가 불러와 사용한다.
 
 | 파일 | 역할 | 입출력 |
 |---|---|---|
@@ -69,7 +69,7 @@ python3 tools/web/serve_nocache.py . 8091
 | 파일 | 역할 | 비고 |
 |---|---|---|
 | `make_font_subset.py` | 원본 폰트에서 게임용 서브셋 TTF를 만들고 8종 자체 검사를 통과한 결과만 내보낸다 | 아래 실행 환경 · 옵션 · 입출력 참조 |
-| `font-subset-report.json` | 2026-11-03에 최종 채택한 `UiSans-500.ttf` · `UiSans-800.ttf`(합계 873,620바이트, Noto Sans KR 기반)의 원본 SHA-256 · 도구 버전 · 검사 7 결과를 담은 보고서다 | `make_font_subset.py`가 생성한다 |
+| `font-subset-report.json` | 2026-11-04에 최종 채택한(UTC 2026-11-03 생성) `UiSans-500.ttf` · `UiSans-800.ttf`(합계 873,620바이트, Noto Sans KR 기반)의 원본 SHA-256 · 도구 버전 · 검사 7 결과를 담은 보고서다 | `make_font_subset.py`가 생성한다 |
 
 #### `make_font_subset.py` 실행 환경과 옵션
 
