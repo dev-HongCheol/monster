@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-05-21
 - **상태:** CONFIRMED
-- **이력:** 2026-12-05 — Antigravity(Gemini) 공존 설치(gstack `--host agy`·Windows `node_modules` 정션·`skills-disabled/` 다이어트, `agy plugin import claude`, Context7 3.8 고정 ID 및 Streamable HTTP, `.agents/` 프로젝트 설정)를 추가했다. · 2026-11-30 — Codex에서 Context7 연결을 확인하는 방법과 매뉴얼 조회 예시를 갱신했다. · 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
+- **이력:** 2026-12-10 — v0.1 실체 싱크: §3 · §5의 superpowers 플러그인 ID 불일치를 해소하고, §7 디자인 · 아트 파이프라인 도구 안내를 신설했으며, 하단 폐기 워크플로를 현행 `pnpm wf` 7단계와 조건부 스킬 라우팅 포인터로 교체했다. · 2026-12-05 — Antigravity(Gemini) 공존 설치(gstack `--host agy`·Windows `node_modules` 정션·`skills-disabled/` 다이어트, `agy plugin import claude`, Context7 3.8 고정 ID 및 Streamable HTTP, `.agents/` 프로젝트 설정)를 추가했다. · 2026-11-30 — Codex에서 Context7 연결을 확인하는 방법과 매뉴얼 조회 예시를 갱신했다. · 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
 
 ---
 
@@ -21,6 +21,7 @@
 4. Context7 MCP 등록 (Claude: `~/.claude.json` / Antigravity: `~/.gemini/config/mcp_config.json`)
 5. 에이전트 재시작
 6. (선택) gbrain → 레포 의미 검색. 별도 문서 참고
+7. (선택) 디자인 · 아트 파이프라인 도구 → Blender · VRM Add-on · VRoid Studio · rembg · fonttools/ots (§7)
 ```
 
 ---
@@ -73,7 +74,12 @@ cd ~/.claude/skills/gstack && ./setup --host agy --no-browser
 
 ### Windows 설치 (확인됨: Windows 11, Git Bash)
 
-터미널에서:
+공식 마켓플레이스 설치를 기본으로 쓴다. 터미널에서:
+```bash
+claude plugin install superpowers@claude-plugins-official
+```
+
+별도 마켓플레이스(`obra/superpowers-marketplace`)를 직접 추가해 설치할 때는 아래 순서를 따르며, 이 경우 §5 `~/.claude/settings.json`의 `enabledPlugins` 키도 설치한 마켓플레이스 ID(`superpowers@superpowers-marketplace`)와 일치해야 한다.
 ```bash
 claude plugin marketplace add obra/superpowers-marketplace
 claude plugin install superpowers@superpowers-marketplace
@@ -92,6 +98,8 @@ Claude Code 재시작 후, 다음 스킬이 사용 가능하면 정상:
 | `superpowers:brainstorming` | 복잡한 기능 분해 |
 | `superpowers:dispatching-parallel-agents` | 여러 worktree 병렬 구현 |
 | `superpowers:verification-before-completion` | 브랜치 완료 전 검증 |
+
+위 스킬들은 상시 의무가 아니라 필요한 작업에만 조건부로 호출한다. 호출 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)가 정본이다.
 
 ### Antigravity 플러그인 가져오기
 
@@ -179,7 +187,7 @@ Codex CLI를 쓰는 장비에서는 `codex mcp add context7 -- npx -y @upstash/c
 }
 ```
 
-`<username>` 부분을 실제 사용자명으로 변경.
+`<username>` 부분을 실제 사용자명으로 변경한다. `obra/superpowers-marketplace`에서 직접 설치했다면 `enabledPlugins`의 키도 `superpowers@superpowers-marketplace`로 맞춘다(§3).
 
 ### .claude/settings.json 및 Antigravity 프로젝트 설정 (프로젝트, git 관리)
 
@@ -207,7 +215,22 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 ---
 
+## 7. 디자인 · 아트 파이프라인 도구 (선택)
+
+코드 작업만 하는 장비에서는 설치하지 않아도 된다. 3D 플레이어 층별 굽기, 적 이미지 배경 제거, UI 폰트 서브셋 생성을 직접 돌릴 때만 필요한 도구를 설치한다.
+
+| 도구 | 용도 | 설치 · 실행 정본 |
+|---|---|---|
+| **Blender 4.2~5.2 + VRM Add-on for Blender** | 플레이어 3D 마스터(`.vrm`) 층별 굽기와 아틀라스 패킹 | 버전 범위 · 애드온 고정 · 실행 계약은 [`tools/blender/README.md`](../../../tools/blender/README.md) |
+| **VRoid Studio** | 플레이어 3D 마스터(`.vrm`) 제작과 의상 편집 | 이용 조건과 VRM 메타 값은 [`ops-licensing.md`](ops-licensing.md) §2.2 |
+| **Python `rembg[cpu,cli]` + `isnet-anime`** | 적 2D 이미지의 로컬 배경 제거(모델 이름 필수 지정) | 사용 절차와 상업 모델 주의는 [`art-asset-spec.md`](../../design/spec/art-asset-spec.md) §6.5 · [`ops-licensing.md`](ops-licensing.md) §2 |
+| **Python 3.12 + `fonttools` + `opentype-sanitizer`** | UI 서브셋 TTF 생성과 OTS 무결성 검증 | 재현 버전 조합과 `tools/ui/make_font_subset.py` 옵션은 [`tools/README.md`](../../../tools/README.md) |
+
+---
+
 ## gstack 주요 커맨드
+
+아래 gstack 커맨드는 상시 파이프라인이 아니라 필요할 때 선택 호출하는 보조 도구다. 단계별 호출 조건은 [`ops-skill-routing.md`](ops-skill-routing.md)를 따른다.
 
 ### 기획 · 전략
 
@@ -246,29 +269,13 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 ## 기본 워크플로우
 
-### 새 기능 개발
+이 프로젝트의 모든 코드 · 문서 변경은 `pnpm wf` 7단계 상태 머신을 따른다. 단계별 세부 절차와 게이트 조건은 [`../workflow/README.md`](../workflow/README.md)가 정본이며, 상태 변경은 반드시 `pnpm wf <command>` CLI로만 수행한다.
 
 ```
-1. /office-hours          아이디어 검토
-2. /autoplan              상세 구현 계획
-3. [승인 후] superpowers:executing-plans + superpowers:test-driven-development
-4. /review                코드 리뷰
-5. /ship                  PR 생성
+planning → qa-setup → implementation → verification → user-verification → pr-ready → done
 ```
 
-### 버그 수정
-
-```
-1. /investigate   원인 조사
-2. [코드 수정]
-3. /review        수정 사항 검토
-4. /ship          PR 생성
-```
-
-### 보안 점검
-
-```
-1. /cso     보안 감사
-2. [수정]
-3. /review  검토
-```
+- **단계 확인과 절차 조회:** 현재 상태는 `pnpm wf status`, 단계 절차는 `pnpm wf steps [phase]`로 본다.
+- **사람 게이트:** 사용자가 `기획시작` · `계획 승인` · `PR 승인` · `리워크`를 지시하면 에이전트가 해당 전이 명령을 실행한다.
+- **문서 · 설계 변경:** `game/**`와 신규 테스트 변경이 없는 PR도 동일한 `pnpm wf` 경로를 타며, `qa-setup`에서 `skip-test` · `skip-qa`를 적용한다.
+- **gstack · superpowers 조건부 호출:** 상시 파이프라인 대신 불확실한 기획 · 보안 변경 · 반복 버그 같은 조건이 맞을 때만 호출한다. 매핑과 판단 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)를 따른다.

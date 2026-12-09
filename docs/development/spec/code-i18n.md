@@ -4,7 +4,7 @@
 
 - **최초 작성:** 2026-06-11
 - **상태:** CONFIRMED
-- **이력:** 2026-08-13 — `spec/`으로 이전(`i18n-guide.md` → `code-i18n.md`). 두 방식 중 무엇을 고르는지를 답하는 §8을 신설하고, §1~§6의 문체를 나머지 문서와 맞췄다
+- **이력:** 2026-12-10 — v0.1 실체 싱크: `I18n` · `LocalizedLabel` 라이프사이클(§1 · §2.1 · §5 · §6), 키 정합 가드의 `CARD_LABEL_OPTIONS` 도메인(§7.2 · §7.3), 씬별 집계(§8.3)를 현행 코드에 맞췄다 · 2026-08-13 — `spec/`으로 이전(`i18n-guide.md` → `code-i18n.md`). 두 방식 중 무엇을 고르는지를 답하는 §8을 신설하고, §1~§6의 문체를 나머지 문서와 맞췄다
 
 ---
 
@@ -14,13 +14,13 @@
 
 ## 1. 초기화 프로세스 (Systems/Managers)
 
-시스템의 기점인 `I18n.ts`는 싱글톤 매니저로서 데이터 로드와 배포를 총괄한다.
+시스템의 기점인 `I18n.ts`는 `@executionOrder(-1)`이 붙은 싱글톤 매니저로서 데이터 로드와 배포를 총괄한다.
 
 | 라이프사이클 | 동작 내용 | 비고 |
 | :--- | :--- | :--- |
-| **`onLoad()`** | `I18n.instance`를 할당해 정적 접근을 연다. | 최우선 실행 |
-| **`start()`** | `resources.load`로 JSON 파일 비동기 로드를 시작한다. | 비동기 시작 |
-| **Callback** | 로드가 끝나면 `I18nLogic`에 데이터를 넣고 `_isReady`를 켠다. | 데이터 준비 완료 |
+| **`onLoad()`** | `I18n.instance`를 할당해 정적 접근을 열고, 즉시 `_loadAll()`로 `ko` · `en` JSON 비동기 로드를 시작한다(`start()` 없음). | `@executionOrder(-1)` 최우선 실행 |
+| **로드 완료 콜백** | 로드가 끝나면 `I18nLogic`에 카탈로그를 넣고 `_isReady = true` → `_refreshAll()`(명부 라벨 일괄 갱신) → `_onReadyCallbacks` 순회 실행 순으로 처리한다. | 데이터 준비 완료 |
+| **`onDestroy()`** | 대기 중인 `_onReadyCallbacks`와 `_registry`를 비우고 `I18n.instance`를 해제한다. | 씬 전환 시 죽은 노드 참조 방지 |
 
 ---
 
@@ -29,16 +29,13 @@
 씬의 각 라벨은 자기 상태에 따라 매니저와 주고받으며 텍스트를 유지한다.
 
 ### 2.1. 라이프사이클 상세
-1. **`onLoad()`**
-   - 현재 노드의 `cc.Label` 컴포넌트를 미리 캐싱해 갱신 시점의 비용을 줄인다.
-2. **`onEnable()` (핵심)**
-   - **Registry 등록:** `I18n.instance.register(this)`를 부른다.
-   - **상태 확인:** 매니저가 준비(`_isReady`)됐으면 즉시 번역하고, 아니면 `onReady` 콜백 큐에 예약한다.
-3. **`onDisable()`**
-   - **Registry 해제:** `I18n.instance.unregister(this)`를 부른다.
-   - 화면에서 사라진 노드를 갱신 대상에서 빼서 헛된 연산과 에러를 막는다.
-4. **`onDestroy()`**
-   - 참조를 끊어 누수를 막는다.
+1. **`onEnable()` (핵심)**
+   - 같은 노드의 `Label` 컴포넌트를 찾아 `_label`에 캐싱한다(없으면 경고를 남기고 반환한다).
+   - `I18n.instance?.register(this)`로 매니저 명부에 등록하고 곧바로 `this.refresh()`를 호출한다.
+   - `onReady` 콜백 큐에는 따로 등록하지 않는다. 카탈로그가 이미 준비됐으면 즉시 번역 문구가 들어가고, 아직 로드 중이면 일단 키 문자열이 들어간 뒤 로드 완료 시 `I18n._refreshAll()`이 명부를 순회해 일괄 갱신한다.
+2. **`onDisable()`**
+   - `I18n.instance?.unregister(this)`로 매니저 명부에서 해제한다.
+   - 화면에서 사라진 노드를 갱신 대상에서 빼서 헛된 연산과 에러를 막는다(`onLoad()`와 `onDestroy()`는 따로 두지 않는다).
 
 ---
 
@@ -66,7 +63,7 @@
 
 ## 5. 레이스 컨디션 (Race Condition) 방어
 
-씬 로딩은 끝났는데 파일 로딩이 늦어 번역 데이터가 아직 도착하지 않는 경우가 있다. 그래서 `LocalizedLabel`은 즉시 번역하는 대신 `I18n.onReady` 콜백을 등록하고, 매니저는 로드가 끝나는 즉시 대기 중인 모든 라벨의 번역을 한 번에 수행한다.
+씬 로딩은 끝났는데 파일 로딩이 늦어 번역 데이터가 아직 도착하지 않는 경우가 있다. 이 경합은 사용처에 따라 두 경로로 막는다. 정적 씬 라벨(`LocalizedLabel`)은 `onEnable()`에서 명부에 등록한 뒤 즉시 `refresh()`를 실행하고, 카탈로그 로드가 끝나면 `I18n._refreshAll()`이 명부의 모든 라벨을 한 번에 다시 갱신한다. `ResultController`처럼 코드에서 직접 `t()`를 호출하는 컨트롤러는 `I18n.instance?.onReady(cb)`에 재렌더 콜백을 등록해, 카탈로그가 준비되는 즉시 화면 문자열을 다시 채운다.
 
 ---
 
@@ -77,26 +74,28 @@ sequenceDiagram
     participant JSON as ko.json/en.json
     participant Mgr as I18n Manager
     participant Logic as I18n Logic
-    participant UI as LocalizedLabel (Cocos Node)
+    participant UI as LocalizedLabel
+    participant Ctrl as 코드 컨트롤러
 
-    Note over Mgr, JSON: [게임 시작 시]
+    Note over Mgr, JSON: [게임 시작 시 onLoad]
     Mgr->>JSON: resources.load (비동기)
-    JSON-->>Mgr: 로드 완료 콜백
-    Mgr->>Logic: 사전 데이터 설정 및 _isReady=true
+    JSON-->>Mgr: 로드 완료
+    Mgr->>Logic: 카탈로그 설정 및 _isReady=true
+    Mgr->>UI: _refreshAll()로 명부 라벨 일괄 갱신
+    Mgr->>Ctrl: _onReadyCallbacks 순회 실행
 
-    Note over UI, Mgr: [라벨 노드가 켜질 때 (onEnable)]
-    UI->>Mgr: 명부 등록 (Registry)
-    alt 데이터가 이미 준비된 경우
-        Mgr->>Logic: 즉시 t(key) 요청
-    else 데이터 로딩 중인 경우
-        Mgr->>UI: onReady 콜백 큐에 추가
-    end
-    Logic-->>UI: 번역된 문자열 반환
-    UI->>UI: 화면 Label.string 갱신
+    Note over UI, Mgr: [라벨 노드가 켜질 때 onEnable]
+    UI->>Mgr: register(this) 명부 등록
+    UI->>Logic: 즉시 refresh()로 t(key) 요청
+    Logic-->>UI: 번역 문자열 반환 (미준비 시 키 폴백)
+    UI->>UI: Label.string 갱신
 
-    Note over Mgr: [언어 변경 시 (setLanguage)]
+    Note over Ctrl, Mgr: [코드 구동 화면 초기화]
+    Ctrl->>Mgr: I18n.onReady(render) 등록
+
+    Note over Mgr: [언어 변경 시 setLanguage]
     Mgr->>Logic: 활성 사전 교체
-    Mgr->>UI: 명부 내 모든 UI에 refresh() 실행 명령
+    Mgr->>UI: _refreshAll()로 명부 내 모든 UI에 refresh() 실행
     UI->>UI: 화면 즉시 변경
 ```
 
@@ -124,7 +123,7 @@ sequenceDiagram
 가드가 "코드·데이터가 기대하는 키"를 알아야 하는데, 출처가 두 가지다.
 
 - **정적 리터럴 키** — `.ts` 소스에 문자열 그대로 박힌 키. 테스트가 `game/assets/scripts/**/*.ts`를 스캔해 번역 함수 호출 인자(`t('hud.hp')`)와 `nameKey`/`descKey` 속성의 리터럴을 모은다. 이렇게 모은 값이 `usedLiterals`로 들어간다.
-- **동적 패밀리 키** — 데이터에서 template literal로 조립되는 키. `buildFamilyKeys`가 도메인(데이터·enum)으로부터 전체를 만든다: `spell.<id>.name`(spells.json), `card.<id>.{name,desc}`(cards.json), `category.<cat>`(`SpellCategory`), `upgrade.<opt>`(`SLICE_OPTIONS`).
+- **동적 패밀리 키** — 데이터에서 template literal로 조립되는 키. `buildFamilyKeys`가 도메인(데이터·enum)으로부터 전체를 만든다: `spell.<id>.name`(spells.json), `card.<id>.{name,desc}`(cards.json), `category.<cat>`(`SpellCategory`), `upgrade.<opt>`(`CARD_LABEL_OPTIONS` — `damage` · `cooldown` · `projectile_count` · `range` · `duration` 5종).
 
 > **새 동적 패밀리를 도입하면** `buildFamilyKeys`에 도메인 한 줄을 추가해야 가드가 정합을 본다(예: 적 이름 키). `card.<id>`는 카드가 name·desc 키를 **둘 다** 갖는다는 전제라, 이름만 있는 카드가 생기면 desc가 missing으로 잡힌다.
 
@@ -133,7 +132,7 @@ sequenceDiagram
 소스 스캔과 도메인 한정이 없으면 게이트가 i18n과 무관한 것까지 잡아 신뢰를 잃는다. 그래서 두 가지를 둔다.
 
 - **씬 라벨 접두사 허용 목록** — `menu.`·`result.`·`gameover.` 키는 `.scene`에 박혀 있고 `.ts`에는 없다. 그대로 두면 orphan으로 오탐되므로 `sceneKeyPrefixes`로 시작하는 키는 orphan 검사에서 제외한다.
-- **소스 스캔의 어휘 견고화** — 호출 정규식을 영숫자 경계로 앵커해(`/(?<![A-Za-z0-9])_?t\(['"]([^'"]+)/g`) 번역 함수와 `_t` 래퍼만 잡고 `emit`/`assert`/`getComponent` 같은 `t`로 끝나는 식별자는 배제한다. 또 스캔 전에 주석·JSDoc을 제거해(`stripComments`) 주석 속 `t('x')`가 가짜 사용 리터럴이 되는 것을 막는다. (`SLICE_OPTIONS`는 `damage`·`cooldown`·`projectile_count` 3종만 배선돼 있어 `upgrade.range/duration`이 카탈로그에 없는 것은 갭이 아니라 정상 — 도메인을 `SLICE_OPTIONS`로 한정해 자동으로 이슈에서 빠진다.)
+- **소스 스캔의 어휘 견고화** — 호출 정규식을 영숫자 경계로 앵커해(`/(?<![A-Za-z0-9])_?t\(['"]([^'"]+)/g`) 번역 함수와 `_t` 래퍼만 잡고 `emit`/`assert`/`getComponent` 같은 `t`로 끝나는 식별자는 배제한다. 또 스캔 전에 주석·JSDoc을 제거해(`stripComments`) 주석 속 `t('x')`가 가짜 사용 리터럴이 되는 것을 막는다. `upgrade.<opt>` 도메인은 `EnhancementLogic.ts`의 `CARD_LABEL_OPTIONS`(5종)를 기준으로 삼아 카드 라벨에 쓰는 강화 옵션 키를 빠짐없이 검사한다.
 
 ---
 
@@ -175,9 +174,9 @@ sequenceDiagram
 | 씬 | `LocalizedLabel` | 코드 `t()` |
 |---|---|---|
 | `menu.scene` | 2 — 제목, 시작 버튼 | 없음 |
-| `result.scene` | 2 — 다시하기·메뉴 버튼 | `ResultController` 6 — 생존 시간·레벨·처치 수·패시브 3종 (전부 수치가 섞인다) |
-| `main.scene` | 4 — 일시정지 패널 (**잔재**, §8.2) | `HudController` 4 · `PauseController` 4 |
+| `result.scene` | 2 — 다시하기·메뉴 버튼 | `ResultController` — 승리/패배 웨이브 헤더, 생존 시간 · 레벨 · 처치 수, 패시브 3종, 동적 `SpellRow`(마법 이름 · 강화 옵션) |
+| `main.scene` | 4 — 일시정지 패널 (**잔재**, §8.2) | `HudController` 4 · `PauseController` 4 · `CardSelectPanel`(레벨업 카드 이름 · 설명 · 중첩 키 선해석) |
 
-`result.scene`이 규칙이 뜻하는 모습이다. 값이 안 섞이는 버튼 둘은 `LocalizedLabel`이 들고, 수치가 붙는 여섯 줄은 컨트롤러가 든다. 두 장치가 같은 화면에 있어도 **맡는 라벨이 겹치지 않는다.**
+`result.scene`이 규칙이 뜻하는 모습이다. 값이 안 섞이는 버튼 둘은 `LocalizedLabel`이 맡고, 수치나 조건이 섞이는 헤더 · 통계 · 동적 마법 행 · 패시브는 컨트롤러가 맡는다. 두 장치가 같은 화면에 있어도 **맡는 라벨이 겹치지 않는다.**
 
 > 씬에 무엇이 붙었는지는 클래스 이름으로 셀 수 없다. `.scene`은 컴포넌트를 압축 UUID로 저장하므로 `LocalizedLabel`을 grep하면 0건이 나오고, `.ts.meta`의 원본 UUID 전문으로 찾아도 0건이다. `uuid` 앞 5자(`ab34b`)로 `__type__` 값을 맞춰야 잡힌다.
