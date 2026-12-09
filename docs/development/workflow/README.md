@@ -18,13 +18,13 @@ Antigravity 생각 레벨의 런타임 강제 수치는 `.agents/hooks/thinking-
 
 어느 검사를 언제 적용하는지는 `pnpm wf status`가 보여 주고, 규칙은 `.claude/lib/change-set.mjs` 상수 위 주석에 적혀 있다.
 
-단독 실행 검사·보조 명령(단계 전환 없이 수시로 조회·검사하거나 설정하는 명령):
+단독 실행 검사·보조 명령(단계 전환 없이 조회·검사하거나 설정하는 명령):
 
 - `pnpm wf status` — 현재 단계·편집 가능 여부·적용 검사·절차 문서 경로를 확인한다.
-- `pnpm wf verify` — 단계를 바꾸지 않고 통합 검사(biome·타입·전체 테스트)만 다시 실행한다.
-- `pnpm wf set-reviewer <gpt|gemini> [--fallback "<사유>"]` — 독립 코드 리뷰어와 폴백 사유를 기록한다(`--clear`로 해제, 규칙은 [`../spec/ops-skill-routing.md`](../spec/ops-skill-routing.md#독립-코드-리뷰어-스위칭과-자동-폴백)).
+- `pnpm wf verify` — 단계를 바꾸지 않고 통합 검사(biome·타입·전체 테스트)만 다시 실행한다(구현~사용자 검증).
+- `pnpm wf set-reviewer <gpt|gemini> [--fallback "<사유>"]` — 독립 코드 리뷰어와 폴백 사유를 기록한다(기획~검증, `--clear`로 해제, 규칙은 [`../spec/ops-skill-routing.md`](../spec/ops-skill-routing.md#독립-코드-리뷰어-스위칭과-자동-폴백)).
 - `pnpm wf check-links` — 마크다운 링크와 앵커를 검사한다(통합 검사에도 포함된다).
-- `pnpm wf check-meta` — `game/assets/`의 미추적 `.meta` 누락을 검사한다(규칙은 [`../spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md)).
+- `pnpm wf check-meta` — `game/assets/` 추적 에셋의 `.meta` 누락(미추적)을 검사한다(규칙은 [`../spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md)).
 - `pnpm wf check-qa` — QA 문서의 미확정(잠정) 표시와 자동 검증 절을 검사한다.
 - `pnpm wf check-docs` — 절차 문서 누락과 잉여를 검사한다.
 - `pnpm typecheck` — 타입 검사만 따로 실행한다.
