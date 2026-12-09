@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-10
 - **브랜치:** feat/v01-canon-sync-art-planning
-- **상태:** 구현 완료 · 검증 중
+- **상태:** 구현 완료
 - **정본:** [`art-direction.md`](../../design/spec/art-direction.md) · [`art-asset-spec.md`](../../design/spec/art-asset-spec.md) · [`design-roadmap.md`](../../planning/design-roadmap.md) · [`enemy-roster-art.md`](../../planning/enemy-roster-art.md) · [`enemy-system.md`](../../planning/enemy-system.md) · [`roadmap.md`](../../planning/roadmap.md) · [`magic-system-mage.md`](../../planning/magic-system-mage.md) — 현재 코드 · 데이터 · 씬 · 에셋 실체에 맞춰 v0.1 아카이브 시점의 명세와 현황을 동기화한다
 - **닫는 백로그:** 없음 — 세 백로그([`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md))를 모두 조회한 결과, 이번 슬라이스는 `v0.1-survivors-archive` 박제 전 PR 1([`2026-12-09-v01-design-archive-map-plan.md`](2026-12-09-v01-design-archive-map-plan.md))의 후속 문서 정합 작업(PR 2a)이며 기존 열린 백로그 항목(`F116` · `F117` · `F146` · `F148` 등)을 닫지 않는다
 - **독립 코드 리뷰어:** 권장 `gemini` (사용자 확정 후 `pnpm wf set-reviewer` 기록)

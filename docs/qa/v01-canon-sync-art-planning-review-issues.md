@@ -3,7 +3,7 @@
 - **브랜치:** feat/v01-canon-sync-art-planning
 - **리뷰어:** `gemini` (읽기 전용 독립 서브에이전트)
 - **검토 기준(BASE):** `1804e89d95995222d27b97c312e09d049e5dd4dd`
-- **최신 리뷰 커밋(HEAD):** `4e55417ca578e584a67b5462387c62ff79b4fe6c` (1차 리뷰)
+- **최신 리뷰 커밋(HEAD):** `745483531af57a03291597c3d70a63ee1187bbc2` (2차 재리뷰)
 
 ---
 
@@ -46,3 +46,23 @@
 
 ### 4. 1차 판정
 - **With fixes** → Critical 1건 · Important 2건 · Minor 5건을 모두 수정하고 재리뷰를 진행한다.
+
+---
+
+## 재리뷰 (커밋 `7454835`, 2026-12-10)
+
+### 1. 검토 범위
+- 전체 범위 `1804e89d95995222d27b97c312e09d049e5dd4dd..745483531af57a03291597c3d70a63ee1187bbc2` (10파일: 신설 2, 수정 8) 및 1차 이후 수정분 `4e55417c..74548353` (5파일).
+- `.meta` 변경 0건, 바이너리 · `pnpm-lock.yaml` 변경 없음.
+
+### 2. 확인 결과
+- **Critical / Important / Minor:** 이슈 없음.
+- 1차 리뷰의 Critical 1건([`art-direction.md`](../design/spec/art-direction.md) §4.1 교체 5종 명칭), Important 2건([`enemy-system.md`](../planning/enemy-system.md) `EnemyAttackLogic` · `EnemyProjectile`), Minor 5건 모두 실제 코드·데이터·소유 정본과 일치하게 수정되었으며, 신규 유입 결함 없음.
+
+### 3. 최신 변경본 실행 · 검사 증거 및 잔여 위험 · 롤백
+- **자동 검증:** `pnpm wf check-links` 통과(`DocLinks.test.ts` 전체 통과), `pnpm wf pass review` 통합 검사(`biome` · `typecheck` · `vitest` 전체 스위트)로 최종 검증한다.
+- **미검증 항목 · 잔여 위험:** 문서 전용 PR이라 게임 런타임·에셋 동작 영향은 없다. [`enemy-system.md`](../planning/enemy-system.md) §8.4("구현 안 함" 표기와 현행 스폰 정책 간 간극)와 개발 정본 6종 싱크(PR 2b)는 후속 문서 슬라이스에서 다룬다.
+- **되돌리기(롤백):** 문서 변경만 포함하므로 머지 후 문제가 확인되면 스쿼시 커밋 1건을 `git revert`로 즉시 되돌릴 수 있다.
+
+### 4. 최종 판정
+- **병합 가능 여부 (Ready to merge):** **Yes**
