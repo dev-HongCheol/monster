@@ -3,7 +3,7 @@
 - **브랜치:** feat/v01-design-archive-map
 - **리뷰어:** `gemini` (읽기 전용 독립 서브에이전트)
 - **검토 기준(BASE):** `a0caf5fc9b20597eeaca3854d172111f31cf18e1`
-- **최신 리뷰 커밋(HEAD):** `1ab46e64775946ee889222bb7de6ef5aca24b7d5` (1차 리뷰)
+- **최신 리뷰 커밋(HEAD):** `09453f02407be06295ca8cea6ca4910123c574ad` (2차 재리뷰)
 
 ---
 
@@ -39,3 +39,23 @@
 
 ### 3. 1차 판정
 - **With fixes** → Important 2건과 Minor 4건을 모두 수정하고 재리뷰를 진행한다.
+
+---
+
+## 재리뷰 (커밋 `09453f0`, 2026-12-09)
+
+### 1. 검토 범위
+- 전체 범위 `a0caf5fc9b20597eeaca3854d172111f31cf18e1..09453f02407be06295ca8cea6ca4910123c574ad` (10파일: 신설 4, 수정 6) 및 1차 이후 수정분 `1ab46e64..09453f02` (6파일).
+- `.meta` 변경 0건, 바이너리 · `pnpm-lock.yaml` 변경 없음.
+
+### 2. 확인 결과
+- **Critical / Important / Minor:** 이슈 없음.
+- 1차 리뷰의 Important 2건(`cloud-storage/README.md`의 느린 4G 캡처 · QA JSON 설명, `backlog-archive.md`의 `enemy-roster` S0 구현 범위)과 Minor 4건 모두 원문 근거와 일치하게 수정되었으며, 신규 유입 결함 없음.
+
+### 3. 최신 변경본 실행 · 검사 증거 및 잔여 위험 · 롤백
+- **자동 검증:** `pnpm wf check-links` 통과 (`DocLinks.test.ts` 40/40 통과), `pnpm wf pass review` 통합 검사(`biome` · `typecheck` · `vitest` 전체 스위트)로 최종 검증한다.
+- **미검증 항목 · 잔여 위험:** 문서 전용 PR이라 게임 런타임·에셋 동작 영향은 없다. `cloud-storage/`의 실제 대용량 파일(94건 포함)은 git 미추적 영역이므로 Google Drive 동기화 유지가 전제된다.
+- **되돌리기(롤백):** 문서 변경만 포함하므로 머지 뒤 문제가 확인되면 해당 스쿼시 커밋 1건을 `git revert`로 즉시 되돌릴 수 있다.
+
+### 4. 최종 판정
+- **병합 가능 여부 (Ready to merge):** **Yes**
