@@ -2,7 +2,7 @@
 
 - **작성:** 2026-12-09 (독립 설계 리뷰 1차 개정 반영)
 - **브랜치:** `feat/workflow-refactor-7`
-- **상태:** 계획
+- **상태:** 완료
 - **확정 리뷰어:** `gemini` (독립 서브에이전트 — 사용자 선택 반영, `pnpm wf set-reviewer gemini` 기록 완료)
 - **정본:** [`workflow/README.md`](../workflow/README.md) — `CLAUDE.md` 명령 표를 걷어내는 대신 단독 실행 검사·보조 명령(`status`·`verify`·`set-reviewer`·`check-links`·`check-meta`·`check-qa`·`check-docs`·`pnpm typecheck`) 목록과 소유 정본 포인터를 보강한다(`CLAUDE.md`는 루트 상시 지시 문서)
 - **백로그:** `F71`(관찰 완료 및 `pr-ready` 아카이브 이동 예정), `F96`(후보 라 완료 및 `pr-ready` 아카이브 이동 예정), `F158`(시작 트리거 2종 반영 진척 기록), `F160`(문서 PR 기본 `pnpm wf` 경로 통일 및 출처 링크 갱신)
