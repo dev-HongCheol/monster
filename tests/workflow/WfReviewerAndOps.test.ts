@@ -4,7 +4,7 @@
  * 1. `.claude/lib/reviewer.mjs` 순수 단위 테스트 (인자 파싱·상태 반영·한 줄 포맷·제어문자 차단)
  * 2. `.claude/lib/vitest-compact.mjs` 순수 단위 테스트 (경로 화이트리스트·스트림 결합·노이즈 필터·40줄 절단·notRun)
  * 3. `.claude/workflow.mjs` 샌드박스 E2E (`set-reviewer`, `status`, `start-verification`, `ready-impl`, `check-links`, `check-qa`)
- * 4. 운영 정본 3종(`ops-environment.md`·`ops-skill-routing.md`·`ops-gbrain.md`) 및 `GEMINI.md`·`CLAUDE.md` 실물 정합성
+ * 4. 운영 정본 3종(`ops-environment.md`·`ops-skill-routing.md`·`ops-gbrain.md`) 및 `GEMINI.md`·`workflow/README.md` 실물 정합성
  */
 
 import fs from 'node:fs';
@@ -657,7 +657,7 @@ describe('workflow.mjs — set-reviewer · status · runVitest E2E', () => {
 // 4. 운영 정본 3종 및 루트 규칙 파일 실물 정합성
 // ---------------------------------------------------------------------------
 
-describe('운영 정본 3종 · GEMINI.md · CLAUDE.md 실물 정합성', () => {
+describe('운영 정본 3종 · GEMINI.md · workflow/README.md 실물 정합성', () => {
   it('ops-environment.md가 Antigravity 설치·Context7 3.8 ID·gstack 다이어트를 반영한다', () => {
     const doc = fs.readFileSync(
       path.join(ROOT, 'docs', 'development', 'spec', 'ops-environment.md'),
@@ -701,12 +701,15 @@ describe('운영 정본 3종 · GEMINI.md · CLAUDE.md 실물 정합성', () => 
     }
   });
 
-  it('GEMINI.md와 CLAUDE.md가 set-reviewer·--reporter=dot을 반영하고 24,000B 상한 이내다', () => {
+  it('GEMINI.md와 workflow/README.md가 set-reviewer·--reporter=dot을 반영하고 GEMINI.md가 24,000B 상한 이내다', () => {
     const gemini = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
-    const claude = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8');
+    const wfReadme = fs.readFileSync(
+      path.join(ROOT, 'docs', 'development', 'workflow', 'README.md'),
+      'utf8',
+    );
     expect(gemini).toContain('set-reviewer');
     expect(gemini).toContain('--reporter=dot');
-    expect(claude).toContain('set-reviewer');
+    expect(wfReadme).toContain('set-reviewer');
     const expanded = expandGeminiIncludes(gemini, ROOT);
     expect(Buffer.byteLength(expanded, 'utf8')).toBeLessThanOrEqual(24_000);
   });

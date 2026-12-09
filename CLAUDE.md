@@ -78,80 +78,29 @@ docs/
 
 상태의 단일 진실은 `.claude/workflow-state.json`의 **`phase`** 하나다. 상태 변경은 **반드시 `pnpm wf <command>` CLI로만** 한다. PreToolUse 훅(`gate-scripts.mjs`)이 상태 파일 직접 편집을 차단하고, 코드 편집은 `implementation`·`verification`에서만 허용한다(테스트는 `qa-setup`부터).
 
-```
-planning → qa-setup → implementation → verification → user-verification → pr-ready → done
-```
+단계 흐름: `planning → qa-setup → implementation → verification → user-verification → pr-ready → done`
 
-| 명령 | 주체 | 전이 |
-|------|------|------|
-| `pnpm wf start <feature>` | 사용자 트리거(`기획시작`)→AI | `feat/<feature>` 브랜치 생성·전환 + 전체 초기화 → `planning` |
-| `pnpm wf approve-plan` | 사용자 트리거(`계획 승인`)→AI | `planning` → `qa-setup` (**계획 문서 존재** 확인 후 전환) |
-| `pnpm wf skip-test "<사유>"` | AI | 테스트 스킵 (순수 로직 없음, 사유 필수) |
-| `pnpm wf skip-qa "<사유>"` | AI | QA 문서 생략 (`game/**` 변경이 없을 때만 유효) |
-| `pnpm wf set-reviewer <gpt\|gemini> [--fallback "<사유>"]` | AI | 코드 리뷰어·폴백 사유 기록 (`--clear`로 제거) |
-| `pnpm wf ready-impl` | AI | `qa-setup` → `implementation` (문서·테스트 파일 확인 + 피처 테스트 **RED** 검증) |
-| `pnpm wf start-verification` | AI | `implementation` → `verification` (통합 검사: biome·타입·전체 테스트 통과 후 전환) |
-| `pnpm wf verify` | AI | 통합 검사만 다시 실행 (phase는 그대로) |
-| `pnpm wf pass <cso\|review>` | AI | 판단 검사 통과 기록(`cso`는 요청 시 선택). `pass review` 시 **QA 확정 게이트** · **정본 선언 게이트** · 통합 검사를 거쳐 자동 `user-verification` |
-| `pnpm wf invalidate` | AI | `verification` 중 코드 변경 → 판단 검사 초기화 |
-| `pnpm wf rework` | 사용자 트리거(`리워크`)→AI | `user-verification` → `implementation` (버그 발견 복귀) |
-| `pnpm wf approve-pr` | 사용자 트리거(`PR 승인`)→AI | `user-verification` → `pr-ready` (해당 변경이 있을 때만 **에셋 `.meta` 게이트** · **타입체크 범위 게이트**) |
-| `pnpm wf pr-done` | AI | `pr-ready` → `done` |
-| `pnpm wf canon <분류>-<주제> "<제목>" "<질문>" [--design]` | AI | 새 정본 문서 생성 + `spec/README.md` 등재 + 갱신 기록 |
-| `pnpm wf canon-done <경로...>` | AI | 기존 정본을 고쳤음을 기록 (경로 존재 확인) |
-| `pnpm wf canon-skip "<사유>"` | AI | 이번 슬라이스가 바꾼 명세 없음 (사유 필수) |
-| `pnpm wf steps [phase]` | AI/사용자 | 절차 문서 재출력 (전이 없음, 상태 불변) |
-| `pnpm wf check-meta` | AI/사용자 | 에셋 `.meta` 누락 검사 (누락 시 종료코드 1) |
-| `pnpm wf check-qa` | AI/사용자 | QA 문서 미확정(잠정) 표시 검사 (남아 있으면 종료코드 1) |
-| `pnpm wf check-docs` | AI/사용자 | 절차 문서 정합 검사 (누락·잉여 시 종료코드 1) |
-| `pnpm wf check-links` | AI/사용자 | 마크다운 링크·앵커 검사 (깨진 링크 시 종료코드 1) · 통합 검사에 포함 |
-| `pnpm wf status` | — | 현재 상태 + 편집 가능 여부 + 검사별 적용 여부 + 절차 문서 경로 |
+- **절차 배달과 조회:** 전이에 성공하면 `docs/development/workflow/<phase>.md`가 자동 출력된다(같은 단계 두 번째부터는 제목만). 다시 보려면 `pnpm wf steps [phase]`, 현재 상태·적용 검사는 `pnpm wf status`, 단계별 흐름·보조 명령 인덱스는 [`docs/development/workflow/README.md`](docs/development/workflow/README.md)를 본다. **`pnpm wf start`는 단계 가드가 없어 상태를 초기화하므로 재출력 수단으로 쓰지 않는다.**
 
-> **`pnpm typecheck`** (wf 커맨드가 아님) — 타입체크 단독 실행. 통합 검사도 같은 코드를 부른다.
+### 작업 시작과 사람 게이트
 
-> **절차는 phase가 배달한다.** 전이에 성공하면 `docs/development/workflow/<phase>.md`가 터미널에 출력된다. 같은 phase에 두 번째부터는 제목만 나오고, 전문은 `pnpm wf steps`로 다시 본다. `wf start`를 재출력 수단으로 쓰지 않는다 — phase 가드가 없어 상태가 초기화된다.
+- **작업 시작 전 상담 → 대상 확정:** 새 작업을 묻거나 요청받으면 바로 `wf start`를 실행하지 않고, 사용자와 **최종 실행 대상 1개(슬러그·범위)**를 확정한 뒤 `기획시작` 입력을 받아 실행한다(대상이 모호하면 임의로 시작하지 않고 먼저 확인한다).
+  - **다음 작업 추천 요청**(예: 「다음 작업 체크/추천해줘」, 「다음 슬라이스 추천해줘」): 백로그 3종(`backlog.md`·`backlog-implement.md`·`backlog-docs.md`)과 관련 로드맵을 확인해 진행 가능 여부·선행 작업·단일/분할 여부·추천 순위를 제시한다.
+  - **특정 항목 착수 요청**(예: 「`<ID>` 진행해줘」, 새 기능·문서 요청): 해당 항목의 선행 작업·영향 범위·단일/분할 여부를 분석해 실행안을 제안한다.
+- **사람 게이트 (사용자 트리거 → AI 실행):** 아래 네 전이는 사용자가 자연어 키워드를 입력하면 AI가 해당 명령을 대신 실행한다. 나머지 명령은 배달된 단계 절차에 따라 AI가 실행한다.
 
-> **사람 게이트 (사용자 트리거 → AI 실행):** 아래 네 전이는 사람의 판단이 필요한 지점이다. 사용자가 자연어로 지시하면 **AI가 해당 커맨드를 대신 실행**한다.
->
-> - **작업 시작 전 상담 → 대상 확정:** 새 작업을 물어보거나 요청받으면 바로 `wf start`를 실행하지 않는다. 진행 가능 여부·선행 작업·크기별 단일/분할 여부를 먼저 분석·추천하고, 사용자 선택 또는 재제안을 거쳐 **최종 실행 대상 1개(슬러그·범위)를 확정한 뒤** `기획시작` 입력을 받아 실행한다(대상이 모호하면 임의로 시작하지 않고 먼저 확인한다).
->
-> | 사용자 입력 | AI 실행 |
-> |------------|--------|
-> | `기획시작` | `pnpm wf start <feature>` |
-> | `계획 승인` | `pnpm wf approve-plan` |
-> | `PR 승인` | `pnpm wf approve-pr` |
-> | `리워크` (또는 `구현 복귀`) | `pnpm wf rework` |
->
-> 나머지 커맨드는 AI가 절차에 따라 자동 실행한다.
->
-> **머지 가능한 PR은 `PR 승인` 후에만.** `phase: "user-verification"` 진입 시 AI가 **검토용 Draft PR**을 자동 생성한다 — Draft 상태라 GitHub Merge 버튼이 비활성화되어 실수 머지가 차단된다. Draft 해제(`gh pr ready`)와 squash merge는 `phase: "pr-ready"`에서만 한다.
+| 사용자 입력 | AI 실행 |
+|------------|--------|
+| `기획시작` | `pnpm wf start <feature>` |
+| `계획 승인` | `pnpm wf approve-plan` |
+| `PR 승인` | `pnpm wf approve-pr` |
+| `리워크` (또는 `구현 복귀`) | `pnpm wf rework` |
 
-### 기능 개발 — 9단계 뼈대
+- **Draft PR과 머지:** `user-verification` 진입 시 검토용 Draft PR을 생성한다(GitHub Merge 버튼 비활성화로 실수 머지 차단). Draft 해제(`gh pr ready`)와 스쿼시 머지는 `PR 승인` 뒤 `pr-ready`에서만 진행한다.
 
-상세 절차는 `pnpm wf`가 phase 문서로 배달한다. 여기 있는 것은 **커맨드 순서**뿐이다.
+### 문서·설계 작업
 
-```
-1~2 계획       wf start <feature> → 백로그 3종 확인 → 설계 점검(필요 시 독립 설계 리뷰)
-               → sessions/<날짜>-<feature>-plan.md 작성 → 사용자 `계획 승인`
-3~4 QA·테스트  docs/qa/<feature>-test.md + tests/<영역>/<Feature>.test.ts(RED)
-               → wf ready-impl (RED 게이트)
-5   구현       GREEN → REFACTOR → wf start-verification (통합 검사 게이트)
-6   AI 검증    QA 문서 확정(잠정→확정) → 정본 갱신(wf canon/canon-done/canon-skip)
-               → 기능 단위 커밋 → (요청 시 /cso → pass cso) → 코드리뷰 → pass review
-               코드를 고치면 invalidate 후 정본 선언부터 다시
-7   사용자 검증 정본 갱신·문서 정리 → gh pr create --draft → 사용자 에디터 세팅·인게임 테스트
-               버그 발견 시 사용자 `리워크`
-8   PR 승인    신규 .meta 커밋·push → 사용자 `PR 승인` → wf approve-pr
-9   머지       상태 표시 확정 → gh pr ready → squash merge → wf pr-done → gbrain 색인 갱신
-```
-
-상세: `pnpm wf steps [phase]` · 인덱스: `docs/development/workflow/README.md`
-
-### 문서/설계 작업 (코드 없음)
-
-요구사항과 방향을 검토하고(불확실할 때만 `/office-hours`·`/plan-ceo-review` 선택 호출), 결과물을 해당 `docs/` 하위 폴더에 저장한다. 주요 결정은 세션 문서와 정본 이력 줄에 기록한다.
-
-이 경로는 `wf` phase를 안 거치므로 절차 문서가 배달되지 않는다. PR을 올리기 전 문서 정리는 `docs/development/workflow/user-verification.md` §1을 직접 열어 훑는다.
+`main`에 PR로 병합하는 모든 문서·설계 변경(정본·절차·기획·백로그 구조 등)도 코드 작업과 동일하게 **`pnpm wf` 경로**(신규 테스트·`game/**` 변경이 없으면 `qa-setup`에서 `skip-test`·`skip-qa`)로 진행한다. PR 전 단순 브레인스토밍·사전 조사·초안 논의만 `wf` 밖에서 진행하며, 불확실할 때만 `/office-hours`·`/plan-ceo-review`를 선택 호출한다. 주요 결정은 세션 문서와 정본 이력 줄에 기록한다.
 
 ## Cocos Creator 구현 규칙
 
