@@ -250,6 +250,19 @@ function listedDocs(readme: string): string[] {
  */
 const NO_HISTORY_CANON = new Set(['docs-glossary.md']);
 
+it('NO_HISTORY_CANON에 등록된 파일이 정본 폴더에 모두 실재한다', () => {
+  // 개명이나 오타로 예외 이름이 낡아도 `NO_HISTORY_CANON.has(name)` 분기가 조용히
+  // 건너뛰어지지 않도록, 실제 정본 목록과 대조해 드리프트를 막는다.
+  const allCanonFiles = new Set(
+    CANON_DIRS.flatMap((dir) =>
+      fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.md') && n !== 'README.md'),
+    ),
+  );
+  for (const name of NO_HISTORY_CANON) {
+    expect(allCanonFiles.has(name), name).toBe(true);
+  }
+});
+
 describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) => {
   const abs = path.join(ROOT, dir);
   const readme = fs.readFileSync(path.join(abs, 'README.md'), 'utf8');
