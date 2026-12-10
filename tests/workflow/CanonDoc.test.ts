@@ -109,15 +109,18 @@ describe('renderCanonDoc', () => {
     expect(doc).toContain('> 무엇이 무엇에 맞나');
   });
 
-  it('기존 정본과 같은 머리말을 쓴다 (docs-writing-style.md 모양)', () => {
+  it('표준 4요소 머리말을 쓰고 이력·최종 갱신 줄을 넣지 않는다 (docs-references.md §11)', () => {
     expect(doc).toContain('- **최초 작성:** 2026-08-12');
     expect(doc).toContain('- **상태:** CONFIRMED');
-    expect(doc).toContain('- **이력:** 2026-08-12 — 신설');
+    expect(doc).not.toContain('**이력:**');
+    expect(doc).not.toContain('**최종 갱신:**');
   });
 
-  it('정본을 고쳐 쓰라는 안내를 본문에 심는다', () => {
+  it('정본을 고쳐 쓰라는 안내를 자연스러운 한국어로 본문에 심는다', () => {
     // 이 한 줄이 "새로 만들지 말고 고친다"를 쓰는 시점에 상기시킨다.
     expect(doc).toMatch(/새로 만들지 않고 이 문서를 고친다/);
+    expect(doc).toContain('세션 문서에 남긴다');
+    expect(doc).not.toContain('문서가 든다');
   });
 
   it('결정 기록으로 나가는 링크를 넣지 않는다', () => {
@@ -245,20 +248,66 @@ function listedDocs(readme: string): string[] {
 }
 
 /**
- * 결정 기록이 아니므로 머리말에 이력 줄을 두지 않는 정본 목록.
- * 용어 사전은 용어 뜻풀이만 담는 순수 사전이라 이력 줄을 배제한다.
+ * 정본 본문에서 금지하는 「변경 이력」 절 제목 패턴(`docs-references.md` §11).
+ * JavaScript 정규식의 `\b`는 ASCII 단어 문자(`[A-Za-z0-9_]`)에만 동작해 한글 뒤에 붙이면
+ * `## 변경 이력\n`과 매칭되지 않고 거짓 초록이 나므로, 공백 또는 줄 끝(`(?:\s|$)`)으로 경계를 잡는다.
  */
-const NO_HISTORY_CANON = new Set(['docs-glossary.md']);
+const HISTORY_SECTION_HEADING = /^#{2,6}\s+변경 이력(?:\s|$)/m;
 
-it('NO_HISTORY_CANON에 등록된 파일이 정본 폴더에 모두 실재한다', () => {
-  // 개명이나 오타로 예외 이름이 낡아도 `NO_HISTORY_CANON.has(name)` 분기가 조용히
+describe('HISTORY_SECTION_HEADING — 변경 이력 절 탐지', () => {
+  it('단독 제목 · 개행 · CRLF · 부제 · 하위 헤딩의 변경 이력 절을 모두 잡는다', () => {
+    for (const sample of [
+      '## 변경 이력',
+      '## 변경 이력\n- 2026-08-12',
+      '## 변경 이력\r\n- 2026-08-12',
+      '## 변경 이력 (v1)\n',
+      '### 변경 이력\n',
+    ]) {
+      expect(sample, sample).toMatch(HISTORY_SECTION_HEADING);
+    }
+  });
+
+  it('조사 결합 제목과 본문 중 인용은 오탐하지 않는다', () => {
+    for (const sample of [
+      '## 변경 이력은 두지 않는다\n',
+      '### 정본은 현재 명세만 담고 변경 이력을 두지 않는다\n',
+      '본문 안에 ## 변경 이력 문구를 언급한다',
+    ]) {
+      expect(sample, sample).not.toMatch(HISTORY_SECTION_HEADING);
+    }
+  });
+});
+
+/**
+ * 정본 이력 폐지 정책(F116) 적용 전 머리말 이력 줄이 남아 있는 기존 `spec/` 정본 임시 예외 목록.
+ * 이 집합에 없는 모든 정본(정리 완료 파일 + 앞으로 새로 만드는 모든 정본)은 머리말 이력·최종 갱신 줄과
+ * `## 변경 이력` 절 부재를 즉시 강제하며, 2차 `canon-history-strip`에서 이 집합을 비우고 제거한다.
+ */
+const LEGACY_HISTORY_CANON = new Set([
+  'art-asset-spec.md',
+  'art-direction.md',
+  'code-conventions.md',
+  'code-i18n.md',
+  'docs-writing-style.md',
+  'game-combat.md',
+  'ops-blender-toon.md',
+  'ops-build.md',
+  'ops-cocos-assets.md',
+  'ops-environment.md',
+  'ops-gbrain.md',
+  'ops-licensing.md',
+  'ops-skill-routing.md',
+]);
+
+it('LEGACY_HISTORY_CANON에 등록된 파일이 정본 폴더에 모두 실재한다', () => {
+  // 개명이나 오타로 예외 이름이 낡아도 `LEGACY_HISTORY_CANON.has(name)` 분기가 조용히
   // 건너뛰어지지 않도록, 실제 정본 목록과 대조해 드리프트를 막는다.
   const allCanonFiles = new Set(
     CANON_DIRS.flatMap((dir) =>
       fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.md') && n !== 'README.md'),
     ),
   );
-  for (const name of NO_HISTORY_CANON) {
+  for (const name of LEGACY_HISTORY_CANON) {
     expect(allCanonFiles.has(name), name).toBe(true);
   }
 });
@@ -278,20 +327,19 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
   });
 
   it.each(onDisk)('%s에 정본 머리말이 있다', (name) => {
-    // 답하는 질문(인용구) · 최초 작성 · 상태 · 이력 넷이다. 이력 절이 특히 중요한데,
-    // 정본은 결정 기록을 링크하지 않으므로 **걷어낸 링크가 착지할 자리가 거기뿐**이다.
-    // 이력 절 없이 링크만 떼면 그 출처가 아무 데도 남지 않고 그냥 사라진다.
-    // 단 `NO_HISTORY_CANON`에 속한 순수 사전은 이력 줄이 없음을 단언한다.
+    // 표준 4요소는 제목 · 답하는 질문(인용구) · 최초 작성 · 상태다(`docs-references.md` §11).
+    // 임시 예외(`LEGACY_HISTORY_CANON`) 밖의 모든 정본(정리 완료 + 신규 생성)은
+    // 머리말의 이력·최종 갱신 줄과 본문의 `## 변경 이력` 절이 없음을 즉시 강제한다.
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split('\n---')[0];
     expect(head).toMatch(/^# .+/m);
     expect(head).toMatch(/^> .+/m);
     expect(head).toContain('**최초 작성:**');
     expect(head).toContain('**상태:**');
-    if (NO_HISTORY_CANON.has(name)) {
+    if (!LEGACY_HISTORY_CANON.has(name)) {
       expect(head).not.toContain('**이력:**');
-    } else {
-      expect(head).toContain('**이력:**');
+      expect(head).not.toContain('**최종 갱신:**');
+      expect(body).not.toMatch(HISTORY_SECTION_HEADING);
     }
   });
 });

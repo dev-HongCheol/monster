@@ -57,7 +57,7 @@ docs/
 | 이 동작이 맞나 | `tests/logic/*.test.ts` — 실행 가능한 명세 |
 | 코드를 어떻게 쓰나 | `docs/development/spec/code-conventions.md` — **코드 작성 전 항상 읽는다** |
 | 문서를 어떻게 쓰나 | `docs/development/spec/docs-writing-style.md` — **문서 작성 전 항상 읽는다** |
-| 문서끼리 어떻게 참조하나 | `docs/development/spec/docs-references.md` — 층·링크·절 번호·과거 기록·이력. **문서 작성 전 항상 읽는다** |
+| 문서끼리 어떻게 참조하나 | `docs/development/spec/docs-references.md` — 층·링크·절 번호·과거 기록·기각. **문서 작성 전 항상 읽는다** |
 | 그 밖의 개발 정본 — 용어·판정·빌드·환경·검색 | `docs/development/spec/README.md`가 목록 |
 | 지금 단계에서 뭘 하나 | `docs/development/workflow/<phase>.md` — **절차의 정본.** `pnpm wf` 전이가 배달하고 `pnpm wf steps`로 다시 본다 |
 | 게임을 어떻게 만드나 | `docs/planning/` — 게임 디자인·컨셉·로드맵 |
@@ -67,7 +67,7 @@ docs/
 | 이 에러를 어떻게 고치나 | `docs/development/troubleshooting/` |
 | 그때 왜 그렇게 정했나 | `docs/development/sessions/`, `docs/decisions/` — **시점 기록이지 현재 명세가 아니다** |
 
-- **ADR 층은 폐지 예정이다(F75) — 새 ADR을 쓰지 않는다.** 결정은 세션 문서에 「왜」를, 정본의 해당 절·이력 줄에 「지금」을 적는다(남은 ADR과 접을 자리: [`docs/decisions/README.md`](docs/decisions/README.md)).
+- **ADR 층은 폐지 예정이다(F75) — 새 ADR을 쓰지 않는다.** 결정은 세션 문서에 「왜」를, 정본의 해당 절에 「지금」을, 반전·기각된 대안은 정본 최하단에 적는다(남은 ADR과 접을 자리: [`docs/decisions/README.md`](docs/decisions/README.md)).
 - **규칙·사양을 바꿨으면 해당 정본을 함께 고친다.** 세션·QA에만 남기면 다음 작업에서 시점 기록을 현재 명세로 오독한다(층별 참조·백로그 운영은 `docs-references.md`·`backlog.md` 머리말을 따른다).
 
 **검색 라우팅 (`gbrain` 설치 시):** 단어를 알면 Grep, 개념·증상·과거 이유는 `gbrain` 의미 검색과 `code-def`·`code-refs`를 먼저 쓰되 최종 판단은 현재 코드로 확인한다. 색인 지연 확인(`sources_status`)과 잠금 주의 등 상세 규칙은 [`ops-gbrain.md`](docs/development/spec/ops-gbrain.md) §6.1을 따른다(미설치 시 Grep).
@@ -100,7 +100,7 @@ docs/
 
 ### 문서·설계 작업
 
-`main`에 PR로 병합하는 모든 문서·설계 변경(정본·절차·기획·백로그 구조 등)도 코드 작업과 동일하게 **`pnpm wf` 경로**(신규 테스트·`game/**` 변경이 없으면 `qa-setup`에서 `skip-test`·`skip-qa`)로 진행한다. PR 전 단순 브레인스토밍·사전 조사·초안 논의만 `wf` 밖에서 진행하며, 불확실할 때만 `/office-hours`·`/plan-ceo-review`를 선택 호출한다. 주요 결정은 세션 문서와 정본 이력 줄에 기록한다.
+`main`에 PR로 병합하는 모든 문서·설계 변경(정본·절차·기획·백로그 구조 등)도 코드 작업과 동일하게 **`pnpm wf` 경로**(신규 테스트·`game/**` 변경이 없으면 `qa-setup`에서 `skip-test`·`skip-qa`)로 진행한다. PR 전 단순 브레인스토밍·사전 조사·초안 논의만 `wf` 밖에서 진행하며, 불확실할 때만 `/office-hours`·`/plan-ceo-review`를 선택 호출한다. 주요 결정과 경위는 세션 문서에, 바뀐 명세는 정본에 기록한다.
 
 ## Cocos Creator 구현 규칙
 
