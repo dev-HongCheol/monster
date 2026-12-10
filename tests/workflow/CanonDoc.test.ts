@@ -109,10 +109,11 @@ describe('renderCanonDoc', () => {
     expect(doc).toContain('> 무엇이 무엇에 맞나');
   });
 
-  it('표준 4요소 머리말을 쓰고 이력 줄을 넣지 않는다 (docs-references.md §11)', () => {
+  it('표준 4요소 머리말을 쓰고 이력·최종 갱신 줄을 넣지 않는다 (docs-references.md §11)', () => {
     expect(doc).toContain('- **최초 작성:** 2026-08-12');
     expect(doc).toContain('- **상태:** CONFIRMED');
     expect(doc).not.toContain('**이력:**');
+    expect(doc).not.toContain('**최종 갱신:**');
   });
 
   it('정본을 고쳐 쓰라는 안내를 자연스러운 한국어로 본문에 심는다', () => {
@@ -247,20 +248,35 @@ function listedDocs(readme: string): string[] {
 }
 
 /**
- * 정본 이력 폐지 정책(F116)에 따라 머리말 이력 줄을 제거한 정본 목록.
- * 2차 `canon-history-strip`에서 `spec/` 전체의 이력 줄을 제거한 뒤 이 집합을 없애고 일괄 부재 단언으로 잠근다.
+ * 정본 이력 폐지 정책(F116) 적용 전 머리말 이력 줄이 남아 있는 기존 `spec/` 정본 임시 예외 목록.
+ * 이 집합에 없는 모든 정본(정리 완료 파일 + 앞으로 새로 만드는 모든 정본)은 머리말 이력·최종 갱신 줄과
+ * `## 변경 이력` 절 부재를 즉시 강제하며, 2차 `canon-history-strip`에서 이 집합을 비우고 제거한다.
  */
-const NO_HISTORY_CANON = new Set(['docs-glossary.md', 'docs-references.md']);
+const LEGACY_HISTORY_CANON = new Set([
+  'art-asset-spec.md',
+  'art-direction.md',
+  'code-conventions.md',
+  'code-i18n.md',
+  'docs-writing-style.md',
+  'game-combat.md',
+  'ops-blender-toon.md',
+  'ops-build.md',
+  'ops-cocos-assets.md',
+  'ops-environment.md',
+  'ops-gbrain.md',
+  'ops-licensing.md',
+  'ops-skill-routing.md',
+]);
 
-it('NO_HISTORY_CANON에 등록된 파일이 정본 폴더에 모두 실재한다', () => {
-  // 개명이나 오타로 예외 이름이 낡아도 `NO_HISTORY_CANON.has(name)` 분기가 조용히
+it('LEGACY_HISTORY_CANON에 등록된 파일이 정본 폴더에 모두 실재한다', () => {
+  // 개명이나 오타로 예외 이름이 낡아도 `LEGACY_HISTORY_CANON.has(name)` 분기가 조용히
   // 건너뛰어지지 않도록, 실제 정본 목록과 대조해 드리프트를 막는다.
   const allCanonFiles = new Set(
     CANON_DIRS.flatMap((dir) =>
       fs.readdirSync(path.join(ROOT, dir)).filter((n) => n.endsWith('.md') && n !== 'README.md'),
     ),
   );
-  for (const name of NO_HISTORY_CANON) {
+  for (const name of LEGACY_HISTORY_CANON) {
     expect(allCanonFiles.has(name), name).toBe(true);
   }
 });
@@ -281,16 +297,18 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
 
   it.each(onDisk)('%s에 정본 머리말이 있다', (name) => {
     // 표준 4요소는 제목 · 답하는 질문(인용구) · 최초 작성 · 상태다(`docs-references.md` §11).
-    // 머리말 이력 줄은 폐지 정책(F116)에 따라 필수 강제를 해제하고, 정리가 끝난 정본은
-    // `NO_HISTORY_CANON`에서 이력 줄 부재를 회귀 검증한다.
+    // 임시 예외(`LEGACY_HISTORY_CANON`) 밖의 모든 정본(정리 완료 + 신규 생성)은
+    // 머리말의 이력·최종 갱신 줄과 본문의 `## 변경 이력` 절이 없음을 즉시 강제한다.
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split('\n---')[0];
     expect(head).toMatch(/^# .+/m);
     expect(head).toMatch(/^> .+/m);
     expect(head).toContain('**최초 작성:**');
     expect(head).toContain('**상태:**');
-    if (NO_HISTORY_CANON.has(name)) {
+    if (!LEGACY_HISTORY_CANON.has(name)) {
       expect(head).not.toContain('**이력:**');
+      expect(head).not.toContain('**최종 갱신:**');
+      expect(body).not.toMatch(/^## 변경 이력\b/m);
     }
   });
 });

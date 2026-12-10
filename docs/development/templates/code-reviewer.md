@@ -37,7 +37,7 @@
 5. **변경 영역별 추가 확인 (해당 경로가 바뀐 경우만):**
    - **게임 · Cocos 코드(`game/**`):** 컴포넌트 수명주기, 이벤트·타이머 해제, 풀 재사용, 프레임률 의존성, 씬·프리팹·`.meta`·UUID 정합성(`docs/development/spec/ops-cocos-assets.md`), 그리고 핵심 규약(`logic/`의 `cc` import·표시 문자열 금지, 싱글톤 진입부 1회 조회, 풀링 노드 `this.enabled = false` 금지, `!` 단언 금지 — `docs/development/spec/code-conventions.md`).
    - **도구 · 워크플로 · 훅(`pnpm wf status`의 `cso` 대상 경로 — `.claude/lib/change-set.mjs`의 `CSO_PATHS` 및 실행 스크립트·훅 전반):** 실행 스크립트·훅 변경에 Windows/macOS 셸 이식성, 예외·오류 시 안전 실패(fail-closed) 여부가 지켜졌는지 확인하고, `CSO_PATHS` 해당 변경에 보안 기본선 누락이 없는지 확인한다.
-   - **문서(`docs/**`, `CLAUDE.md`, `GEMINI.md`):** 자연스러운 한국어 서술형과 비유·굳은 말투 금지(`docs/development/spec/docs-writing-style.md`), 기계 검사가 잡지 못하는 문서 참조 규칙 5가지 — 소유권 중복, 정본 간 블록인용 형식, 값 의존, 순환 참조, 세션 문서 자기완결성(`docs/development/spec/docs-references.md` §12).
+   - **문서(`docs/**`, `CLAUDE.md`, `GEMINI.md`):** 자연스러운 한국어 서술형과 비유·굳은 말투 금지(`docs/development/spec/docs-writing-style.md`), 기계 검사가 잡지 못하는 문서 참조 규칙 6가지 — 소유권 중복, 정본 간 블록인용 형식, 값 의존, 순환 참조, 세션 문서 자기완결성, 정본 본문 이력 서사 금지(`docs/development/spec/docs-references.md` §12).
 
 ### 심각도 기준과 주의 규칙
 
