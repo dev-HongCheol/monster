@@ -3,7 +3,7 @@
 - **브랜치:** feat/glossary-pure-rewrite
 - **리뷰어:** `gemini` (읽기 전용 독립 서브에이전트)
 - **검토 기준(BASE):** `d5d4b9f7684bb1b50c35e1808bbc6dba55932a20`
-- **최신 리뷰 커밋(HEAD):** `4211e0732f2a5e97871b0dcd67c29ccdf3381d24` (1차 리뷰)
+- **최신 리뷰 커밋(HEAD):** `509ca41ecd2d737877c2093c3206533aedcb6930` (2차 재리뷰)
 
 ---
 
@@ -38,3 +38,23 @@
 
 ### 4. 1차 판정
 - **Yes (Minor 3건 선택 개선)** → Minor 3건을 모두 반영하고 2차 재리뷰를 진행한다.
+
+---
+
+## 재리뷰 (커밋 `509ca41`, 2026-12-10)
+
+### 1. 검토 범위
+- 전체 범위 `d5d4b9f7684bb1b50c35e1808bbc6dba55932a20..509ca41ecd2d737877c2093c3206533aedcb6930` (6파일: 신설 2, 수정 4) 및 1차 이후 수정분 `4211e073..509ca41e` (3파일).
+- `.meta` 변경 0건, 바이너리 · `pnpm-lock.yaml` 변경 없음.
+
+### 2. 확인 결과
+- **Critical / Important / Minor:** 이슈 없음.
+- 1차 리뷰의 Minor 3건([`docs-glossary.md`](../development/spec/docs-glossary.md) L53 동어 반복 정리, L236 `Sprite` `color.a`(`0~255`) 환산 명시, [`CanonDoc.test.ts`](../../tests/workflow/CanonDoc.test.ts) `NO_HISTORY_CANON` 실재성 검증 추가)이 정확히 반영되었으며 신규 결함이나 규칙 위반이 유입되지 않았다.
+
+### 3. 최신 변경본 실행 · 검사 증거 및 잔여 위험 · 롤백
+- **자동 검증:** `pnpm exec vitest run tests/workflow/CanonDoc.test.ts --reporter=dot` 통과(44/44), `pnpm wf check-links` 통과(`DocLinks.test.ts` 40/40), `pnpm wf pass review` 통합 검사(`biome` · `typecheck` · `vitest` 전체 스위트)로 최종 검증한다.
+- **미검증 항목 · 잔여 위험:** `game/**` 게임 코드 · 에셋 변경이 없어 런타임 동작 영향은 없다. 용어 사전 본문의 규칙 ②~⑤(프로젝트 식별자·백로그 번호·비정본 경로 배제)는 기계 정규식 검사를 두지 않고 코드 리뷰로 검증하므로, 향후 용어 사전 편집 시에도 순수 사전 원칙을 리뷰로 확인해야 한다. 범위 밖인 `F75`(ADR 폐지), `F116`(나머지 정본 이력 정리), `F162`(템플릿 문구 정비)는 후속 문서 슬라이스로 남긴다.
+- **되돌리기(롤백):** 문서와 워크플로 테스트 1건만 포함하므로 머지 후 문제가 확인되면 스쿼시 커밋 1건을 `git revert`로 즉시 되돌릴 수 있다.
+
+### 4. 최종 판정
+- **병합 가능 여부 (Ready to merge):** **Yes**

@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-10
 - **브랜치:** feat/glossary-pure-rewrite
-- **상태:** 구현 완료 (검증 중)
+- **상태:** 완료
 - **정본:** [`docs-glossary.md`](../spec/docs-glossary.md) — 용어 사전을 프로젝트 구현 · 백로그 · 이력과 분리한 순수 사전으로 전면 재작성하고 §10(3D 툰 렌더 · 외곽선)을 신설한다
 - **닫는 백로그:** [`backlog-docs.md`](../backlog-docs.md) `F117` (세 백로그 [`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md)를 모두 조회한 결과, `F116`은 용어 사전을 `F117`에 명시적으로 위임하고 있으며 이번 슬라이스가 함께 닫을 다른 열린 항목은 없다)
 - **독립 코드 리뷰어:** `gemini` (권장 — 사용자 확정 후 `pnpm wf set-reviewer` 기록)
