@@ -4,7 +4,8 @@
 
 - **최초 작성:** 2026-05-19
 - **상태:** CONFIRMED
-- **이력:** 2026-11-10 — 인과 복원 원칙의 예시를 `docs-writing-style.md` 한 곳으로 모으고, 「이번에 건드리지 않은 주석은 손대지 않는다」 절을 규칙 표만 남게 줄였다 · 2026-08-13 — `spec/`으로 이전(`conventions.md` → `code-conventions.md`). 「scripts/logic 분리」와 「다국어」 절이 ADR 002·005를 링크하던 것을 끊고, 지금 지키는 규칙과 그 이유를 이 문서가 직접 들게 했다
+- **이력:** 2026-12-10 — ADR 002 · 003 흡수: 폴더 구조에 `logic/` 대 `Component` 분리 기준 표를 보강하고 테스트 전략 절을 신설했으며, 다국어 절의 런타임 계약 중복을 `code-i18n.md` §0으로 위임하고 `LocalizedLabel` 해제 설명을 현행 코드에 맞췄다 · 2026-11-10 — 인과 복원 원칙의 예시를 `docs-writing-style.md` 한 곳으로 모으고, 「이번에 건드리지 않은 주석은 손대지 않는다」 절을 규칙 표만 남게 줄였다 · 2026-08-13 — `spec/`으로 이전(`conventions.md` → `code-conventions.md`). 「scripts/logic 분리」와 「다국어」 절이 ADR 002·005를 링크하던 것을 끊고, 지금 지키는 규칙과 그 이유를 이 문서가 직접 들게 했다
+- **기각:** `cc` 모듈 모의 객체(mock) 기반 컴포넌트 유닛 테스트 (2026-05-23 — 설정 복잡도 · 엔진 API 변경 시 유지보수 부담)
 
 ---
 
@@ -333,6 +334,28 @@ scripts/
 
 게임 규칙 로직은 `logic/`에 구현하고 Component는 라이프사이클 + wiring만 담당한다. 이렇게 가르는 이유는 `logic/`이 `cc`를 import하지 않아야 vitest가 엔진 없이 그 규칙을 돌려 볼 수 있기 때문이다 — Component에 규칙이 섞이면 그 부분은 테스트에서 통째로 사라진다.
 
+| `logic/`에 넣는 것 | `Component`에 남기는 것 |
+|---|---|
+| 게임 규칙 계산 (데미지·카드 효과·웨이브·판정) | `onLoad` · `update` · `onDestroy` 등 라이프사이클 |
+| 데이터 파싱 · 변환 | `@property` 인스펙터 연결 |
+| 순수 상태 전이 · 계산 로직 | 싱글톤 등록 · 해제 및 `director` · `node` · `instantiate` 등 `cc` API 호출 |
+
+---
+
+## 테스트 전략
+
+Cocos Creator 컴포넌트는 엔진 런타임 없이 실행할 수 없고, `cc` 모듈을 모의 객체(mock)로 대체하면 설정이 복잡해지며 엔진 API 변경 시 유지보수 부담이 크다. 그래서 테스트 경계를 아래와 같이 나눈다.
+
+| Vitest 자동 테스트 (`tests/`, Node 환경 `vitest.config.ts`) | 수동 인게임 테스트 (Cocos 에디터 · 빌드) |
+|---|---|
+| `logic/` 순수 모듈 및 게임 규칙 계산 | Component 라이프사이클 (`onLoad` · `update` 등) |
+| 데이터 파싱 · 변환 및 스키마 정합 | 엔진 연동 (스폰 · 씬 전환 · 렌더링 · 입력) |
+| 워크플로 · 문서 · 제작 도구의 순수 로직 | `@property` 직렬화 및 씬 · 프리팹 에디터 배선 |
+
+- **`cc` 모듈 모의 객체(mock)를 쓰지 않는다.** 순수 규칙은 `logic/`으로 뽑아 Vitest로 검증한다.
+- **TDD 흐름:** 새 기능은 실패하는 테스트(RED) → 구현(GREEN) → 리팩터 → Component 껍데기 작성 순으로 진행하고, 버그 수정은 재현 테스트를 먼저 세운 뒤 고쳐 통과를 확인한다.
+- **에디터 검증 주의점:** 수동 테스트 전 QA 문서와 에디터 조립 절차는 [`../workflow/qa-setup.md`](../workflow/qa-setup.md)를 따른다. 기존 `@property` 필드명을 바꾸면 씬 파일의 이전 참조가 끊어지므로 인스펙터에서 다시 연결해야 하며, `director.loadScene()`으로 여는 씬을 새로 추가할 때는 Build Settings의 Scenes 목록 포함 여부와 씬 파일명 일치를 함께 확인한다.
+
 ---
 
 ## 다국어(i18n)
@@ -360,25 +383,15 @@ scripts/
 
 - **데이터(JSON)는 언어 중립.** `spells.json`/`cards.json`은 `id`+수치/분류만 두고 표시명은 **id 파생 키**(`spell.<id>.name`, `card.<id>.desc`)로 카탈로그 참조. 데이터 파일·인터페이스에 표시 문자열 필드를 두지 않는다.
 
-- **폴백 체인:** 활성 언어 미스 → ko → 키 자체. en 빈 문자열/누락도 ko 폴백 → en이 비어도 게임 정상. 카탈로그 로드 전에는 키 자체를 노출(크래시 없음).
+- **카탈로그 스키마와 폴백 런타임 계약은 [`code-i18n.md`](code-i18n.md) §0을 따른다.**
 
-### 소스 카탈로그(ko) 작성
+### 소스 카탈로그(ko) 작성 규율
 
-소스 언어(ko)는 키당 **객체** `{ message, desc?, params? }`, 타겟 언어(en 등)는 **순수 문자열**.
-
-```jsonc
-// ko.json — 소스: desc(번역 맥락 노트)로 오번역 방지
-"result.victory": { "message": "승리! {wave}웨이브 도달", "desc": "승리 결과 화면", "params": ["wave"] }
-
-// en.json — 타겟: 순수 문자열
-"result.victory": "Victory! Reached wave {wave}"
-```
-
-- **신규 표시 문구 추가 시 ko 엔트리에 `desc`(번역 맥락 노트)를 함께 단다** — 타겟 언어 번역(특히 AI 번역)의 오역 방지용 단일 참조.
+- **신규 표시 문구 추가 시 `ko.json` 엔트리에 `desc`(번역 맥락 노트)를 함께 단다** — 대상 언어 번역(특히 AI 번역)의 오역 방지용 단일 참조다. (`ko.json`은 `{ message, desc?, params? }` 객체, 대상 언어는 평문 문자열을 쓴다.)
 
 ### 정적 라벨 vs 동적 라벨
 
 씬의 `LocalizedLabel`과 코드의 `t()` 중 무엇을 고르는지는 [`code-i18n.md`](code-i18n.md) §8에 적혀 있다. 같은 규칙을 두 곳에 두면 한쪽만 고쳐져 서로 어긋나므로 여기 옮겨 적지 않는다.
 
 - **i18n 라벨은 TTF 폰트를 사용한다**(비트맵 `.fnt` 금지). 비트맵 폰트는 미리 구운 글자만 그려 다국어 글리프에 부적합. 폰트 글리프 커버리지는 언어 추가 단계에서 확인.
-- 언어 변경 갱신은 `I18n` 싱글톤의 **명시적 레지스트리**로 처리한다(LocalizedLabel가 onEnable 등록 / onDisable·onDestroy 해제, `setLanguage`·`onReady`가 순회 refresh). 이벤트 버스/매 프레임 폴링을 쓰지 않는다.
+- 언어 변경 갱신은 `I18n` 싱글톤의 **명시적 레지스트리**로 처리하며(이벤트 버스 · 매 프레임 폴링 금지), 등록 · 해제(`onEnable` / `onDisable`)와 `I18n._refreshAll()` 순회 라이프사이클은 [`code-i18n.md`](code-i18n.md) §1~§3을 따른다.
