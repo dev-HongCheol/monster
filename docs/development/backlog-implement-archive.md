@@ -10,6 +10,10 @@
 
 ---
 
+### 폐기 — 배달 절차 문서 10,000자 이하 추가 감축 (2026-12-10)
+
+- **F121** 배달되는 절차 문서를 10,000자 이하로 줄인다 → **폐기**(`feat/adr-retire-absorb`, PR #128, 2026-12-10 사용자 결정). phase 전이 시 배달되는 절차 문서 6종은 최초 13,575자에서 워크플로 리팩터 5a·5b를 거쳐 11,916자(-1,659자)로 이미 감축됐으며, 10,000자 이하 추가 감축은 실익 대비 필수 절차 누락 위험이 커 별도 작업을 진행하지 않는다. 출처: [`sessions/2026-10-06-workflow-diet-w7-backlog.md`](sessions/2026-10-06-workflow-diet-w7-backlog.md) §3-4 · PR #104 · [`sessions/2026-12-10-adr-retire-absorb-plan.md`](sessions/2026-12-10-adr-retire-absorb-plan.md)
+
 ### 폐기 — `pr-ready` 머지 확인 절차 수용 (2026-12-09)
 
 - **F164** `pr-ready` 머지 이중 확인 해소 및 `gh pr ready` 내장 확인창 확인 → **폐기**(`feat/v01-design-archive-map`, 2026-12-09 사용자 결정). `pr-ready`의 사전 커밋 메시지 확인과 `gh pr merge` 확인창, 그리고 `gh pr ready`의 런타임 내장 확인창은 실수 머지를 막는 안전장치로 수용하며 별도 해소 작업을 진행하지 않는다. 출처: [`sessions/2026-12-03-agy-hook-ux-polish-plan.md`](sessions/2026-12-03-agy-hook-ux-polish-plan.md) §1 · [`sessions/2026-12-05-wf-gate-and-hook-polish-plan.md`](sessions/2026-12-05-wf-gate-and-hook-polish-plan.md) §3.4 · [`sessions/2026-12-09-v01-design-archive-map-plan.md`](sessions/2026-12-09-v01-design-archive-map-plan.md)

@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-10 (독립 설계 리뷰 1차 개정 반영)
 - **브랜치:** feat/adr-retire-absorb
-- **상태:** 진행 중 (계획 승인 완료)
+- **상태:** 완료
 - **정본:** [`ops-build.md`](../spec/ops-build.md) · [`code-conventions.md`](../spec/code-conventions.md) · [`workflow/README.md`](../workflow/README.md) · [`code-i18n.md`](../spec/code-i18n.md) · [`game-combat.md`](../spec/game-combat.md) — 폐지 예정인 ADR 001~007의 살아 있는 결정과 근거를 각 소유 정본에 현행 실체에 맞춰 흡수한다
 - **백로그:** [`backlog-docs.md`](../backlog-docs.md) **`F75`** (1차 정본 흡수 진행 — `docs/decisions/` 삭제와 층 참조 제거·완료 이관은 2차 `adr-retire-cleanup`에서 종결), **`F121`** (사용자 폐기 결정 반영 — `pr-ready`에서 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 폐기 이관). 세 백로그([`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md))를 모두 조회한 결과 이번에 함께 닫을 다른 열린 항목은 없다
 - **독립 코드 리뷰어:** `gpt` (사용자 확정, `pnpm wf set-reviewer gpt` 기록 완료)
