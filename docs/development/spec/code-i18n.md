@@ -80,14 +80,17 @@ sequenceDiagram
     Note over Mgr, JSON: [게임 시작 시 onLoad]
     Mgr->>JSON: resources.load (비동기)
     JSON-->>Mgr: 로드 완료
-    Mgr->>Logic: 카탈로그 설정 및 _isReady=true
+    Mgr->>Logic: setCatalog()로 카탈로그 설정
+    Mgr->>Mgr: _isReady = true
     Mgr->>UI: _refreshAll()로 명부 라벨 일괄 갱신
     Mgr->>Ctrl: _onReadyCallbacks 순회 실행
 
     Note over UI, Mgr: [라벨 노드가 켜질 때 onEnable]
     UI->>Mgr: register(this) 명부 등록
-    UI->>Logic: 즉시 refresh()로 t(key) 요청
-    Logic-->>UI: 번역 문자열 반환 (미준비 시 키 폴백)
+    UI->>Mgr: 즉시 refresh()로 t(key) 요청
+    Mgr->>Logic: t(key) 위임
+    Logic-->>Mgr: 번역 문자열 반환 (미준비 시 키 폴백)
+    Mgr-->>UI: 문자열 반환
     UI->>UI: Label.string 갱신
 
     Note over Ctrl, Mgr: [코드 구동 화면 초기화]
