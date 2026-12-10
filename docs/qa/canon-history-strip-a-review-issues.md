@@ -3,7 +3,7 @@
 - **브랜치:** `feat/canon-history-strip-a`
 - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
 - **계획 문서:** [`2026-12-11-canon-history-strip-a-plan.md`](../development/sessions/2026-12-11-canon-history-strip-a-plan.md)
-- **최종 리뷰 커밋:** `9240c63..4834577` (1차 — Minor 3건 수정 후 재리뷰 진행 예정)
+- **최종 리뷰 커밋:** `9240c63..1d804c5` (2차 재리뷰 통과 — Ready to merge: Yes)
 
 ---
 
@@ -33,3 +33,19 @@
 
 ### 1차 종합 판정
 - **병합 가능 여부 (Ready to merge):** Yes (Minor 3건 반영 후 재리뷰로 최종 확인)
+
+---
+
+## 재리뷰 (2차, 커밋 `1d804c5`)
+
+### 검토 범위
+- **증분 범위:** `4834577..1d804c5` (4개 파일, `+39 / -4` — `art-direction.md`, `backlog-implement-archive.md`, `2026-12-11-canon-history-strip-a-plan.md`, `canon-history-strip-a-review-issues.md`)
+- **누적 범위:** `9240c63..1d804c5` (19개 파일, `+318 / -76`, `*.meta` 변경 0건)
+
+### 확인 결과
+- 1차 지적 Minor 3건(`backlog-implement-archive.md:130` 최초 출처 링크 복원, `art-direction.md:297` 및 계획 문서 §4.2 종결 어미 통일, 계획 문서 §3 글자 수 단위 명확화) 모두 정확히 반영됨
+- 리뷰 이슈 문서의 사실관계·상대 링크·표시 파일명·LF EOL 모두 이상 없음
+- **신규 이슈:** Critical 0 · Important 0 · Minor 0
+
+### 2차 최종 판정
+- **병합 가능 여부 (Ready to merge):** Yes
