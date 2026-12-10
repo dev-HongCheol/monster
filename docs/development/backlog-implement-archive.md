@@ -116,3 +116,7 @@
 - **F156** 코드 리뷰 기준에 「승인자가 코드를 읽고 흐름을 따라갈 수 있나」를 넣는다 → **완료**(`feat/workflow-refactor-4`, PR #117, 2026-12-07). 독립 코드 리뷰 템플릿(`templates/code-reviewer.md`)을 저장소 안에 신설해 승인자 가독성 기준 세 가지(흐름 입구 요약 · 미정의 이름 금지 · 「왜」 중심 설명)를 넣고, `workflow/verification.md`와 `spec/ops-skill-routing.md`가 같은 템플릿을 가리키도록 연결했다. → [`sessions/2026-12-06-workflow-refactor-4-plan.md`](sessions/2026-12-06-workflow-refactor-4-plan.md)
 - **F71** 절차 배달 전환의 준수율 관찰 → **완료**(`feat/workflow-refactor-7`, PR #123, 2026-12-09). `feat/workflow-diet` 이후 `wf` 경로 18건(완주 17건 + `codex-patch-gate` 특수 1건)에서 배달 절차 누락 0건(리뷰 누락 2건은 비-`wf` 문서 경로 원인)으로 확인돼 `wf status` 다음 명령 출력은 불필요로 종결했다. → [`sessions/2026-12-09-workflow-refactor-7-plan.md`](sessions/2026-12-09-workflow-refactor-7-plan.md)
 - **F96** 의무 독서 예산이 여유 0.9%로 출발했다 → **완료**(`feat/workflow-refactor-7`, PR #123, 2026-12-09). 6단계에서 가·나·다 후보와 중복 문단을 걷고 7단계에서 남은 라(명령 표·9단계 뼈대)를 제거해 합계가 37,515자에서 31,510자(여유 6,490자, `CLAUDE.md` 6,331자, `GEMINI.md` 확장 14,296B)로 줄어 목표를 달성했다. → [`sessions/2026-12-09-workflow-refactor-7-plan.md`](sessions/2026-12-09-workflow-refactor-7-plan.md)
+
+### 용어 사전 순수 사전 재작성 (2026-12-10)
+
+- **F117** 용어 사전을 순수 사전으로 다시 쓴다 → **완료**(`feat/glossary-pure-rewrite`, 2026-12-10). [`spec/docs-glossary.md`](spec/docs-glossary.md)에서 머리말 이력 줄·프로젝트 구현 식별자·백로그 번호·비정본 경로·버전 스냅샷을 전면 제거하고 §2·§6을 정비하며 `§10. 3D 툰 렌더 · 외곽선`(13항목)을 신설했다. `tests/workflow/CanonDoc.test.ts`에 사전 예외(`NO_HISTORY_CANON`)와 `**이력:**` 부재 단언을 반영했다. → [`sessions/2026-12-10-glossary-pure-rewrite-plan.md`](sessions/2026-12-10-glossary-pure-rewrite-plan.md)
