@@ -1,7 +1,7 @@
 # 코드 리뷰 이슈 — `canon-history-policy`
 
 - **브랜치:** `feat/canon-history-policy`
-- **최종 리뷰 커밋:** `481cac2` (1차 — 수정 후 2차 재리뷰 예정)
+- **최종 리뷰 커밋:** `df95d20` (2차 — 수정 후 3차 재리뷰 예정)
 - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
 - **계획 문서:** [`2026-12-10-canon-history-policy-plan.md`](../development/sessions/2026-12-10-canon-history-policy-plan.md)
 
@@ -38,3 +38,25 @@
 
 ### 1차 종합 판정
 - **병합 가능 여부:** `With fixes` (Important 1건 · Minor 4건 모두 수정 반영 완료 → 2차 재리뷰 진행)
+
+---
+
+## 2차 재리뷰 (`2788013..df95d20`, 2026-12-10)
+
+### 검토 범위
+- 대상 커밋: `2788013..df95d20` (전체 8개 파일) 및 1차 수정 커밋 `481cac2..df95d20` (6개 파일)
+- 1차 지적 5건(Important 1 · Minor 4) 반영 여부 확인: `code-reviewer.md:40` 6항목 동기화, `docs-references.md` 괄호·비유 제거, 실측 모수·예산 정정, `LEGACY_HISTORY_CANON` 반전 모두 확인됨
+
+### 이슈
+
+#### Critical
+- 이슈 없음
+
+#### Important
+1. **수정됨** — `tests/workflow/CanonDoc.test.ts:311` (및 계획 문서 L142): `/^## 변경 이력\b/m`가 JavaScript `\b`의 ASCII 전용 동작 때문에 한글 `'력'` 뒤 개행·공백·문자열 끝에서 항상 `false`를 반환해 거짓 초록이 됐다. → `HISTORY_SECTION_HEADING = /^#{2,6}\s+변경 이력(?:\s|$)/m`로 교체하고, 단독 제목·LF·CRLF·부제·하위 헤딩 차단 및 조사 결합·본문 언급 비오탐 단위 테스트를 추가했다(계획 문서 L142 표기도 동기화).
+
+#### Minor
+1. **수정됨** — `docs/development/sessions/2026-12-10-canon-history-policy-plan.md:18,72`: `(개행 제외)` 표기와 멀티라인 `## 변경 이력` 실측치(`3,487자`, 끝 개행 제거 기준)가 미세하게 어긋났다. → `(각 항목 끝 개행 제거 기준)`으로 기준을 일치시켰다.
+
+### 2차 종합 판정
+- **병합 가능 여부:** `With fixes` (Important 1건 · Minor 1건 모두 수정 반영 완료 → 3차 재리뷰 진행)

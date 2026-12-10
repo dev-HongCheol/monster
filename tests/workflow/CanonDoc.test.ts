@@ -248,6 +248,37 @@ function listedDocs(readme: string): string[] {
 }
 
 /**
+ * 정본 본문에서 금지하는 「변경 이력」 절 제목 패턴(`docs-references.md` §11).
+ * JavaScript 정규식의 `\b`는 ASCII 단어 문자(`[A-Za-z0-9_]`)에만 동작해 한글 뒤에 붙이면
+ * `## 변경 이력\n`과 매칭되지 않고 거짓 초록이 나므로, 공백 또는 줄 끝(`(?:\s|$)`)으로 경계를 잡는다.
+ */
+const HISTORY_SECTION_HEADING = /^#{2,6}\s+변경 이력(?:\s|$)/m;
+
+describe('HISTORY_SECTION_HEADING — 변경 이력 절 탐지', () => {
+  it('단독 제목 · 개행 · CRLF · 부제 · 하위 헤딩의 변경 이력 절을 모두 잡는다', () => {
+    for (const sample of [
+      '## 변경 이력',
+      '## 변경 이력\n- 2026-08-12',
+      '## 변경 이력\r\n- 2026-08-12',
+      '## 변경 이력 (v1)\n',
+      '### 변경 이력\n',
+    ]) {
+      expect(sample, sample).toMatch(HISTORY_SECTION_HEADING);
+    }
+  });
+
+  it('조사 결합 제목과 본문 중 인용은 오탐하지 않는다', () => {
+    for (const sample of [
+      '## 변경 이력은 두지 않는다\n',
+      '### 정본은 현재 명세만 담고 변경 이력을 두지 않는다\n',
+      '본문 안에 ## 변경 이력 문구를 언급한다',
+    ]) {
+      expect(sample, sample).not.toMatch(HISTORY_SECTION_HEADING);
+    }
+  });
+});
+
+/**
  * 정본 이력 폐지 정책(F116) 적용 전 머리말 이력 줄이 남아 있는 기존 `spec/` 정본 임시 예외 목록.
  * 이 집합에 없는 모든 정본(정리 완료 파일 + 앞으로 새로 만드는 모든 정본)은 머리말 이력·최종 갱신 줄과
  * `## 변경 이력` 절 부재를 즉시 강제하며, 2차 `canon-history-strip`에서 이 집합을 비우고 제거한다.
@@ -308,7 +339,7 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
     if (!LEGACY_HISTORY_CANON.has(name)) {
       expect(head).not.toContain('**이력:**');
       expect(head).not.toContain('**최종 갱신:**');
-      expect(body).not.toMatch(/^## 변경 이력\b/m);
+      expect(body).not.toMatch(HISTORY_SECTION_HEADING);
     }
   });
 });

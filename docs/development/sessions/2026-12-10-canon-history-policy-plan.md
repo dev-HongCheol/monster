@@ -15,7 +15,7 @@
 
 2026-12-10 저장소 실측과 문서 관리 기준 검토에서 이 구조가 세 가지 문제를 일으키는 점이 확인됐다.
 
-1. **상단 토큰 소모와 무한 팽창:** 이력을 보유한 정본 19종(전체 정본 20종 가운데 사전 `docs-glossary.md` 제외 — `spec/` 14종 + `planning/` 5종, 기준 커밋 `2788013`)의 `- **이력:**`과 `## 변경 이력` 분량이 이미 **13,499자**(개행 제외)에 이르렀고, 단일 문서의 10~12%를 차지하는 사례가 생겼다([`ops-skill-routing.md`](../spec/ops-skill-routing.md) 11.8%, [`game-combat.md`](../spec/game-combat.md) 10.9%, [`enemy-system.md`](../../planning/enemy-system.md) 10.4%). 정본을 고칠 때마다 줄이 계속 늘어나는 구조라 시간이 지날수록 비용이 커진다.
+1. **상단 토큰 소모와 무한 팽창:** 이력을 보유한 정본 19종(전체 정본 20종 가운데 사전 `docs-glossary.md` 제외 — `spec/` 14종 + `planning/` 5종, 기준 커밋 `2788013`)의 `- **이력:**`과 `## 변경 이력` 분량이 이미 **13,499자**(각 항목 끝 개행 제거 기준)에 이르렀고, 단일 문서의 10~12%를 차지하는 사례가 생겼다([`ops-skill-routing.md`](../spec/ops-skill-routing.md) 11.8%, [`game-combat.md`](../spec/game-combat.md) 10.9%, [`enemy-system.md`](../../planning/enemy-system.md) 10.4%). 정본을 고칠 때마다 줄이 계속 늘어나는 구조라 시간이 지날수록 비용이 커진다.
 2. **상단 컨텍스트 오염:** 언어 모델은 문서의 맨 앞부분에 높은 비중을 두고 읽는다(상단 집중 편향). 정본의 가장 앞자리에 수백~천오백 자 분량의 과거 수정 일지가 놓이면, 현재 명세를 읽기 전에 이미 폐기된 용어(예: `art-asset-spec.md` 7행의 `2D 스켈레탈` · `Spine 규격` · `ParticleSystem2D`)를 먼저 읽어 오독과 검색 청크 오염을 유발한다.
 3. **Git · 세션 문서와의 중복 및 규칙 부재:** 언제 무엇이 바뀌었는지는 `git log`와 스쿼시 PR 커밋이 자동으로 추적하고, 왜 바꿨는지는 `sessions/` 문서와 완료 아카이브가 기록한다. 그럼에도 정본에 수동 이력을 남기도록 강제돼 있어 수정할 때마다 불필요한 이중 편집이 발생하며, 정작 본문 속 정정 서사·지운 절의 흔적·불필요한 날짜 도장을 막는 명문화된 규칙은 [`docs-references.md`](../spec/docs-references.md) §11에 아직 빠져 있다.
 
@@ -69,7 +69,7 @@
 
 ## 3. 사전 실측 결과 (2026-12-10 저장소 확인)
 
-1. **정본 19종(전체 20종 중 사전 제외, 기준 커밋 `2788013`) 이력·기각 분량 실측 (UTF-8 글자 수, 개행 제외):**
+1. **정본 19종(전체 20종 중 사전 제외, 기준 커밋 `2788013`) 이력·기각 분량 실측 (UTF-8 글자 수, 각 항목 끝 개행 제거 기준):**
    - `docs/development/spec/` (12종 보유, `docs-glossary.md` 제외): `- **이력:**` 합계 **5,514자**, `- **기각:**` 합계 **487자** (비중 최대: `ops-skill-routing.md` 11.8%, `game-combat.md` 10.9%)
    - `docs/design/spec/` (2종): `- **이력:**` 합계 **2,530자** (`art-asset-spec.md` 1,570자, `art-direction.md` 960자), `- **기각:**` 합계 **633자**
    - `docs/planning/` (5종): `- **이력:**` 합계 **1,968자**(3종), `## 변경 이력` 합계 **3,487자**(2종: `enemy-system.md` 2,461자, `magic-system-mage.md` 1,026자), `- **기각:**` 합계 **810자**
@@ -139,7 +139,7 @@
    - L118 안내 문구 테스트에 `expect(doc).not.toContain('문서가 든다')`와 `expect(doc).toContain('세션 문서에 남긴다')`를 추가해 `F162` 재발을 막는다.
 2. 디스크 실물 검사 (L247~297):
    - `NO_HISTORY_CANON`을 미정리 기존 13종만 담는 임시 예외 집합 `LEGACY_HISTORY_CANON`으로 반전한다(실재 검증 단언 유지).
-   - `LEGACY_HISTORY_CANON` 밖의 모든 `spec/` 정본(`docs-glossary.md` · `docs-references.md` + 이후 자동·수동 추가되는 모든 신규 정본)에 대해 `expect(head).not.toContain('**이력:**')`, `expect(head).not.toContain('**최종 갱신:**')`, `expect(body).not.toMatch(/^## 변경 이력\b/m)`를 즉시 강제한다.
+   - `LEGACY_HISTORY_CANON` 밖의 모든 `spec/` 정본(`docs-glossary.md` · `docs-references.md` + 이후 자동·수동 추가되는 모든 신규 정본)에 대해 `expect(head).not.toContain('**이력:**')`, `expect(head).not.toContain('**최종 갱신:**')`, `expect(body).not.toMatch(/^#{2,6}\s+변경 이력(?:\s|$)/m)`를 즉시 강제하고, 이 정규식 자체의 한글 경계 동작을 단위 테스트로 고정한다.
 
 ### 4.4 [`CLAUDE.md`](../../../CLAUDE.md) · [`docs/development/templates/code-reviewer.md`](../templates/code-reviewer.md)
 
