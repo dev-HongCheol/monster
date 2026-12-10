@@ -1,13 +1,12 @@
 {
-  "feature": "wf-gate-and-hook-polish",
-  "phase": "verification",
-  "test_skipped": false,
-  "test_skip_reason": null,
+  "feature": "canon-history-policy",
+  "phase": "pr-ready",
+  "test_skipped": true,
+  "test_skip_reason": "기존 정본 테스트(tests/workflow/CanonDoc.test.ts)에 RED 테스트를 직접 갱신·추가하므로 별도 슬라이스 전용 테스트 파일을 신설하지 않는다",
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/development/spec/ops-skill-routing.md",
-    "docs/development/workflow/README.md",
-    "docs/development/workflow/verification.md"
+    "docs/development/spec/docs-references.md",
+    "docs/development/templates/code-reviewer.md"
   ],
   "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
@@ -15,11 +14,11 @@
     "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": false
+    "code_review_clean": true
   },
   "docs_delivered": [
-    "verification"
+    "pr-ready"
   ],
-  "reviewer": "gpt",
-  "qa_skip_reason": "game/** 변경 없음 — 워크플로 CSO 옵셔널 전환 및 Antigravity 훅 자동 승인 보정"
+  "reviewer": "gemini",
+  "qa_skip_reason": "game/** 변경이 없는 문서·도구 정책 슬라이스이며 수동 확인 항목은 계획 문서에 기록했다"
 }

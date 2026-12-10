@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-10
 - **브랜치:** feat/canon-history-policy
-- **상태:** 진행 중 (계획 승인 완료)
+- **상태:** 완료
 - **정본:** [`spec/docs-references.md`](../spec/docs-references.md) · [`templates/code-reviewer.md`](../templates/code-reviewer.md) — 정본 머리말의 `이력:` 누적과 하단 `변경 이력` 절을 폐지하고, 본문 이력 서사 4종 금지와 문서 최하단 `## 기각된 대안` 배치 규칙을 §11에 명문화하며, §12 리뷰 위임 항목을 공용 리뷰 템플릿에 동기화한다
 - **백로그:** [`backlog-docs.md`](../backlog-docs.md) **`F116`** (1차 정책·템플릿·지침 확정 — 전 정본 헤더 정리 2차 `canon-history-strip`과 미정리 7종 본문 서사 정리 3차 `canon-history-prose`로 이어서 종결), **`F162`** (1차 `.claude/lib/canon.mjs` 템플릿 및 `docs-references.md` 반영 — 나머지 정본 4종 1줄 치환과 완료 이관은 2차에서 종결). [`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md) 3종을 모두 조회한 결과 이번에 함께 닫을 다른 열린 항목은 없다
 - **독립 코드 리뷰어:** `gemini` (권장 1순위, 계획 승인과 함께 `pnpm wf set-reviewer gemini` 기록 완료)
