@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-10
 - **브랜치:** feat/v01-canon-sync-dev
-- **상태:** 승인됨 (구현 완료 · 검증 진행 중)
+- **상태:** 완료 (2026-12-10, PR #126)
 - **정본:** [`game-combat.md`](../spec/game-combat.md) · [`code-i18n.md`](../spec/code-i18n.md) · [`docs-references.md`](../spec/docs-references.md) · [`ops-environment.md`](../spec/ops-environment.md) · [`ops-build.md`](../spec/ops-build.md) · [`ops-gbrain.md`](../spec/ops-gbrain.md) · [`ops-licensing.md`](../spec/ops-licensing.md) · [`ops-blender-toon.md`](../spec/ops-blender-toon.md) — 현재 코드 · 씬 · 테스트 · 운영 도구 실체에 맞춰 개발 정본의 명세와 현황을 동기화한다
 - **닫는 백로그:** 없음 — 세 백로그([`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md))를 모두 조회한 결과, 이번 슬라이스는 `v0.1-survivors-archive` 박제 전 문서 정비의 후속 슬라이스(PR 2b)이며 기존 열린 백로그(`F75` · `F116` · `F117` · `F79` · `F9` 등)를 닫지 않는다
 - **독립 코드 리뷰어:** `gemini` (계획 승인으로 확정, `pnpm wf set-reviewer gemini` 기록)
