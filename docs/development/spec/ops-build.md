@@ -22,7 +22,7 @@ v1은 브라우저에서 도는 웹 빌드이고, v2는 Steam으로 파는 PC �
 ## 1.5 엔진 버전과 `assets/resources/` 배치 원칙
 
 - **엔진 선택 (Cocos Creator 3.8 LTS, 현행 3.8.8):** 공식 문서와 에디터·커뮤니티 생태계가 안정된 3.8 LTS를 사용한다. 엔진 라이선스와 상업 이용 조건은 [`ops-licensing.md`](ops-licensing.md) §2가 소유한다.
-- **`assets/resources/` 배치 원칙:** `game/assets/resources/`는 `resources.load()`로 런타임에 동적으로 불러오는 에셋(JSON 데이터·다국어 카탈로그·동적으로 불러오는 폰트나 스프라이트 등)만 두는 예약 경로다. 씬이나 프리팹에서 직접 참조하는 에셋은 씬 로드 시 번들에 자동 포함되므로 여기에 넣지 않는다. 또한 `resources/` 안의 다른 에셋에 의해서만 의존되고 `resources.load()`로 직접 부르지 않는 에셋도 `resources/` 밖에 둔다. 불필요한 에셋을 `resources/`에 넣으면 `config.json` 크기가 커지고, 빌드 시 미사용 에셋 자동 제거와 JSON 자동 병합 최적화가 방해된다. `resources.load()`에 넘기는 경로는 `resources` 기준 상대 경로로 확장자를 빼고 적는다.
+- **`assets/resources/` 배치 원칙:** `game/assets/resources/`는 `resources.load()`로 런타임에 동적으로 불러오는 에셋(현재 사용하는 JSON 데이터 · 다국어 카탈로그 · 실험실 동적 로드용 폰트 등)만 두는 예약 경로다. 스프라이트 아트는 이 폴더 아래에 두지 않는다(상세 배치 규칙은 [`art-asset-spec.md`](../../design/spec/art-asset-spec.md) §9.1 참조). 씬이나 프리팹에서 직접 참조하는 에셋은 씬 로드 시 번들에 자동 포함되므로 여기에 넣지 않는다. 또한 `resources/` 안의 다른 에셋에 의해서만 의존되고 `resources.load()`로 직접 부르지 않는 에셋도 `resources/` 밖에 둔다. 불필요한 에셋을 `resources/`에 넣으면 `config.json` 크기가 커지고, 빌드 시 미사용 에셋 자동 제거와 JSON 자동 병합 최적화가 방해된다. `resources.load()`에 넘기는 경로는 `resources` 기준 상대 경로로 확장자를 빼고 적는다.
 - **COCOS 4 비이전 영역:** 3.8 LTS의 객체지향 컴포넌트 구조(`@ccclass` · `@property`)와 Cocos Creator IDE 워크플로는 ECS · PinK IDE 기반인 COCOS 4로 그대로 이전되지 않는다. 반면 `logic/`의 순수 TypeScript 게임 규칙과 씬 계층 설계 개념은 엔진 버전과 무관하게 이전할 수 있다.
 
 ## 2. Cocos 웹 빌드는 정적 폴더다
