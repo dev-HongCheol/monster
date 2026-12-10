@@ -124,3 +124,7 @@
 ### 용어 사전 순수 사전 재작성 (2026-12-10)
 
 - **F117** 용어 사전을 순수 사전으로 다시 쓴다 → **완료**(`feat/glossary-pure-rewrite`, 2026-12-10). [`spec/docs-glossary.md`](spec/docs-glossary.md)에서 머리말 이력 줄·프로젝트 구현 식별자·백로그 번호·비정본 경로·버전 스냅샷을 전면 제거하고 §2·§6을 정비하며 `§10. 3D 툰 렌더 · 외곽선`(13항목)을 신설했다. `tests/workflow/CanonDoc.test.ts`에 사전 예외(`NO_HISTORY_CANON`)와 `**이력:**` 부재 단언을 반영했다. → [`sessions/2026-12-10-glossary-pure-rewrite-plan.md`](sessions/2026-12-10-glossary-pure-rewrite-plan.md)
+
+### 정본 이력 폐지 및 템플릿 정비 (2026-12-11)
+
+- **F162** `wf canon` 템플릿 안내 문장의 「든다」를 고친다 → **완료**(`feat/canon-history-policy` 1차 + `feat/canon-history-strip-a` 2a, 2026-12-11). 1차에서 `.claude/lib/canon.mjs`의 `renderCanonDoc` 템플릿과 [`spec/docs-references.md`](spec/docs-references.md) 안내 문구를 「세션 문서에 남긴다」로 교체하고 회귀 테스트를 넣었으며, 2a에서 구 템플릿 문구가 남아 있던 나머지 정본 4종([`spec/game-combat.md`](spec/game-combat.md) · [`spec/ops-blender-toon.md`](spec/ops-blender-toon.md) · [`spec/ops-cocos-assets.md`](spec/ops-cocos-assets.md) · [`spec/ops-licensing.md`](spec/ops-licensing.md))을 모두 치환해 마감했다. → [`../qa/workflow-refactor-3b-review-issues.md`](../qa/workflow-refactor-3b-review-issues.md) Minor 5, [`sessions/2026-12-10-canon-history-policy-plan.md`](sessions/2026-12-10-canon-history-policy-plan.md), [`sessions/2026-12-11-canon-history-strip-a-plan.md`](sessions/2026-12-11-canon-history-strip-a-plan.md)

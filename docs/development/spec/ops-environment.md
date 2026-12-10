@@ -4,7 +4,6 @@
 
 - **최초 작성:** 2026-05-21
 - **상태:** CONFIRMED
-- **이력:** 2026-12-10 — v0.1 실체 싱크: §3 · §5의 superpowers 플러그인 ID 불일치를 해소하고, §7 디자인 · 아트 파이프라인 도구 안내를 신설했으며, 하단 폐기 워크플로를 현행 `pnpm wf` 7단계와 조건부 스킬 라우팅 포인터로 교체했다. · 2026-12-05 — Antigravity(Gemini) 공존 설치(gstack `--host agy`·Windows `node_modules` 정션·`skills-disabled/` 다이어트, `agy plugin import claude`, Context7 3.8 고정 ID 및 Streamable HTTP, `.agents/` 프로젝트 설정)를 추가했다. · 2026-11-30 — Codex에서 Context7 연결을 확인하는 방법과 매뉴얼 조회 예시를 갱신했다. · 2026-08-13 — `spec/`으로 이전(`environment-setup.md` → `ops-environment.md`)
 
 ---
 
