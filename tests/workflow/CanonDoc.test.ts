@@ -244,6 +244,12 @@ function listedDocs(readme: string): string[] {
     .map((l) => l.slice('| [`'.length).split('`')[0]);
 }
 
+/**
+ * 결정 기록이 아니므로 머리말에 이력 줄을 두지 않는 정본 목록.
+ * 용어 사전은 용어 뜻풀이만 담는 순수 사전이라 이력 줄을 배제한다.
+ */
+const NO_HISTORY_CANON = new Set(['docs-glossary.md']);
+
 describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) => {
   const abs = path.join(ROOT, dir);
   const readme = fs.readFileSync(path.join(abs, 'README.md'), 'utf8');
@@ -262,12 +268,17 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
     // 답하는 질문(인용구) · 최초 작성 · 상태 · 이력 넷이다. 이력 절이 특히 중요한데,
     // 정본은 결정 기록을 링크하지 않으므로 **걷어낸 링크가 착지할 자리가 거기뿐**이다.
     // 이력 절 없이 링크만 떼면 그 출처가 아무 데도 남지 않고 그냥 사라진다.
+    // 단 `NO_HISTORY_CANON`에 속한 순수 사전은 이력 줄이 없음을 단언한다.
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split('\n---')[0];
     expect(head).toMatch(/^# .+/m);
     expect(head).toMatch(/^> .+/m);
     expect(head).toContain('**최초 작성:**');
     expect(head).toContain('**상태:**');
-    expect(head).toContain('**이력:**');
+    if (NO_HISTORY_CANON.has(name)) {
+      expect(head).not.toContain('**이력:**');
+    } else {
+      expect(head).toContain('**이력:**');
+    }
   });
 });
