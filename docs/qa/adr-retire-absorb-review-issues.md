@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/adr-retire-absorb`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위 (1차):** `e85b18e197db7fee3d39de4cee230f47163724b8..ef53bcfe9898a78d78fca87ad8fd879be676c05d`
+- **검토 범위 (최신 2차):** `e85b18e197db7fee3d39de4cee230f47163724b8..d74cf4121d4d9a86262d965a1e25ae84e17f3c4b` (1차: `..ef53bcf`)
 - **계획 문서:** [`2026-12-10-adr-retire-absorb-plan.md`](../development/sessions/2026-12-10-adr-retire-absorb-plan.md)
 - **제외 항목 및 `.meta` 확인:** 변경 파일 7개(정본 5종 · `backlog-docs.md` · 계획 문서 1종), `.meta` 및 `game/**` 변경 0건
 
@@ -44,4 +44,37 @@
 
 ### 1차 종합 판정
 
-- **병합 가능 여부:** `With fixes` (위 Important 4건 · Minor 1건 모두 수정 완료, 2차 재리뷰 대기)
+- **병합 가능 여부:** `With fixes` (위 Important 4건 · Minor 1건 모두 수정 완료, 커밋 `d74cf41`)
+
+---
+
+## 2차 재리뷰 (GPT, 커밋 `d74cf41`, 2026-12-10)
+
+### 강점
+
+- 1차 지적 5건이 모두 정본과 코드 실체에 맞게 반영되었고, 의무 독서 분량은 32,843자(상한 38,000자 대비 여유 5,157자)로 여유 기준(4,500자 이상)을 충족한다.
+
+### 이슈
+
+#### Critical
+
+- 이슈 없음.
+
+#### Important
+
+1. **[수정됨] `workflow/README.md:61` — 편집 잠금 적용 도구 범위 누락**
+   - **문제:** 상태 파일과 `.meta`의 직접 편집을 "상시 차단"으로만 적어, 프로젝트 편집 훅이 연결되지 않은 Codex에서도 같은 보호가 작동하는 것처럼 읽혔다([`ops-cocos-assets.md`](../development/spec/ops-cocos-assets.md) §5와 어긋남).
+   - **조치:** "Claude Code와 Antigravity의 편집 도구에서는 모든 단계에서 차단하고(도구별 상세와 한계는 `ops-cocos-assets.md` §5 참조)"로 적용 도구 범위를 명시했다.
+2. **[수정됨] `code-conventions.md:356` — TDD 흐름 문구가 엔진 의존 변경에도 RED 테스트를 요구**
+   - **문제:** 바로 위 표는 컴포넌트 라이프사이클과 에디터 배선을 수동 검증 대상으로 두면서, 아래 TDD 흐름 문장은 모든 새 기능과 버그 수정에 실패 테스트 선작성을 요구해 `qa-setup.md`의 `skip-test` 절차와 충돌했다.
+   - **조치:** TDD 선작성 대상을 자동 검증 대상인 순수 로직으로 한정하고, 엔진에만 의존하는 변경은 `qa-setup.md`의 테스트 생략 조건(`pnpm wf skip-test`)과 수동 인게임 테스트 절차를 따르도록 명시했다.
+
+#### Minor
+
+1. **[수정됨] `workflow/README.md:61` — `approve-pr` 조건부 적용 범위 모호**
+   - **문제:** "타입 검사 및 `.meta` 누락 검증(`game/assets/**` 변경 시)"이 두 검사 모두 조건부인 것처럼 읽힐 수 있었다(실제로 타입 검사는 매번 실행).
+   - **조치:** "`approve-pr`은 타입 검사를 매번 실행하고, `game/assets/**`가 바뀌면 `.meta` 누락도 검증한다"로 풀어 썼다.
+
+### 2차 종합 판정
+
+- **병합 가능 여부:** `With fixes` (위 Important 2건 · Minor 1건 모두 수정 완료, 3차 확인 대기)

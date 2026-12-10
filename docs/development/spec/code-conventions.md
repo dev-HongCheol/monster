@@ -353,7 +353,7 @@ Cocos Creator 컴포넌트는 엔진 런타임 없이 실행할 수 없고, `cc`
 | 워크플로 · 문서 · 제작 도구의 순수 로직 | `@property` 직렬화 및 씬 · 프리팹 에디터 배선 |
 
 - **`cc` 모듈 모의 객체(mock)를 쓰지 않는다.** 순수 규칙은 `logic/`으로 뽑아 Vitest로 검증한다.
-- **TDD 흐름:** 새 기능은 실패하는 테스트(RED) → 구현(GREEN) → 리팩터 → Component 껍데기 작성 순으로 진행하고, 버그 수정은 재현 테스트를 먼저 세운 뒤 고쳐 통과를 확인한다.
+- **TDD 흐름:** 자동 검증 대상인 순수 로직을 다루는 새 기능은 실패하는 테스트(RED) → 구현(GREEN) → 리팩터 → Component 껍데기 작성 순으로 진행하고, 버그 수정은 재현 테스트를 먼저 세운 뒤 고쳐 통과를 확인한다. 순수 로직 없이 엔진에만 의존하는 변경은 [`../workflow/qa-setup.md`](../workflow/qa-setup.md)의 테스트 생략 조건(`pnpm wf skip-test`)과 수동 인게임 테스트 절차를 따른다.
 - **에디터 검증 주의점:** 수동 테스트 전 QA 문서와 에디터 조립 절차는 [`../workflow/qa-setup.md`](../workflow/qa-setup.md)를 따른다. 기존 `@property` 필드명을 바꾸면 씬 파일의 이전 참조가 끊어지므로 인스펙터에서 다시 연결해야 하며, `director.loadScene()`으로 여는 씬을 새로 추가할 때는 Build Settings의 Scenes 목록 포함 여부와 씬 파일명 일치를 함께 확인한다.
 
 ---
