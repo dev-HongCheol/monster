@@ -109,15 +109,17 @@ describe('renderCanonDoc', () => {
     expect(doc).toContain('> 무엇이 무엇에 맞나');
   });
 
-  it('기존 정본과 같은 머리말을 쓴다 (docs-writing-style.md 모양)', () => {
+  it('표준 4요소 머리말을 쓰고 이력 줄을 넣지 않는다 (docs-references.md §11)', () => {
     expect(doc).toContain('- **최초 작성:** 2026-08-12');
     expect(doc).toContain('- **상태:** CONFIRMED');
-    expect(doc).toContain('- **이력:** 2026-08-12 — 신설');
+    expect(doc).not.toContain('**이력:**');
   });
 
-  it('정본을 고쳐 쓰라는 안내를 본문에 심는다', () => {
+  it('정본을 고쳐 쓰라는 안내를 자연스러운 한국어로 본문에 심는다', () => {
     // 이 한 줄이 "새로 만들지 말고 고친다"를 쓰는 시점에 상기시킨다.
     expect(doc).toMatch(/새로 만들지 않고 이 문서를 고친다/);
+    expect(doc).toContain('세션 문서에 남긴다');
+    expect(doc).not.toContain('문서가 든다');
   });
 
   it('결정 기록으로 나가는 링크를 넣지 않는다', () => {
@@ -245,10 +247,10 @@ function listedDocs(readme: string): string[] {
 }
 
 /**
- * 결정 기록이 아니므로 머리말에 이력 줄을 두지 않는 정본 목록.
- * 용어 사전은 용어 뜻풀이만 담는 순수 사전이라 이력 줄을 배제한다.
+ * 정본 이력 폐지 정책(F116)에 따라 머리말 이력 줄을 제거한 정본 목록.
+ * 2차 `canon-history-strip`에서 `spec/` 전체의 이력 줄을 제거한 뒤 이 집합을 없애고 일괄 부재 단언으로 잠근다.
  */
-const NO_HISTORY_CANON = new Set(['docs-glossary.md']);
+const NO_HISTORY_CANON = new Set(['docs-glossary.md', 'docs-references.md']);
 
 it('NO_HISTORY_CANON에 등록된 파일이 정본 폴더에 모두 실재한다', () => {
   // 개명이나 오타로 예외 이름이 낡아도 `NO_HISTORY_CANON.has(name)` 분기가 조용히
@@ -278,10 +280,9 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
   });
 
   it.each(onDisk)('%s에 정본 머리말이 있다', (name) => {
-    // 답하는 질문(인용구) · 최초 작성 · 상태 · 이력 넷이다. 이력 절이 특히 중요한데,
-    // 정본은 결정 기록을 링크하지 않으므로 **걷어낸 링크가 착지할 자리가 거기뿐**이다.
-    // 이력 절 없이 링크만 떼면 그 출처가 아무 데도 남지 않고 그냥 사라진다.
-    // 단 `NO_HISTORY_CANON`에 속한 순수 사전은 이력 줄이 없음을 단언한다.
+    // 표준 4요소는 제목 · 답하는 질문(인용구) · 최초 작성 · 상태다(`docs-references.md` §11).
+    // 머리말 이력 줄은 폐지 정책(F116)에 따라 필수 강제를 해제하고, 정리가 끝난 정본은
+    // `NO_HISTORY_CANON`에서 이력 줄 부재를 회귀 검증한다.
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split('\n---')[0];
     expect(head).toMatch(/^# .+/m);
@@ -290,8 +291,6 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
     expect(head).toContain('**상태:**');
     if (NO_HISTORY_CANON.has(name)) {
       expect(head).not.toContain('**이력:**');
-    } else {
-      expect(head).toContain('**이력:**');
     }
   });
 });
