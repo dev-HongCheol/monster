@@ -1,8 +1,8 @@
 # 독립 코드 리뷰 이슈 — `adr-retire-absorb` (`F75` 1차)
 
 - **브랜치:** `feat/adr-retire-absorb`
-- **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위 (최신 3차):** `e85b18e197db7fee3d39de4cee230f47163724b8..9c949dda72a18162b96c58f74717b60e693d5c2e` (1차: `..ef53bcf`, 2차: `..d74cf41`)
+- **리뷰어:** 1~3차 `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`) · 4차 `gemini` (자동 폴백 — 4차 수정 확인 재리뷰 중 Codex 할당량 소진 `usage limit`, `exitCode=1`)
+- **검토 범위 (최신 4차):** `e85b18e197db7fee3d39de4cee230f47163724b8..d45d46eec8a715e0b7dc64e96bb0d3f42be2a0dc` (1차: `..ef53bcf`, 2차: `..d74cf41`, 3차: `..9c949dd`)
 - **계획 문서:** [`2026-12-10-adr-retire-absorb-plan.md`](../development/sessions/2026-12-10-adr-retire-absorb-plan.md)
 - **제외 항목 및 `.meta` 확인:** 1차 변경 파일 7개(정본 5종 · `backlog-docs.md` · 계획 문서 1종), 2차 이후 변경 파일 8개(이 리뷰 기록 포함), `.meta` 및 `game/**` 변경 0건
 
@@ -107,4 +107,24 @@
 
 ### 3차 종합 판정
 
-- **병합 가능 여부:** `With fixes` (위 Important 1건 · Minor 1건 모두 수정 완료, 최종 확인 대기)
+- **병합 가능 여부:** `With fixes` (위 Important 1건 · Minor 1건 모두 수정 완료, 커밋 `d45d46e`)
+
+---
+
+## 4차 재리뷰 (Gemini 자동 폴백, 커밋 `d45d46e`, 2026-12-10)
+
+- **폴백 사유:** 4차 수정 확인 재리뷰 중 Codex(`gpt-6.2-astra`)가 할당량 소진(`usage limit`, `exitCode=1`)으로 중단되어 `pnpm wf set-reviewer gemini --fallback`으로 전환하고 Gemini 독립 서브에이전트로 이어서 검토했다.
+
+### 확인 범위 및 강점
+
+- `e85b18e..d45d46e` 변경 파일 8개 전체 diff, ADR 001~007 원문, 정본 5종 전문, `.claude/` 실제 게이트 구현, 문서 작성 스타일 · 참조 규칙 · 보안 기본선 · `.meta` 변경 여부(0건)를 대조 확인했다.
+- 3차 지적 2건(`ops-build.md:25` 씬 직접 참조 · 동적 로드 겸용 조건과 빌드 시 번들 포함 표기, 이 문서 7행 차수별 파일 수 구분)이 정확히 해소되었다.
+- 정본 5종의 소유권 경계 · 기존 앵커 · `workflow/README.md` 테스트 보호 문자열 · 의무 독서 합계(32,993자, 여유 5,007자)가 모두 계획과 일치한다.
+
+### 이슈
+
+- **Critical / Important / Minor:** 이슈 없음.
+
+### 4차 종합 판정
+
+- **병합 가능 여부:** `Yes`
