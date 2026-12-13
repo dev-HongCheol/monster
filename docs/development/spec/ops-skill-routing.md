@@ -4,7 +4,6 @@
 
 - **최초 작성:** 2026-08-12
 - **상태:** CONFIRMED
-- **이력:** 2026-12-07 — 대형 기획 스킬·executing-plans·TDD·verification-before-completion 상시 호출 의무 제거를 Claude·Antigravity 공존 전체 기준으로 동기화하고 설치 절 번호·굳은 말투를 다듬었다. · 2026-12-07 — 독립 코드 리뷰 실행 안내(GPT·Gemini·Claude)가 공통 리뷰 템플릿(docs/development/templates/code-reviewer.md)을 따르도록 연결하고 중복 기준을 템플릿으로 모았다. · 2026-12-06 — `/cso` 보안 점검을 개발 단계 기본 선택(사용자 요청 시 실행)으로 전환하고, 독립 코드 리뷰의 보안 기본선 확인을 명시했다. · 2026-12-05 — Antigravity 스킬 다이어트 기준, GPT↔Gemini 리뷰어 스위칭(`wf set-reviewer`)과 자동 폴백 규칙, PowerShell `codex exec` 표준 입력 주의, Vitest 출력 경량화 규칙을 추가했다. · 2026-11-30 — Codex의 독립 코드 리뷰와 보안 점검 경로를 추가했다. · 2026-08-12 — 신설(`CLAUDE.md` 「Skill routing」 절에서 이전)
 
 ---
 
