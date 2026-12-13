@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-14
 - **브랜치:** feat/canon-history-strip-b
-- **상태:** 구현 완료 (검증 진행 중)
+- **상태:** 완료
 - **정본:** [`spec/docs-references.md`](../spec/docs-references.md) · [`planning/design-roadmap.md`](../../planning/design-roadmap.md) · [`planning/enemy-roster-art.md`](../../planning/enemy-roster-art.md) · [`planning/enemy-system.md`](../../planning/enemy-system.md) · [`planning/magic-system-mage.md`](../../planning/magic-system-mage.md) · [`planning/roadmap.md`](../../planning/roadmap.md) — `docs/planning/` 정본 5종의 머리말 `- **이력:**` · `> **개정:**`과 문서 하단 `## 변경 이력` 절을 삭제하고 기각·반전 결정을 최하단 `## 기각된 대안` 절로 옮기며, 구형 인용구 머리말 2종을 표준 4요소 머리말로 통일하고 `CanonDoc.test.ts`와 `docs-references.md` §12에 `docs/planning/`을 편입한다
 - **백로그:** [`backlog-docs.md`](../backlog-docs.md) **`F116`** (2b — `docs/planning/` 5종 이력·`## 변경 이력` 제거, 기각 최하단 이동, `CanonDoc.test.ts` `docs/planning/` 편입, `design-roadmap.md` 수동 산문 2곳 정리; 후속 3차 본문 이력 서사 걷기 `canon-history-prose`는 열림 유지), 신규 등록 **`F165`** (`pr-ready` 컨텍스트 절감 및 `F75` 2차 완료 후 백로그 요약 행 길이 정리 검토). [`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md) 3종을 모두 확인한 결과 이번에 함께 닫을 다른 열린 항목은 없다
 - **독립 코드 리뷰어:** `gpt` (`codex exec`, 사용자 선택 확정 — `pnpm wf set-reviewer gpt` 기록 완료)
