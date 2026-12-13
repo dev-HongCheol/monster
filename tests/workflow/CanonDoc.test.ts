@@ -109,11 +109,12 @@ describe('renderCanonDoc', () => {
     expect(doc).toContain('> 무엇이 무엇에 맞나');
   });
 
-  it('표준 4요소 머리말을 쓰고 이력·최종 갱신·기각 줄을 넣지 않는다 (docs-references.md §11)', () => {
+  it('표준 4요소 머리말을 쓰고 이력·최종 갱신·개정·기각 줄을 넣지 않는다 (docs-references.md §11)', () => {
     expect(doc).toContain('- **최초 작성:** 2026-08-12');
     expect(doc).toContain('- **상태:** CONFIRMED');
     expect(doc).not.toContain('**이력:**');
     expect(doc).not.toContain('**최종 갱신:**');
+    expect(doc).not.toContain('**개정:**');
     expect(doc).not.toContain('**기각:**');
   });
 
@@ -239,6 +240,7 @@ describe('insertCanonRow', () => {
  * 정본이 생겨 폴더를 훑어 무엇이 있는지 보려던 목적이 깨진다.
  */
 const CANON_DIRS = ['docs/development/spec', 'docs/design/spec'] as const;
+const HEADER_CANON_DIRS = [...CANON_DIRS, 'docs/planning'] as const;
 
 /** 「목록」 표에 등재된 파일명 집합. 행 꼴은 `| [`slug.md`](slug.md) | 질문 |`이다. */
 function listedDocs(readme: string): string[] {
@@ -254,6 +256,234 @@ function listedDocs(readme: string): string[] {
  * `## 변경 이력\n`과 매칭되지 않고 거짓 초록이 나므로, 공백 또는 줄 끝(`(?:\s|$)`)으로 경계를 잡는다.
  */
 const HISTORY_SECTION_HEADING = /^#{2,6}\s+변경 이력(?:\s|$)/m;
+
+/**
+ * 정본 머리말의 표준 4요소와 이력·개정·기각 배제 규칙(`docs-references.md` §11) 위반 목록을 반환한다.
+ * 줄 단위로 인용 기호와 앞뒤 공백을 정규화해 검사하므로, `>` 뒤 공백 개수 차이로 구형 메타
+ * 인용구(`>  **상태:**`)가 질문으로 통과하거나 공백만 남은 인용구·세 자리 일자 오타가 새는 회귀를 막는다.
+ */
+function findCanonHeadViolations(head: string): string[] {
+  const violations: string[] = [];
+  const lines = head.split(/\r?\n/);
+
+  if (!lines.some((line) => /^#[ \t]+\S/.test(line))) {
+    violations.push('제목(# ...) 누락');
+  }
+
+  // 표준 질문 인용구는 줄 시작 단일 `>`(`^>[ \t]+`, 중첩 `> >`·4칸 코드 블록 제외)이고
+  // 본문이 비어 있지 않으며 구형 메타 라벨(`**라벨:**`·`**라벨**:`)이 아니어야 한다.
+  // 구형 메타 인용구는 CommonMark 인용구(0~3칸 들여쓰기)·중첩 여부와 무관하게 독립 검출한다.
+  const isLegacyMetaQuote = (text: string) => /^\*\*[^*]+(?::\*\*|\*\*:)/.test(text);
+  const stripQuoteMarkers = (line: string) =>
+    line
+      .trimStart()
+      .replace(/^(?:>[ \t]*)+/, '')
+      .trim();
+
+  const hasQuestionQuote = lines.some((line) => {
+    if (!/^>[ \t]+/.test(line)) return false;
+    if (/^>[ \t]*>/.test(line)) return false;
+    const text = line.slice(1).trim();
+    return text.length > 0 && !isLegacyMetaQuote(text);
+  });
+  if (!hasQuestionQuote) {
+    violations.push('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+  }
+  const hasLegacyMetaQuote = lines.some(
+    (line) => /^ {0,3}>/.test(line) && isLegacyMetaQuote(stripQuoteMarkers(line)),
+  );
+  if (hasLegacyMetaQuote) {
+    violations.push('구형 메타 인용구(> **라벨:**) 혼입');
+  }
+
+  const createdLines = lines.filter((line) => /^- \*\*최초 작성:\*\*/.test(line));
+  if (createdLines.length === 0) {
+    violations.push('- **최초 작성:** 줄 누락');
+  } else if (createdLines.length > 1) {
+    violations.push('- **최초 작성:** 줄 중복');
+  } else if (!/^- \*\*최초 작성:\*\*[ \t]+\d{4}-\d{2}-\d{2}(?:$|[ \t])/.test(createdLines[0])) {
+    violations.push('- **최초 작성:** 날짜(YYYY-MM-DD) 누락');
+  }
+
+  const statusLines = lines.filter((line) => /^- \*\*상태:\*\*/.test(line));
+  if (statusLines.length === 0) {
+    violations.push('- **상태:** 줄 누락');
+  } else if (statusLines.length > 1) {
+    violations.push('- **상태:** 줄 중복');
+  } else if (!/^- \*\*상태:\*\*[ \t]+\S/.test(statusLines[0])) {
+    violations.push('- **상태:** 값 누락');
+  }
+
+  for (const forbidden of ['**이력:**', '**최종 갱신:**', '**개정:**', '**기각:**']) {
+    if (head.includes(forbidden)) violations.push(`금지 필드 ${forbidden} 포함`);
+  }
+  return violations;
+}
+
+describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용구 회귀 탐지', () => {
+  it('표준 4요소 머리말과 괄호 부연이 붙은 작성일은 위반이 없다', () => {
+    const valid = [
+      '# 마법 시스템 디자인 — 마법사 (Mage)',
+      '',
+      '> 마법사의 마법 16종의 분류·등급·슬롯·덱·강화 규칙과 효과 메커니즘 레이어는 어떻게 동작하나',
+      '',
+      '- **최초 작성:** 2026-05-30 (효과 메커니즘 통합: 2026-06-15)',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(valid)).toEqual([]);
+  });
+
+  it('질문 인용구를 지우고 구형 > **상태:** 한 줄로 되돌린 회귀를 잡는다', () => {
+    const regressed = [
+      '# 적 시스템 디자인 (Enemy System)',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '> **상태:** v1 구현 완료',
+    ].join('\n');
+    const violations = findCanonHeadViolations(regressed);
+    expect(violations).toContain('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+    expect(violations).toContain('구형 메타 인용구(> **라벨:**) 혼입');
+    expect(violations).toContain('- **상태:** 줄 누락');
+  });
+
+  it('인용 기호 뒤 공백이 여러 개인 구형 메타(>  **상태:**)와 공백만 남은 인용구를 잡는다', () => {
+    const multiSpaceMeta = [
+      '# 적 시스템 디자인 (Enemy System)',
+      '',
+      '>  **상태:** DRAFT',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    const metaViolations = findCanonHeadViolations(multiSpaceMeta);
+    expect(metaViolations).toContain('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+    expect(metaViolations).toContain('구형 메타 인용구(> **라벨:**) 혼입');
+
+    const blankQuote = [
+      '# 공백 인용구 문서',
+      '',
+      '>   ',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(blankQuote)).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+  });
+
+  it('4칸 공백 코드 블록·빈 중첩 인용구(> >)·중첩 구형 메타(> > **상태:**)를 잡는다', () => {
+    const indentedCodeBlock = [
+      '# 코드 블록 인용 문서',
+      '',
+      '    > 이것은 인용구가 아니라 코드 블록이다',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(indentedCodeBlock)).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+
+    const emptyNestedQuote = [
+      '# 빈 중첩 인용구 문서',
+      '',
+      '> >',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(emptyNestedQuote)).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+
+    const nestedLegacyMeta = [
+      '# 중첩 구형 메타 문서',
+      '',
+      '> > **상태:** DRAFT',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    const nestedViolations = findCanonHeadViolations(nestedLegacyMeta);
+    expect(nestedViolations).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+    expect(nestedViolations).toContain('구형 메타 인용구(> **라벨:**) 혼입');
+  });
+
+  it('정상 머리말 아래에 구형 메타 인용구(> **상태:**)가 공존해도 잡는다', () => {
+    const mixed = [
+      '# 적 시스템 디자인 (Enemy System)',
+      '',
+      '> 적의 분류 축과 12종 로스터는 어떻게 동작하나',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+      '> **상태:** DRAFT',
+    ].join('\n');
+    expect(findCanonHeadViolations(mixed)).toContain('구형 메타 인용구(> **라벨:**) 혼입');
+  });
+
+  it('최초 작성 날짜 누락·세 자리 일자 오타·빈 상태 값과 중복 줄을 잡는다', () => {
+    const emptyValues = [
+      '# 빈 값 문서',
+      '',
+      '> 무엇을 설명하나',
+      '',
+      '- **최초 작성:**   ',
+      '- **상태:** ',
+    ].join('\n');
+    const violations = findCanonHeadViolations(emptyValues);
+    expect(violations).toContain('- **최초 작성:** 날짜(YYYY-MM-DD) 누락');
+    expect(violations).toContain('- **상태:** 값 누락');
+
+    const malformedDate = [
+      '# 잘못된 날짜 문서',
+      '',
+      '> 무엇을 설명하나',
+      '',
+      '- **최초 작성:** 2026-12-140',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(malformedDate)).toContain(
+      '- **최초 작성:** 날짜(YYYY-MM-DD) 누락',
+    );
+
+    const duplicated = [
+      '# 중복 상태 문서',
+      '',
+      '> 무엇을 설명하나',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+      '- **상태:** DRAFT',
+    ].join('\n');
+    expect(findCanonHeadViolations(duplicated)).toContain('- **상태:** 줄 중복');
+  });
+
+  it('구형 > **최초 작성:** 인용구와 금지 필드(이력·최종 갱신·개정·기각)를 잡는다', () => {
+    const legacy = [
+      '# 구형 문서',
+      '',
+      '> **최초 작성:** 2026-06-04',
+      '> **개정:** 2026-12-10',
+      '> **상태:** DRAFT',
+      '- **이력:** 2026-06-04 초안',
+      '- **최종 갱신:** 2026-12-10',
+      '- **기각:** 옛 대안',
+    ].join('\n');
+    const violations = findCanonHeadViolations(legacy);
+    expect(violations).toContain('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+    expect(violations).toContain('구형 메타 인용구(> **라벨:**) 혼입');
+    expect(violations).toContain('- **최초 작성:** 줄 누락');
+    expect(violations).toContain('- **상태:** 줄 누락');
+    expect(violations).toContain('금지 필드 **이력:** 포함');
+    expect(violations).toContain('금지 필드 **최종 갱신:** 포함');
+    expect(violations).toContain('금지 필드 **개정:** 포함');
+    expect(violations).toContain('금지 필드 **기각:** 포함');
+  });
+});
 
 describe('HISTORY_SECTION_HEADING — 변경 이력 절 탐지', () => {
   it('단독 제목 · 개행 · CRLF · 부제 · 하위 헤딩의 변경 이력 절을 모두 잡는다', () => {
@@ -292,20 +522,27 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
     // 순서가 어긋난 것도 여기서 잡힌다 — 정렬해서 비교하면 그 어긋남이 통과한다.
     expect(listedDocs(readme)).toEqual(onDisk);
   });
+});
 
-  it.each(onDisk)('%s에 정본 머리말이 있다', (name) => {
-    // 표준 4요소는 제목 · 답하는 질문(인용구) · 최초 작성 · 상태다(`docs-references.md` §11).
-    // 모든 `spec/` 정본은 머리말의 이력·최종 갱신·기각 줄과 본문의 `## 변경 이력` 절이 없음을
-    // 예외 없이 강제한다(기각 목록은 문서 최하단 `## 기각된 대안` 절에만 둔다).
+describe.each(HEADER_CANON_DIRS)('%s — 정본 머리말과 이력 배제 규칙을 지킨다', (dir) => {
+  const abs = path.join(ROOT, dir);
+  const onDisk = fs
+    .readdirSync(abs)
+    .filter((n) => n.endsWith('.md') && n !== 'README.md')
+    .sort();
+
+  it('검사 대상 정본 파일이 1개 이상 존재한다', () => {
+    // 경로 오타로 빈 배열이 되면 아래 it.each가 0건으로 조용히 통과하는 회귀를 막는다.
+    expect(onDisk.length).toBeGreaterThan(0);
+  });
+
+  it.each(onDisk)('%s에 정본 머리말이 있고 이력·개정·기각·변경 이력 절이 없다', (name) => {
+    // 표준 4요소는 제목 · 답하는 질문(인용구) · `- **최초 작성:**` · `- **상태:**`다(`docs-references.md` §11).
+    // 모든 `spec/` · `planning/` 정본은 머리말의 이력·최종 갱신·개정·기각 줄과 본문의
+    // `## 변경 이력` 절이 없음을 예외 없이 강제한다(기각 목록은 문서 최하단 `## 기각된 대안` 절에만 둔다).
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split(/\r?\n---/)[0];
-    expect(head).toMatch(/^# .+/m);
-    expect(head).toMatch(/^> .+/m);
-    expect(head).toContain('**최초 작성:**');
-    expect(head).toContain('**상태:**');
-    expect(head).not.toContain('**이력:**');
-    expect(head).not.toContain('**최종 갱신:**');
-    expect(head).not.toContain('**기각:**');
+    expect(findCanonHeadViolations(head)).toEqual([]);
     expect(body).not.toMatch(HISTORY_SECTION_HEADING);
   });
 });
