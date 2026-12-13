@@ -3,7 +3,7 @@
 - **브랜치:** `feat/canon-history-strip-b`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
 - **계획 문서:** [`2026-12-14-canon-history-strip-b-plan.md`](../development/sessions/2026-12-14-canon-history-strip-b-plan.md)
-- **최종 리뷰 커밋:** `cd1bed5..1da2b23` (4차 재리뷰 지적 1건 수정 완료 — 최종 확인 대기)
+- **최종 리뷰 커밋:** `cd1bed5..1d9fa2a` (5차 재리뷰 확인 완료 — 1~4차 지적 9건 수정 반영, 5차 합성 퍼징 1건은 사용자 결정으로 현실 범위 밖 기록 후 마감)
 
 ---
 
@@ -86,3 +86,22 @@
 
 ### 4차 종합 판정
 - **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 반영 후 최종 확인 진행)
+
+---
+
+## 재리뷰 (5차, 커밋 `1d9fa2a`)
+
+### 검토 범위
+- **증분 범위:** `1da2b23ab822d0fa30f7f5a980c4e3e565dec950..1d9fa2a09ea537234a03c6341532743828bfe18b` (2개 파일)
+- **누적 범위:** `cd1bed553f46cb4bac2d87ed662b6b46c011b1a4..1d9fa2a09ea537234a03c6341532743828bfe18b` (10개 파일, `*.meta` 변경 0건)
+- **확인 결과:** 4차 지적 3가지 입력(4칸 공백 코드 블록·빈 `> >`·중첩 구형 메타 `> > **상태:** DRAFT`) 모두 해소 확인, 기획 정본 5종·참조 규칙·백로그·계획 문서 이슈 0건, `CanonDoc.test.ts` · `DocLinks.test.ts` 100건 및 `git diff --check` 통과
+
+### 이슈
+- **Critical:** 없음
+- **Important:**
+  1. **범위 밖 기록(사용자 결정, 2026-12-14)** — `tests/workflow/CanonDoc.test.ts:283`: 머리말의 질문 줄을 `~~~md` 코드 펜스나 `<!-- ... -->` HTML 주석으로 감싼 합성 입력이 `findCanonHeadViolations`를 통과한다. → 정본 5종 정리와 현실적 회귀 가드(1~4차 지적 9건)는 모두 반영되었고, 테스트 헬퍼에 코드 펜스·HTML 주석 파싱까지 얹는 것은 현실 정본 작성 범위를 넘는 과잉 방어이므로 사용자 결정으로 추가 수정 없이 기록만 남기고 마감한다. (추후 머리말 엄격화가 필요해지면 허용 목록 방식으로 단순화한다.)
+- **Minor:** 없음
+
+### 5차 최종 판정
+- **리뷰어 판정:** With fixes (합성 입력 1건)
+- **최종 마감:** 사용자 결정으로 5차 합성 입력 1건을 현실 범위 밖 기록 처리하고 커밋 `1d9fa2a` 기준으로 검증 통과(`pass review`) 진행
