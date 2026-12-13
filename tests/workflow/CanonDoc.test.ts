@@ -259,29 +259,38 @@ const HISTORY_SECTION_HEADING = /^#{2,6}\s+변경 이력(?:\s|$)/m;
 
 /**
  * 정본 머리말의 표준 4요소와 이력·개정·기각 배제 규칙(`docs-references.md` §11) 위반 목록을 반환한다.
- * 구형 메타 인용구(`> **상태:** ...`)가 질문 인용구(`> ...`)를 대신하거나 정상 머리말 아래에
- * 공존하는 회귀, 그리고 작성일 날짜·상태 값이 비거나 중복된 회귀를 각각 독립적으로 검출한다.
+ * 줄 단위로 인용 기호와 앞뒤 공백을 정규화해 검사하므로, `>` 뒤 공백 개수 차이로 구형 메타
+ * 인용구(`>  **상태:**`)가 질문으로 통과하거나 공백만 남은 인용구·세 자리 일자 오타가 새는 회귀를 막는다.
  */
 function findCanonHeadViolations(head: string): string[] {
   const violations: string[] = [];
-  if (!/^# .+/m.test(head)) violations.push('제목(# ...) 누락');
-  if (!/^> (?!\*\*[^*\r\n]+:\*\*).+/m.test(head)) {
+  const lines = head.split(/\r?\n/);
+
+  if (!lines.some((line) => /^#[ \t]+\S/.test(line))) {
+    violations.push('제목(# ...) 누락');
+  }
+
+  const quoteBodies = lines
+    .filter((line) => line.trimStart().startsWith('>'))
+    .map((line) => line.trimStart().replace(/^>+/, '').trim());
+  const isLegacyMetaQuote = (text: string) => /^\*\*[^*]+(?::\*\*|\*\*:)/.test(text);
+  if (!quoteBodies.some((text) => text.length > 0 && !isLegacyMetaQuote(text))) {
     violations.push('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
   }
-  if (/^> \*\*[^*\r\n]+:\*\*/m.test(head)) {
+  if (quoteBodies.some(isLegacyMetaQuote)) {
     violations.push('구형 메타 인용구(> **라벨:**) 혼입');
   }
 
-  const createdLines = head.match(/^- \*\*최초 작성:\*\*.*$/gm) ?? [];
+  const createdLines = lines.filter((line) => /^- \*\*최초 작성:\*\*/.test(line));
   if (createdLines.length === 0) {
     violations.push('- **최초 작성:** 줄 누락');
   } else if (createdLines.length > 1) {
     violations.push('- **최초 작성:** 줄 중복');
-  } else if (!/^- \*\*최초 작성:\*\*[ \t]+\d{4}-\d{2}-\d{2}/.test(createdLines[0])) {
+  } else if (!/^- \*\*최초 작성:\*\*[ \t]+\d{4}-\d{2}-\d{2}(?:$|[ \t])/.test(createdLines[0])) {
     violations.push('- **최초 작성:** 날짜(YYYY-MM-DD) 누락');
   }
 
-  const statusLines = head.match(/^- \*\*상태:\*\*.*$/gm) ?? [];
+  const statusLines = lines.filter((line) => /^- \*\*상태:\*\*/.test(line));
   if (statusLines.length === 0) {
     violations.push('- **상태:** 줄 누락');
   } else if (statusLines.length > 1) {
@@ -297,13 +306,13 @@ function findCanonHeadViolations(head: string): string[] {
 }
 
 describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용구 회귀 탐지', () => {
-  it('표준 4요소 머리말은 위반이 없다', () => {
+  it('표준 4요소 머리말과 괄호 부연이 붙은 작성일은 위반이 없다', () => {
     const valid = [
-      '# 적 시스템 디자인 (Enemy System)',
+      '# 마법 시스템 디자인 — 마법사 (Mage)',
       '',
-      '> 적의 분류 축과 12종 로스터는 어떻게 동작하나',
+      '> 마법사의 마법 16종의 분류·등급·슬롯·덱·강화 규칙과 효과 메커니즘 레이어는 어떻게 동작하나',
       '',
-      '- **최초 작성:** 2026-06-04',
+      '- **최초 작성:** 2026-05-30 (효과 메커니즘 통합: 2026-06-15)',
       '- **상태:** CONFIRMED',
     ].join('\n');
     expect(findCanonHeadViolations(valid)).toEqual([]);
@@ -322,6 +331,32 @@ describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용�
     expect(violations).toContain('- **상태:** 줄 누락');
   });
 
+  it('인용 기호 뒤 공백이 여러 개인 구형 메타(>  **상태:**)와 공백만 남은 인용구를 잡는다', () => {
+    const multiSpaceMeta = [
+      '# 적 시스템 디자인 (Enemy System)',
+      '',
+      '>  **상태:** DRAFT',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    const metaViolations = findCanonHeadViolations(multiSpaceMeta);
+    expect(metaViolations).toContain('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+    expect(metaViolations).toContain('구형 메타 인용구(> **라벨:**) 혼입');
+
+    const blankQuote = [
+      '# 공백 인용구 문서',
+      '',
+      '>   ',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(blankQuote)).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+  });
+
   it('정상 머리말 아래에 구형 메타 인용구(> **상태:**)가 공존해도 잡는다', () => {
     const mixed = [
       '# 적 시스템 디자인 (Enemy System)',
@@ -335,7 +370,7 @@ describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용�
     expect(findCanonHeadViolations(mixed)).toContain('구형 메타 인용구(> **라벨:**) 혼입');
   });
 
-  it('최초 작성 날짜와 상태 값이 비어 라벨만 남은 경우와 중복 줄을 잡는다', () => {
+  it('최초 작성 날짜 누락·세 자리 일자 오타·빈 상태 값과 중복 줄을 잡는다', () => {
     const emptyValues = [
       '# 빈 값 문서',
       '',
@@ -347,6 +382,18 @@ describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용�
     const violations = findCanonHeadViolations(emptyValues);
     expect(violations).toContain('- **최초 작성:** 날짜(YYYY-MM-DD) 누락');
     expect(violations).toContain('- **상태:** 값 누락');
+
+    const malformedDate = [
+      '# 잘못된 날짜 문서',
+      '',
+      '> 무엇을 설명하나',
+      '',
+      '- **최초 작성:** 2026-12-140',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(malformedDate)).toContain(
+      '- **최초 작성:** 날짜(YYYY-MM-DD) 누락',
+    );
 
     const duplicated = [
       '# 중복 상태 문서',

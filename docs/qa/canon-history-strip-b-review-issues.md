@@ -3,7 +3,7 @@
 - **브랜치:** `feat/canon-history-strip-b`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
 - **계획 문서:** [`2026-12-14-canon-history-strip-b-plan.md`](../development/sessions/2026-12-14-canon-history-strip-b-plan.md)
-- **최종 리뷰 커밋:** `cd1bed5..9525205` (2차 재리뷰 지적 2건 수정 완료 — 3차 최종 확인 대기)
+- **최종 리뷰 커밋:** `cd1bed5..1ee6ae6` (3차 재리뷰 지적 2건 수정 완료 — 최종 확인 대기)
 
 ---
 
@@ -49,3 +49,22 @@
 
 ### 2차 종합 판정
 - **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 · Minor 1건 모두 반영 후 3차 최종 확인 진행)
+
+---
+
+## 재리뷰 (3차, 커밋 `1ee6ae6`)
+
+### 검토 범위
+- **증분 범위:** `9525205babe51773afc0a233e0345d17e99f5a34..1ee6ae6b1134ed05bc9e72f0ccd3a3463e0152d1` (4개 파일)
+- **누적 범위:** `cd1bed553f46cb4bac2d87ed662b6b46c011b1a4..1ee6ae6b1134ed05bc9e72f0ccd3a3463e0152d1` (10개 파일, `*.meta` 변경 0건)
+- **확인 결과:** 2차 지적 2건 모두 반영 확인, `CanonDoc.test.ts` · `DocLinks.test.ts` 98건 및 `git diff --check` 통과
+
+### 이슈
+- **Critical:** 없음
+- **Important:**
+  1. **수정됨** — `tests/workflow/CanonDoc.test.ts:268`: 인용 기호 뒤 공백이 2칸 이상인 구형 메타(`>  **상태:** DRAFT`)나 공백만 남은 인용구(`>   `)가 질문 인용구로 통과했다. → 인용구 줄에서 기호(`>`)를 제거하고 앞뒤 공백을 정규화(`trim`)한 뒤 빈 내용은 질문에서 제외하고 메타 라벨(`**라벨:**` · `**라벨**:`)을 독립 검출하도록 수정했으며, 두 입력의 회귀 테스트를 추가했다.
+- **Minor:**
+  1. **수정됨** — `tests/workflow/CanonDoc.test.ts:280`: `- **최초 작성:**` 날짜 정규식이 앞 10자만 확인해 `2026-12-140` 같은 세 자리 일자 오타를 통과시켰다. → 날짜 뒤 경계(`(?:$|[ \t])`)를 요구하도록 보강하고 세 자리 일자 오타와 괄호 부연이 붙은 정상 작성일 회귀 테스트를 추가했다.
+
+### 3차 종합 판정
+- **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 · Minor 1건 모두 반영 후 최종 확인 진행)
