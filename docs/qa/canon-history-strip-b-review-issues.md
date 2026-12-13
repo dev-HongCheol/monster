@@ -3,7 +3,7 @@
 - **브랜치:** `feat/canon-history-strip-b`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
 - **계획 문서:** [`2026-12-14-canon-history-strip-b-plan.md`](../development/sessions/2026-12-14-canon-history-strip-b-plan.md)
-- **최종 리뷰 커밋:** `cd1bed5..1ee6ae6` (3차 재리뷰 지적 2건 수정 완료 — 최종 확인 대기)
+- **최종 리뷰 커밋:** `cd1bed5..1da2b23` (4차 재리뷰 지적 1건 수정 완료 — 최종 확인 대기)
 
 ---
 
@@ -68,3 +68,21 @@
 
 ### 3차 종합 판정
 - **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 · Minor 1건 모두 반영 후 최종 확인 진행)
+
+---
+
+## 재리뷰 (4차, 커밋 `1da2b23`)
+
+### 검토 범위
+- **증분 범위:** `1ee6ae6b1134ed05bc9e72f0ccd3a3463e0152d1..1da2b23ab822d0fa30f7f5a980c4e3e565dec950` (2개 파일)
+- **누적 범위:** `cd1bed553f46cb4bac2d87ed662b6b46c011b1a4..1da2b23ab822d0fa30f7f5a980c4e3e565dec950` (10개 파일, `*.meta` 변경 0건)
+- **확인 결과:** 3차 지적 2건 모두 반영 확인, `CanonDoc.test.ts` · `DocLinks.test.ts` 99건 및 `git diff --check` 통과
+
+### 이슈
+- **Critical:** 없음
+- **Important:**
+  1. **수정됨** — `tests/workflow/CanonDoc.test.ts:274`: `trimStart()`와 `replace(/^>+/, '')` 조합으로 인해 4칸 들여쓰기 코드 블록(`    > ...`), 빈 중첩 인용구(`> >`), 공백 포함 중첩 구형 메타(`> > **상태:** DRAFT`)가 질문 인용구로 통과했다. → 표준 질문 인용구는 줄 시작 단일 `>`(`^>[ \t]+`, 중첩 `^>[ \t]*>` 제외)만 인정하도록 제한하고, 구형 메타는 CommonMark 인용구(`^ {0,3}>`)에서 공백 포함 중첩 기호(`(?:>[ \t]*)+`)를 모두 벗긴 뒤 독립 검출하도록 수정했으며, 3가지 입력 회귀 테스트를 추가했다.
+- **Minor:** 없음
+
+### 4차 종합 판정
+- **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 반영 후 최종 확인 진행)

@@ -270,14 +270,29 @@ function findCanonHeadViolations(head: string): string[] {
     violations.push('제목(# ...) 누락');
   }
 
-  const quoteBodies = lines
-    .filter((line) => line.trimStart().startsWith('>'))
-    .map((line) => line.trimStart().replace(/^>+/, '').trim());
+  // 표준 질문 인용구는 줄 시작 단일 `>`(`^>[ \t]+`, 중첩 `> >`·4칸 코드 블록 제외)이고
+  // 본문이 비어 있지 않으며 구형 메타 라벨(`**라벨:**`·`**라벨**:`)이 아니어야 한다.
+  // 구형 메타 인용구는 CommonMark 인용구(0~3칸 들여쓰기)·중첩 여부와 무관하게 독립 검출한다.
   const isLegacyMetaQuote = (text: string) => /^\*\*[^*]+(?::\*\*|\*\*:)/.test(text);
-  if (!quoteBodies.some((text) => text.length > 0 && !isLegacyMetaQuote(text))) {
+  const stripQuoteMarkers = (line: string) =>
+    line
+      .trimStart()
+      .replace(/^(?:>[ \t]*)+/, '')
+      .trim();
+
+  const hasQuestionQuote = lines.some((line) => {
+    if (!/^>[ \t]+/.test(line)) return false;
+    if (/^>[ \t]*>/.test(line)) return false;
+    const text = line.slice(1).trim();
+    return text.length > 0 && !isLegacyMetaQuote(text);
+  });
+  if (!hasQuestionQuote) {
     violations.push('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
   }
-  if (quoteBodies.some(isLegacyMetaQuote)) {
+  const hasLegacyMetaQuote = lines.some(
+    (line) => /^ {0,3}>/.test(line) && isLegacyMetaQuote(stripQuoteMarkers(line)),
+  );
+  if (hasLegacyMetaQuote) {
     violations.push('구형 메타 인용구(> **라벨:**) 혼입');
   }
 
@@ -355,6 +370,46 @@ describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용�
     expect(findCanonHeadViolations(blankQuote)).toContain(
       '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
     );
+  });
+
+  it('4칸 공백 코드 블록·빈 중첩 인용구(> >)·중첩 구형 메타(> > **상태:**)를 잡는다', () => {
+    const indentedCodeBlock = [
+      '# 코드 블록 인용 문서',
+      '',
+      '    > 이것은 인용구가 아니라 코드 블록이다',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(indentedCodeBlock)).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+
+    const emptyNestedQuote = [
+      '# 빈 중첩 인용구 문서',
+      '',
+      '> >',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(emptyNestedQuote)).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+
+    const nestedLegacyMeta = [
+      '# 중첩 구형 메타 문서',
+      '',
+      '> > **상태:** DRAFT',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    const nestedViolations = findCanonHeadViolations(nestedLegacyMeta);
+    expect(nestedViolations).toContain(
+      '답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)',
+    );
+    expect(nestedViolations).toContain('구형 메타 인용구(> **라벨:**) 혼입');
   });
 
   it('정상 머리말 아래에 구형 메타 인용구(> **상태:**)가 공존해도 잡는다', () => {
