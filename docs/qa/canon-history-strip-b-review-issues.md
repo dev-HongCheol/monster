@@ -1,0 +1,32 @@
+# `canon-history-strip-b` 코드 리뷰 이슈 기록
+
+- **브랜치:** `feat/canon-history-strip-b`
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
+- **계획 문서:** [`2026-12-14-canon-history-strip-b-plan.md`](../development/sessions/2026-12-14-canon-history-strip-b-plan.md)
+- **최종 리뷰 커밋:** `cd1bed5..6c310c3` (1차 리뷰 완료 — 수정 반영 후 2차 재리뷰 대기)
+
+---
+
+## 1차 리뷰 (`cd1bed5..6c310c3`)
+
+### 검토 범위
+- **대상 커밋:** `cd1bed553f46cb4bac2d87ed662b6b46c011b1a4..6c310c330a1b92b0ac56b426b0679d7b8639ce12` (2커밋: `d1d6baf`, `6c310c3` / 총 9개 파일)
+- **확인한 파일:** `docs/planning/` 5종(`design-roadmap.md`, `enemy-roster-art.md`, `enemy-system.md`, `magic-system-mage.md`, `roadmap.md`), `tests/workflow/CanonDoc.test.ts`, `docs/development/spec/docs-references.md`, `docs/development/backlog-docs.md`, `docs/development/sessions/2026-12-14-canon-history-strip-b-plan.md` 전수 및 관련 과거 결정 기록 대조 완료
+- **제외 항목 및 `.meta` 확인:** `*.meta` 변경 0건, `pnpm-lock.yaml`·바이너리·이미지·모델 에셋·`game/**` 변경 없음
+- **리뷰어 실행 확인:** `CanonDoc.test.ts` · `DocLinks.test.ts` 93건 통과, `git diff --check` 통과
+
+### 강점
+1. **기획 정본 5종 기각·반전 무손실 이관 및 구조 보존:** 기존 기각 항목 16건과 `## 변경 이력`에서 추출한 결정 5건이 5종 최하단 `## 기각된 대안` 절에 빠짐없이 보존됐으며, `enemy-system.md`와 `magic-system-mage.md`의 범위 설명과 관련 문서 링크 7건도 첫 구분선 아래로 옮겨 §0부터의 절 번호가 그대로 유지됐다.
+2. **인덱스 검사와 머리말 검사의 명확한 분리:** `README.md` 인덱스 검사는 `spec/` 2폴더(`CANON_DIRS`)에 유지하면서, 머리말·이력 배제 검사는 `docs/planning`까지(`HEADER_CANON_DIRS`) 넓혀 향후 추가되는 기획 문서도 자동으로 감시한다(`docs-references.md` §12 동기화 포함).
+
+### 이슈
+- **Critical:** 없음
+- **Important:**
+  1. **수정됨** — `tests/workflow/CanonDoc.test.ts:318`: 질문 인용구를 임의의 `^> .+` 줄로, 상태를 `**상태:**` 문자열 존재만으로 판정해, 질문 줄을 지우고 상태를 구형 `> **상태:** ...`로 되돌려도 한 줄이 두 단언을 동시에 통과하는 회귀 구멍이 있었다. → `findCanonHeadViolations(head)` 순수 검증 함수를 도입해 제목(`^# .+`), 메타 라벨이 아닌 독립 질문 인용구(`^> (?!\*\*[^*\r\n]+:\*\*).+`), 줄 시작 `- **최초 작성:**`, 줄 시작 `- **상태:**` 및 금지 필드 4종(`**이력:**` · `**최종 갱신:**` · `**개정:**` · `**기각:**`)을 각각 검증하도록 강화하고, 구형 `> **상태:** ...` 회귀 사례가 실패하는 단위 테스트 3건을 추가했다.
+- **Minor:**
+  1. **수정됨** — `docs/planning/design-roadmap.md:356`: 아랍어·태국어 후보 제외 기각 사유가 두 언어 모두 오른쪽에서 왼쪽 배치가 필요한 것처럼 묶여 있었다(원문 기록 [`2026-10-11-design-overall-plan.md`](../development/sessions/2026-10-11-design-overall-plan.md) L148 · L161에서는 아랍어의 문맥형 글자 결합·오른쪽에서 왼쪽 배치와 태국어의 띄어쓰기 없는 줄바꿈 규칙을 구분해 사용자 결정으로 제외했다). → 아랍어와 태국어의 제약 요건을 각각 구분하고 사용자 결정으로 제외했음을 명시했다.
+  2. **수정됨** — `docs/planning/design-roadmap.md:358`: UI 1층 1A·1B 분할 기각 사유에 사용자가 한 슬라이스를 유지하기로 한 핵심 조건(「1층은 다음 층이 결정을 시작하는 데 필요한 최소 입력만 확정한다」, [`2026-10-12-design-overall-plan-gpt-review.md`](../development/sessions/2026-10-12-design-overall-plan-gpt-review.md) L813)이 빠져 있었다. → 해당 조건을 기각 사유에 명시했다.
+  3. **수정됨** — `docs/planning/roadmap.md:359`: `ComfyUI + 스타일 LoRA`와 `fal.ai 경유 생성` 기각 항목에 짧은 사유가 빠져 있었다([`2026-08-07-docs-refactoring-plan.md`](../development/sessions/2026-08-07-docs-refactoring-plan.md) L78, [`2026-09-15-blender-3d-gate-round2-review.md`](../development/sessions/2026-09-15-blender-3d-gate-round2-review.md) L590). → 로컬 복귀 시 유료 출력 학습 씨앗 제한과 `gpt-image` 중개 추가 결제 회피 사유를 각각 한 줄씩 보완했다.
+
+### 1차 종합 판정
+- **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 · Minor 3건 모두 반영 후 2차 재리뷰로 최종 확인)

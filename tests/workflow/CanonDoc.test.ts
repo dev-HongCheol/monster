@@ -257,6 +257,72 @@ function listedDocs(readme: string): string[] {
  */
 const HISTORY_SECTION_HEADING = /^#{2,6}\s+변경 이력(?:\s|$)/m;
 
+/**
+ * 정본 머리말의 표준 4요소와 이력·개정·기각 배제 규칙(`docs-references.md` §11) 위반 목록을 반환한다.
+ * 질문 인용구(`> ...`)가 구형 메타 인용구(`> **상태:** ...`) 한 줄로 두 단언을 동시에 통과하는
+ * 회귀를 막기 위해, 질문 인용구와 `- **최초 작성:**` · `- **상태:**`를 각각 독립된 줄 형식으로 검사한다.
+ */
+function findCanonHeadViolations(head: string): string[] {
+  const violations: string[] = [];
+  if (!/^# .+/m.test(head)) violations.push('제목(# ...) 누락');
+  if (!/^> (?!\*\*[^*\r\n]+:\*\*).+/m.test(head)) {
+    violations.push('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+  }
+  if (!/^- \*\*최초 작성:\*\*/m.test(head)) violations.push('- **최초 작성:** 줄 누락');
+  if (!/^- \*\*상태:\*\*/m.test(head)) violations.push('- **상태:** 줄 누락');
+  for (const forbidden of ['**이력:**', '**최종 갱신:**', '**개정:**', '**기각:**']) {
+    if (head.includes(forbidden)) violations.push(`금지 필드 ${forbidden} 포함`);
+  }
+  return violations;
+}
+
+describe('findCanonHeadViolations — 표준 정본 머리말과 구형 인용구 회귀 탐지', () => {
+  it('표준 4요소 머리말은 위반이 없다', () => {
+    const valid = [
+      '# 적 시스템 디자인 (Enemy System)',
+      '',
+      '> 적의 분류 축과 12종 로스터는 어떻게 동작하나',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '- **상태:** CONFIRMED',
+    ].join('\n');
+    expect(findCanonHeadViolations(valid)).toEqual([]);
+  });
+
+  it('질문 인용구를 지우고 구형 > **상태:** 한 줄로 되돌린 회귀를 잡는다', () => {
+    const regressed = [
+      '# 적 시스템 디자인 (Enemy System)',
+      '',
+      '- **최초 작성:** 2026-06-04',
+      '> **상태:** v1 구현 완료',
+    ].join('\n');
+    const violations = findCanonHeadViolations(regressed);
+    expect(violations).toContain('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+    expect(violations).toContain('- **상태:** 줄 누락');
+  });
+
+  it('구형 > **최초 작성:** 인용구와 금지 필드(이력·최종 갱신·개정·기각)를 잡는다', () => {
+    const legacy = [
+      '# 구형 문서',
+      '',
+      '> **최초 작성:** 2026-06-04',
+      '> **개정:** 2026-12-10',
+      '> **상태:** DRAFT',
+      '- **이력:** 2026-06-04 초안',
+      '- **최종 갱신:** 2026-12-10',
+      '- **기각:** 옛 대안',
+    ].join('\n');
+    const violations = findCanonHeadViolations(legacy);
+    expect(violations).toContain('답하는 질문 인용구(> ...) 누락 (구형 > **라벨:** 형식 불가)');
+    expect(violations).toContain('- **최초 작성:** 줄 누락');
+    expect(violations).toContain('- **상태:** 줄 누락');
+    expect(violations).toContain('금지 필드 **이력:** 포함');
+    expect(violations).toContain('금지 필드 **최종 갱신:** 포함');
+    expect(violations).toContain('금지 필드 **개정:** 포함');
+    expect(violations).toContain('금지 필드 **기각:** 포함');
+  });
+});
+
 describe('HISTORY_SECTION_HEADING — 변경 이력 절 탐지', () => {
   it('단독 제목 · 개행 · CRLF · 부제 · 하위 헤딩의 변경 이력 절을 모두 잡는다', () => {
     for (const sample of [
@@ -309,19 +375,12 @@ describe.each(HEADER_CANON_DIRS)('%s — 정본 머리말과 이력 배제 규�
   });
 
   it.each(onDisk)('%s에 정본 머리말이 있고 이력·개정·기각·변경 이력 절이 없다', (name) => {
-    // 표준 4요소는 제목 · 답하는 질문(인용구) · 최초 작성 · 상태다(`docs-references.md` §11).
+    // 표준 4요소는 제목 · 답하는 질문(인용구) · `- **최초 작성:**` · `- **상태:**`다(`docs-references.md` §11).
     // 모든 `spec/` · `planning/` 정본은 머리말의 이력·최종 갱신·개정·기각 줄과 본문의
     // `## 변경 이력` 절이 없음을 예외 없이 강제한다(기각 목록은 문서 최하단 `## 기각된 대안` 절에만 둔다).
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split(/\r?\n---/)[0];
-    expect(head).toMatch(/^# .+/m);
-    expect(head).toMatch(/^> .+/m);
-    expect(head).toContain('**최초 작성:**');
-    expect(head).toContain('**상태:**');
-    expect(head).not.toContain('**이력:**');
-    expect(head).not.toContain('**최종 갱신:**');
-    expect(head).not.toContain('**개정:**');
-    expect(head).not.toContain('**기각:**');
+    expect(findCanonHeadViolations(head)).toEqual([]);
     expect(body).not.toMatch(HISTORY_SECTION_HEADING);
   });
 });
