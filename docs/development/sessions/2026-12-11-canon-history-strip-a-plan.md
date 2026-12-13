@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-11
 - **브랜치:** feat/canon-history-strip-a
-- **상태:** 구현 진행 중 (계획 승인 완료)
+- **상태:** 완료 (PR #130)
 - **정본:** [`spec/docs-references.md`](../spec/docs-references.md) · [`spec/code-conventions.md`](../spec/code-conventions.md) · [`spec/code-i18n.md`](../spec/code-i18n.md) · [`spec/docs-writing-style.md`](../spec/docs-writing-style.md) · [`spec/game-combat.md`](../spec/game-combat.md) · [`spec/ops-blender-toon.md`](../spec/ops-blender-toon.md) · [`spec/ops-build.md`](../spec/ops-build.md) · [`spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md) · [`spec/ops-environment.md`](../spec/ops-environment.md) · [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) · [`spec/ops-licensing.md`](../spec/ops-licensing.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`../../design/spec/art-asset-spec.md`](../../design/spec/art-asset-spec.md) · [`../../design/spec/art-direction.md`](../../design/spec/art-direction.md) — `docs/development/spec/`과 `docs/design/spec/` 정본 13종의 머리말 `- **이력:**`을 삭제하고 `- **기각:**` 항목을 문서 최하단 `## 기각된 대안` 절로 옮기며, `wf canon` 구 안내 문구 4곳을 새 템플릿 문구로 치환하고 `docs-references.md` §12의 기계 검사 설명을 `spec/` 전체 적용 기준으로 동기화한다
 - **백로그:** [`backlog-docs.md`](../backlog-docs.md) **`F116`** (2a — `spec/` 13종 헤더 이력 제거·기각 최하단 이동·`CanonDoc.test.ts` 전면 잠금. 후속 `planning/` 5종 정리는 2b `canon-history-strip-b`, 본문 이력 서사 걷기는 3차 `canon-history-prose`에서 이어서 종결), **`F162`** (잔여 `spec/` 정본 4종 치환으로 완전 종료 → [`backlog-implement-archive.md`](../backlog-implement-archive.md) 이관). [`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md) 3종을 모두 조회한 결과 이번에 함께 닫을 다른 열린 항목은 없다
 - **독립 코드 리뷰어:** `gemini` (권장 1순위, 계획 승인과 함께 `pnpm wf set-reviewer gemini` 기록 완료)
