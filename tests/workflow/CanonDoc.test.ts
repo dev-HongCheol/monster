@@ -109,11 +109,12 @@ describe('renderCanonDoc', () => {
     expect(doc).toContain('> 무엇이 무엇에 맞나');
   });
 
-  it('표준 4요소 머리말을 쓰고 이력·최종 갱신·기각 줄을 넣지 않는다 (docs-references.md §11)', () => {
+  it('표준 4요소 머리말을 쓰고 이력·최종 갱신·개정·기각 줄을 넣지 않는다 (docs-references.md §11)', () => {
     expect(doc).toContain('- **최초 작성:** 2026-08-12');
     expect(doc).toContain('- **상태:** CONFIRMED');
     expect(doc).not.toContain('**이력:**');
     expect(doc).not.toContain('**최종 갱신:**');
+    expect(doc).not.toContain('**개정:**');
     expect(doc).not.toContain('**기각:**');
   });
 
@@ -239,6 +240,7 @@ describe('insertCanonRow', () => {
  * 정본이 생겨 폴더를 훑어 무엇이 있는지 보려던 목적이 깨진다.
  */
 const CANON_DIRS = ['docs/development/spec', 'docs/design/spec'] as const;
+const HEADER_CANON_DIRS = [...CANON_DIRS, 'docs/planning'] as const;
 
 /** 「목록」 표에 등재된 파일명 집합. 행 꼴은 `| [`slug.md`](slug.md) | 질문 |`이다. */
 function listedDocs(readme: string): string[] {
@@ -292,11 +294,24 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
     // 순서가 어긋난 것도 여기서 잡힌다 — 정렬해서 비교하면 그 어긋남이 통과한다.
     expect(listedDocs(readme)).toEqual(onDisk);
   });
+});
 
-  it.each(onDisk)('%s에 정본 머리말이 있다', (name) => {
+describe.each(HEADER_CANON_DIRS)('%s — 정본 머리말과 이력 배제 규칙을 지킨다', (dir) => {
+  const abs = path.join(ROOT, dir);
+  const onDisk = fs
+    .readdirSync(abs)
+    .filter((n) => n.endsWith('.md') && n !== 'README.md')
+    .sort();
+
+  it('검사 대상 정본 파일이 1개 이상 존재한다', () => {
+    // 경로 오타로 빈 배열이 되면 아래 it.each가 0건으로 조용히 통과하는 회귀를 막는다.
+    expect(onDisk.length).toBeGreaterThan(0);
+  });
+
+  it.each(onDisk)('%s에 정본 머리말이 있고 이력·개정·기각·변경 이력 절이 없다', (name) => {
     // 표준 4요소는 제목 · 답하는 질문(인용구) · 최초 작성 · 상태다(`docs-references.md` §11).
-    // 모든 `spec/` 정본은 머리말의 이력·최종 갱신·기각 줄과 본문의 `## 변경 이력` 절이 없음을
-    // 예외 없이 강제한다(기각 목록은 문서 최하단 `## 기각된 대안` 절에만 둔다).
+    // 모든 `spec/` · `planning/` 정본은 머리말의 이력·최종 갱신·개정·기각 줄과 본문의
+    // `## 변경 이력` 절이 없음을 예외 없이 강제한다(기각 목록은 문서 최하단 `## 기각된 대안` 절에만 둔다).
     const body = fs.readFileSync(path.join(abs, name), 'utf8');
     const head = body.split(/\r?\n---/)[0];
     expect(head).toMatch(/^# .+/m);
@@ -305,6 +320,7 @@ describe.each(CANON_DIRS)('%s — 인덱스와 폴더가 일치한다', (dir) =>
     expect(head).toContain('**상태:**');
     expect(head).not.toContain('**이력:**');
     expect(head).not.toContain('**최종 갱신:**');
+    expect(head).not.toContain('**개정:**');
     expect(head).not.toContain('**기각:**');
     expect(body).not.toMatch(HISTORY_SECTION_HEADING);
   });
