@@ -3,7 +3,7 @@
 - **브랜치:** `feat/canon-history-strip-b`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
 - **계획 문서:** [`2026-12-14-canon-history-strip-b-plan.md`](../development/sessions/2026-12-14-canon-history-strip-b-plan.md)
-- **최종 리뷰 커밋:** `cd1bed5..6c310c3` (1차 리뷰 완료 — 수정 반영 후 2차 재리뷰 대기)
+- **최종 리뷰 커밋:** `cd1bed5..9525205` (2차 재리뷰 지적 2건 수정 완료 — 3차 최종 확인 대기)
 
 ---
 
@@ -30,3 +30,22 @@
 
 ### 1차 종합 판정
 - **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 · Minor 3건 모두 반영 후 2차 재리뷰로 최종 확인)
+
+---
+
+## 재리뷰 (2차, 커밋 `9525205`)
+
+### 검토 범위
+- **증분 범위:** `6c310c330a1b92b0ac56b426b0679d7b8639ce12..9525205babe51773afc0a233e0345d17e99f5a34` (4개 파일)
+- **누적 범위:** `cd1bed553f46cb4bac2d87ed662b6b46c011b1a4..9525205babe51773afc0a233e0345d17e99f5a34` (10개 파일, `*.meta` 변경 0건)
+- **확인 결과:** 1차 지적 4건 모두 정확히 반영됨, `CanonDoc.test.ts` · `DocLinks.test.ts` 96건 및 `git diff --check` 통과
+
+### 이슈
+- **Critical:** 없음
+- **Important:**
+  1. **수정됨** — `tests/workflow/CanonDoc.test.ts:268`: 정상 머리말(`- **상태:** CONFIRMED`) 아래에 구형 메타 인용구(`> **상태:** DRAFT`)가 공존하거나, `- **최초 작성:**` · `- **상태:**` 뒤 값이 비어 라벨만 남은 경우를 `findCanonHeadViolations`가 거부하지 못했다. → 구형 메타 인용구(`^> \*\*[^*\r\n]+:\*\*`) 독립 검출과 `- **최초 작성:** YYYY-MM-DD` 날짜 검증 · `- **상태:**` 비공백 값 검증 · 두 필드의 중복 줄 검출을 추가하고, 두 회귀 사례를 검증하는 단위 테스트 2건을 추가했다.
+- **Minor:**
+  1. **수정됨** — `docs/planning/magic-system-mage.md:3`: 머리말 질문의 「마법사 16종」이 직업 16종으로 오독될 여지가 있었다. → 「마법사의 마법 16종」으로 수정했다(계획 문서 §3.2 인용 문구도 동기화).
+
+### 2차 종합 판정
+- **병합 가능 여부 (Ready to merge):** With fixes (Important 1건 · Minor 1건 모두 반영 후 3차 최종 확인 진행)
