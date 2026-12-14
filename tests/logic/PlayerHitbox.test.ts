@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { circleIntersectsBox } from '../../game/assets/scripts/logic/HitboxLogic';
 
 /**
- * 플레이어 AABB 피해 히트박스 판정 순수 로직 (ADR 006, 2026-07-23-player-hitbox-plan.md).
+ * 플레이어 AABB 피해 히트박스 판정 순수 로직 (docs/development/spec/game-combat.md §1, 2026-07-23-player-hitbox-plan.md).
  *
  * 플레이어의 피해 히트박스 = 축정렬 박스(중심 + 반너비 halfW·반높이 halfH). 적·적 발사체는 원
  * (중심 + 반지름). `circleIntersectsBox`는 둘의 겹침을, 원 중심을 박스 범위로 clamp한 최근접점과

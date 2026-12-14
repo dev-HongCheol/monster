@@ -3,7 +3,7 @@ import { formatTimer } from './HudFormatLogic';
 import { categoryInitial } from './SpellIconRowLogic';
 
 /**
- * 결과 화면 런 통계 조립 순수 로직 — cc import 없음(ADR 002).
+ * 결과 화면 런 통계 조립 순수 로직 — cc import 없음(docs/development/spec/code-conventions.md 폴더 구조).
  *
  * 씬 전환으로 매니저(특히 `DataManager`)가 파괴돼 result 씬에는 존재하지 않으므로, 표시에 필요한
  * 이름·분류·티어는 **스냅샷 시점(메인 씬, DataManager 생존)에 이미 해석**해 `GameResult`에 담는다.

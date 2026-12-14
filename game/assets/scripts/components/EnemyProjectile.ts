@@ -26,7 +26,7 @@ export class EnemyProjectile extends Component {
   private _radius: number = 12;
   /** 충돌 판정 대상 플레이어 노드 */
   private _playerNode: Node | null = null;
-  /** 플레이어 피해 히트박스 반너비·반높이 (px) — init에서 DataManager로부터 캐시(ADR 006). */
+  /** 플레이어 피해 히트박스 반너비·반높이 (px) — init에서 DataManager로부터 캐시(docs/development/spec/game-combat.md §1). */
   private _playerHurtboxHalfW: number = 0;
   private _playerHurtboxHalfH: number = 0;
   /** 화면 밖 제거 기준 거리 */
@@ -105,7 +105,7 @@ export class EnemyProjectile extends Component {
     if (!this._playerNode?.isValid) return;
     const pos = this.node.position;
     const pp = this._playerNode.position;
-    // 발사체(원) 대 플레이어(피해 박스) 겹침 — 이동 충돌과 별개 축이다(ADR 006).
+    // 발사체(원) 대 플레이어(피해 박스) 겹침 — 이동 충돌과 별개 축이다(docs/development/spec/game-combat.md §1).
     if (
       circleIntersectsBox(
         pos.x,
