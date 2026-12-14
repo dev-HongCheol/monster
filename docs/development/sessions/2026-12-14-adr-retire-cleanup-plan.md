@@ -15,7 +15,7 @@
 
 1. **`docs/decisions/` 폴더 잔존 (9개 파일):** `001-cocos-version.md` ~ `007-skin-hitbox-independence.md`, `README.md`, `assets/004-feature-dev-workflow-state-machine.svg`가 저장소에 그대로 남아 있어, 이미 정본으로 흡수된 내용이 낡은 스냅샷과 함께 이중으로 존재한다.
 2. **지침·인덱스·정본의 "폐지 예정" 문구와 링크 잔존:** [`CLAUDE.md`](../../../CLAUDE.md)(`GEMINI.md`가 인라인 포함), [`README.md`](../../../README.md), [`docs-references.md`](../spec/docs-references.md), [`docs-writing-style.md`](../spec/docs-writing-style.md), [`docs/development/spec/README.md`](../spec/README.md), [`docs/design/spec/README.md`](../../design/spec/README.md), [`workflow-state-cross-machine.md`](../troubleshooting/workflow-state-cross-machine.md), [`backlog.md`](../backlog.md)에 `docs/decisions/`와 ADR 링크가 남아 있다.
-3. **과거 세션·QA 문서의 깨질 링크 19개 파일:** `docs/decisions/`를 삭제하면 [`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)가 추적 중인 과거 세션 문서 16개(코드 펜스 밖 35건)와 과거 QA 문서 3개(4건)의 `decisions/` 링크가 `missing-file`로 깨진다.
+3. **과거 세션·QA 문서의 깨질 링크 19개 파일:** `docs/decisions/`를 삭제하면 [`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)가 추적 중인 과거 세션 문서 16개(코드 펜스 밖 37건)와 과거 QA 문서 3개(4건)의 `decisions/` 링크가 `missing-file`로 깨진다.
 4. **코드·테스트 주석 7개 파일과 구형 회귀 단언:** 게임 스크립트 6개 파일과 [`PlayerHitbox.test.ts`](../../../tests/logic/PlayerHitbox.test.ts)에 삭제될 `ADR 002`·`ADR 006` 평문 주석이 남아 있고, [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)에는 `docs/decisions/` 존재를 전제한 `.html` 부재 단언이 남아 있다.
 
 ### 성공 기준
@@ -118,20 +118,20 @@
 
 > **쉬운 풀이:** `docs/decisions/` 폴더를 지웠을 때 옛 세션·QA 문서의 링크가 404로 깨지지 않도록, 규칙 위치를 가리키던 링크는 그 규칙을 이어받은 정본 문서로 연결하고 사라진 파일명 자체를 부르던 곳은 평문 표기로 바꾼다.
 
-- **소유 정본으로 링크 타깃 재지정 (표시 텍스트 유지, 11개 세션 + 1개 QA):**
-  - [`2026-05-16-cocos-setup-plan.md`](2026-05-16-cocos-setup-plan.md) L66 (ADR 001 → `../spec/ops-build.md`)
+- **소유 정본으로 링크 타깃 재지정 (표시 텍스트 유지, 10개 세션 + 1개 QA):**
+  - [`2026-05-16-cocos-setup-plan.md`](2026-05-16-cocos-setup-plan.md) L66 (ADR 001 → `../spec/ops-build.md#15-엔진-버전과-assetsresources-배치-원칙`)
   - [`2026-05-24-xp-system-design.md`](2026-05-24-xp-system-design.md) L6 (ADR 002 · 003 → `../spec/code-conventions.md#폴더-구조`, `../spec/code-conventions.md#테스트-전략`)
   - [`2026-06-02-spell-pattern-engine-plan.md`](2026-06-02-spell-pattern-engine-plan.md) L10~11 (ADR 002 · 003 → `../spec/code-conventions.md#폴더-구조`, `../spec/code-conventions.md#테스트-전략`)
   - [`2026-06-03-spell-enhancement-framework-plan.md`](2026-06-03-spell-enhancement-framework-plan.md) L11~12 (ADR 002 → `../spec/code-conventions.md#폴더-구조`, ADR 005 → `../spec/code-i18n.md#0-방식-선택--자체-경량-t`)
   - [`2026-06-11-i18n-key-guard-plan.md`](2026-06-11-i18n-key-guard-plan.md) L6 (ADR 005 → `../spec/code-i18n.md#0-방식-선택--자체-경량-t`)
   - [`2026-06-16-magic-explosion-plan.md`](2026-06-16-magic-explosion-plan.md) L10 (ADR 002 → `../spec/code-conventions.md#폴더-구조`)
-  - [`2026-06-17-card-layer-fix-plan.md`](2026-06-17-card-layer-fix-plan.md) L10 (ADR 001 → `../spec/ops-build.md`)
+  - [`2026-06-17-card-layer-fix-plan.md`](2026-06-17-card-layer-fix-plan.md) L10 (ADR 001 → `../spec/ops-build.md#15-엔진-버전과-assetsresources-배치-원칙`)
   - [`2026-07-22-player-mage-art-plan.md`](2026-07-22-player-mage-art-plan.md) L16 (ADR 006 → `../spec/game-combat.md#1-형태--플레이어는-사각형-적-진영은-원`)
   - [`2026-08-04-art-decision-audit.md`](2026-08-04-art-decision-audit.md) L6 (ADR 006 · 007 → `../spec/game-combat.md#1-형태--플레이어는-사각형-적-진영은-원`, `../spec/game-combat.md#3-판정-수치는-데이터의-고정값이다--스킨과-무관하다`)
   - [`2026-08-06-player-front-cut-generation.md`](2026-08-06-player-front-cut-generation.md) L203 · L230 (ADR 007 → `../spec/game-combat.md#3-판정-수치는-데이터의-고정값이다--스킨과-무관하다`)
   - [`docs/qa/player-final-art-test.md`](../../qa/player-final-art-test.md) L17 · L96 (ADR 007 → `../development/spec/game-combat.md#3-판정-수치는-데이터의-고정값이다--스킨과-무관하다`)
 - **표시 텍스트가 `.md` 파일명인 정본 지목 링크 (표시 파일명도 함께 교체, 3개 세션 + 2개 QA):**
-  - [`2026-07-23-player-hitbox-plan.md`](2026-07-23-player-hitbox-plan.md) L6 · L30 (`../spec/game-combat.md`)
+  - [`2026-07-23-player-hitbox-plan.md`](2026-07-23-player-hitbox-plan.md) L6(`../spec/game-combat.md` §1) · L30(`../spec/game-combat.md` §2)
   - [`2026-07-24-player-4dir-plan.md`](2026-07-24-player-4dir-plan.md) L6 (`../spec/game-combat.md`)
   - [`2026-08-03-collision-shape-audit.md`](2026-08-03-collision-shape-audit.md) L237(표시 파일명 교체) + L4·L7·L8·L22·L131·L198·L219·L221(타깃만 `../spec/game-combat.md` 해당 절로 교체)
   - [`docs/qa/player-4dir-test.md`](../../qa/player-4dir-test.md) L4 (`../development/spec/game-combat.md`)
@@ -178,7 +178,7 @@
 
 - **워크플로 경로 (`qa-setup`):**
   - 신규 슬라이스 테스트 파일을 만들지 않고 [`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)의 `docs/decisions/` 추적 파일 0건 단언을 먼저 추가해 RED를 확인한 뒤, `pnpm wf skip-test "신규 슬라이스 테스트 파일 대신 영구 회귀망 tests/logic/DocLinks.test.ts를 직접 확장해 docs/decisions/ 부재 RED 확인"`을 기록한다.
-  - `game/assets/scripts/**` 주석 6개 파일이 변경되므로 `skip-qa`를 쓰지 않고 `docs/qa/adr-retire-cleanup-test.md`를 작성한다(주석 전용 변경으로 씬/프리팹·에디터 연결 변경 없음 명시 + `## 5. 자동 검증` 절 포함).
+  - `game/assets/scripts/**` 주석 6개 파일이 변경되므로 `skip-qa`를 쓰지 않고 `docs/qa/adr-retire-cleanup-test.md`를 작성한다(주석 전용 변경으로 씬/프리팹·에디터 연결 변경 없음 명시 + `## 4. 자동 검증` 절 포함).
 - **정본 등록 (`verification`):** 수정한 정본 4종을 모두 `pnpm wf canon-done`으로 등록한다.
   - `docs/development/spec/docs-references.md`
   - `docs/development/spec/docs-writing-style.md`
