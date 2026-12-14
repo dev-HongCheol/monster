@@ -1,10 +1,10 @@
 # 독립 코드 리뷰 이슈 — `adr-retire-cleanup` (`F75` 2차)
 
 - **브랜치:** `feat/adr-retire-cleanup`
-- **리뷰어:** 1차 `gemini` (자동 폴백 — `gpt` 할당량 소진 `usage limit`, `exitCode=1`) · 2차 `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위 (최신 2차):** `cc682f778a08192004c769b0b5292e35184113a0..d6b30d4721085b2ef374f0af042586b814c78f8e` (1차: `..f74f6ef`)
+- **리뷰어:** 1차 `gemini` (자동 폴백 — `gpt` 할당량 소진 `usage limit`, `exitCode=1`) · 2차 `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`) · 3차 `gemini` (독립 서브에이전트, `high` 추론 수준)
+- **검토 범위 (최신 3차):** `cc682f778a08192004c769b0b5292e35184113a0..de5d6cc95f2df4f2ffc851ea6267548b7b76ded0` (1차: `..f74f6ef`, 2차: `..d6b30d4`)
 - **계획 문서:** [`2026-12-14-adr-retire-cleanup-plan.md`](../development/sessions/2026-12-14-adr-retire-cleanup-plan.md)
-- **제외 항목 및 `.meta` 확인:** 1차 변경 파일 47개, 2차 변경 파일 49개(신규 3개 · 수정 37개 · 삭제 9개, 이 리뷰 기록 및 `CanonDoc.test.ts` 포함). `pnpm-lock.yaml` 및 바이너리·이미지 변경 없음(삭제된 `docs/decisions/assets/004-feature-dev-workflow-state-machine.svg` 1건만 존재). `git diff --name-status ... -- '*.meta'` 기준 `.meta` 파일 변경 0건.
+- **제외 항목 및 `.meta` 확인:** 1차 변경 파일 47개, 2차 49개, 3차 50개(신규 3개 · 수정 38개 · 삭제 9개, 이 리뷰 기록 · `CanonDoc.test.ts` · `DocFs.ts` 포함). `pnpm-lock.yaml` 및 바이너리·이미지 변경 없음(삭제된 `docs/decisions/assets/004-feature-dev-workflow-state-machine.svg` 1건만 존재). `git diff --name-status ... -- '*.meta'` 기준 `.meta` 파일 변경 0건.
 
 ---
 
@@ -103,4 +103,42 @@
 
 ### 2차 종합 판정
 
-- **병합 가능 여부:** `With fixes` (한글 파일명 `git ls-files -z` 처리 및 검증 + Minor 2건 수정 후 3차 재리뷰 필요)
+- **병합 가능 여부:** `With fixes` (Important 1건과 Minor 2건 모두 수정 완료, 커밋 `de5d6cc`)
+
+---
+
+## 3차 재리뷰 (Gemini, 커밋 `de5d6cc`, 2026-12-14)
+
+### 강점 및 2차 지적 해소 확인
+
+- GPT 2차 리뷰 지적 3건(`tests/helpers/DocFs.ts:38-42` `git ls-files -z` 및 `\0` 분리 전환과 `tests/logic/DocLinks.test.ts:387-401` 한글 파일명 재유입 검출 테스트 추가, `2026-08-03-collision-shape-audit.md:198` 구 ADR 절명 보정, `adr-retire-cleanup-test.md:32` · `2026-12-14-adr-retire-cleanup-plan.md:189`의 `tests/docs/EolPolicy.test.ts` 경로 정정)이 모두 정확히 해소되었음을 확인했다.
+- `CSO_PATHS` 대상인 `tests/helpers/DocFs.ts`는 고정 인수 배열(`['ls-files', '-z']`, `shell: false`)과 `r.status !== 0` 즉시 예외(fail-closed)를 지켜 보안 기본선·Windows/macOS 셸 이식성·기존 호출처 호환성(`cwd = ROOT`)을 충족한다.
+- `tests/logic/DocLinks.test.ts`는 `child_process`를 직접 import하지 않고 `WfSandbox`와 `DocFs`를 경유해 `WorkflowDiet.test.ts`의 프로세스 분리 규약을 준수하며, `afterAll(cleanupSandboxes)`로 임시 저장소를 정리한다.
+- `git ls-files docs/decisions` 추적 파일 0건 및 `.meta` 파일 변경 0건을 확인했다.
+
+### 이슈
+
+#### Critical
+
+- 이슈 없음.
+
+#### Important
+
+- 이슈 없음.
+
+#### Minor (선택적 개선 권고 — 현 슬라이스 미반영)
+
+1. **[보류] `tests/logic/DocLinks.test.ts:387-401` — 호스트 `core.quotepath=false` 설정 시 `-z` 회귀 테스트 검증력 약화 가능성**
+   - **문제:** `findTrackedFiles(repo)`는 호스트 전역 `gitconfig`를 그대로 읽으므로, 전역 `core.quotepath=false`가 켜진 환경에서는 향후 `-z`가 실수로 제거되어도 테스트가 거짓 통과할 수 있다.
+   - **판단:** 현재 `DocFs.ts`에 `git ls-files -z`가 이미 반영되어 있고 표준 Git 기본값(`core.quotepath=true`)에서 정상 검증되므로 머지 차단 사유가 아니다.
+2. **[보류] `docs/qa/adr-retire-cleanup-test.md:17` — Impact Map에 리뷰 수정 파일(`tests/helpers/DocFs.ts`, `tests/workflow/CanonDoc.test.ts`) 미기재**
+   - **문제:** `## 4. 자동 검증`에는 최신 전체 테스트 통과 근거(`41/41` · `2179/2179`)가 반영되었으나 `## 1. Impact Map` 표에는 리뷰 수정으로 추가된 두 파일이 빠져 있다.
+   - **판단:** 자동 검증과 리뷰 기록에 변경·검증 내역이 남아 있어 현 시점 병합 차단 사유가 아니다.
+
+### 정책 · 설계 의견
+
+- 해당 사항 없음.
+
+### 3차 종합 판정
+
+- **병합 가능 여부:** `Yes` (Critical · Important 0건, 2차 지적 3건 해소 및 `DocFs.ts` 보안 기본선·이식성·호환성 확인 완료)
