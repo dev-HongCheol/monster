@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-14
 - **브랜치:** feat/adr-retire-cleanup
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **정본:** [`spec/docs-references.md`](../spec/docs-references.md) · [`spec/docs-writing-style.md`](../spec/docs-writing-style.md) · [`spec/README.md`](../spec/README.md) · [`design/spec/README.md`](../../design/spec/README.md) — ADR 층 폐지 완료를 반영해 결정 기록 층 정의·안내 문구에서 `docs/decisions/`와 ADR 언급을 제거하고, `docs-references.md` §12 기계 검사 표와 최하단 `## 기각된 대안` 절을 갱신한다
 - **백로그:** [`backlog-docs.md`](../backlog-docs.md) **`F75`** (2차 종결 — `docs/decisions/` 삭제, 층 참조·깨지는 링크·코드 주석 정리 후 `pr-ready`에서 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 완료 이관), [`backlog.md`](../backlog.md) **`F66`** 행의 깨지는 ADR 007 링크만 소유 정본으로 경로 치환(`F66` 항목 자체는 열림 유지). 세 백로그([`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md))를 모두 확인한 결과 이번에 함께 닫을 다른 열린 항목은 없다
 - **독립 코드 리뷰어:** `gpt` (`codex exec`, 사용자 선택 확정 — `pnpm wf set-reviewer gpt` 기록 완료)
