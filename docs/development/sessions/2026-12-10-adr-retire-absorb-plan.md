@@ -13,11 +13,11 @@
 
 2026-09-28 사용자 결정(`F75`)으로 `docs/decisions/`(ADR 층)를 폐지하고 새 ADR 작성을 금지했다. ADR이 답하던 「그때 무엇을 왜 정했나」는 세션 문서가, 「지금 어떻게 되어 있나」는 정본이 이미 담당하고 있기 때문이다. 그러나 남아 있는 ADR 7종(001~007) 가운데 일부 결정과 근거는 아직 각 소유 정본에 옮겨지지 않아, `docs/decisions/` 폴더를 바로 삭제하면 아래 내용이 저장소 정본에서 사라진다.
 
-1. **ADR 001 ([`001-cocos-version.md`](../../decisions/001-cocos-version.md)):** Cocos Creator 3.8 LTS 채택 근거와 COCOS 4 기각 이력, `assets/resources/` 동적 로드 전용 배치 원칙, COCOS 4 전환 시 비이전 영역이 [`ops-build.md`](../spec/ops-build.md)에 없다.
-2. **ADR 002 · 003 ([`002-scripts-logic-pattern.md`](../../decisions/002-scripts-logic-pattern.md) · [`003-testing-strategy.md`](../../decisions/003-testing-strategy.md)):** [`code-conventions.md`](../spec/code-conventions.md)에 폴더 트리는 있지만 `logic/` 대 `Component` 분리 기준 표가 없고, Vitest(Node 환경, `cc` mock 미사용) 대 수동 인게임 테스트 전략·경계와 에디터 변경 시 주의사항이 아예 빠져 있다. 또한 같은 문서 하단(384행)의 `LocalizedLabel` 해제 설명이 현행 코드([`code-i18n.md`](../spec/code-i18n.md) §2.1)와 어긋나 있다.
-3. **ADR 004 ([`004-workflow-state-machine.md`](../../decisions/004-workflow-state-machine.md)):** [`workflow/README.md`](../workflow/README.md)에 7단계 표와 명령 목록은 있지만, 왜 `phase` 단일 진실과 CLI 단일 작성자·편집 잠금 훅을 채택했는지의 설계 원칙과 기계 강제 대 신뢰 기반(honor-system)의 정직한 경계가 빠져 있다. 반대로 ADR 004 본문의 옛 명령 표·4개 플래그 구조·SVG 다이어그램·단일 디렉터리 잠금 서술은 현재 구현과 어긋나므로 그대로 옮기면 거짓이 된다.
-4. **ADR 005 ([`005-i18n-approach.md`](../../decisions/005-i18n-approach.md)):** [`code-i18n.md`](../spec/code-i18n.md)는 초기화·라이프사이클부터 시작해, 왜 Cocos 네이티브 L10N이나 외부 라이브러리(i18next 등) 대신 자체 경량 `t()`를 채택했는지의 비교 근거와 카탈로그 스키마·폴백 체인 요약이 빠져 있다.
-5. **ADR 006 · 007 ([`006-collision-hitbox.md`](../../decisions/006-collision-hitbox.md) · [`007-skin-hitbox-independence.md`](../../decisions/007-skin-hitbox-independence.md)):** [`game-combat.md`](../spec/game-combat.md)에 핵심 규칙이 대부분 반영되어 있으나, 머리말의 기각·반전 기록(단일 원 유지 반전, 이동 충돌 사각형 통일 기각), v2 세로 보스 특례 유보 한 문장, 그리고 스킨 규약이 「크기를 넘지 않는다」가 아니라 「비율과 크기를 유지한다」인 이유(작게 그리면 안 닿았는데 맞는 억울한 피격 발생)가 빠져 있다.
+1. **ADR 001 (`001-cocos-version.md`):** Cocos Creator 3.8 LTS 채택 근거와 COCOS 4 기각 이력, `assets/resources/` 동적 로드 전용 배치 원칙, COCOS 4 전환 시 비이전 영역이 [`ops-build.md`](../spec/ops-build.md)에 없다.
+2. **ADR 002 · 003 (`002-scripts-logic-pattern.md` · `003-testing-strategy.md`):** [`code-conventions.md`](../spec/code-conventions.md)에 폴더 트리는 있지만 `logic/` 대 `Component` 분리 기준 표가 없고, Vitest(Node 환경, `cc` mock 미사용) 대 수동 인게임 테스트 전략·경계와 에디터 변경 시 주의사항이 아예 빠져 있다. 또한 같은 문서 하단(384행)의 `LocalizedLabel` 해제 설명이 현행 코드([`code-i18n.md`](../spec/code-i18n.md) §2.1)와 어긋나 있다.
+3. **ADR 004 (`004-workflow-state-machine.md`):** [`workflow/README.md`](../workflow/README.md)에 7단계 표와 명령 목록은 있지만, 왜 `phase` 단일 진실과 CLI 단일 작성자·편집 잠금 훅을 채택했는지의 설계 원칙과 기계 강제 대 신뢰 기반(honor-system)의 정직한 경계가 빠져 있다. 반대로 ADR 004 본문의 옛 명령 표·4개 플래그 구조·SVG 다이어그램·단일 디렉터리 잠금 서술은 현재 구현과 어긋나므로 그대로 옮기면 거짓이 된다.
+4. **ADR 005 (`005-i18n-approach.md`):** [`code-i18n.md`](../spec/code-i18n.md)는 초기화·라이프사이클부터 시작해, 왜 Cocos 네이티브 L10N이나 외부 라이브러리(i18next 등) 대신 자체 경량 `t()`를 채택했는지의 비교 근거와 카탈로그 스키마·폴백 체인 요약이 빠져 있다.
+5. **ADR 006 · 007 (`006-collision-hitbox.md` · `007-skin-hitbox-independence.md`):** [`game-combat.md`](../spec/game-combat.md)에 핵심 규칙이 대부분 반영되어 있으나, 머리말의 기각·반전 기록(단일 원 유지 반전, 이동 충돌 사각형 통일 기각), v2 세로 보스 특례 유보 한 문장, 그리고 스킨 규약이 「크기를 넘지 않는다」가 아니라 「비율과 크기를 유지한다」인 이유(작게 그리면 안 닿았는데 맞는 억울한 피격 발생)가 빠져 있다.
 6. **폐기 대기 백로그 `F121`:** 워크플로 리팩터 5a·5b로 배달 절차 문서 6종이 이미 13,575자에서 11,916자(-1,659자)로 감축되어, 10,000자 이하 추가 감축은 실익 대비 필수 절차 누락 위험이 크다는 판단으로 2026-12-10 사용자가 폐기를 확정했다.
 
 ### 성공 기준
@@ -52,7 +52,7 @@
 | 대안 | 장점 | 단점 | 판정 |
 |---|---|---|---|
 | A. `docs/development/spec/ops-workflow.md` 신설 | `README.md`가 `gbrain` 색인에서 빠지는 제약(`F85`)을 우회한다 | [`workflow/README.md`](../workflow/README.md)와 워크플로 정본 소유권이 둘로 갈라지고, `CLAUDE.md`와 인덱스 문서를 추가 수정해야 한다 | 기각 |
-| B. **기존 지정 정본 [`workflow/README.md`](../workflow/README.md)에 간결한 `## 설계 원칙과 경계` 절 추가** | [`docs/decisions/README.md`](../../decisions/README.md)와 `backlog-docs.md`의 지정 위치와 일치하고, `CLAUDE.md`가 이미 워크플로 정본 포인터로 직접 가리킨다. 배달 문서 예산(`STEP_DOC_LIMIT`)에도 영향이 없으며 추후 `F85` 해결 시 함께 색인된다 | `F85` 해결 전까지는 `gbrain` 의미 검색에서 제외된다 | **채택** |
+| B. **기존 지정 정본 [`workflow/README.md`](../workflow/README.md)에 간결한 `## 설계 원칙과 경계` 절 추가** | `docs/decisions/README.md`와 `backlog-docs.md`의 지정 위치와 일치하고, `CLAUDE.md`가 이미 워크플로 정본 포인터로 직접 가리킨다. 배달 문서 예산(`STEP_DOC_LIMIT`)에도 영향이 없으며 추후 `F85` 해결 시 함께 색인된다 | `F85` 해결 전까지는 `gbrain` 의미 검색에서 제외된다 | **채택** |
 
 ---
 

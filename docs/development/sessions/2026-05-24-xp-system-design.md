@@ -3,7 +3,7 @@
 - **작성일:** 2026-05-24
 - **브랜치:** feat/walking-skeleton → 다음 피처 브랜치에서 구현
 - **상태:** APPROVED
-- **관련 ADR:** [ADR 002](../../decisions/002-scripts-logic-pattern.md), [ADR 003](../../decisions/003-testing-strategy.md)
+- **관련 ADR:** [ADR 002](../spec/code-conventions.md#폴더-구조), [ADR 003](../spec/code-conventions.md#테스트-전략)
 
 ---
 

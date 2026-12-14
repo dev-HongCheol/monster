@@ -116,7 +116,7 @@
 
 ### 보류 확정 항목 (아카이브 목적 대비 범위 · 회귀 위험으로 미착수 유지)
 
-- **`F75` (ADR 층 폐지):** 기존 ADR 001~008을 정본에 접는 작업은 아카이브 박제 목적에 비해 영향 범위가 커 미착수로 유지한다([`docs/decisions/README.md`](../../decisions/README.md)).
+- **`F75` (ADR 층 폐지):** 기존 ADR 001~008을 정본에 접는 작업은 아카이브 박제 목적에 비해 영향 범위가 커 미착수로 유지한다(`docs/decisions/README.md`).
 - **`F153` (실험실 코드 분리) · `F137` (공개 빌드 실험실 제외):** 본편 핵심 스크립트(`SpellCaster` · `DataManager` · `HudController` 등)의 다수 분기를 건드려 회귀 위험이 크므로 v0.1 아카이브에는 현 상태 그대로 보존한다([`backlog-implement.md`](../backlog-implement.md)).
 
 ### 디자인 트랙별 미착수 후속 항목

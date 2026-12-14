@@ -7,7 +7,7 @@
 > **닫는 백로그:** A1(일부 — Explosion·시전 단위 dedup 프리미티브), A3(범위 — 폭발 반경 강화 활성화)
 > **관련 문서:**
 > - [마법 시스템 디자인 v1.2](../../planning/magic-system-mage.md) — §9.3 Explosion, §10.2 시전 단위 dedup, §10.3 범위 매핑, §11 파이어볼 분해표, §12 조합 모델·슬라이스
-> - [ADR 002: scripts/logic 분리](../../decisions/002-scripts-logic-pattern.md) — 순수 로직/컴포넌트 경계
+> - [ADR 002: scripts/logic 분리](../spec/code-conventions.md#폴더-구조) — 순수 로직/컴포넌트 경계
 > - [개발 백로그](../backlog.md) — A1·A3
 
 ---

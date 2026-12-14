@@ -7,7 +7,7 @@
 > **닫는 백로그:** H1(UI 항상-위 렌더 — UI 카메라 + 레이어 분리), F8(카드 설명 라벨 텍스트 잘림)
 > **관련 문서:**
 > - [개발 백로그](../backlog.md) — H1·F8
-> - [ADR 001: Cocos Creator 버전](../../decisions/001-cocos-version.md)
+> - [ADR 001: Cocos Creator 버전](../spec/ops-build.md)
 > - 발견 출처: `magic-explosion` 7단계 인게임 테스트(2026-06-17)
 
 ---

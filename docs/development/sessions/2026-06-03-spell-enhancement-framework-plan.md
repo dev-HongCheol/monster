@@ -8,8 +8,8 @@
   - [마법 시스템 디자인](../../planning/magic-system-mage.md) § 6.1, § 7.1~7.4, § 8 (강화 트랙·옵션·매트릭스)
   - [발사체 수 밸런스 설계 메모](../../planning/magic-system-mage.md#76-발사체-수-밸런스-룰--발사체당-데미지-페널티) § 7.6
   - [마법 패턴 엔진 플랜](2026-06-02-spell-pattern-engine-plan.md) (count-driven 발사 — 발사체수 강화의 소비자)
-  - [ADR 002 — scripts/logic 분리 패턴](../../decisions/002-scripts-logic-pattern.md)
-  - [ADR 005 — i18n 자체 경량 t()](../../decisions/005-i18n-approach.md)
+  - [ADR 002 — scripts/logic 분리 패턴](../spec/code-conventions.md#폴더-구조)
+  - [ADR 005 — i18n 자체 경량 t()](../spec/code-i18n.md#0-방식-선택--자체-경량-t)
 
 ---
 

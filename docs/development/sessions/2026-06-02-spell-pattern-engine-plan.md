@@ -7,8 +7,8 @@
 - **관련 문서:**
   - [로드맵 v0.2 § 10 — 3주차](../../planning/roadmap.md) (데이터 주도 마법 시스템)
   - [마법 시스템 디자인](../../planning/magic-system-mage.md) (16종 패턴 정의)
-  - [ADR 002 — scripts/logic 분리 패턴](../../decisions/002-scripts-logic-pattern.md)
-  - [ADR 003 — 테스트 전략](../../decisions/003-testing-strategy.md)
+  - [ADR 002 — scripts/logic 분리 패턴](../spec/code-conventions.md#폴더-구조)
+  - [ADR 003 — 테스트 전략](../spec/code-conventions.md#테스트-전략)
 
 ---
 

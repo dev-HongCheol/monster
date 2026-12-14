@@ -14,7 +14,7 @@
 |---|---|
 | `game/assets/art/player/player_4dir_{front,back,left,right}.png` | 네 방향 그림이 전부 최종 아트로 교체됐다(파일명 유지 = UUID 유지 = 씬 연결 유지). 방향 전환이 여전히 맞는 그림을 띄우는지 |
 | `game/assets/art/player/player_staff.png` (신규) | 아직 씬에 연결하지 않는다. 배선은 **F67**. 여기서는 임포트만 확인 |
-| `main.scene` `Player > UITransform` | Content Size 변경 → 표시 크기·비율. 판정에는 영향 없음(`player.json` 고정값, [ADR 007](../decisions/007-skin-hitbox-independence.md)) |
+| `main.scene` `Player > UITransform` | Content Size 변경 → 표시 크기·비율. 판정에는 영향 없음(`player.json` 고정값, [ADR 007](../development/spec/game-combat.md#3-판정-수치는-데이터의-고정값이다--스킨과-무관하다)) |
 | `main.scene` `Player > Sprite` | Trim 해제 → 노드 원점 위치. **방향 전환 시 가로 미끄러짐 회귀 지점** |
 
 **회귀로 봐야 할 것.** 그림 교체는 판정 수치를 건드리지 않으므로 전투 밸런스는 대상이 아니다. 반면 **노드 상자와 원점이 바뀌므로 이동·표시가 대상**이다.
@@ -93,4 +93,4 @@ Canvas
 
 - **`hurtboxHalfWidth` 재조정** — 실측 10.9(현재 18)이지만 맞는 면적이 반으로 주는 밸런스 변경이라 **F66 ③**과 묶어 따로 판단한다. 이번 변경은 표시만 건드린다.
 - **지팡이 배선** — 방향별 위치 오프셋·z 순서·표시 크기는 **F67**이다.
-- **판정 수치 일반** — 스킨·그림과 무관하게 `player.json` 고정값이다([ADR 007](../decisions/007-skin-hitbox-independence.md)).
+- **판정 수치 일반** — 스킨·그림과 무관하게 `player.json` 고정값이다([ADR 007](../development/spec/game-combat.md#3-판정-수치는-데이터의-고정값이다--스킨과-무관하다)).
