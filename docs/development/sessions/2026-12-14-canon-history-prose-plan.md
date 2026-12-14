@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-14
 - **브랜치:** feat/canon-history-prose
-- **상태:** 구현 완료 · 검증 중
+- **상태:** 완료
 - **정본:** [`planning/enemy-system.md`](../../planning/enemy-system.md) · [`planning/magic-system-mage.md`](../../planning/magic-system-mage.md) · [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) · [`spec/docs-writing-style.md`](../spec/docs-writing-style.md) · [`spec/code-conventions.md`](../spec/code-conventions.md) · [`spec/code-i18n.md`](../spec/code-i18n.md) · [`spec/ops-environment.md`](../spec/ops-environment.md) — `docs-references.md` §11의 정본 본문 이력 서사 4종 금지 규칙에 따라 7개 정본의 본문을 현재형 명세로 정비한다
 - **백로그:** [`backlog-docs.md`](../backlog-docs.md) **`F116`** (3차 최종 마감 — `implementation`에서 진행중 표기 후 `pr-ready`에서 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 완료 이관). [`backlog.md`](../backlog.md) · [`backlog-implement.md`](../backlog-implement.md) · [`backlog-docs.md`](../backlog-docs.md) 3종을 모두 조회한 결과 이번에 함께 닫을 다른 열린 항목은 없다
 - **독립 코드 리뷰어:** `gemini` (독립 읽기 전용 서브에이전트 — `pnpm wf set-reviewer gemini` 기록 완료)
