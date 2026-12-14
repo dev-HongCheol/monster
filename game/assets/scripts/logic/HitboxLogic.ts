@@ -1,4 +1,4 @@
-// 플레이어 AABB 피해 히트박스 판정 순수 로직 (ADR 006).
+// 플레이어 AABB 피해 히트박스 판정 순수 로직 (docs/development/spec/game-combat.md §1).
 // cc import 없이 평면 좌표·크기만 다뤄 결정적으로 테스트한다. 플레이어의 피해 히트박스는 축정렬
 // 박스(중심 + 반너비·반높이)이고, 적·적 발사체는 원(중심·반지름)이라, 둘의 겹침을 원 중심을 박스에
 // clamp한 최근접점과의 거리로 판정한다 — ObstacleLogic.resolveCircleMove의 사각형 침투식과 동형이다.

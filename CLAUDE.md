@@ -16,7 +16,6 @@ docs/
 │   ├── templates/          # 공용 리뷰·문서 템플릿 (정본)
 │   ├── sessions/           # 개발 세션/의사결정 기록 (날짜-주제.md)
 │   └── troubleshooting/    # 운영/도구 이슈 + 복구 절차 (에러 발생 시 참조)
-├── decisions/              # Architecture Decision Records (ADR, 폐지 예정 — F75)
 ├── qa/                     # QA (테스트 체크리스트, 버그 리포트)
 └── etc/                    # 미정리 초안 문서 (참조 금지)
 ```
@@ -65,9 +64,9 @@ docs/
 | 다음에 뭘 하나 | `docs/development/backlog.md`(게임) + `backlog-implement.md`(코드) + `backlog-docs.md`(문서) |
 | 그 결정이 어느 슬라이스에서 났나 | `backlog-archive.md`·`backlog-implement-archive.md` — 세션 문서로 가는 실질 인덱스 |
 | 이 에러를 어떻게 고치나 | `docs/development/troubleshooting/` |
-| 그때 왜 그렇게 정했나 | `docs/development/sessions/`, `docs/decisions/` — **시점 기록이지 현재 명세가 아니다** |
+| 그때 왜 그렇게 정했나 | `docs/development/sessions/` — **시점 기록이지 현재 명세가 아니다** |
 
-- **ADR 층은 폐지 예정이다(F75) — 새 ADR을 쓰지 않는다.** 결정은 세션 문서에 「왜」를, 정본의 해당 절에 「지금」을, 반전·기각된 대안은 정본 최하단에 적는다(남은 ADR과 접을 자리: [`docs/decisions/README.md`](docs/decisions/README.md)).
+- **결정은 세션 문서와 정본에 나눠 적는다(ADR 층 폐지).** 결정 경위(「왜」)는 세션 문서에, 현재 명세(「지금」)는 정본의 해당 절에, 반전·기각된 대안은 정본 최하단에 적는다.
 - **규칙·사양을 바꿨으면 해당 정본을 함께 고친다.** 세션·QA에만 남기면 다음 작업에서 시점 기록을 현재 명세로 오독한다(층별 참조·백로그 운영은 `docs-references.md`·`backlog.md` 머리말을 따른다).
 
 **검색 라우팅 (`gbrain` 설치 시):** 단어를 알면 Grep, 개념·증상·과거 이유는 `gbrain` 의미 검색과 `code-def`·`code-refs`를 먼저 쓰되 최종 판단은 현재 코드로 확인한다. 색인 지연 확인(`sources_status`)과 잠금 주의 등 상세 규칙은 [`ops-gbrain.md`](docs/development/spec/ops-gbrain.md) §6.1을 따른다(미설치 시 Grep).

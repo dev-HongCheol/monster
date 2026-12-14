@@ -1,7 +1,7 @@
 # player-hitbox — 테스트 체크리스트
 
 - **브랜치:** feat/player-hitbox
-- **정본:** [`../decisions/006-collision-hitbox.md`](../decisions/006-collision-hitbox.md) (ADR 006), [`../development/sessions/2026-07-23-player-hitbox-plan.md`](../development/sessions/2026-07-23-player-hitbox-plan.md)
+- **정본:** [`../development/spec/game-combat.md`](../development/spec/game-combat.md#1-형태--플레이어는-사각형-적-진영은-원) (ADR 006), [`../development/sessions/2026-07-23-player-hitbox-plan.md`](../development/sessions/2026-07-23-player-hitbox-plan.md)
 - **범위:** 플레이어가 **적·적 발사체에 맞는 피해 판정**을 원(반지름 25)에서 **AABB 박스**로 바꾼다. 플레이어 이동·벽 충돌·적·픽업은 무변경.
 
 ## Impact Map

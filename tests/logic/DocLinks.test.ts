@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { findTrackedFiles, loadDocs, ROOT } from '../helpers/DocFs';
 import {
   collectAnchors,
@@ -20,6 +20,9 @@ import {
   resolveTarget,
   slugifyHeading,
 } from '../helpers/LinkCheck';
+import { cleanupSandboxes, git, makeRepo } from '../workflow/helpers/WfSandbox';
+
+afterAll(cleanupSandboxes);
 
 describe('extractLinks — 무엇을 링크로 세는가', () => {
   it('평범한 상대 링크를 센다', () => {
@@ -140,14 +143,15 @@ describe('resolveTarget — 링크를 레포 상대 경로로 푼다', () => {
     });
   });
 
-  it('세션 문서에서 ../decisions/는 레포 루트가 아니라 development 아래로 풀린다', () => {
-    // 지금 깨져 있는 링크 여섯이 전부 이 실수다. 한 단계를 더 올라가야 `docs/decisions/`다.
+  it('세션 문서에서 ../planning/은 레포 루트가 아니라 development 아래로 풀린다', () => {
+    // 상위 폴더 단계를 하나 덜 올라가면 `docs/planning/`이 아니라 `docs/development/planning/`으로
+    // 풀려 링크가 깨진다. 한 단계를 더 올라가야 `docs/planning/`이다.
     expect(
       resolveTarget(
         'docs/development/sessions/2026-05-16-cocos-setup-plan.md',
-        '../decisions/001.md',
+        '../planning/roadmap.md',
       ),
-    ).toEqual({ path: 'docs/development/decisions/001.md', anchor: '' });
+    ).toEqual({ path: 'docs/development/planning/roadmap.md', anchor: '' });
   });
 
   it('결과 구분자는 항상 슬래시다', () => {
@@ -372,15 +376,27 @@ describe('레포 전체 회귀망', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('docs/decisions/ 아래에 .html이 없다 — 목업은 결정 기록이 아니다', () => {
-    // 확정 목업 둘이 이 폴더에 앉아 있었다. QA 문서 셋이 지금도 레이아웃 기준으로 인용하는
-    // 청사진이라 결정 기록이 아니고, 위 단언이 경로만 보기 때문에 사양서가 `spec/`으로
-    // 들어가는 순간 멀쩡한 목업 링크가 위반으로 신고됐다. 검사기에 확장자 예외를 다는 대신
-    // 파일을 `docs/design/mockups/`로 옮겨 원인을 없앴다(2026-08-14).
-    //
-    // 옮기고 나면 "목업은 결정 기록이 아니다"를 드는 것이 링크 하나뿐이라, 다음 사람이 새
-    // 목업을 여기 두어도 아무도 말하지 않는다. 그 자리를 이 단언이 든다.
-    const strays = [...tracked].filter((p) => p.startsWith('docs/decisions/') && /\.html$/.test(p));
+  it('폐지된 docs/decisions/ 아래에 추적 파일이 없다 (F75)', () => {
+    // ADR 층을 폐지하고 기존 001~007의 결정과 근거를 소유 정본으로 흡수한 뒤 폴더를 제거했다.
+    // 확장자와 무관하게 새 ADR이나 목업이 이 경로로 다시 들어오면 즉시 실패해 이중 관리와
+    // 목업 오배치를 함께 막는다.
+    const strays = [...tracked].filter((p) => p.startsWith('docs/decisions/'));
     expect(strays).toEqual([]);
+  });
+
+  it('한글 파일명이 docs/decisions/에 추적되어도 findTrackedFiles가 이스케이프 없이 잡아낸다', () => {
+    // `git ls-files` 기본 출력은 `core.quotepath=true`에서 비-ASCII 경로를 `"docs/decisions/\352..."`
+    // 로 감싸 첫 문자가 `"`가 되므로 `startsWith('docs/decisions/')` 검사를 우회한다.
+    // `-z` NUL 구분을 써서 실제 git 인덱스의 한글 경로도 원문 그대로 검출됨을 확인한다.
+    const repo = makeRepo();
+    const koreanPath = 'docs/decisions/결정.md';
+    const fullPath = path.join(repo, koreanPath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, '# 한글 파일명 재유입 테스트\n');
+    git(repo, 'add', koreanPath);
+
+    const repoTracked = findTrackedFiles(repo);
+    const strays = [...repoTracked].filter((p) => p.startsWith('docs/decisions/'));
+    expect(strays).toEqual([koreanPath]);
   });
 });

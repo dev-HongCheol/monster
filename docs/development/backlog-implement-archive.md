@@ -10,6 +10,10 @@
 
 ---
 
+### ADR 층 폐지 마무리 (2026-12-14)
+
+- **F75** ADR 층 폐지 — 남은 일곱을 정본으로 접고 `docs/decisions/`를 없앤다 → **완료**(`feat/adr-retire-absorb` PR #128 · `feat/adr-retire-cleanup` PR #132, 2026-12-14). 1차에서 ADR 001~007을 각 소유 정본 5종에 흡수한 데 이어, 2차에서 `docs/decisions/` 9개 파일을 삭제하고 지침·정본·과거 세션/QA 링크·코드/테스트 주석을 정리했으며 `DocLinks.test.ts`에 `docs/decisions/` 추적 파일 0건 영구 회귀 가드를 추가했다. 출처: [`sessions/2026-09-28-2d-generation-history-removal.md`](sessions/2026-09-28-2d-generation-history-removal.md) §4 · [`sessions/2026-08-12-canon-layer-restructure.md`](sessions/2026-08-12-canon-layer-restructure.md) §3·§4-3 · [`sessions/2026-12-10-adr-retire-absorb-plan.md`](sessions/2026-12-10-adr-retire-absorb-plan.md) · [`sessions/2026-12-14-adr-retire-cleanup-plan.md`](sessions/2026-12-14-adr-retire-cleanup-plan.md)
+
 ### 폐기 — 배달 절차 문서 10,000자 이하 추가 감축 (2026-12-10)
 
 - **F121** 배달되는 절차 문서를 10,000자 이하로 줄인다 → **폐기**(`feat/adr-retire-absorb`, PR #128, 2026-12-10 사용자 결정). phase 전이 시 배달되는 절차 문서 6종은 최초 13,575자에서 워크플로 리팩터 5a·5b를 거쳐 11,916자(-1,659자)로 이미 감축됐으며, 10,000자 이하 추가 감축은 실익 대비 필수 절차 누락 위험이 커 별도 작업을 진행하지 않는다. 출처: [`sessions/2026-10-06-workflow-diet-w7-backlog.md`](sessions/2026-10-06-workflow-diet-w7-backlog.md) §3-4 · PR #104 · [`sessions/2026-12-10-adr-retire-absorb-plan.md`](sessions/2026-12-10-adr-retire-absorb-plan.md)

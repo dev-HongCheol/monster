@@ -175,8 +175,7 @@ monster/
 │   ├── assets/                # README 및 문서용 이미지 에셋
 │   ├── planning/              # 기획 (게임 디자인, 마법/적 시스템, 로드맵)
 │   ├── design/                # 디자인 (아트 디렉션, 에셋 스펙, 목업)
-│   ├── development/           # 개발 정본 (코드 컨벤션, 전투 판정 규칙, 환경 가이드)
-│   └── decisions/             # Architecture Decision Records (ADR 001~007 — 정본으로 접는 중)
+│   └── development/           # 개발 정본 (코드 컨벤션, 전투 판정 규칙, 환경 가이드)
 ├── game/                      # Cocos Creator 프로젝트 루트
 │   └── assets/
 │       ├── art/               # 플레이어 층 아틀라스, 스프라이트, 텍스처
@@ -256,12 +255,4 @@ pnpm install
   - 🎯 [판정 및 전투 규칙 (Game Combat Rules)](docs/development/spec/game-combat.md)
   - 🛠 [개발 환경 설정 (Ops Environment)](docs/development/spec/ops-environment.md)
   - 📖 [용어 사전 (Glossary)](docs/development/spec/docs-glossary.md)
-- **핵심 아키텍처 결정 기록 (ADR):**
-  - [ADR 001: Cocos Creator 버전 선택](docs/decisions/001-cocos-version.md)
-  - [ADR 002: scripts/logic/ 분리 패턴](docs/decisions/002-scripts-logic-pattern.md)
-  - [ADR 003: 테스트 전략 (Vitest)](docs/decisions/003-testing-strategy.md)
-  - [ADR 004: 워크플로우 상태 머신](docs/decisions/004-workflow-state-machine.md)
-  - [ADR 005: 자체 경량 i18n 방식](docs/decisions/005-i18n-approach.md)
-  - [ADR 006: 충돌 히트박스 (플레이어 사각형 / 적 원)](docs/decisions/006-collision-hitbox.md)
-  - [ADR 007: 스킨과 판정 독립성](docs/decisions/007-skin-hitbox-independence.md)
 - **프로젝트 룰 & 전체 가이드:** [`CLAUDE.md`](CLAUDE.md)

@@ -101,7 +101,7 @@ export class EnemyController extends Component {
 
   private _data: IEnemyData | null = null;
   private _hp: number = 0;
-  /** 플레이어 피해 히트박스 반너비 (px) — init에서 DataManager로부터 캐시. 이동 충돌(collisionRadius, 원)과 별개 축(ADR 006). */
+  /** 플레이어 피해 히트박스 반너비 (px) — init에서 DataManager로부터 캐시. 이동 충돌(collisionRadius, 원)과 별개 축(docs/development/spec/game-combat.md §1). */
   private _playerHurtboxHalfW: number = 0;
   /** 플레이어 피해 히트박스 반높이 (px) */
   private _playerHurtboxHalfH: number = 0;
@@ -825,7 +825,7 @@ export class EnemyController extends Component {
     if (!dealsContactDamage(applied)) return;
     const ep = this.node.position;
     const pp = this.playerNode.position;
-    // 적(원, collisionRadius) 대 플레이어(피해 박스) 겹침 — 이동 충돌과 별개 축이다(ADR 006).
+    // 적(원, collisionRadius) 대 플레이어(피해 박스) 겹침 — 이동 충돌과 별개 축이다(docs/development/spec/game-combat.md §1).
     if (
       circleIntersectsBox(
         ep.x,
