@@ -186,6 +186,6 @@
   - `docs/design/spec/README.md`
 - **자동 검증 (`verification`):**
   - 신규 계획 문서와 QA 문서를 `git add`하고 `docs/decisions/`를 `git rm -r`로 스테이징한 상태에서 `pnpm wf start-verification` · `pnpm wf check-links` · `pnpm wf check-qa` · `pnpm wf check-docs` · `pnpm wf check-meta`를 실행한다.
-  - `pnpm wf verify`에서 전체 vitest(`DocLinks.test.ts` · `DocsReferences.test.ts` · `CanonDoc.test.ts` · `ClaudeMdSplit.test.ts` · `DocsHygiene.test.ts` · `EolPolicy.test.ts` 포함), `biome`, `fullTypecheck` 모두 통과를 확인한다.
+  - `pnpm wf verify`에서 전체 vitest(`DocLinks.test.ts` · `DocsReferences.test.ts` · `CanonDoc.test.ts` · `ClaudeMdSplit.test.ts` · `DocsHygiene.test.ts` · `tests/docs/EolPolicy.test.ts` 포함), `biome`, `fullTypecheck` 모두 통과를 확인한다.
 - **독립 코드 리뷰어 (`pass review`):**
   - 사용자 확정 리뷰어인 **`gpt`**(`codex exec`)로 30여 개 파일의 참조·링크 치환과 삭제 누락 여부·정본 규칙 준수를 독립 검토한다(`pnpm wf set-reviewer gpt` 기록 완료).

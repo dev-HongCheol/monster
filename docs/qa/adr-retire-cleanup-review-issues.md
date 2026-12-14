@@ -1,10 +1,10 @@
 # 독립 코드 리뷰 이슈 — `adr-retire-cleanup` (`F75` 2차)
 
 - **브랜치:** `feat/adr-retire-cleanup`
-- **리뷰어:** 1차 `gemini` (자동 폴백 — `gpt`(`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`) 실행 중 할당량 소진 `usage limit`, `exitCode=1`로 중단되어 `node .claude/workflow.mjs set-reviewer gemini --fallback` 기록 후 읽기 전용 Gemini 독립 서브에이전트로 전환)
-- **검토 범위 (1차):** `cc682f778a08192004c769b0b5292e35184113a0..f74f6ef357b7da51e4129fa607ab8537f60e9958` (4개 커밋: `b186124`, `c43b383`, `71f02b1`, `f74f6ef`)
+- **리뷰어:** 1차 `gemini` (자동 폴백 — `gpt` 할당량 소진 `usage limit`, `exitCode=1`) · 2차 `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
+- **검토 범위 (최신 2차):** `cc682f778a08192004c769b0b5292e35184113a0..d6b30d4721085b2ef374f0af042586b814c78f8e` (1차: `..f74f6ef`)
 - **계획 문서:** [`2026-12-14-adr-retire-cleanup-plan.md`](../development/sessions/2026-12-14-adr-retire-cleanup-plan.md)
-- **제외 항목 및 `.meta` 확인:** 변경 파일 총 47개(삭제 9개 · 신규 2개 · 수정 36개, `+304 / -684`). `pnpm-lock.yaml` 및 바이너리·이미지 변경 없음(삭제된 `docs/decisions/assets/004-feature-dev-workflow-state-machine.svg` 1건만 존재). `git diff --name-status ... -- '*.meta'` 기준 `.meta` 파일 변경 0건.
+- **제외 항목 및 `.meta` 확인:** 1차 변경 파일 47개, 2차 변경 파일 49개(신규 3개 · 수정 37개 · 삭제 9개, 이 리뷰 기록 및 `CanonDoc.test.ts` 포함). `pnpm-lock.yaml` 및 바이너리·이미지 변경 없음(삭제된 `docs/decisions/assets/004-feature-dev-workflow-state-machine.svg` 1건만 존재). `git diff --name-status ... -- '*.meta'` 기준 `.meta` 파일 변경 0건.
 
 ---
 
@@ -58,4 +58,49 @@
 
 ### 1차 종합 판정
 
-- **병합 가능 여부:** `With fixes` (Important 1건과 Minor 3건 모두 수정 완료, GPT 2차 재리뷰 진행)
+- **병합 가능 여부:** `With fixes` (Important 1건과 Minor 3건 모두 수정 완료, 커밋 `27569f2` · `d6b30d4`)
+
+---
+
+## 2차 재리뷰 (GPT, 커밋 `d6b30d4`, 2026-12-14)
+
+### 강점 및 1차 지적 해소 확인
+
+- 1차 Gemini 리뷰 지적 4건(`2026-07-23-player-hitbox-plan.md:30` §2 앵커 및 구 ADR 절명 표기, 계획 문서 수치·QA 절 번호 3건, ADR 001 치환 링크 `ops-build.md` §1.5 앵커 2건, `CanonDoc.test.ts:129` 주석 표현)이 모두 해소되었음을 확인했다.
+- 게임 스크립트 6개와 `tests/logic/PlayerHitbox.test.ts`는 주석만 바뀌었고 런타임 동작과 기존 단언은 그대로 유지되었다.
+- 추적 Markdown 358개에서 깨진 링크·앵커가 0건이고, HEAD의 `docs/decisions/` 추적 파일과 `.meta` 변경이 모두 0건임을 확인했다.
+
+### 이슈
+
+#### Critical
+
+- 이슈 없음.
+
+#### Important
+
+1. **[수정됨] `tests/helpers/DocFs.ts:32`, `tests/logic/DocLinks.test.ts:380` — 한글 파일명 시 `docs/decisions/` 재유입 검사 우회**
+   - **문제:** 새 회귀 단언이 `p.startsWith('docs/decisions/')`로 경로를 검사하지만, `findTrackedFiles()`는 `git ls-files` 기본 출력을 줄바꿈으로 분리한다. Git 기본 설정(`core.quotepath=true`)에서 `docs/decisions/결정.md`처럼 비-ASCII(한글) 문자가 들어간 경로는 큰따옴표(`"`)로 감싸지고 8진수 이스케이프되어 출력되므로, 첫 문자가 `"`가 되어 `startsWith('docs/decisions/')` 검사를 통과한다.
+   - **이유와 영향:** 이번 슬라이스의 핵심 요구사항인 폐지 경로(`docs/decisions/`) 아래 모든 추적 파일 검출이 한글 파일명에서 조용히 실패한다.
+   - **수정 방향:** `findTrackedFiles()`에서 `git ls-files -z`를 사용해 NUL(`\0`)로 분리하고, 한글 이름의 경로도 위반 목록에 잡히는지 테스트로 검증한다.
+   - **조치:** `tests/helpers/DocFs.ts`의 `findTrackedFiles(cwd = ROOT)`를 `git ls-files -z` 및 `\0` 분리로 수정하고, `tests/logic/DocLinks.test.ts`에 임시 git 저장소에서 `docs/decisions/결정.md`를 추적했을 때 원문 경로로 검출되는 회귀 테스트를 추가했다.
+
+#### Minor
+
+1. **[수정됨] `docs/development/sessions/2026-08-03-collision-shape-audit.md:198` — 삭제된 구 ADR 절명 잔존**
+   - **문제:** 198행의 링크는 `game-combat.md` §3으로 연결되지만, 같은 문단 마지막 문장에 `ADR 007 「아트 규약 파생」`이 그대로 남아 있어 새 정본에 없는 제목을 지목한다.
+   - **이유와 영향:** 독자가 정본에서 해당 제목을 찾지 못할 수 있다.
+   - **수정 방향:** `game-combat.md §3(구 ADR 007 「아트 규약 파생」)`으로 보정한다.
+   - **조치:** 198행 문장을 `` `game-combat.md` §3(구 ADR 007 「아트 규약 파생」) ``으로 수정했다.
+2. **[수정됨] `docs/qa/adr-retire-cleanup-test.md:32` — `EolPolicy.test.ts` 파일 경로 오기**
+   - **문제:** 자동 검증 체크 항목에 `tests/logic/EolPolicy.test.ts`로 적혀 있으나 실제 파일 위치는 `tests/docs/EolPolicy.test.ts`다(계획 문서 `2026-12-14-adr-retire-cleanup-plan.md:189`에도 동일 오기 존재).
+   - **이유와 영향:** 적힌 경로로는 해당 테스트 파일을 개별 실행할 수 없다.
+   - **수정 방향:** QA 체크리스트와 계획 문서의 경로를 `tests/docs/EolPolicy.test.ts`로 수정한다.
+   - **조치:** QA 체크리스트(32행)와 계획 문서(189행) 모두 `tests/docs/EolPolicy.test.ts`로 정정했다.
+
+### 정책 · 설계 의견
+
+- 해당 사항 없음.
+
+### 2차 종합 판정
+
+- **병합 가능 여부:** `With fixes` (한글 파일명 `git ls-files -z` 처리 및 검증 + Minor 2건 수정 후 3차 재리뷰 필요)

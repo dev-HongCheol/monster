@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { findTrackedFiles, loadDocs, ROOT } from '../helpers/DocFs';
 import {
   collectAnchors,
@@ -20,6 +20,9 @@ import {
   resolveTarget,
   slugifyHeading,
 } from '../helpers/LinkCheck';
+import { cleanupSandboxes, git, makeRepo } from '../workflow/helpers/WfSandbox';
+
+afterAll(cleanupSandboxes);
 
 describe('extractLinks — 무엇을 링크로 세는가', () => {
   it('평범한 상대 링크를 센다', () => {
@@ -379,5 +382,21 @@ describe('레포 전체 회귀망', () => {
     // 목업 오배치를 함께 막는다.
     const strays = [...tracked].filter((p) => p.startsWith('docs/decisions/'));
     expect(strays).toEqual([]);
+  });
+
+  it('한글 파일명이 docs/decisions/에 추적되어도 findTrackedFiles가 이스케이프 없이 잡아낸다', () => {
+    // `git ls-files` 기본 출력은 `core.quotepath=true`에서 비-ASCII 경로를 `"docs/decisions/\352..."`
+    // 로 감싸 첫 문자가 `"`가 되므로 `startsWith('docs/decisions/')` 검사를 우회한다.
+    // `-z` NUL 구분을 써서 실제 git 인덱스의 한글 경로도 원문 그대로 검출됨을 확인한다.
+    const repo = makeRepo();
+    const koreanPath = 'docs/decisions/결정.md';
+    const fullPath = path.join(repo, koreanPath);
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+    fs.writeFileSync(fullPath, '# 한글 파일명 재유입 테스트\n');
+    git(repo, 'add', koreanPath);
+
+    const repoTracked = findTrackedFiles(repo);
+    const strays = [...repoTracked].filter((p) => p.startsWith('docs/decisions/'));
+    expect(strays).toEqual([koreanPath]);
   });
 });

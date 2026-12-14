@@ -26,10 +26,10 @@
 
 ## 4. 자동 검증
 
-> **통과 근거 (2026-12-14, 1차 리뷰 수정 반영 재검증):** `pnpm wf verify` 기준 피처 회귀 테스트 `tests/logic/DocLinks.test.ts` 40/40 통과 + 전체 스위트 62파일 2178/2178 통과(스킵 1) + `biome` 통과 + `typecheck`(범위 `full`) 통과 + `check-links` · `check-docs` · `check-meta` 통과.
+> **통과 근거 (2026-12-14, 2차 리뷰 수정 반영 재검증):** `pnpm wf verify` 기준 피처 회귀 테스트 `tests/logic/DocLinks.test.ts` 41/41 통과 + 전체 스위트 62파일 2179/2179 통과(스킵 1) + `biome` 통과 + `typecheck`(범위 `full`) 통과 + `check-links` · `check-docs` · `check-meta` 통과.
 
 - [x] `tests/logic/DocLinks.test.ts` — 폐지된 `docs/decisions/` 아래 추적 파일 0건 단언, 깨진 링크·앵커 0건, 표시 파일명 일치, 정본 → `sessions/`·`decisions/` 링크 0건 통과
-- [x] `tests/logic/DocsReferences.test.ts` · `tests/workflow/CanonDoc.test.ts` · `tests/workflow/ClaudeMdSplit.test.ts` · `tests/workflow/DocsHygiene.test.ts` · `tests/logic/EolPolicy.test.ts` 포함 전체 vitest 스위트 통과
+- [x] `tests/logic/DocsReferences.test.ts` · `tests/workflow/CanonDoc.test.ts` · `tests/workflow/ClaudeMdSplit.test.ts` · `tests/workflow/DocsHygiene.test.ts` · `tests/docs/EolPolicy.test.ts` 포함 전체 vitest 스위트 통과
 - [x] `biome` 형식·린트 검사 통과
 - [x] `fullTypecheck`(`game/temp/tsconfig.cocos.json` 기반 게임 전체 타입 검사) 통과
 - [x] `pnpm wf check-links` · `pnpm wf check-qa` · `pnpm wf check-docs` · `pnpm wf check-meta` 통과

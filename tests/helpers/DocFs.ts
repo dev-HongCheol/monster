@@ -27,11 +27,18 @@ export const ROOT = path.resolve(HERE, '../..');
  * GitHub·Linux에서만 깨진다. 둘째로 링크 검사기가 추적 목록으로 존재를 재므로, 디스크만 보고
  * 초록을 내면 `git add`를 빠뜨린 상태가 통과하는데 그 상태에서는 새 경로로 가는 링크가 검사기
  * 에게 전부 깨진 것으로 잡힌다 — 두 판정이 갈리면 어느 쪽도 못 믿는다.
+ *
+ * `-z`(NUL 구분)를 쓰는 이유: 기본 `git ls-files`는 `core.quotepath=true`에서 비-ASCII(한글 등)
+ * 경로를 큰따옴표(`"`)로 감싸고 8진수로 이스케이프한다. 첫 문자가 `"`가 되면
+ * `startsWith('docs/decisions/')` 같은 접두사 검사가 한글 파일명을 놓치고, `readFileSync`도
+ * 따옴표가 섞인 경로를 찾지 못한다. `-z`는 이스케이프 없이 UTF-8 원문 경로를 `\0`으로 구분해 돌려준다.
+ *
+ * @param cwd 조회할 git 저장소 루트 (기본값은 이 레포 루트 `ROOT`)
  */
-export function findTrackedFiles(): Set<string> {
-  const r = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`git ls-files 실패: ${r.stderr}`);
-  return new Set(r.stdout.split('\n').filter(Boolean));
+export function findTrackedFiles(cwd: string = ROOT): Set<string> {
+  const r = spawnSync('git', ['ls-files', '-z'], { cwd, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`git ls-files -z 실패: ${r.stderr}`);
+  return new Set(r.stdout.split('\0').filter(Boolean));
 }
 
 /**
