@@ -222,7 +222,7 @@ export class GameManager extends Component {
 }
 ```
 
-**타입은 사실을 말한다.** `onDestroy`가 실제로 null을 넣으므로 `instance`는 런타임에 null일 수 있고(씬 리로드 시 매니저가 다른 컴포넌트보다 먼저 파괴된다 — 커밋 `497fb90`이 그 크래시를 고쳤다), 타입도 그렇게 적는다. `null as unknown as T`나 `static instance!: T`(정의 할당 단언 — static 멤버엔 `TS1255`라 애초에 불가)로 null을 지우지 않는다.
+**타입은 사실을 말한다.** `onDestroy`가 실제로 null을 넣으므로 `instance`는 런타임에 null일 수 있고(씬 리로드 시 매니저가 다른 컴포넌트보다 먼저 파괴되면 역참조 크래시가 난다), 타입도 그렇게 적는다. `null as unknown as T`나 `static instance!: T`(정의 할당 단언 — static 멤버엔 `TS1255`라 애초에 불가)로 null을 지우지 않는다.
 
 ### 싱글톤 소비 — 진입부에서 한 번 받고, 실패는 시끄럽게
 
