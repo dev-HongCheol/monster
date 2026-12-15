@@ -40,6 +40,7 @@ interface ParsedNextUp {
   section0Ids: string[];
   section1Ids: string[];
   section1RowCount: number;
+  missingIdRows: string[];
 }
 
 interface DuplicateIdHit {
@@ -47,20 +48,68 @@ interface DuplicateIdHit {
   locations: string[];
 }
 
-/**
- * 마크다운 표 행을 셀 배열로 분해한다. 바깥쪽 `|` 생략(GFM 허용 형태)도 함께 처리하며
- * 파이프가 없는 일반 문장·빈 줄은 `null`을 돌려준다.
- */
-function splitTableRow(line: string): string[] | null {
-  const trimmed = line.trim();
-  if (trimmed === '' || !trimmed.includes('|')) return null;
-  const inner = trimmed.replace(/^\|/, '').replace(/\|$/, '');
-  return inner.split('|').map((cell) => cell.trim());
+/** GFM 표 본문을 종료하는 블록 경계 줄(제목·인용·코드 펜스·수평선·리스트) 여부를 판별한다. */
+function isTableBreakLine(trimmed: string): boolean {
+  return (
+    trimmed === '' ||
+    /^#{1,6}(?:\s|$)/.test(trimmed) ||
+    /^(`{3,}|~{3,})/.test(trimmed) ||
+    trimmed.startsWith('>') ||
+    /^(?:[-*_]\s*){3,}$/.test(trimmed) ||
+    /^(?:[-+*]|\d+[.)])\s+/.test(trimmed)
+  );
 }
 
-/** 마크다운 표 구분선(`|---|---|`) 여부를 판별한다. */
+/**
+ * GFM 마크다운 표 행을 셀 배열로 분해한다.
+ * 이스케이프된 파이프(`\|`)는 열 경계가 아닌 셀 문자로 보존하며 바깥쪽 `|` 생략도 허용한다.
+ * 표 본문 내부(`allowPipeLessBody=true`)에서는 블록 경계가 아닌 파이프 없는 일반 줄도
+ * 1셀 본문 행(GFM 예시 202)으로 유지해 뒤따르는 정상 행이 조용히 탈락하지 않게 한다.
+ */
+function splitTableRow(line: string, allowPipeLessBody = false): string[] | null {
+  const trimmed = line.trim();
+  if (trimmed === '') return null;
+  if (allowPipeLessBody && isTableBreakLine(trimmed)) return null;
+
+  const parts: string[] = [];
+  let current = '';
+  let unescapedPipes = 0;
+
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '|') {
+      current += '|';
+      i++;
+      continue;
+    }
+    if (ch === '|') {
+      unescapedPipes++;
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  parts.push(current);
+
+  if (unescapedPipes === 0) {
+    return allowPipeLessBody ? [trimmed] : null;
+  }
+
+  // 양 끝 바깥쪽 `|`로 생긴 빈 토큰만 제거해 1셀 이상 실제 열을 유지한다.
+  if (parts[0] === '') parts.shift();
+  if (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
+  return parts.map((cell) => cell.trim());
+}
+
+/** GFM 마크다운 표 구분선(`|---|`, `:-:`) 여부를 판별한다(하이픈 1개 이상). */
 function isSeparatorRow(cells: string[]): boolean {
-  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+  return cells.length > 0 && cells.every((cell) => /^:?-{1,}:?$/.test(cell));
+}
+
+/** 모든 셀이 빈칸·플레이스홀더(`—`, `없음` 등)로만 채워진 빈 대기열 표시자 행인지 판별한다. */
+function isPlaceholderRow(cells: readonly string[]): boolean {
+  return cells.every((cell) => normalizeItemId(cell) === null);
 }
 
 /**
@@ -106,6 +155,8 @@ function parseNextUp(markdown: string): ParsedNextUp {
 
   const section0Ids: string[] = [];
   const section1Ids: string[] = [];
+  const missingIdRows: string[] = [];
+  let section1RowCount = 0;
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -119,6 +170,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
       currentSection = '0';
       hasSection0 = true;
       idColIndex = null;
+      headerColCount = 0;
       expectSeparator = false;
       inTableBody = false;
       continue;
@@ -127,6 +179,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
       currentSection = '1';
       hasSection1 = true;
       idColIndex = null;
+      headerColCount = 0;
       expectSeparator = false;
       inTableBody = false;
       continue;
@@ -134,6 +187,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
     if (/^##\s+/.test(trimmed)) {
       currentSection = 'other';
       idColIndex = null;
+      headerColCount = 0;
       expectSeparator = false;
       inTableBody = false;
       continue;
@@ -141,10 +195,11 @@ function parseNextUp(markdown: string): ParsedNextUp {
 
     if (currentSection === 'other') continue;
 
-    const cells = splitTableRow(line);
+    const cells = splitTableRow(line, inTableBody);
     if (cells === null) {
       if (inTableBody) {
         idColIndex = null;
+        headerColCount = 0;
         inTableBody = false;
       }
       expectSeparator = false;
@@ -181,10 +236,18 @@ function parseNextUp(markdown: string): ParsedNextUp {
     }
 
     if (!inTableBody) continue;
+    if (isPlaceholderRow(cells)) continue;
+
+    if (currentSection === '1') {
+      section1RowCount++;
+    }
 
     const rawId = cells[idColIndex] ?? '';
     const id = normalizeItemId(rawId);
-    if (id === null) continue;
+    if (id === null) {
+      missingIdRows.push(`§${currentSection}: ${trimmed}`);
+      continue;
+    }
 
     if (currentSection === '0') {
       section0Ids.push(id);
@@ -200,7 +263,8 @@ function parseNextUp(markdown: string): ParsedNextUp {
     hasSection1Table,
     section0Ids,
     section1Ids,
-    section1RowCount: section1Ids.length,
+    section1RowCount,
+    missingIdRows,
   };
 }
 
@@ -224,8 +288,9 @@ function extractColdBacklogIds(markdown: string): string[] {
     }
     if (inFence) continue;
 
-    const cells = splitTableRow(line);
+    const cells = splitTableRow(line, inItemTable);
     if (cells === null) {
+      headerColCount = 0;
       expectSeparator = false;
       inItemTable = false;
       continue;
@@ -437,6 +502,21 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
     );
     expect(mismatchedSeparator.hasSection0Table).toBe(false);
     expect(mismatchedSeparator.hasSection1Table).toBe(false);
+
+    // 표 본문에 파이프 없는 줄(`1`)이 끼어도 표를 조기 종료하지 않고 뒤 7행과 ID 누락을 모두 잡는다.
+    const pipeLessBodyRow = parseNextUp(makeDoc(['1', ...sevenRows]));
+    expect(pipeLessBodyRow.hasSection1Table).toBe(true);
+    expect(pipeLessBodyRow.section1RowCount).toBe(8);
+    expect(pipeLessBodyRow.section1Ids).toHaveLength(7);
+    expect(pipeLessBodyRow.missingIdRows).toEqual(['§1: 1']);
+
+    // 작업명이 적혀 있는데 ID 셀이 빈 8번째 행은 상한 초과와 ID 누락 모두에 걸린다.
+    const missingIdEighthRow = parseNextUp(
+      makeDoc([...sevenRows, '| 8 | | 열림 | 실제 작업 | 선행 |']),
+    );
+    expect(missingIdEighthRow.section1RowCount).toBe(8);
+    expect(missingIdEighthRow.section1RowCount).toBeGreaterThan(ACTIVE_QUEUE_ROW_LIMIT);
+    expect(missingIdEighthRow.missingIdRows).toHaveLength(1);
   });
 
   it('볼드·하이픈 ID를 정상 추출하고 플레이스홀더를 무시하며 §0↔§1 및 Hot↔Cold 중복을 검출한다', () => {
@@ -478,6 +558,16 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
     const coldIds = extractColdBacklogIds(coldSample);
     expect(coldIds).toEqual(['F150', 'F165']);
 
+    // 유효한 GFM 짧은 구분선(`:-:`)과 헤더 내 이스케이프 파이프(`\|`)도 정상 파싱한다.
+    const gfmColdSample = [
+      '# | 항목 \\| 요약',
+      ':-: | ---',
+      'P-1b | 로드맵 등재',
+      '1',
+      'P-2a | 이동 절단',
+    ].join('\n');
+    expect(extractColdBacklogIds(gfmColdSample)).toEqual(['P-1b', '1', 'P-2a']);
+
     const duplicates = findDuplicateBacklogIds(parsed.section0Ids, parsed.section1Ids, {
       'docs/development/backlog-implement.md': coldIds,
     });
@@ -506,13 +596,14 @@ describe('백로그 2계층 실물 문서 불변식 가드', () => {
     expect(report).toBe('');
   });
 
-  it('next-up.md가 §0·§1 필수 표 구조를 갖추고 §1이 7개 상한 이내다', () => {
+  it('next-up.md가 §0·§1 필수 표 구조를 갖추고 ID 누락 없이 §1이 7개 상한 이내다', () => {
     const raw = read('docs/development/next-up.md');
     const parsed = parseNextUp(raw);
     expect(parsed.hasSection0).toBe(true);
     expect(parsed.hasSection1).toBe(true);
     expect(parsed.hasSection0Table).toBe(true);
     expect(parsed.hasSection1Table).toBe(true);
+    expect(parsed.missingIdRows).toEqual([]);
     expect(parsed.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
   });
 
@@ -520,7 +611,10 @@ describe('백로그 2계층 실물 문서 불변식 가드', () => {
     const parsed = parseNextUp(read('docs/development/next-up.md'));
     const coldIdsByFile: Record<string, string[]> = {};
     for (const rel of COLD_BACKLOG_FILES) {
-      coldIdsByFile[rel] = extractColdBacklogIds(read(rel));
+      const ids = extractColdBacklogIds(read(rel));
+      // Cold 파서가 조용히 0건을 반환해 중복 검사가 무력화되는 회귀를 막는다.
+      expect(ids.length, rel).toBeGreaterThan(0);
+      coldIdsByFile[rel] = ids;
     }
 
     const duplicates = findDuplicateBacklogIds(

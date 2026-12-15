@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/backlog-two-tier`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..c581c021c5b4873fc70c975d63f303267bf7757e` (변경 파일 12개, `.meta` 변경 없음)
+- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..c179271e19b21587e4ca6013ccbbcc1ee3eb2354` (변경 파일 12개, `.meta` 변경 없음)
 
 ---
 
@@ -57,3 +57,28 @@
 
 1. **[수정됨] 중복 검사 명령이 설명 표 셀의 접두어(`S1`·`S2`·`S3`)까지 추출함** — `docs/development/backlog.md:28`
    - **조치:** 닫는 볼드·백틱 뒤 ` \|` 경계를 추가해 셀 전체가 ID 형식일 때만 추출하도록 패턴을 좁혔다.
+
+---
+
+## 재리뷰 (3차, `c179271`)
+
+**종합 판정:** With fixes
+
+### Critical
+
+- 없음.
+
+### Important
+
+1. **[수정됨] 파이프 없는 본문 한 줄 뒤의 정상 행까지 표 종료로 탈락함** — `tests/workflow/BacklogTwoTier.test.ts:56`
+   - **조치:** 표 본문 내부에서 블록 경계(`isTableBreakLine`)가 아닌 파이프 없는 일반 줄을 1셀 본문 행으로 유지하도록 고치고 회귀 테스트를 추가했다.
+2. **[수정됨] 작업이 적힌 행의 ID가 비면 7개 상한을 통과함** — `tests/workflow/BacklogTwoTier.test.ts:187`
+   - **조치:** 빈 자리표시자 전용 행(`isPlaceholderRow`)만 제외하고 모든 비-빈 데이터 행을 `section1RowCount`에 집계하며, ID 누락 행을 `missingIdRows`로 기록해 실물 테스트에서 빈 배열을 단언한다.
+3. **[수정됨] GFM 짧은 구분선(`:-:`)과 헤더 내 이스케이프 파이프(`\|`)에서 보관 표가 누락됨** — `tests/workflow/BacklogTwoTier.test.ts:58` · `63`
+   - **조치:** `splitTableRow`가 `\|`를 열 경계가 아닌 셀 문자로 보존하고 `isSeparatorRow`가 하이픈 1개 이상(`^:?-{1,}:?$`)을 허용하도록 수정했으며, 실물 Cold 백로그 3종 각각 추출 ID 1건 이상을 단언했다.
+4. **[수정됨] 운영 문서 중복 검사 명령이 바깥 `|` 생략·무공백 표기를 놓침** — `docs/development/backlog.md:28`
+   - **조치:** 선택적 바깥 파이프(`^\|?`)와 셀 주변 임의 공백(`[[:space:]]*`)을 허용하도록 정규식을 확장해 `1 | P-1b | 작업`과 `|1|P-1b|작업|`의 중복을 모두 검출함을 확인했다.
+
+### Minor
+
+- 없음.
