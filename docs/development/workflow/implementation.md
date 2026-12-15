@@ -14,7 +14,7 @@
 
 ## 슬라이스 밖 항목이 보이면
 
-구현·테스트 중 발견한 후속·밸런싱·구조 정리 항목은 지금 고치지 않고 `docs/development/backlog.md`(게임)·`backlog-implement.md`(코드)·`backlog-docs.md`(문서)에 한두 문장 요약과 출처 링크만 남긴다.
+구현·테스트 중 발견한 후속·밸런싱·구조 정리 항목은 지금 고치지 않고 [`backlog.md`](../backlog.md#사용법--운영-규칙)의 2계층 분류 기준에 따라 `docs/development/next-up.md`(활성 대기열) 또는 보관 백로그 3종(`backlog.md`·`backlog-implement.md`·`backlog-docs.md`) 중 한 곳에만 한두 문장 요약과 출처 링크를 남긴다.
 
 ## 신규 자산의 `.meta`
 

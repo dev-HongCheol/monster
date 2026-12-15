@@ -6,7 +6,7 @@ Draft PR과 문서 정리는 이전 단계에서 끝났다. 여기서는 상태 
 
 ## 1. 상태 표시 확정
 
-세션·계획 문서 상태를 "완료"로 바꾸고, 백로그 항목의 상태 어휘를 맞추며 완료 항목은 표에서 빼 아카이브로 한 줄 옮긴다(게임 `backlog-archive.md`, 코드·문서 `backlog-implement-archive.md`). 정리 누락(길어진 백로그 행·낡은 참조·깨진 링크)이 보이면 **여기서 고치지 말고** 이전 단계로 되돌려 처리한다([`user-verification.md`](user-verification.md) §1). 변경 뒤 푸시해 Draft PR을 최신화한다.
+세션·계획 문서 상태를 "완료"로 바꾸고, `next-up.md`와 보관 백로그의 상태 어휘를 맞추며 완료 항목은 현재 들어 있는 표에서 빼 아카이브로 한 줄 옮긴다(게임 `backlog-archive.md`, 코드·문서 `backlog-implement-archive.md`). 분할 작업(`a`·`b`)을 마쳤을 때는 `next-up.md` `§0` 연속 후속 행의 선행 완료·맥락이 최신인지 함께 확인한다. 정리 누락(길어진 백로그 행·낡은 참조·깨진 링크)이 보이면 **여기서 고치지 말고** 이전 단계로 되돌려 처리한다([`user-verification.md`](user-verification.md) §1). 변경 뒤 푸시해 Draft PR을 최신화한다.
 
 ## 2. Draft 해제와 머지 (`pr-done`)
 

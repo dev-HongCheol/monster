@@ -18,7 +18,7 @@ Git 커밋과 PR이 기록하고, 그렇게 정한 경위는 그 슬라이스의
 |---|---|---|---|
 | **정본** | 지금 무엇인가 | 계속 고친다 | 두 `spec/` · `docs/planning/` · `docs/development/workflow/` · `docs/development/templates/` · 코드와 JSDoc |
 | **결정 기록** | 그때 무엇을 왜 정했나 | 고치지 않는다 | `docs/development/sessions/` |
-| **백로그** | 다음에 무엇을 하나 | 완료하면 아카이브로 옮긴다 | `backlog.md` · `backlog-implement.md` · `backlog-docs.md` |
+| **백로그** | 다음에 무엇을 하나 | 완료하면 아카이브로 옮긴다 | `next-up.md`(활성 대기열) · `backlog.md` · `backlog-implement.md` · `backlog-docs.md`(보관 백로그) |
 | **QA** | 그 슬라이스에서 무엇을 확인했나 | 고치지 않는다 | `docs/qa/` |
 
 여기서 나오는 원칙 하나가 이 문서 전체를 지배한다.
