@@ -25,7 +25,7 @@
   git fetch origin
   git show origin/main:docs/development/next-up.md origin/main:docs/development/backlog.md \
     origin/main:docs/development/backlog-implement.md origin/main:docs/development/backlog-docs.md \
-    | grep -oE '^\| ([0-9]+ \| )?(\*\*|`)?[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9-]*' \
+    | grep -oE '^\| ([0-9]+ \| )?(\*\*|`)?[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9-]*(\*\*|`)? \|' \
     | grep -oE '[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9-]*' | sort | uniq -d   # 중복 검사(비어야 정상)
   ```
 - **충돌이 이미 났으면 선착순으로 판정한다.** 그 번호를 **먼저 쓴 항목이 지키고**, 나중에 딴 쪽이 다음 빈 번호로 옮긴다(도입 커밋 날짜로 가린다 — `git log -S'<항목 제목>' --reverse`). "참조가 많은 쪽이 지킨다"로 정하지 않는다 — 그 기준은 셀 때마다 답이 바뀌어 또 다툰다. 옮긴 항목에는 `(구 F48 — ID 충돌로 <날짜> 재번호)`를 남겨 옛 참조를 따라온 사람이 길을 잃지 않게 한다.

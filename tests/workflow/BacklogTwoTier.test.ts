@@ -48,13 +48,13 @@ interface DuplicateIdHit {
 }
 
 /**
- * 마크다운 표 행을 셀 배열로 분해한다. 양 끝 파이프와 공백을 제거한다.
- * 표 행이 아니면 `null`을 돌려준다.
+ * 마크다운 표 행을 셀 배열로 분해한다. 바깥쪽 `|` 생략(GFM 허용 형태)도 함께 처리하며
+ * 파이프가 없는 일반 문장·빈 줄은 `null`을 돌려준다.
  */
 function splitTableRow(line: string): string[] | null {
   const trimmed = line.trim();
-  if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null;
-  const inner = trimmed.slice(1, -1);
+  if (trimmed === '' || !trimmed.includes('|')) return null;
+  const inner = trimmed.replace(/^\|/, '').replace(/\|$/, '');
   return inner.split('|').map((cell) => cell.trim());
 }
 
@@ -100,6 +100,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
   let hasSection0Table = false;
   let hasSection1Table = false;
   let idColIndex: number | null = null;
+  let headerColCount = 0;
   let expectSeparator = false;
   let inTableBody = false;
 
@@ -157,6 +158,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
       });
       if (idx !== -1) {
         idColIndex = idx;
+        headerColCount = cells.length;
         expectSeparator = true;
       }
       continue;
@@ -164,7 +166,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
 
     if (expectSeparator) {
       expectSeparator = false;
-      if (isSeparatorRow(cells)) {
+      if (isSeparatorRow(cells) && cells.length === headerColCount) {
         inTableBody = true;
         if (currentSection === '0') {
           hasSection0Table = true;
@@ -173,6 +175,7 @@ function parseNextUp(markdown: string): ParsedNextUp {
         }
       } else {
         idColIndex = null;
+        headerColCount = 0;
       }
       continue;
     }
@@ -209,6 +212,7 @@ function extractColdBacklogIds(markdown: string): string[] {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const ids: string[] = [];
   let inFence = false;
+  let headerColCount = 0;
   let expectSeparator = false;
   let inItemTable = false;
 
@@ -230,6 +234,7 @@ function extractColdBacklogIds(markdown: string): string[] {
     if (!inItemTable && !expectSeparator) {
       const firstHeader = (cells[0] ?? '').replace(/[*`]/g, '').trim();
       if (firstHeader === '#') {
+        headerColCount = cells.length;
         expectSeparator = true;
       }
       continue;
@@ -237,7 +242,7 @@ function extractColdBacklogIds(markdown: string): string[] {
 
     if (expectSeparator) {
       expectSeparator = false;
-      inItemTable = isSeparatorRow(cells);
+      inItemTable = isSeparatorRow(cells) && cells.length === headerColCount;
       continue;
     }
 
@@ -401,6 +406,37 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
     );
     expect(renamedIdHeader.hasSection0Table).toBe(false);
     expect(renamedIdHeader.hasSection1Table).toBe(false);
+
+    // 바깥쪽 끝 `|`를 생략한 GFM 표 행도 정상 집계해 8행 상한 초과가 누락되지 않아야 한다.
+    const trailingPipeOmitted = parseNextUp(
+      makeDoc([
+        '| 1 | P-1 | 열림 | 작업 1 | 범위',
+        ...sevenRows.slice(1),
+        '| 8 | P-8 | 열림 | 작업 8 | 범위 |',
+      ]),
+    );
+    expect(trailingPipeOmitted.hasSection1Table).toBe(true);
+    expect(trailingPipeOmitted.section1RowCount).toBe(8);
+    expect(trailingPipeOmitted.section1RowCount).toBeGreaterThan(ACTIVE_QUEUE_ROW_LIMIT);
+
+    // 헤더와 구분선의 열 수가 다르면 유효한 마크다운 표로 인정하지 않는다.
+    const mismatchedSeparator = parseNextUp(
+      [
+        '# 다음 작업 대기열',
+        '',
+        '## 0. 연속 후속',
+        '| ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |',
+        '|---|',
+        '| P-1b | 대기 | P-1a | 로드맵 | 맥락 |',
+        '',
+        '## 1. 지금 추천 작업',
+        '| 순서 | ID | 상태 | 작업 | 범위 · 선행 |',
+        '|---|',
+        '| 1 | P-2a | 열림 | 절단 | 선행 |',
+      ].join('\n'),
+    );
+    expect(mismatchedSeparator.hasSection0Table).toBe(false);
+    expect(mismatchedSeparator.hasSection1Table).toBe(false);
   });
 
   it('볼드·하이픈 ID를 정상 추출하고 플레이스홀더를 무시하며 §0↔§1 및 Hot↔Cold 중복을 검출한다', () => {

@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/backlog-two-tier`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..1bbe1b100e0578c1df0981e978351ac934a40375` (변경 파일 11개, `.meta` 변경 없음)
+- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..c581c021c5b4873fc70c975d63f303267bf7757e` (변경 파일 12개, `.meta` 변경 없음)
 
 ---
 
@@ -32,3 +32,28 @@
 
 1. **[수정됨] `next-up.md` 머리말의 `backlog*.md` 패턴에 아카이브 2종이 포함됨** — `docs/development/next-up.md:3`
    - **조치:** `backlog.md`·`backlog-implement.md`·`backlog-docs.md` 세 파일명을 명시해 `workflow/planning.md`의 검색 제외 범위(아카이브 2종)와 일치시켰다.
+
+---
+
+## 재리뷰 (2차, `c581c02`)
+
+**종합 판정:** With fixes
+
+### Critical
+
+- 없음.
+
+### Important
+
+1. **[수정됨] 바깥쪽 끝 `|`가 생략된 GFM 표 행에서 집계 조기 종료** — `tests/workflow/BacklogTwoTier.test.ts:56` · `tests/workflow/BacklogTwoTier.test.ts:144`
+   - **문제:** `splitTableRow`가 양 끝 `|`를 모두 요구해, 첫 데이터 행 끝 `|`가 생략되면 `hasSection1Table=true`를 유지한 채 `section1RowCount=0`으로 거짓 통과했다.
+   - **조치:** `splitTableRow`가 바깥쪽 `|` 생략 행도 파싱하도록 고치고, 첫 행 끝 `|` 생략 8행 표가 상한 초과로 검출되는 단위 테스트를 추가했다.
+
+2. **[수정됨] 헤더와 구분선의 열 수가 달라도 필수 표로 인정함** — `tests/workflow/BacklogTwoTier.test.ts:63` · `tests/workflow/BacklogTwoTier.test.ts:167`
+   - **문제:** 5열 헤더 아래 `|---|` 1열 구분선이 와도 유효한 표로 통과했다.
+   - **조치:** `parseNextUp`과 `extractColdBacklogIds`에서 헤더 열 수와 구분선 열 수 일치(`cells.length === headerColCount`)를 강제하고, 열 수 불일치 실패 단위 테스트를 추가했다.
+
+### Minor
+
+1. **[수정됨] 중복 검사 명령이 설명 표 셀의 접두어(`S1`·`S2`·`S3`)까지 추출함** — `docs/development/backlog.md:28`
+   - **조치:** 닫는 볼드·백틱 뒤 ` \|` 경계를 추가해 셀 전체가 ID 형식일 때만 추출하도록 패턴을 좁혔다.
