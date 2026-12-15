@@ -35,6 +35,8 @@ afterEach(cleanupSandboxes);
 interface ParsedNextUp {
   hasSection0: boolean;
   hasSection1: boolean;
+  hasSection0Table: boolean;
+  hasSection1Table: boolean;
   section0Ids: string[];
   section1Ids: string[];
   section1RowCount: number;
@@ -95,6 +97,8 @@ function parseNextUp(markdown: string): ParsedNextUp {
   let currentSection: '0' | '1' | 'other' = 'other';
   let hasSection0 = false;
   let hasSection1 = false;
+  let hasSection0Table = false;
+  let hasSection1Table = false;
   let idColIndex: number | null = null;
   let expectSeparator = false;
   let inTableBody = false;
@@ -162,6 +166,11 @@ function parseNextUp(markdown: string): ParsedNextUp {
       expectSeparator = false;
       if (isSeparatorRow(cells)) {
         inTableBody = true;
+        if (currentSection === '0') {
+          hasSection0Table = true;
+        } else {
+          hasSection1Table = true;
+        }
       } else {
         idColIndex = null;
       }
@@ -184,6 +193,8 @@ function parseNextUp(markdown: string): ParsedNextUp {
   return {
     hasSection0,
     hasSection1,
+    hasSection0Table,
+    hasSection1Table,
     section0Ids,
     section1Ids,
     section1RowCount: section1Ids.length,
@@ -340,10 +351,14 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
       ].join('\n');
 
     const emptyDoc = parseNextUp(makeDoc([]));
+    expect(emptyDoc.hasSection0Table).toBe(true);
+    expect(emptyDoc.hasSection1Table).toBe(true);
     expect(emptyDoc.section1RowCount).toBe(0);
     expect(emptyDoc.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
 
     const placeholderDoc = parseNextUp(makeDoc(['| — | — | — | 없음 | — |']));
+    expect(placeholderDoc.hasSection0Table).toBe(true);
+    expect(placeholderDoc.hasSection1Table).toBe(true);
     expect(placeholderDoc.section1RowCount).toBe(0);
 
     const sevenRows = Array.from(
@@ -351,12 +366,41 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
       (_, i) => `| ${i + 1} | P-${i + 1} | 열림 | 작업 ${i + 1} | 범위 |`,
     );
     const sevenDoc = parseNextUp(makeDoc(sevenRows));
+    expect(sevenDoc.hasSection1Table).toBe(true);
     expect(sevenDoc.section1RowCount).toBe(7);
     expect(sevenDoc.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
 
     const eightDoc = parseNextUp(makeDoc([...sevenRows, '| 8 | P-8 | 열림 | 작업 8 | 범위 |']));
     expect(eightDoc.section1RowCount).toBe(8);
     expect(eightDoc.section1RowCount).toBeGreaterThan(ACTIVE_QUEUE_ROW_LIMIT);
+
+    // 표 누락 또는 ID 열명 변경 시 거짓 초록(0행 통과)을 막기 위해 표 검출 실패를 드러낸다.
+    const missingTables = parseNextUp(
+      '# 다음 작업 대기열\n\n## 0. 연속 후속\n없음\n\n## 1. 지금 추천 작업\n없음\n',
+    );
+    expect(missingTables.hasSection0).toBe(true);
+    expect(missingTables.hasSection1).toBe(true);
+    expect(missingTables.hasSection0Table).toBe(false);
+    expect(missingTables.hasSection1Table).toBe(false);
+
+    const renamedIdHeader = parseNextUp(
+      [
+        '# 다음 작업 대기열',
+        '',
+        '## 0. 연속 후속',
+        '| 항목코드 | 상태 | 대상 작업 |',
+        '|---|---|---|',
+        '| P-1b | 대기 | 로드맵 |',
+        '',
+        '## 1. 지금 추천 작업',
+        '| 순서 | 항목코드 | 상태 | 작업 | 범위 · 선행 |',
+        '|---|---|---|---|---|',
+        ...sevenRows,
+        '| 8 | P-8 | 열림 | 작업 8 | 범위 |',
+      ].join('\n'),
+    );
+    expect(renamedIdHeader.hasSection0Table).toBe(false);
+    expect(renamedIdHeader.hasSection1Table).toBe(false);
   });
 
   it('볼드·하이픈 ID를 정상 추출하고 플레이스홀더를 무시하며 §0↔§1 및 Hot↔Cold 중복을 검출한다', () => {
@@ -426,11 +470,13 @@ describe('백로그 2계층 실물 문서 불변식 가드', () => {
     expect(report).toBe('');
   });
 
-  it('next-up.md가 §0·§1 구조를 갖추고 §1이 7개 상한 이내다', () => {
+  it('next-up.md가 §0·§1 필수 표 구조를 갖추고 §1이 7개 상한 이내다', () => {
     const raw = read('docs/development/next-up.md');
     const parsed = parseNextUp(raw);
     expect(parsed.hasSection0).toBe(true);
     expect(parsed.hasSection1).toBe(true);
+    expect(parsed.hasSection0Table).toBe(true);
+    expect(parsed.hasSection1Table).toBe(true);
     expect(parsed.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
   });
 

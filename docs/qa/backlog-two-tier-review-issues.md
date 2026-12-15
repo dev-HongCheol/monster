@@ -1,0 +1,34 @@
+# 백로그 2계층 구조 도입 (`P-1a`) 코드 리뷰 이슈
+
+- **브랜치:** `feat/backlog-two-tier`
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
+- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..1bbe1b100e0578c1df0981e978351ac934a40375` (변경 파일 11개, `.meta` 변경 없음)
+
+---
+
+## 1차 리뷰 (`1bbe1b1`)
+
+**종합 판정:** With fixes
+
+### Critical
+
+- 없음. 훅 변경(`.agents/hooks/human-gates-agy.mjs`)에서 기존 단계·브랜치·경로 검사를 우회하는 결함은 발견되지 않았다.
+
+### Important
+
+1. **[수정됨] 표 누락 또는 ID 열명 변경 시 회귀 검사가 0행으로 거짓 통과함** — `tests/workflow/BacklogTwoTier.test.ts:149` · `tests/workflow/BacklogTwoTier.test.ts:429`
+   - **문제:** `parseNextUp`이 절 제목 존재와 `section1RowCount <= 7`만 단언해, 표가 삭제되거나 `ID` 열 이름이 바뀌어도 `0행`으로 통과했다.
+   - **조치:** `ParsedNextUp`에 `hasSection0Table`·`hasSection1Table` 필드를 추가해 필수 `ID`/`#` 열과 구분선(`|---|...`)이 파싱되었는지 실물 테스트에서 단언하고, 표 누락·열명 변경 실패와 정상 빈 표 통과 단위 테스트를 보강했다.
+
+2. **[수정됨] 운영 정본의 ID 중복 검사 명령이 하이픈 포함 피벗 ID를 건너뜀** — `docs/development/backlog.md:28`
+   - **문제:** `[A-Z][0-9]+` 패턴이 `F150`은 추출하지만 `P-1b`·`P-3-gate` 같은 하이픈 ID를 0건으로 놓쳤다.
+   - **조치:** `grep -oE` 패턴을 `^\| ([0-9]+ \| )?(\*\*|\`)?[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9-]*` 및 `[A-Z][A-Z0-9-]*[0-9][A-Za-z0-9-]*`로 확장해 기존 `F`~`J` 계열과 `P-*` 피벗 ID를 모두 추출하고 `sort | uniq -d`로 대조하도록 수정했다.
+
+3. **[수정됨] `P-1b` 인계 행에 이미 폐기된 `F164`가 잔여 작업으로 적힘** — `docs/development/next-up.md:10`
+   - **문제:** `F164`는 이미 `docs/development/backlog-implement-archive.md:23`에 폐기 완료로 기록되어 있는데 `§0` 최우선 인계 행에 다시 포함되어 있었다.
+   - **조치:** `P-1b` 행의 맥락에서 `F164` 폐기 항목을 제거하고 남은 작업(`pivot-roadmap.md` 신설, 구 기획 정본 3종 전환 배너, 뱀서 전용 백로그 정리)만 남겼다.
+
+### Minor
+
+1. **[수정됨] `next-up.md` 머리말의 `backlog*.md` 패턴에 아카이브 2종이 포함됨** — `docs/development/next-up.md:3`
+   - **조치:** `backlog.md`·`backlog-implement.md`·`backlog-docs.md` 세 파일명을 명시해 `workflow/planning.md`의 검색 제외 범위(아카이브 2종)와 일치시켰다.
