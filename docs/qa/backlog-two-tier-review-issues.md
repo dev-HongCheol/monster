@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/backlog-two-tier`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..c1587cb2b888a0d4eb16f696b8876cc242a13610` (변경 파일 12개, `.meta` 변경 없음)
+- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..2753240459aa4dd9ae7685fc4d38c049ba728dca` (변경 파일 12개, `.meta` 변경 없음)
 
 ---
 
@@ -106,3 +106,27 @@
 
 1. **[수정됨] 빈 보관 백로그 표에서 `ids.length > 0` 단언이 실패함** — `tests/workflow/BacklogTwoTier.test.ts:616`
    - **조치:** `parseColdBacklog`가 `{ tableCount, ids }`를 반환하도록 분리하고, 실물 테스트는 `tableCount > 0`을 단언해 정상 빈 보관 백로그를 허용하도록 개선했다.
+
+---
+
+## 재리뷰 (5차, `2753240`)
+
+**종합 판정:** With fixes
+
+### Critical
+
+- 없음.
+
+### Important
+
+1. **[수정됨] 인라인 HTML(`<span>`)로 시작하는 정상 행에서 집계가 조기 종료됨** — `tests/workflow/BacklogTwoTier.test.ts:94`
+   - **조치:** `isTableBreakLine`을 GFM 블록 HTML 태그·주석·선언(`HTML_BLOCK_START_RE`)으로 한정하고 `<span>7</span> | P-7` 8행 회귀 테스트를 추가했다.
+2. **[수정됨] 여러 줄 HTML 주석(`<!-- ... -->`) 및 4칸 들여쓰기 코드 블록 안의 표를 실물 표로 오탐함** — `tests/workflow/BacklogTwoTier.test.ts:202`
+   - **조치:** 공용 `updateIgnoredBlockState`로 멀티라인 HTML 주석과 4칸·탭 들여쓰기 코드 블록을 제외하고 회귀 테스트를 추가했다.
+3. **[수정됨] `| # | ID |` 헤더에서 순번 `#` 열을 ID 열로 오선택함** — `tests/workflow/BacklogTwoTier.test.ts:254`
+   - **조치:** 명시적인 `ID` 열을 먼저 찾고 없을 때만 `#`로 폴백하도록 수정하고 회귀 테스트를 추가했다.
+
+### Minor
+
+1. **[수정됨] `~~~~` 펜스 안의 같은 문자 짧은 펜스(`~~~`) 길이 검증 테스트 보강** — `tests/workflow/BacklogTwoTier.test.ts:587`
+   - **조치:** `~~~~markdown` 내부의 짧은 펜스를 `~~~`로 교체해 펜스 길이 비교 로직을 직접 검증하도록 보강했다.

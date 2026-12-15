@@ -82,6 +82,10 @@ function updateFenceState(
   return { next: current, isFenceLine: false };
 }
 
+/** GFM HTML 블록 시작 태그 목록(인라인 태그 `<span>`·`<a>` 등과 구분). */
+const HTML_BLOCK_START_RE =
+  /^<(?:\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|pre|script|search|section|style|summary|table|tbody|td|textarea|tfoot|th|thead|title|tr|track|ul)(?:[\s/>]|$)|!--|\?|!\[CDATA\[|![A-Za-z])/i;
+
 /** GFM 표 본문을 종료하는 블록 경계 줄(제목·인용·코드 펜스·수평선·리스트·HTML 블록) 여부를 판별한다. */
 function isTableBreakLine(trimmed: string): boolean {
   return (
@@ -91,8 +95,29 @@ function isTableBreakLine(trimmed: string): boolean {
     trimmed.startsWith('>') ||
     /^(?:[-*_]\s*){3,}$/.test(trimmed) ||
     /^(?:[-+*]|\d+[.)])\s+/.test(trimmed) ||
-    /^<(?:\/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$)|!--|\?|!\[CDATA\[|![A-Za-z])/.test(trimmed)
+    HTML_BLOCK_START_RE.test(trimmed)
   );
+}
+
+/**
+ * 여러 줄 HTML 주석(`<!-- ... -->`)과 4칸 이상 들여쓴 코드 블록 줄을 걸러내는 공용 전처리 상태를 갱신한다.
+ * 표·제목 인식 전에 호출해 주석·들여쓴 코드 블록 안의 예시 표가 실물 표로 오탐되지 않게 한다.
+ */
+function updateIgnoredBlockState(
+  line: string,
+  inHtmlComment: boolean,
+): { nextInHtmlComment: boolean; skipLine: boolean } {
+  const trimmed = line.trim();
+  if (inHtmlComment) {
+    return { nextInHtmlComment: !trimmed.includes('-->'), skipLine: true };
+  }
+  if (trimmed.startsWith('<!--')) {
+    return { nextInHtmlComment: !trimmed.includes('-->'), skipLine: true };
+  }
+  if (/^(?: {4,}|\t)/.test(line)) {
+    return { nextInHtmlComment: false, skipLine: true };
+  }
+  return { nextInHtmlComment: false, skipLine: false };
 }
 
 /**
@@ -183,6 +208,7 @@ function checkNextUpByteLimit(markdown: string): { bytes: number; withinLimit: b
 function parseNextUp(markdown: string): ParsedNextUp {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   let fence: FenceState | null = null;
+  let inHtmlComment = false;
   let currentSection: '0' | '1' | 'other' = 'other';
   let hasSection0 = false;
   let hasSection1 = false;
@@ -203,6 +229,16 @@ function parseNextUp(markdown: string): ParsedNextUp {
     const fenceStep = updateFenceState(line, fence);
     fence = fenceStep.next;
     if (fenceStep.isFenceLine || fence !== null) {
+      idColIndex = null;
+      headerColCount = 0;
+      expectSeparator = false;
+      inTableBody = false;
+      continue;
+    }
+
+    const ignored = updateIgnoredBlockState(line, inHtmlComment);
+    inHtmlComment = ignored.nextInHtmlComment;
+    if (ignored.skipLine) {
       idColIndex = null;
       headerColCount = 0;
       expectSeparator = false;
@@ -251,10 +287,10 @@ function parseNextUp(markdown: string): ParsedNextUp {
     }
 
     if (idColIndex === null) {
-      const idx = cells.findIndex((cell) => {
-        const header = cell.replace(/[*`]/g, '').trim();
-        return header === 'ID' || header === '#';
-      });
+      const normalizedHeaders = cells.map((cell) => cell.replace(/[*`]/g, '').trim());
+      // `| # | ID |`처럼 순번 열과 ID 열이 공존할 때 명시적인 `ID` 열을 우선 선택한다.
+      const explicitIdIdx = normalizedHeaders.indexOf('ID');
+      const idx = explicitIdIdx !== -1 ? explicitIdIdx : normalizedHeaders.indexOf('#');
       if (idx !== -1) {
         idColIndex = idx;
         headerColCount = cells.length;
@@ -321,6 +357,7 @@ function parseColdBacklog(markdown: string): ParsedColdBacklog {
   const ids: string[] = [];
   let tableCount = 0;
   let fence: FenceState | null = null;
+  let inHtmlComment = false;
   let headerColCount = 0;
   let expectSeparator = false;
   let inItemTable = false;
@@ -329,6 +366,15 @@ function parseColdBacklog(markdown: string): ParsedColdBacklog {
     const fenceStep = updateFenceState(line, fence);
     fence = fenceStep.next;
     if (fenceStep.isFenceLine || fence !== null) {
+      headerColCount = 0;
+      expectSeparator = false;
+      inItemTable = false;
+      continue;
+    }
+
+    const ignored = updateIgnoredBlockState(line, inHtmlComment);
+    inHtmlComment = ignored.nextInHtmlComment;
+    if (ignored.skipLine) {
       headerColCount = 0;
       expectSeparator = false;
       inItemTable = false;
@@ -571,7 +617,7 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
     expect(missingIdEighthRow.section1RowCount).toBeGreaterThan(ACTIVE_QUEUE_ROW_LIMIT);
     expect(missingIdEighthRow.missingIdRows).toHaveLength(1);
 
-    // 틸드(`~~~`) 코드 펜스 안의 예시 표만 있는 절은 필수 표로 인정하지 않는다.
+    // 틸드(`~~~`) 코드 펜스 안의 예시 표와 짧은 같은 문자 펜스(`~~~` inside `~~~~`)는 무시한다.
     const tildeFencedOnly = parseNextUp(
       [
         '# 다음 작업 대기열',
@@ -585,7 +631,7 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
         '',
         '## 1. 지금 추천 작업',
         '~~~~markdown',
-        '```',
+        '~~~',
         '| 순서 | ID | 상태 | 작업 | 범위 · 선행 |',
         '|---|---|---|---|---|',
         '| 1 | P-2a | 열림 | 예시 | 무시 대상 |',
@@ -601,6 +647,54 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
     expect(followedByHtmlBlock.hasSection1Table).toBe(true);
     expect(followedByHtmlBlock.section1RowCount).toBe(7);
     expect(followedByHtmlBlock.missingIdRows).toEqual([]);
+
+    // 반면 `<span>` 같은 인라인 HTML로 시작하는 행은 표 본문으로 계속 집계해 8행 초과를 잡는다.
+    const inlineHtmlRow = parseNextUp(
+      makeDoc([
+        ...sevenRows.slice(0, 6),
+        '<span>7</span> | P-7 | 열림 | 작업 7 | 범위',
+        '| 8 | P-8 | 열림 | 작업 8 | 범위 |',
+      ]),
+    );
+    expect(inlineHtmlRow.section1RowCount).toBe(8);
+    expect(inlineHtmlRow.section1Ids).toContain('P-7');
+    expect(inlineHtmlRow.section1Ids).toContain('P-8');
+
+    // 전체가 HTML 주석 또는 4칸 들여쓰기 코드 블록으로 감싸진 표는 실물 표로 인정하지 않는다.
+    const validDocText = makeDoc(sevenRows.slice(0, 2));
+    const htmlCommentedDoc = parseNextUp(`<!--\n${validDocText}\n-->\n`);
+    expect(htmlCommentedDoc.hasSection0Table).toBe(false);
+    expect(htmlCommentedDoc.hasSection1Table).toBe(false);
+
+    const indentedCodeDoc = parseNextUp(
+      validDocText
+        .split('\n')
+        .map((line) => `    ${line}`)
+        .join('\n'),
+    );
+    expect(indentedCodeDoc.hasSection0Table).toBe(false);
+    expect(indentedCodeDoc.hasSection1Table).toBe(false);
+
+    // `| # | ID |`처럼 순번 열이 `#`인 표에서도 `ID` 열을 우선 선택해 중복을 놓치지 않는다.
+    const hashOrderAndId = parseNextUp(
+      [
+        '# 다음 작업 대기열',
+        '',
+        '## 0. 연속 후속',
+        '| ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |',
+        '|---|---|---|---|---|',
+        '| P-1b | 대기 | P-1a | 로드맵 | 맥락 |',
+        '',
+        '## 1. 지금 추천 작업',
+        '| # | ID | 상태 | 작업 | 범위 · 선행 |',
+        '|---|---|---|---|---|',
+        '| 1 | P-1b | 열림 | 중복 작업 | 선행 |',
+      ].join('\n'),
+    );
+    expect(hashOrderAndId.section1Ids).toEqual(['P-1b']);
+    expect(
+      findDuplicateBacklogIds(hashOrderAndId.section0Ids, hashOrderAndId.section1Ids, {}),
+    ).toEqual([{ id: 'P-1b', locations: ['next-up.md §0', 'next-up.md §1'] }]);
   });
 
   it('볼드·하이픈 ID를 정상 추출하고 플레이스홀더를 무시하며 §0↔§1 및 Hot↔Cold 중복을 검출한다', () => {
