@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/backlog-two-tier`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..c179271e19b21587e4ca6013ccbbcc1ee3eb2354` (변경 파일 12개, `.meta` 변경 없음)
+- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..c1587cb2b888a0d4eb16f696b8876cc242a13610` (변경 파일 12개, `.meta` 변경 없음)
 
 ---
 
@@ -82,3 +82,27 @@
 ### Minor
 
 - 없음.
+
+---
+
+## 재리뷰 (4차, `c1587cb`)
+
+**종합 판정:** With fixes
+
+### Critical
+
+- 없음.
+
+### Important
+
+1. **[수정됨] 틸드(`~~~`) 코드 펜스 및 펜스 길이 미추적으로 예시 표만 있어도 통과함** — `tests/workflow/BacklogTwoTier.test.ts:163` · `285`
+   - **조치:** 백틱·틸드와 펜스 길이를 공통 추적하는 `updateFenceState`를 도입해 두 파서에 적용하고, `~~~`/`~~~~` 펜스 예시 표 거부 회귀 테스트를 추가했다.
+2. **[수정됨] 표 바로 뒤 HTML 블록(`<div>note</div>`)이 8번째 작업으로 오탐됨** — `tests/workflow/BacklogTwoTier.test.ts:52`
+   - **조치:** `isTableBreakLine`에 HTML 블록 시작 패턴을 추가하고, 정상 7행 뒤 HTML 블록 종료 회귀 테스트를 추가했다.
+3. **[수정됨] 운영 문서 중복 검사 명령이 선행 들여쓰기와 행 끝 ID를 놓침** — `docs/development/backlog.md:28`
+   - **조치:** 선행 공백(`^[[:space:]]*`)과 ID 뒤 행 끝(`(\||$)`)을 허용해 `  |1|P-1b|작업|`, `  |1|P-1b`, `P-1b | 다른 작업` 조합의 중복 검출을 Git Bash로 확인했다.
+
+### Minor
+
+1. **[수정됨] 빈 보관 백로그 표에서 `ids.length > 0` 단언이 실패함** — `tests/workflow/BacklogTwoTier.test.ts:616`
+   - **조치:** `parseColdBacklog`가 `{ tableCount, ids }`를 반환하도록 분리하고, 실물 테스트는 `tableCount > 0`을 단언해 정상 빈 보관 백로그를 허용하도록 개선했다.

@@ -48,7 +48,41 @@ interface DuplicateIdHit {
   locations: string[];
 }
 
-/** GFM 표 본문을 종료하는 블록 경계 줄(제목·인용·코드 펜스·수평선·리스트) 여부를 판별한다. */
+interface FenceState {
+  char: '`' | '~';
+  length: number;
+}
+
+interface ParsedColdBacklog {
+  tableCount: number;
+  ids: string[];
+}
+
+/**
+ * GFM 코드 펜스(`` ` ``·`~`, 길이 3 이상, 들여쓰기 0~3칸) 여닫기 상태를 갱신한다.
+ * 닫는 펜스는 여는 펜스와 같은 문자·동일 이상 길이·뒤 공백만 허용한다.
+ */
+function updateFenceState(
+  line: string,
+  current: FenceState | null,
+): { next: FenceState | null; isFenceLine: boolean } {
+  if (current === null) {
+    const openMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (!openMatch) return { next: null, isFenceLine: false };
+    const marker = openMatch[1];
+    const info = openMatch[2] ?? '';
+    const char = marker[0] as '`' | '~';
+    if (char === '`' && info.includes('`')) return { next: null, isFenceLine: false };
+    return { next: { char, length: marker.length }, isFenceLine: true };
+  }
+  const closeMatch = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line);
+  if (closeMatch && closeMatch[1][0] === current.char && closeMatch[1].length >= current.length) {
+    return { next: null, isFenceLine: true };
+  }
+  return { next: current, isFenceLine: false };
+}
+
+/** GFM 표 본문을 종료하는 블록 경계 줄(제목·인용·코드 펜스·수평선·리스트·HTML 블록) 여부를 판별한다. */
 function isTableBreakLine(trimmed: string): boolean {
   return (
     trimmed === '' ||
@@ -56,7 +90,8 @@ function isTableBreakLine(trimmed: string): boolean {
     /^(`{3,}|~{3,})/.test(trimmed) ||
     trimmed.startsWith('>') ||
     /^(?:[-*_]\s*){3,}$/.test(trimmed) ||
-    /^(?:[-+*]|\d+[.)])\s+/.test(trimmed)
+    /^(?:[-+*]|\d+[.)])\s+/.test(trimmed) ||
+    /^<(?:\/?[A-Za-z][A-Za-z0-9-]*(?:[\s/>]|$)|!--|\?|!\[CDATA\[|![A-Za-z])/.test(trimmed)
   );
 }
 
@@ -77,6 +112,11 @@ function splitTableRow(line: string, allowPipeLessBody = false): string[] | null
 
   for (let i = 0; i < trimmed.length; i++) {
     const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '\\') {
+      current += '\\\\';
+      i++;
+      continue;
+    }
     if (ch === '\\' && trimmed[i + 1] === '|') {
       current += '|';
       i++;
@@ -142,7 +182,7 @@ function checkNextUpByteLimit(markdown: string): { bytes: number; withinLimit: b
  */
 function parseNextUp(markdown: string): ParsedNextUp {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  let inFence = false;
+  let fence: FenceState | null = null;
   let currentSection: '0' | '1' | 'other' = 'other';
   let hasSection0 = false;
   let hasSection1 = false;
@@ -160,11 +200,15 @@ function parseNextUp(markdown: string): ParsedNextUp {
 
   for (const line of lines) {
     const trimmed = line.trim();
-    if (/^`{3,}/.test(trimmed)) {
-      inFence = !inFence;
+    const fenceStep = updateFenceState(line, fence);
+    fence = fenceStep.next;
+    if (fenceStep.isFenceLine || fence !== null) {
+      idColIndex = null;
+      headerColCount = 0;
+      expectSeparator = false;
+      inTableBody = false;
       continue;
     }
-    if (inFence) continue;
 
     if (/^##\s+0\./.test(trimmed)) {
       currentSection = '0';
@@ -269,24 +313,27 @@ function parseNextUp(markdown: string): ParsedNextUp {
 }
 
 /**
- * Cold 백로그 파일에서 첫 열 헤더가 `#`인 항목 표의 열린 ID 목록을 추출한다.
+ * Cold 백로그 파일에서 첫 열 헤더가 `#`인 항목 표의 수와 열린 ID 목록을 추출한다.
  * 어휘 설명 표(`| 상태 | 뜻 |`)와 코드 펜스 내부 예시는 무시한다.
  */
-function extractColdBacklogIds(markdown: string): string[] {
+function parseColdBacklog(markdown: string): ParsedColdBacklog {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n');
   const ids: string[] = [];
-  let inFence = false;
+  let tableCount = 0;
+  let fence: FenceState | null = null;
   let headerColCount = 0;
   let expectSeparator = false;
   let inItemTable = false;
 
   for (const line of lines) {
-    const trimmed = line.trim();
-    if (/^`{3,}/.test(trimmed)) {
-      inFence = !inFence;
+    const fenceStep = updateFenceState(line, fence);
+    fence = fenceStep.next;
+    if (fenceStep.isFenceLine || fence !== null) {
+      headerColCount = 0;
+      expectSeparator = false;
+      inItemTable = false;
       continue;
     }
-    if (inFence) continue;
 
     const cells = splitTableRow(line, inItemTable);
     if (cells === null) {
@@ -308,6 +355,7 @@ function extractColdBacklogIds(markdown: string): string[] {
     if (expectSeparator) {
       expectSeparator = false;
       inItemTable = isSeparatorRow(cells) && cells.length === headerColCount;
+      if (inItemTable) tableCount++;
       continue;
     }
 
@@ -315,7 +363,12 @@ function extractColdBacklogIds(markdown: string): string[] {
     if (id !== null) ids.push(id);
   }
 
-  return ids;
+  return { tableCount, ids };
+}
+
+/** Cold 백로그에서 추출된 ID 목록만 반환하는 편의 래퍼. */
+function extractColdBacklogIds(markdown: string): string[] {
+  return parseColdBacklog(markdown).ids;
 }
 
 /**
@@ -517,6 +570,37 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
     expect(missingIdEighthRow.section1RowCount).toBe(8);
     expect(missingIdEighthRow.section1RowCount).toBeGreaterThan(ACTIVE_QUEUE_ROW_LIMIT);
     expect(missingIdEighthRow.missingIdRows).toHaveLength(1);
+
+    // 틸드(`~~~`) 코드 펜스 안의 예시 표만 있는 절은 필수 표로 인정하지 않는다.
+    const tildeFencedOnly = parseNextUp(
+      [
+        '# 다음 작업 대기열',
+        '',
+        '## 0. 연속 후속',
+        '~~~markdown',
+        '| ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |',
+        '|---|---|---|---|---|',
+        '| P-1b | 대기 | P-1a | 예시 | 무시 대상 |',
+        '~~~',
+        '',
+        '## 1. 지금 추천 작업',
+        '~~~~markdown',
+        '```',
+        '| 순서 | ID | 상태 | 작업 | 범위 · 선행 |',
+        '|---|---|---|---|---|',
+        '| 1 | P-2a | 열림 | 예시 | 무시 대상 |',
+        '~~~~',
+      ].join('\n'),
+    );
+    expect(tildeFencedOnly.hasSection0Table).toBe(false);
+    expect(tildeFencedOnly.hasSection1Table).toBe(false);
+    expect(tildeFencedOnly.section1RowCount).toBe(0);
+
+    // 정상 7행 표 바로 뒤 HTML 블록은 새 블록으로 표를 종료하므로 8번째 작업으로 오탐하지 않는다.
+    const followedByHtmlBlock = parseNextUp(makeDoc([...sevenRows, '<div>note</div>']));
+    expect(followedByHtmlBlock.hasSection1Table).toBe(true);
+    expect(followedByHtmlBlock.section1RowCount).toBe(7);
+    expect(followedByHtmlBlock.missingIdRows).toEqual([]);
   });
 
   it('볼드·하이픈 ID를 정상 추출하고 플레이스홀더를 무시하며 §0↔§1 및 Hot↔Cold 중복을 검출한다', () => {
@@ -566,7 +650,12 @@ describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
       '1',
       'P-2a | 이동 절단',
     ].join('\n');
-    expect(extractColdBacklogIds(gfmColdSample)).toEqual(['P-1b', '1', 'P-2a']);
+    expect(parseColdBacklog(gfmColdSample)).toEqual({
+      tableCount: 1,
+      ids: ['P-1b', '1', 'P-2a'],
+    });
+    // 모든 항목을 아카이브해 데이터 행이 0개인 빈 보관 백로그 표도 표 인식은 성공한다.
+    expect(parseColdBacklog('# | 상태\n---|---\n')).toEqual({ tableCount: 1, ids: [] });
 
     const duplicates = findDuplicateBacklogIds(parsed.section0Ids, parsed.section1Ids, {
       'docs/development/backlog-implement.md': coldIds,
@@ -611,10 +700,10 @@ describe('백로그 2계층 실물 문서 불변식 가드', () => {
     const parsed = parseNextUp(read('docs/development/next-up.md'));
     const coldIdsByFile: Record<string, string[]> = {};
     for (const rel of COLD_BACKLOG_FILES) {
-      const ids = extractColdBacklogIds(read(rel));
-      // Cold 파서가 조용히 0건을 반환해 중복 검사가 무력화되는 회귀를 막는다.
-      expect(ids.length, rel).toBeGreaterThan(0);
-      coldIdsByFile[rel] = ids;
+      const cold = parseColdBacklog(read(rel));
+      // 빈 보관 표는 허용하되, 표 구조 자체를 못 읽어 중복 검사가 무력화되는 회귀는 차단한다.
+      expect(cold.tableCount, rel).toBeGreaterThan(0);
+      coldIdsByFile[rel] = cold.ids;
     }
 
     const duplicates = findDuplicateBacklogIds(
