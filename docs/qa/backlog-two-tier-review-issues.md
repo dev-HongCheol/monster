@@ -1,8 +1,8 @@
 # 백로그 2계층 구조 도입 (`P-1a`) 코드 리뷰 이슈
 
 - **브랜치:** `feat/backlog-two-tier`
-- **리뷰어:** `gpt` (`codex exec`, `gpt-6.2-astra`, `reasoning_effort=high`)
-- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..2753240459aa4dd9ae7685fc4d38c049ba728dca` (변경 파일 12개, `.meta` 변경 없음)
+- **리뷰어:** `gpt` (1~5차 `codex exec`, `gpt-6.2-astra`) → `gemini` (6차~ 수정 확인용 전환, 사용자 승인)
+- **검토 범위:** `8cfcb3638d1929bc47d43034022f4e0ec4d7174c..63adab21c2a3ad92891559569023934899c31db5` (변경 파일 12개, `.meta` 변경 없음)
 
 ---
 
@@ -130,3 +130,27 @@
 
 1. **[수정됨] `~~~~` 펜스 안의 같은 문자 짧은 펜스(`~~~`) 길이 검증 테스트 보강** — `tests/workflow/BacklogTwoTier.test.ts:587`
    - **조치:** `~~~~markdown` 내부의 짧은 펜스를 `~~~`로 교체해 펜스 길이 비교 로직을 직접 검증하도록 보강했다.
+
+---
+
+## 재리뷰 (6차, `63adab2`, Gemini 독립 서브에이전트)
+
+**종합 판정:** With fixes
+
+### Critical
+
+- 없음.
+
+### Important
+
+1. **[수정됨] `next-up.md` `§0`의 상태값 `대기`가 운영 정본(`backlog.md`) 상태 어휘 표에 미정의됨** — `docs/development/next-up.md:10` · `docs/development/backlog.md:35-43`
+   - **조치:** `docs/development/backlog.md` 상태 어휘 표 제목을 `(활성 대기열 · 보관 백로그 공통)`으로 갱신하고, `대기` 상태(`§0` 연속 후속이 선행 슬라이스 완료를 기다림)를 추가했다.
+
+### Minor (현행 유지)
+
+1. 표 본문 내부 4칸·탭 들여쓰기 행 조기 종료 (`tests/workflow/BacklogTwoTier.test.ts:117`) — 실물 백로그 표에 해당하지 않는 극단 케이스이며 테스트 파서 추가 복잡도를 피하기 위해 현행 유지.
+2. `expectSeparator` 불일치 줄의 즉시 헤더 재평가 생략 (`tests/workflow/BacklogTwoTier.test.ts:302`) — 실물 문서 표 앞에 빈 줄을 두는 관례상 무영향이라 현행 유지.
+
+### 정책 · 설계 의견 (기록 전용)
+
+- 테스트 내부 자체 GFM 파서 유지비: 향후 마크다운 가드가 더 늘어나면 공용 파서 헬퍼 또는 경량 마크다운 파서 라이브러리 도입을 후속 검토할 만하다.
