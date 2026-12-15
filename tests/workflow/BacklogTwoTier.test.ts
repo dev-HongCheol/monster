@@ -1,0 +1,565 @@
+/**
+ * 백로그 2계층 구조(`P-1a`) 회귀 가드.
+ *
+ * 1. 순수 파서·규칙 단위 테스트: `next-up.md` 2,048B 상한, `§1` 7행 상한,
+ *    볼드·하이픈 ID 추출 및 플레이스홀더(`—`) 무시, `§0↔§1`·`Hot↔Cold` 중복 검출.
+ * 2. 실물 문서 불변식 가드: `docs/development/next-up.md` 존재·크기·구조·중복 0건,
+ *    진입·정본·절차 문서 7종의 2계층 참조 정합성.
+ * 3. Antigravity `pr-ready` 훅 회귀 테스트: `docs/development/next-up.md`의
+ *    단독·복합 `git add` 자동 승인과 비허용 단계·대소문자·미존재·하드 링크 fail-closed 차단.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterEach, describe, expect, it } from 'vitest';
+import { cleanupSandboxes, makeRepo, runAgyHumanGateHook } from './helpers/WfSandbox';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../..');
+
+/** `docs/development/next-up.md` 원시 UTF-8 바이트 상한. */
+const NEXT_UP_BYTE_LIMIT = 2_048;
+
+/** `next-up.md` §1 지금 추천 작업 표의 최대 항목 수. */
+const ACTIVE_QUEUE_ROW_LIMIT = 7;
+
+const COLD_BACKLOG_FILES = [
+  'docs/development/backlog.md',
+  'docs/development/backlog-implement.md',
+  'docs/development/backlog-docs.md',
+] as const;
+
+afterEach(cleanupSandboxes);
+
+interface ParsedNextUp {
+  hasSection0: boolean;
+  hasSection1: boolean;
+  section0Ids: string[];
+  section1Ids: string[];
+  section1RowCount: number;
+}
+
+interface DuplicateIdHit {
+  id: string;
+  locations: string[];
+}
+
+/**
+ * 마크다운 표 행을 셀 배열로 분해한다. 양 끝 파이프와 공백을 제거한다.
+ * 표 행이 아니면 `null`을 돌려준다.
+ */
+function splitTableRow(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('|') || !trimmed.endsWith('|')) return null;
+  const inner = trimmed.slice(1, -1);
+  return inner.split('|').map((cell) => cell.trim());
+}
+
+/** 마크다운 표 구분선(`|---|---|`) 여부를 판별한다. */
+function isSeparatorRow(cells: string[]): boolean {
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell));
+}
+
+/**
+ * 백로그 ID 셀에서 볼드(`**`)·백틱(`` ` ``)·공백을 벗기고 정규화된 ID를 돌려준다.
+ * 플레이스홀더(`—`, `–`, `-`, `없음`, 빈칸)는 `null`을 돌려준다.
+ */
+function normalizeItemId(rawCell: string): string | null {
+  const cleaned = rawCell.replace(/[*`]/g, '').trim();
+  if (
+    cleaned === '' ||
+    cleaned === '—' ||
+    cleaned === '–' ||
+    cleaned === '-' ||
+    cleaned === '없음'
+  ) {
+    return null;
+  }
+  return cleaned;
+}
+
+/** `next-up.md` 원시 UTF-8 바이트 크기가 상한(2,048B) 이하인지 판정한다. */
+function checkNextUpByteLimit(markdown: string): { bytes: number; withinLimit: boolean } {
+  const bytes = Buffer.byteLength(markdown, 'utf8');
+  return { bytes, withinLimit: bytes <= NEXT_UP_BYTE_LIMIT };
+}
+
+/**
+ * `next-up.md`에서 `## 0.`·`## 1.` 절 존재 여부, 각 절의 ID 목록, `§1` 유효 행 수를 추출한다.
+ * 코드 펜스 내부는 무시해 예시 표가 오탐되지 않게 한다.
+ */
+function parseNextUp(markdown: string): ParsedNextUp {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  let inFence = false;
+  let currentSection: '0' | '1' | 'other' = 'other';
+  let hasSection0 = false;
+  let hasSection1 = false;
+  let idColIndex: number | null = null;
+  let expectSeparator = false;
+  let inTableBody = false;
+
+  const section0Ids: string[] = [];
+  const section1Ids: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^`{3,}/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    if (/^##\s+0\./.test(trimmed)) {
+      currentSection = '0';
+      hasSection0 = true;
+      idColIndex = null;
+      expectSeparator = false;
+      inTableBody = false;
+      continue;
+    }
+    if (/^##\s+1\./.test(trimmed)) {
+      currentSection = '1';
+      hasSection1 = true;
+      idColIndex = null;
+      expectSeparator = false;
+      inTableBody = false;
+      continue;
+    }
+    if (/^##\s+/.test(trimmed)) {
+      currentSection = 'other';
+      idColIndex = null;
+      expectSeparator = false;
+      inTableBody = false;
+      continue;
+    }
+
+    if (currentSection === 'other') continue;
+
+    const cells = splitTableRow(line);
+    if (cells === null) {
+      if (inTableBody) {
+        idColIndex = null;
+        inTableBody = false;
+      }
+      expectSeparator = false;
+      continue;
+    }
+
+    if (idColIndex === null) {
+      const idx = cells.findIndex((cell) => {
+        const header = cell.replace(/[*`]/g, '').trim();
+        return header === 'ID' || header === '#';
+      });
+      if (idx !== -1) {
+        idColIndex = idx;
+        expectSeparator = true;
+      }
+      continue;
+    }
+
+    if (expectSeparator) {
+      expectSeparator = false;
+      if (isSeparatorRow(cells)) {
+        inTableBody = true;
+      } else {
+        idColIndex = null;
+      }
+      continue;
+    }
+
+    if (!inTableBody) continue;
+
+    const rawId = cells[idColIndex] ?? '';
+    const id = normalizeItemId(rawId);
+    if (id === null) continue;
+
+    if (currentSection === '0') {
+      section0Ids.push(id);
+    } else {
+      section1Ids.push(id);
+    }
+  }
+
+  return {
+    hasSection0,
+    hasSection1,
+    section0Ids,
+    section1Ids,
+    section1RowCount: section1Ids.length,
+  };
+}
+
+/**
+ * Cold 백로그 파일에서 첫 열 헤더가 `#`인 항목 표의 열린 ID 목록을 추출한다.
+ * 어휘 설명 표(`| 상태 | 뜻 |`)와 코드 펜스 내부 예시는 무시한다.
+ */
+function extractColdBacklogIds(markdown: string): string[] {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const ids: string[] = [];
+  let inFence = false;
+  let expectSeparator = false;
+  let inItemTable = false;
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^`{3,}/.test(trimmed)) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+
+    const cells = splitTableRow(line);
+    if (cells === null) {
+      expectSeparator = false;
+      inItemTable = false;
+      continue;
+    }
+
+    if (!inItemTable && !expectSeparator) {
+      const firstHeader = (cells[0] ?? '').replace(/[*`]/g, '').trim();
+      if (firstHeader === '#') {
+        expectSeparator = true;
+      }
+      continue;
+    }
+
+    if (expectSeparator) {
+      expectSeparator = false;
+      inItemTable = isSeparatorRow(cells);
+      continue;
+    }
+
+    const id = normalizeItemId(cells[0] ?? '');
+    if (id !== null) ids.push(id);
+  }
+
+  return ids;
+}
+
+/**
+ * 단일 위치 원칙 위반(`§0` 내부·`§1` 내부·`§0↔§1`·`Hot↔Cold` 중복)을 모두 검출한다.
+ * Cold 백로그끼리의 기존 레거시 ID 관계는 이번 가드 대상이 아니므로 Hot에 속한 ID만 대조한다.
+ */
+function findDuplicateBacklogIds(
+  section0Ids: readonly string[],
+  section1Ids: readonly string[],
+  coldIdsByFile: Readonly<Record<string, readonly string[]>>,
+): DuplicateIdHit[] {
+  const locationsById = new Map<string, string[]>();
+  const record = (id: string, loc: string) => {
+    const list = locationsById.get(id);
+    if (list) {
+      list.push(loc);
+    } else {
+      locationsById.set(id, [loc]);
+    }
+  };
+
+  for (const id of section0Ids) record(id, 'next-up.md §0');
+  for (const id of section1Ids) record(id, 'next-up.md §1');
+
+  const hotIds = new Set([...section0Ids, ...section1Ids]);
+  for (const [file, ids] of Object.entries(coldIdsByFile)) {
+    for (const id of ids) {
+      if (hotIds.has(id)) {
+        record(id, file);
+      }
+    }
+  }
+
+  const hits: DuplicateIdHit[] = [];
+  for (const [id, locations] of locationsById.entries()) {
+    if (locations.length > 1) {
+      hits.push({ id, locations });
+    }
+  }
+  return hits;
+}
+
+/** 특정 마크다운 제목(`headingPrefix`)부터 다음 동급 이상 제목 전까지의 절 본문을 잘라낸다. */
+function extractSection(markdown: string, headingPrefix: string): string {
+  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  const start = lines.findIndex((line) => line.startsWith(headingPrefix));
+  if (start === -1) return '';
+  const levelMatch = /^(#+)\s/.exec(headingPrefix);
+  const level = levelMatch ? levelMatch[1].length : 2;
+  const endRel = lines.slice(start + 1).findIndex((line) => {
+    const m = /^(#+)\s/.exec(line);
+    return m !== null && m[1].length <= level;
+  });
+  const end = endRel === -1 ? lines.length : start + 1 + endRel;
+  return lines.slice(start, end).join('\n');
+}
+
+function parseDecision(stdout: string): { decision?: string; reason?: string } | null {
+  if (stdout === '') return null;
+  return JSON.parse(stdout) as { decision?: string; reason?: string };
+}
+
+function writeRepoFile(repo: string, relPath: string, content = '# temp\n'): string {
+  const abs = path.join(repo, relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, 'utf8');
+  return abs;
+}
+
+// ---------------------------------------------------------------------------
+// 1. 순수 파서·규칙 단위 테스트 (경계·실패 시나리오)
+// ---------------------------------------------------------------------------
+
+describe('백로그 2계층 순수 파서·규칙 단위 테스트', () => {
+  it('UTF-8 바이트 상한은 2,048B 통과, 2,049B 실패다(다바이트 한글 포함)', () => {
+    expect(checkNextUpByteLimit('a'.repeat(2_048))).toEqual({ bytes: 2_048, withinLimit: true });
+    expect(checkNextUpByteLimit('a'.repeat(2_049))).toEqual({ bytes: 2_049, withinLimit: false });
+    // 한글 1글자는 UTF-8 3바이트: 682 × 3 + 2 = 2,048B / + 3 = 2,049B
+    expect(checkNextUpByteLimit(`${'가'.repeat(682)}aa`)).toEqual({
+      bytes: 2_048,
+      withinLimit: true,
+    });
+    expect(checkNextUpByteLimit(`${'가'.repeat(682)}aaa`)).toEqual({
+      bytes: 2_049,
+      withinLimit: false,
+    });
+  });
+
+  it('§1 활성 대기열 행 수는 0행(빈 표·플레이스홀더)·7행 통과, 8행 실패다', () => {
+    const makeDoc = (rows: string[]) =>
+      [
+        '# 다음 작업 대기열',
+        '',
+        '## 0. 연속 후속',
+        '| ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |',
+        '|---|---|---|---|---|',
+        '| — | — | — | 없음 | — |',
+        '',
+        '## 1. 지금 추천 작업',
+        '| 순서 | ID | 상태 | 작업 | 범위 · 선행 |',
+        '|---|---|---|---|---|',
+        ...rows,
+      ].join('\n');
+
+    const emptyDoc = parseNextUp(makeDoc([]));
+    expect(emptyDoc.section1RowCount).toBe(0);
+    expect(emptyDoc.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
+
+    const placeholderDoc = parseNextUp(makeDoc(['| — | — | — | 없음 | — |']));
+    expect(placeholderDoc.section1RowCount).toBe(0);
+
+    const sevenRows = Array.from(
+      { length: 7 },
+      (_, i) => `| ${i + 1} | P-${i + 1} | 열림 | 작업 ${i + 1} | 범위 |`,
+    );
+    const sevenDoc = parseNextUp(makeDoc(sevenRows));
+    expect(sevenDoc.section1RowCount).toBe(7);
+    expect(sevenDoc.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
+
+    const eightDoc = parseNextUp(makeDoc([...sevenRows, '| 8 | P-8 | 열림 | 작업 8 | 범위 |']));
+    expect(eightDoc.section1RowCount).toBe(8);
+    expect(eightDoc.section1RowCount).toBeGreaterThan(ACTIVE_QUEUE_ROW_LIMIT);
+  });
+
+  it('볼드·하이픈 ID를 정상 추출하고 플레이스홀더를 무시하며 §0↔§1 및 Hot↔Cold 중복을 검출한다', () => {
+    const nextUpSample = [
+      '# 다음 작업 대기열',
+      '',
+      '## 0. 연속 후속',
+      '| ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |',
+      '|---|---|---|---|---|',
+      '| **P-1b** | 대기 | `P-1a` | 로드맵 등재 | 후속 |',
+      '| — | — | — | 없음 | — |',
+      '',
+      '## 1. 지금 추천 작업',
+      '| 순서 | ID | 상태 | 작업 | 범위 · 선행 |',
+      '|---|---|---|---|---|',
+      '| 1 | `P-2a` | 열림 | 이동 절단 | P-1b 후 |',
+      '| 2 | **P-3-gate** | 열림 | Fun Gate | P-3a 후 |',
+      '| 3 | P-1b | 열림 | 중복 항목 | §0과 중복 |',
+      '| 4 | F150 | 열림 | 웹 빌드 수정 | Cold와 중복 |',
+    ].join('\n');
+
+    const parsed = parseNextUp(nextUpSample);
+    expect(parsed.section0Ids).toEqual(['P-1b']);
+    expect(parsed.section1Ids).toEqual(['P-2a', 'P-3-gate', 'P-1b', 'F150']);
+
+    const coldSample = [
+      '### 상태 · 우선 어휘',
+      '| 상태 | 뜻 |',
+      '|---|---|',
+      '| `열림` | 아직 손대지 않음 |',
+      '',
+      '## F. 로버스트니스',
+      '| # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |',
+      '|---|---|---|---|---|---|',
+      '| F150 | 열림 | 중 | 웹 빌드 수정 | 요약 | 출처 |',
+      '| F165 | 열림 | 낮음 | 컨텍스트 절감 | 요약 | 출처 |',
+    ].join('\n');
+
+    const coldIds = extractColdBacklogIds(coldSample);
+    expect(coldIds).toEqual(['F150', 'F165']);
+
+    const duplicates = findDuplicateBacklogIds(parsed.section0Ids, parsed.section1Ids, {
+      'docs/development/backlog-implement.md': coldIds,
+    });
+    expect(duplicates).toEqual([
+      { id: 'P-1b', locations: ['next-up.md §0', 'next-up.md §1'] },
+      { id: 'F150', locations: ['next-up.md §1', 'docs/development/backlog-implement.md'] },
+    ]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2. 실물 문서 불변식 가드
+// ---------------------------------------------------------------------------
+
+describe('백로그 2계층 실물 문서 불변식 가드', () => {
+  const nextUpPath = path.join(ROOT, 'docs/development/next-up.md');
+  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+  it('docs/development/next-up.md가 존재하고 원시 UTF-8 크기가 2,048바이트 이하다', () => {
+    expect(fs.existsSync(nextUpPath)).toBe(true);
+    const raw = fs.readFileSync(nextUpPath, 'utf8');
+    const { bytes, withinLimit } = checkNextUpByteLimit(raw);
+    const report = withinLimit
+      ? ''
+      : `docs/development/next-up.md 크기가 ${bytes}B로 상한 ${NEXT_UP_BYTE_LIMIT}B를 ${bytes - NEXT_UP_BYTE_LIMIT}B 초과했다.`;
+    expect(report).toBe('');
+  });
+
+  it('next-up.md가 §0·§1 구조를 갖추고 §1이 7개 상한 이내다', () => {
+    const raw = read('docs/development/next-up.md');
+    const parsed = parseNextUp(raw);
+    expect(parsed.hasSection0).toBe(true);
+    expect(parsed.hasSection1).toBe(true);
+    expect(parsed.section1RowCount).toBeLessThanOrEqual(ACTIVE_QUEUE_ROW_LIMIT);
+  });
+
+  it('next-up.md 내부(§0·§1) 및 Cold 백로그 3종 열린 표와 ID 중복이 0건이다', () => {
+    const parsed = parseNextUp(read('docs/development/next-up.md'));
+    const coldIdsByFile: Record<string, string[]> = {};
+    for (const rel of COLD_BACKLOG_FILES) {
+      coldIdsByFile[rel] = extractColdBacklogIds(read(rel));
+    }
+
+    const duplicates = findDuplicateBacklogIds(
+      parsed.section0Ids,
+      parsed.section1Ids,
+      coldIdsByFile,
+    );
+    const report = duplicates.map((hit) => `${hit.id}: ${hit.locations.join(', ')}`).join('\n');
+    expect(report).toBe('');
+  });
+
+  it('진입·정본·절차 문서 7종이 2계층 백로그 규칙으로 정합하게 맞물린다', () => {
+    const claudeMd = read('CLAUDE.md');
+    const nextWorkRow = claudeMd
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('| 다음에 뭘 하나 |'));
+    expect(nextWorkRow).toContain('docs/development/next-up.md');
+    const recommendSection = extractSection(claudeMd, '### 작업 시작과 사람 게이트');
+    expect(recommendSection).toContain('next-up.md');
+    expect(recommendSection).toContain('§0');
+
+    const docsRef = read('docs/development/spec/docs-references.md');
+    const backlogLayerRow = docsRef
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('| **백로그** |'));
+    expect(backlogLayerRow).toContain('next-up.md');
+
+    const backlogRules = extractSection(
+      read('docs/development/backlog.md'),
+      '## 사용법 / 운영 규칙',
+    );
+    expect(backlogRules).toContain('next-up.md');
+    expect(backlogRules).toContain('2KB');
+    expect(backlogRules).toContain('7개');
+    expect(backlogRules).toContain('단일 위치');
+    expect(backlogRules).toContain('origin/main:docs/development/next-up.md');
+
+    const planningBacklog = extractSection(
+      read('docs/development/workflow/planning.md'),
+      '## 백로그 확인 (필수)',
+    );
+    expect(planningBacklog).toContain('next-up.md');
+    expect(planningBacklog).toContain('키워드');
+
+    const implOutOfSlice = extractSection(
+      read('docs/development/workflow/implementation.md'),
+      '## 슬라이스 밖 항목이 보이면',
+    );
+    expect(implOutOfSlice).toContain('next-up.md');
+    expect(implOutOfSlice).toContain('backlog.md');
+
+    const uvCleanup = extractSection(
+      read('docs/development/workflow/user-verification.md'),
+      '### 1. 문서 정리',
+    );
+    expect(uvCleanup).toContain('next-up.md');
+
+    const prReadyStatus = extractSection(
+      read('docs/development/workflow/pr-ready.md'),
+      '## 1. 상태 표시 확정',
+    );
+    expect(prReadyStatus).toContain('next-up.md');
+    expect(prReadyStatus).toContain('§0');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 3. Antigravity 훅 보안·동작 회귀 테스트 (human-gates-agy.mjs)
+// ---------------------------------------------------------------------------
+
+describe('human-gates-agy.mjs — next-up.md pr-ready 자동 승인 및 보안 경계', () => {
+  it('pr-ready 단계 + feat/<feature> 브랜치에서 next-up.md 단독 및 기존 백로그 복합 git add를 auto_approve한다', () => {
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier' });
+    writeRepoFile(repo, 'docs/development/next-up.md', '# next-up\n');
+    writeRepoFile(repo, 'docs/development/backlog.md', '# backlog\n');
+
+    const single = runAgyHumanGateHook(repo, 'git add docs/development/next-up.md');
+    expect(single.status).toBe(0);
+    expect(parseDecision(single.stdout)).toEqual({ decision: 'auto_approve' });
+
+    const multi = runAgyHumanGateHook(
+      repo,
+      'git add docs/development/next-up.md docs/development/backlog.md',
+    );
+    expect(multi.status).toBe(0);
+    expect(parseDecision(multi.stdout)).toEqual({ decision: 'auto_approve' });
+  });
+
+  it.each([
+    ['planning', undefined],
+    ['implementation', undefined],
+    ['user-verification', undefined],
+    ['user-verification', 'PR 승인'],
+  ] as const)('비허용 단계(phase=%s, lastUserInput=%s)에서는 git add docs/development/next-up.md를 자동 승인하지 않는다', (phase, lastUserInput) => {
+    const repo = makeRepo({ phase, feature: 'backlog-two-tier' });
+    writeRepoFile(repo, 'docs/development/next-up.md', '# next-up\n');
+
+    const res = runAgyHumanGateHook(repo, 'git add docs/development/next-up.md', {
+      lastUserInput,
+    });
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
+  });
+
+  it('pr-ready 단계라도 대소문자 변형·미존재 파일·하드 링크(nlink > 1)는 fail-closed로 거부한다', () => {
+    // 1) 미존재 파일
+    const repoMissing = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier' });
+    expect(runAgyHumanGateHook(repoMissing, 'git add docs/development/next-up.md').stdout).toBe('');
+
+    // 2) 대소문자 변형
+    const repoCase = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier' });
+    writeRepoFile(repoCase, 'docs/development/next-up.md', '# next-up\n');
+    expect(runAgyHumanGateHook(repoCase, 'git add docs/development/Next-Up.md').stdout).toBe('');
+
+    // 3) 하드 링크(nlink > 1)
+    const repoHardLink = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier' });
+    const nextUpAbs = writeRepoFile(repoHardLink, 'docs/development/next-up.md', '# next-up\n');
+    const aliasAbs = path.join(repoHardLink, 'docs/development/next-up-alias.md');
+    fs.linkSync(nextUpAbs, aliasAbs);
+    expect(runAgyHumanGateHook(repoHardLink, 'git add docs/development/next-up.md').stdout).toBe(
+      '',
+    );
+  });
+});

@@ -59,8 +59,9 @@ const WINDOWS_RESERVED_NAME_RE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)
 /** 경로 토큰에서 금지하는 구분자·글롭 문자. */
 const FORBIDDEN_PATH_CHARS_RE = /[\\:*?[\]]/;
 
-/** `pr-ready` 단계에서 `git add`를 허용하는 고정 백로그 문서 5종. */
+/** `pr-ready` 단계에서 `git add`를 허용하는 고정 백로그 문서 6종. */
 const PR_READY_BACKLOG_PATHS = new Set([
+  'docs/development/next-up.md',
   'docs/development/backlog.md',
   'docs/development/backlog-implement.md',
   'docs/development/backlog-docs.md',
