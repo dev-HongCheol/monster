@@ -33,7 +33,7 @@ v0.1 뱀서라이크 코드베이스는 `backup/v0.1-monster` 브랜치와 `v0.1
 
 - **전투 무대:** 한국 1구역(`1-1`~`1-10` 일반 요괴 10종 + 1구역 보스 1종).
 - **마법 서재 UI:** 데이터(`spells.json`) 기반 동적 스크롤 그리드로 구성한다. MVP에서는 **4속성 × 1~4서클 16칸(`4×4`)**과 하단 `5~9서클 확장 예정` 예고 배너 1줄만 표시하며, 4단계에서 5~9서클 데이터를 추가하면 UI 코드 수정 없이 자동으로 `4×9`로 확장된다.
-- **UI 디자인 계승:** 기존 UI 1~2층 결정(`UiSans` 폰트, 딥네이비+샴페인골드 팔레트, 1280×720 `fitHeight`)을 로비 3탭·HUD·정산 화면에 그대로 계승한다.
+- **UI 디자인 계승:** 기존 UI 1~2층 결정(폰트·팔레트·해상도 규격은 [`design-roadmap.md`](design-roadmap.md) 소유)을 로비 3탭·HUD·정산 화면에 그대로 계승한다.
 
 ### 2.3 한국 귀신 12종 배치와 1구역 보스 드랍 시드 (`D17`)
 
@@ -155,9 +155,9 @@ export interface SaveDataV1 {
 | 계층 | 유지 (Retain) | 슬림 유지 / 교체 (Slim / Replace) | 영구 절단 (Retire) |
 |---|---|---|---|
 | **`logic/` (37개)** | **23개:** `DebugEnhancementSeed`, `EnemyAttackLogic`, `EnemyVisualLogic`, `ExplosionLogic`, `FireGeometry`, `FireSchedulerLogic`, `FrameStatsLogic`, `HitboxLogic`, `I18nLogic`, `LoadoutLogic`, `MeasureScheduleLogic`, `MovementLogic`, `ObjectPoolLogic`, `OrbitLogic`, `PauseMenuLogic`, `PlayerLayerLogic`(`P-2a` `F150` 수정 + `Facing` 타입 수용), `SpatialGrid`, `SpellIconRowLogic`, `SpellPatternLogic`, `SpellVisual`, `StatusEffectLogic`, `UiFontProbeLogic`, `VfxRecipeLogic` | **6개:** `SpawnGeometry`(`P-2a` 아레나 클리핑 제거 + `Vec2`를 `MovementLogic`에서 참조), `PlayerDamageLogic`(`P-3a` 방어력 추가), `EnhancementLogic`(`P-3a` `GrowthStatLogic` 교체), `HudFormatLogic`(SP·보스 타이머 갱신), `ResultStatsLogic`(SP·유물·마법책·보스 정산 갱신), `SpawnDirectorLogic`(`P-3c` `CalendarSpawnLogic` 교체) | **8개:** **`P-2a` 6개**(`ArenaLogic`, `FacingLogic`, `FootprintLogic`, `MoveInputLogic`, `ObstacleLogic`, `RegionLogic`) / **`P-2b` 2개**(`DeckLogic`, `ExperienceLogic`) |
-| **`systems/` (9개)** | **4개:** `DataManager`, `I18n`, `LabRuntime`, `GameManager`(보스·방어력·정산 확장) | **4개:** `DeckManager`(`P-2b` 슬림 → `GrowthStatProvider`), `ExperienceManager`(`P-2b` 슬림 → `SpDropManager`), `EnemySpawner`(`P-3c` 캘린더 스포너 연결), `WaveManager`(`P-3c` 트랙 진행 교체) | **1개:** **`P-2a`** `MapManager` |
+| **`systems/` (9개)** | **4개:** `DataManager`(`P-2a` `maps/seoul`·`P-2b` `cards`/`experience` 로드 제거 + 신규 JSON 추가), `I18n`, `LabRuntime`, `GameManager`(보스·방어력·정산 확장) | **4개:** `DeckManager`(`P-2b` 슬림 → `GrowthStatProvider`), `ExperienceManager`(`P-2b` 슬림 → `SpDropManager`), `EnemySpawner`(`P-2a` `ArenaLogic`·`MapManager` 참조 제거 + `P-3c` 캘린더 스포너 연결), `WaveManager`(`P-3c` 트랙 진행 교체) | **1개:** **`P-2a`** `MapManager` |
 | **`data/` (1개)** | **1개:** `GameTypes.ts`(`SaveDataV1`·유물·마법책·보스 타입 확장) | — | — |
-| **`components/` (19개)** | **14개:** `EnemyController`(보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` import 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`P-3a` 스냅샷 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지), `PlayerController`(`P-2a` 이동 제거, 중앙 고정 앵커), `XPItemController`(`P-2c` SP 자석 비행·병합 전환) | **2개:** **`P-2a`** `CircleObstacle`, `RegionRenderer` |
+| **`components/` (19개)** | **14개:** `EnemyController`(`P-2a` `ObstacleLogic`·`MapManager` 참조 제거 + 보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` 가져오기 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`P-3a` 스냅샷 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지), `PlayerController`(`P-2a` 이동 제거, 중앙 고정 앵커), `XPItemController`(`P-2c` SP 자석 비행·병합 전환) | **2개:** **`P-2a`** `CircleObstacle`, `RegionRenderer` |
 | **`ui/` (8개)** | **3개:** `DeathSequence`, `LocalizedLabel`, `Theme` | **4개:** `HudController`(SP·보스 타이머·도감 읽기 전용), `MainMenuController`(`P-3b` 로비 3탭), `PauseController`(도감 옵션 읽기 전용), `ResultController`(`P-3d` 정산) | **1개:** **`P-2b`** `CardSelectPanel` |
 | **JSON (10개)** | **5개:** `debug-enhancements.json`, `font-probe.json`, `player.json`, `vfx-lab.json`, `enemies.json`(12종 10+1+예비 1 배치·수치 튜닝) | **2개:** `spells.json`(1~4서클 16종 + `requiredSpellBookId`), `spawn-table.json`(`P-3c` 트랙·보스 테이블 교체) | **3개:** **`P-2a`** `maps/seoul.json` / **`P-2b`** `cards.json`, `experience.json` |
 | **Scene (3개)** | — | **3개:** `main.scene`(노드 정리 절차 §4.2), `menu.scene`(`P-3b` 로비 3탭), `result.scene`(`P-3d` 정산) | — |
@@ -167,8 +167,8 @@ export interface SaveDataV1 {
 **절단 연동 경계 메모:**
 
 - `MovementLogic.ts`는 적 이동 알고리즘(지그재그·돌진·유격)과 공용 `Vec2` 타입을 제공하므로 유지하고, 플레이어 이동 충돌 전용인 `FootprintLogic.ts`를 `P-2a`에서 절단한다.
-- `P-2a`에서 `ArenaLogic.ts`·`FacingLogic.ts`를 절단할 때, `SpawnGeometry.ts`는 아레나 클리핑을 제거하고 `Vec2`를 `MovementLogic.ts`에서 가져오도록 갱신하며, `Facing` 타입은 `PlayerLayerLogic.ts`로 이전해 `PlayerLayerLogic.ts`·`PlayerLayerSync.ts`·`Blender3dGate.test.ts`의 import를 함께 갱신한다.
-- `P-2b`에서 `cards.json`을 제거할 때 `I18nKeyGuard.test.ts`의 `cards.json` 검사를 함께 정리하고, `P-3a`에서 `EnhancementLogic.ts`를 `GrowthStatLogic.ts`로 교체할 때 연동되는 `DebugEnhancementSeed.ts`·`VfxRecipeLogic.ts`와 7개 테스트를 함께 전환한다.
+- `P-2a`에서 `ArenaLogic.ts`·`FacingLogic.ts`·`ObstacleLogic.ts`·`MapManager.ts`를 절단할 때, `SpawnGeometry.ts`는 아레나 클리핑을 제거하고 `Vec2`를 `MovementLogic.ts`에서 가져오도록 갱신하며, `Facing` 타입은 `PlayerLayerLogic.ts`로 이전해 `PlayerLayerLogic.ts`·`PlayerLayerSync.ts`·`Blender3dGate.test.ts`의 가져오기(`import`) 경로를 함께 갱신한다. 같은 슬라이스에서 `EnemyController.ts`(`ObstacleLogic`·`MapManager`), `EnemySpawner.ts`(`ArenaLogic`·`MapManager`), `DataManager.ts`(`maps/seoul`)의 절단 참조도 함께 제거한다.
+- `P-2b`에서 `cards.json`·`experience.json`을 제거할 때 `DataManager.ts`의 해당 로드 경로와 `I18nKeyGuard.test.ts`의 `cards.json` 검사를 함께 정리하고, `P-3a`에서 `EnhancementLogic.ts`를 `GrowthStatLogic.ts`로 교체할 때 연동되는 `DebugEnhancementSeed.ts`·`VfxRecipeLogic.ts`와 7개 테스트를 함께 전환한다.
 
 ### 4.2 `main.scene` Missing Script 0건 방지 절차 (`D3`·`D22`)
 
@@ -193,12 +193,12 @@ export interface SaveDataV1 {
 
 ## 5. 단계별 실행 로드맵 (`P-1` ~ `P-3`)
 
-단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 `P-1a`~`P-3-gate`는 직렬로 진행하고, Fun Gate 통과 뒤 `P-3b`·`P-3c`·`P-3d`는 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `P-3a`에서 고정).
+단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 `P-1a`~`P-3-gate`는 직렬로 진행하고, Fun Gate 통과 뒤 `P-3b`·`P-3c`·`P-3d`는 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `P-3a`에서 고정). 각 슬라이스의 현재 진행 상태(대기·진행중·완료)는 [`next-up.md`](../development/next-up.md)와 완료 아카이브가 소유한다.
 
 | 단계 | 슬라이스 | 핵심 범위 | 선행 |
 |---|---|---|---|
-| **P-1 (토대)** | `P-1a` (완료) | 백로그 2계층(`next-up.md` + `§0` 연속 후속 슬롯) 및 가드 테스트 도입 | — |
-| | `P-1b` (현재) | `pivot-roadmap.md` 신설, 구 기획 정본 3종 전환 배너, 구 백로그 30건 삭제 및 `F166~F171` 등록 | `P-1a` |
+| **P-1 (토대)** | `P-1a` | 백로그 2계층(`next-up.md` + `§0` 연속 후속 슬롯) 및 가드 테스트 도입 | — |
+| | `P-1b` | `pivot-roadmap.md` 신설, 구 기획 정본 3종 전환 배너, 구 백로그 30건 삭제 및 `F166~F171` 등록 | `P-1a` |
 | **P-2 (절단·SP 기초)** | `P-2a` | 이동·아레나·장애물·한강 영구 절단, `CameraController` 슬림 유지, `SpawnGeometry`·`Facing` 이전, `F150` 수정, `main.scene` 4노드 분리 | `P-1b` |
 | | `P-2b` | 인게임 카드·레벨업 순수 절단, `DeckManager`·`ExperienceManager` 슬림 유지, `I18nKeyGuard` 갱신, `CardSelectPanel` 분리 | `P-2a` |
 | | `P-2c` | `SpCrystalLogic`(자석 비행·80 상한 병합), `XPItemController`/`ExperienceManager` SP 전환, `runDurationSec` 런 타이머 기초 연결 | `P-2b` |
@@ -224,7 +224,7 @@ export interface SaveDataV1 {
 1. 광역 프리셋과 단일·제어 프리셋 사이에 잡몹 처리 효율과 보스 30초 컷 효율의 격차가 실제로 나타난다.
 2. 테스트 런 안에서 `1-10` 구간 도달과 `이무기` 보스 30초 내 격파가 성립한다.
 3. `여의주` 장착과 4서클 `용염 폭발` 마법책 해금 뒤 같은 구간 요괴의 처치 속도 가속이 체감된다.
-4. 첫 보스 격파 후 남은 타이머로 두 번째 보스를 돌파하기 위해 암기 조합을 자발적으로 바꾸려는 유인이 생긴다.
+4. 첫 보스 격파 후 남은 타이머로 두 번째 보스를 돌파하기 위해 메모라이즈 조합을 자발적으로 바꾸려는 유인이 생긴다.
 
 **2단 실패 분기 (사용자 판정, 인위적 반복 상한 없음):**
 
@@ -254,6 +254,6 @@ export interface SaveDataV1 {
 - **Approach A — 최소 실증 우선** (2026-12-15) — 백로그 컨텍스트 과소비와 분할 슬라이스 단절을 해소하지 못한 채 버림 코드가 먼저 생김
 - **Approach B — Fun Gate 생략 정석 직행** (2026-12-15) — 정식 로비 3탭 UI 완성 전까지 보스·메모라이즈 핵심 재미 검증이 지연되어 재작업 위험이 큼
 - **`wf backlog` 통합 CLI 신규 구축** (2026-12-15) — 마크다운 2계층(`next-up.md` + `§0`)으로 충분해 스코프 팽창을 피하고 ID 조회·중복 검사만 `F166`으로 분리
-- **보스전 중 일반 요괴 SP 드랍 유지 및 타임아웃 시 보스 퇴각** (2026-12-15) — 일반 타이머 정지 구간에서 잡몹 무한 파밍 익스플로잇이 열리고 30초 DPS 체크 관문이 흐려짐
+- **보스전 중 일반 요괴 SP 드랍 유지 및 타임아웃 시 보스 퇴각** (2026-12-15) — 일반 타이머 정지 구간에서 잡몹 무한 파밍 편법이 열리고 30초 DPS 체크 관문이 흐려짐
 - **보스 유물 런 중 즉시 발동 및 슬롯 장착 종속 마법 해금** (2026-12-15) — 런 시작 시 스탯 스냅샷 1회 계산 불변식이 깨지고 유물 교체·판매 시 해금 마법이 다시 잠기는 복잡도가 생김
 - **`CameraController` 완전 삭제** (2026-12-15) — `EnemySpawner`·`VfxLab`의 화면 크기 참조가 끊겨 스폰 중단과 `main.scene` Missing Script 위험이 생기고 향후 카메라 쉐이크 자리도 사라짐
