@@ -6,7 +6,7 @@
 
 ## 백로그 확인 (필수)
 
-`docs/development/backlog.md`(게임)·`backlog-implement.md`(코드)·`backlog-docs.md`(문서)를 모두 열어 관련 항목을 고르고, 닫는 항목을 계획 문서에 ID와 함께 적는다. 아카이브 두 파일은 열지 않는다.
+[`next-up.md`](../next-up.md)(활성 대기열)를 필수로 열어 `§0` 연속 후속과 `§1` 추천 작업을 먼저 확인하고, 보관 백로그 3종(`backlog.md`·`backlog-implement.md`·`backlog-docs.md`)은 전체를 읽지 않고 영향 모듈·키워드로만 검색해 관련 항목을 고른다. 닫는 항목은 계획 문서에 ID와 함께 적으며, 아카이브 두 파일은 열지 않는다.
 
 ## 요구사항 검토와 작은 PR 분할
 

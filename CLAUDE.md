@@ -61,7 +61,7 @@ docs/
 | 지금 단계에서 뭘 하나 | `docs/development/workflow/<phase>.md` — **절차의 정본.** `pnpm wf` 전이가 배달하고 `pnpm wf steps`로 다시 본다 |
 | 게임을 어떻게 만드나 | `docs/planning/` — 게임 디자인·컨셉·로드맵 |
 | 무엇을 왜 그리나, 몇 px로 뽑나 | `docs/design/spec/README.md`가 목록 — 아트 정본 둘이 방향·규격을 맡는다 |
-| 다음에 뭘 하나 | `docs/development/backlog.md`(게임) + `backlog-implement.md`(코드) + `backlog-docs.md`(문서) |
+| 다음에 뭘 하나 | `docs/development/next-up.md`(활성 대기열, 우선 조회) · `backlog.md`/`backlog-implement.md`/`backlog-docs.md`(보관 백로그, 키워드 검색) |
 | 그 결정이 어느 슬라이스에서 났나 | `backlog-archive.md`·`backlog-implement-archive.md` — 세션 문서로 가는 실질 인덱스 |
 | 이 에러를 어떻게 고치나 | `docs/development/troubleshooting/` |
 | 그때 왜 그렇게 정했나 | `docs/development/sessions/` — **시점 기록이지 현재 명세가 아니다** |
@@ -84,7 +84,7 @@ docs/
 ### 작업 시작과 사람 게이트
 
 - **작업 시작 전 상담 → 대상 확정:** 새 작업을 묻거나 요청받으면 바로 `wf start`를 실행하지 않고, 사용자와 **최종 실행 대상 1개(슬러그·범위)**를 확정한 뒤 `기획시작` 입력을 받아 실행한다(대상이 모호하면 임의로 시작하지 않고 먼저 확인한다).
-  - **다음 작업 추천 요청**(예: 「다음 작업 체크/추천해줘」, 「다음 슬라이스 추천해줘」): 백로그 3종(`backlog.md`·`backlog-implement.md`·`backlog-docs.md`)과 관련 로드맵을 확인해 진행 가능 여부·선행 작업·단일/분할 여부·추천 순위를 제시한다.
+  - **다음 작업 추천 요청**(예: 「다음 작업 체크/추천해줘」, 「다음 슬라이스 추천해줘」): `docs/development/next-up.md`(`§0` 연속 후속 최우선 → `§1` 활성 대기열)와 관련 로드맵을 1차 조회해 진행 가능 여부·선행 작업·단일/분할 여부·추천 순위를 제시한다(보관 백로그 3종은 필요 시 키워드 검색).
   - **특정 항목 착수 요청**(예: 「`<ID>` 진행해줘」, 새 기능·문서 요청): 해당 항목의 선행 작업·영향 범위·단일/분할 여부를 분석해 실행안을 제안한다.
 - **사람 게이트 (사용자 트리거 → AI 실행):** 아래 네 전이는 사용자가 자연어 키워드를 입력하면 AI가 해당 명령을 대신 실행한다. 나머지 명령은 배달된 단계 절차에 따라 AI가 실행한다.
 
