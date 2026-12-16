@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-15
 - **브랜치:** `feat/backlog-two-tier`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **리뷰어:** `gpt` (확정 — `pnpm wf set-reviewer gpt` 기록 완료, 실패 시 `gemini` 자동 폴백)
 - **정본:** [`spec/docs-references.md`](../spec/docs-references.md) · [`workflow/planning.md`](../workflow/planning.md) · [`workflow/implementation.md`](../workflow/implementation.md) · [`workflow/user-verification.md`](../workflow/user-verification.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) — 백로그 층에 활성 대기열 `next-up.md`를 추가하고, 단계별 조회·분류·연속 후속 갱신 절차를 2계층 규칙으로 전환한다
 
