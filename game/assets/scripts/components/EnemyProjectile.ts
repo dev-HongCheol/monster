@@ -121,7 +121,14 @@ export class EnemyProjectile extends Component {
   private _checkOutOfBounds(): void {
     const pos = this.node.position;
     if (
-      CameraController.isOutOfBounds(pos.x, pos.y, OUT_OF_BOUNDS_MARGIN, DEFAULT_OUT_OF_BOUNDS_HALF)
+      CameraController.isOutOfBounds(
+        pos.x,
+        pos.y,
+        this._direction.x,
+        this._direction.y,
+        OUT_OF_BOUNDS_MARGIN,
+        DEFAULT_OUT_OF_BOUNDS_HALF,
+      )
     ) {
       this._despawn();
     }

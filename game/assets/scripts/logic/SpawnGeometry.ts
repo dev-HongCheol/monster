@@ -175,9 +175,13 @@ export function offViewSpawnPoint(field: SpawnField, roll: number): Vec2 {
  *
  * 발사 시점 캐시 대신 매 프레임 최신 카메라 뷰 크기를 받아 판정하므로, 비행 중 창을 넓히거나
  * `VfxLab` 비교판에서 `orthoHeight`가 커져도 화면 안 발사체가 옛 한계에 갇혀 조기 소멸하지 않는다.
+ * 또한 좁은 세로 창 등에서 경계 바깥에서 발사되어 뷰 안쪽을 향해 들어오는 진입 탄은 유지하고,
+ * 경계 바깥으로 멀어지거나 경계에 평행·정지한 탄만 회수한다.
  *
  * @param x 대상 x 좌표(px)
  * @param y 대상 y 좌표(px)
+ * @param dirX 이동 방향 x 성분 (양수면 +x 진행, 0이면 경계 밖 즉시 회수)
+ * @param dirY 이동 방향 y 성분 (양수면 +y 진행, 0이면 경계 밖 즉시 회수)
  * @param viewHalfW 카메라 뷰 가로 절반(px, 0 이하·비유한이면 폴백)
  * @param viewHalfH 카메라 뷰 세로 절반(px, 0 이하·비유한이면 폴백)
  * @param fallbackW 카메라 부재 시 폴백 화면 전체 너비(px)
@@ -188,6 +192,8 @@ export function offViewSpawnPoint(field: SpawnField, roll: number): Vec2 {
 export function isOutsideViewBounds(
   x: number,
   y: number,
+  dirX: number,
+  dirY: number,
   viewHalfW: number,
   viewHalfH: number,
   fallbackW: number,
@@ -195,6 +201,7 @@ export function isOutsideViewBounds(
   margin: number,
   defaultHalf: number,
 ): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return true;
   let limitW = defaultHalf;
   let limitH = defaultHalf;
   if (Number.isFinite(viewHalfW) && Number.isFinite(viewHalfH) && viewHalfW > 0 && viewHalfH > 0) {
@@ -209,5 +216,9 @@ export function isOutsideViewBounds(
     limitW = fallbackW / 2 + margin;
     limitH = fallbackH / 2 + margin;
   }
-  return Math.abs(x) > limitW || Math.abs(y) > limitH;
+  const dx = Number.isFinite(dirX) ? dirX : 0;
+  const dy = Number.isFinite(dirY) ? dirY : 0;
+  const outX = (x > limitW && dx >= 0) || (x < -limitW && dx <= 0);
+  const outY = (y > limitH && dy >= 0) || (y < -limitH && dy <= 0);
+  return outX || outY;
 }

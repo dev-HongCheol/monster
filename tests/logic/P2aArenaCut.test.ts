@@ -287,22 +287,40 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
   it('isOutsideViewBounds — 비행 중 창이 360→640으로 넓어져도 새 화면 안 발사체(x=561)를 회수하지 않는다', () => {
     const margin = 200;
     const fallback = 800;
-    // 좁은 창(360)에서는 360+200=560을 넘어 화면 밖
-    expect(isOutsideViewBounds(561, 0, 360, 360, 0, 0, margin, fallback)).toBe(true);
+    // 좁은 창(360)에서 바깥(+x)으로 나가는 탄은 360+200=560을 넘어 화면 밖
+    expect(isOutsideViewBounds(561, 0, 1, 0, 360, 360, 0, 0, margin, fallback)).toBe(true);
     // 비행 중 창이 넓어져 640이 되면 640+200=840 안쪽이므로 회수하지 않는다
-    expect(isOutsideViewBounds(561, 0, 640, 360, 0, 0, margin, fallback)).toBe(false);
-    expect(isOutsideViewBounds(841, 0, 640, 360, 0, 0, margin, fallback)).toBe(true);
+    expect(isOutsideViewBounds(561, 0, 1, 0, 640, 360, 0, 0, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(841, 0, 1, 0, 640, 360, 0, 0, margin, fallback)).toBe(true);
     // 카메라 뷰가 0이면 visibleSize 폴백을 사용하고, 둘 다 비정상이면 defaultHalf를 사용한다
-    expect(isOutsideViewBounds(839, 0, 0, 0, 1280, 720, margin, fallback)).toBe(false);
-    expect(isOutsideViewBounds(841, 0, 0, 0, 1280, 720, margin, fallback)).toBe(true);
-    expect(isOutsideViewBounds(800, 0, 0, 0, 0, 0, margin, fallback)).toBe(false);
-    expect(isOutsideViewBounds(801, 0, 0, 0, Number.NaN, Number.NaN, margin, fallback)).toBe(true);
+    expect(isOutsideViewBounds(839, 0, 1, 0, 0, 0, 1280, 720, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(841, 0, 1, 0, 0, 0, 1280, 720, margin, fallback)).toBe(true);
+    expect(isOutsideViewBounds(800, 0, 1, 0, 0, 0, 0, 0, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(801, 0, 1, 0, 0, 0, Number.NaN, Number.NaN, margin, fallback)).toBe(
+      true,
+    );
   });
 
-  it('Projectile과 EnemyProjectile은 init 시점 경계 캐시 없이 매 프레임 CameraController.isOutOfBounds를 호출한다', () => {
+  it('isOutsideViewBounds — 세로 창(viewHalfW=162)에서 경계 밖 진입 적 탄은 유지하고 바깥 이탈 탄은 회수한다', () => {
+    const margin = 200;
+    const fallback = 800;
+    // 360×800 세로 창(viewHalfW=162, limitW=362)에서 이무기(x=378)가 중앙으로 쏜 진입 탄
+    expect(isOutsideViewBounds(372.67, 0, -1, 0, 162, 360, 0, 0, margin, fallback)).toBe(false);
+    // 중앙을 지나 반대편 한계(-362)를 넘으면 즉시 회수된다
+    expect(isOutsideViewBounds(-363, 0, -1, 0, 162, 360, 0, 0, margin, fallback)).toBe(true);
+    // 같은 위치라도 바깥(+x)으로 멀어지거나 정지(0,0)한 탄은 즉시 회수된다
+    expect(isOutsideViewBounds(372.67, 0, 1, 0, 162, 360, 0, 0, margin, fallback)).toBe(true);
+    expect(isOutsideViewBounds(372.67, 0, 0, 0, 162, 360, 0, 0, margin, fallback)).toBe(true);
+    // Y축 진입 탄 유지 및 바깥 이탈 탄 회수, 비유한 좌표 즉시 회수
+    expect(isOutsideViewBounds(0, -570, 0, 1, 162, 360, 0, 0, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(0, -570, 0, -1, 162, 360, 0, 0, margin, fallback)).toBe(true);
+    expect(isOutsideViewBounds(Number.NaN, 0, -1, 0, 162, 360, 0, 0, margin, fallback)).toBe(true);
+  });
+
+  it('Projectile과 EnemyProjectile은 update()에서 매 프레임 CameraController.isOutOfBounds 경로를 호출하고 경계 캐시가 없다', () => {
     // code-conventions.md 테스트 전략상 cc 모듈 모의 객체(mock)를 두지 않으므로,
-    // 두 발사체 컴포넌트가 경계 캐시로 되돌아가지 않고 매 프레임 CameraController.isOutOfBounds를
-    // 위임 호출함을 AST로 고정한다.
+    // 두 발사체 컴포넌트가 경계 캐시로 되돌아가지 않고 update() → _checkOutOfBounds() →
+    // CameraController.isOutOfBounds() 호출 사슬을 유지함을 AST로 고정한다.
     const targets = [
       path.join(SCRIPTS_ROOT, 'components', 'Projectile.ts'),
       path.join(SCRIPTS_ROOT, 'components', 'EnemyProjectile.ts'),
@@ -312,7 +330,8 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
       const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
 
       const cachedBoundFields: string[] = [];
-      let callsCameraIsOutOfBounds = false;
+      let updateCallsCheckOutOfBounds = false;
+      let checkCallsCameraIsOutOfBounds = false;
 
       function walk(node: ts.Node): void {
         if (ts.isPropertyDeclaration(node) && ts.isIdentifier(node.name)) {
@@ -320,24 +339,36 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
             cachedBoundFields.push(node.name.text);
           }
         }
-        if (
-          ts.isMethodDeclaration(node) &&
-          ts.isIdentifier(node.name) &&
-          node.name.text === '_checkOutOfBounds'
-        ) {
-          function walkBody(inner: ts.Node): void {
-            if (
-              ts.isCallExpression(inner) &&
-              ts.isPropertyAccessExpression(inner.expression) &&
-              ts.isIdentifier(inner.expression.expression) &&
-              inner.expression.expression.text === 'CameraController' &&
-              inner.expression.name.text === 'isOutOfBounds'
-            ) {
-              callsCameraIsOutOfBounds = true;
-            }
-            ts.forEachChild(inner, walkBody);
+        if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name)) {
+          if (node.name.text === 'update' && node.body) {
+            const walkUpdate = (inner: ts.Node): void => {
+              if (
+                ts.isCallExpression(inner) &&
+                ts.isPropertyAccessExpression(inner.expression) &&
+                inner.expression.expression.kind === ts.SyntaxKind.ThisKeyword &&
+                inner.expression.name.text === '_checkOutOfBounds'
+              ) {
+                updateCallsCheckOutOfBounds = true;
+              }
+              ts.forEachChild(inner, walkUpdate);
+            };
+            walkUpdate(node.body);
           }
-          if (node.body) walkBody(node.body);
+          if (node.name.text === '_checkOutOfBounds' && node.body) {
+            const walkCheck = (inner: ts.Node): void => {
+              if (
+                ts.isCallExpression(inner) &&
+                ts.isPropertyAccessExpression(inner.expression) &&
+                ts.isIdentifier(inner.expression.expression) &&
+                inner.expression.expression.text === 'CameraController' &&
+                inner.expression.name.text === 'isOutOfBounds'
+              ) {
+                checkCallsCameraIsOutOfBounds = true;
+              }
+              ts.forEachChild(inner, walkCheck);
+            };
+            walkCheck(node.body);
+          }
         }
         ts.forEachChild(node, walk);
       }
@@ -347,7 +378,11 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
         [],
       );
       expect(
-        callsCameraIsOutOfBounds,
+        updateCallsCheckOutOfBounds,
+        `${path.basename(file)}.update가 this._checkOutOfBounds()를 호출해야 한다`,
+      ).toBe(true);
+      expect(
+        checkCallsCameraIsOutOfBounds,
         `${path.basename(file)}._checkOutOfBounds가 CameraController.isOutOfBounds를 호출해야 한다`,
       ).toBe(true);
     }

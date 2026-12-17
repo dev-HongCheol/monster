@@ -3,7 +3,7 @@
 - **브랜치:** `feat/p2a-arena-cut`
 - **리뷰어:** GPT (`codex exec`, `gpt-6.2-astra`, `model_reasoning_effort=high`)
 - **검토 기준(BASE):** `75537003d478951f3a3da577a464750f212b1ca0`
-- **최신 리뷰 커밋(HEAD):** `e2487fc11bbbb8ee813d5e09c79cb4f0fda2a5de`
+- **최신 리뷰 커밋(HEAD):** `6b88890354055972e3142f4c0953f738ded7e83f`
 
 ---
 
@@ -88,3 +88,36 @@
 ### 종합 판정 (2차)
 
 - **병합 가능 여부:** `With fixes` → 위 Important 3건·Minor 1건 모두 수정 후 재검증 진행.
+
+---
+
+## 3차 재리뷰 (`7553700..6b88890`, 2026-12-18)
+
+### 검토 범위
+
+- 2차 리뷰 지적 4건 반영분(`e2487fc..6b88890`) 포함 전체 diff 검토. 카메라 종횡비 캐시 무할당, F150 `Object.keys/values/entries` 허용, `art-asset-spec.md` §3.3·`F64` 정리 해소 확인.
+
+### 이슈
+
+#### Critical
+
+1. **[수정됨] `game/assets/scripts/components/EnemyProjectile.ts:124` — 세로 창에서 경계 바깥 진입 적 탄의 첫 프레임 조기 회수**
+   - **문제:** 세로 창(`360×800`, `viewHalfW=162`, 회수 한계 `362`)에서 이무기(`x=378`)가 중앙 플레이어를 향해 발사한 탄이 첫 프레임(`x=372.67`)에 절대값 기준 `|x| > 362`로 즉시 회수되어 영구히 도달하지 못한다.
+   - **조치:** `SpawnGeometry.isOutsideViewBounds`와 `CameraController.isOutOfBounds`가 진행 방향(`dirX`·`dirY`)을 함께 받아, 경계 바깥에서 뷰 안쪽을 향해 진입하는 탄은 유지하고 바깥으로 멀어지거나 정지한 탄만 회수하도록 보완했다. `P2aArenaCut.test.ts`에 세로 창(`viewHalfW=162`) 진입 탄 유지·반대편 이탈 회수·정지/바깥 회수 회귀 테스트를 추가했다.
+
+#### Important
+
+1. **[수정됨] `tests/logic/P2aArenaCut.test.ts:326` — AST 회귀 테스트가 `update()` → `_checkOutOfBounds()` 호출 사슬을 검증하지 않음**
+   - **문제:** `_checkOutOfBounds()` 본문과 캐시 필드 부재만 확인해 `update()`에서 `_checkOutOfBounds()` 호출이 빠져도 통과했다.
+   - **조치:** 두 발사체 컴포넌트 모두 `update()` 메서드 안에서 `this._checkOutOfBounds()`를 호출하는지까지 AST로 함께 단언하도록 보강했다.
+2. **[수정됨] `docs/design/spec/art-direction.md:227, 270` — 아트 디렉션 정본 §7·부록 A의 삭제된 건물 충돌·한강 감속 제작 지침 잔존**
+   - **문제:** §7과 부록 A가 맵 데이터·물 구역·건물 충돌(≤300px)·한강 감속을 현재 제작 기준으로 안내했다.
+   - **조치:** 서울·한강 배경 가독성 방향은 유지하고, 삭제된 충돌·감속 제작 지침과 부록 A 건물 충돌 항목을 중앙 고정 전투 규칙(`game-combat.md` §2)에 맞춰 갱신했다.
+
+#### Minor
+
+- 이슈 없음.
+
+### 종합 판정 (3차)
+
+- **병합 가능 여부:** `With fixes` → 위 Critical 1건·Important 2건 모두 수정 후 재검증 진행.

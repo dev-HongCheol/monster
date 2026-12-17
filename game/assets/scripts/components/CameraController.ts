@@ -18,24 +18,44 @@ export class CameraController extends Component {
 
   /**
    * 좌표가 현재 카메라 뷰 바깥 여유 범위를 벗어났는지 판정한다(정상 런타임에서 객체 할당 없음).
-   * 캐시된 종횡비와 최신 `orthoHeight`로 숫자 경계만 계산하므로 비행 중 창 리사이즈나 비교판
-   * `orthoHeight` 확대 시에도 발사체가 옛 한계에 갇혀 화면 안에서 조기 소멸하지 않는다.
+   * 캐시된 종횡비와 최신 `orthoHeight`로 숫자 경계만 계산하며, 경계 바깥에서 뷰 안쪽을 향해
+   * 진입 중인 발사체는 유지하고 바깥으로 멀어지는 발사체만 회수한다.
    * @param x 대상 x 좌표(px)
    * @param y 대상 y 좌표(px)
+   * @param dirX 이동 방향 x 성분
+   * @param dirY 이동 방향 y 성분
    * @param margin 화면 밖 여유(px)
    * @param defaultHalf 카메라·화면 크기 모두 비정상일 때 쓰는 기본 절반 한계(px)
    */
-  static isOutOfBounds(x: number, y: number, margin: number, defaultHalf: number): boolean {
+  static isOutOfBounds(
+    x: number,
+    y: number,
+    dirX: number,
+    dirY: number,
+    margin: number,
+    defaultHalf: number,
+  ): boolean {
     const cam = CameraController.instance;
     if (cam) {
       const halfW = cam.viewHalfW;
       const halfH = cam.viewHalfH;
       if (halfW > 0 && halfH > 0) {
-        return isOutsideViewBounds(x, y, halfW, halfH, 0, 0, margin, defaultHalf);
+        return isOutsideViewBounds(x, y, dirX, dirY, halfW, halfH, 0, 0, margin, defaultHalf);
       }
     }
     const size = view.getVisibleSize();
-    return isOutsideViewBounds(x, y, 0, 0, size.width, size.height, margin, defaultHalf);
+    return isOutsideViewBounds(
+      x,
+      y,
+      dirX,
+      dirY,
+      0,
+      0,
+      size.width,
+      size.height,
+      margin,
+      defaultHalf,
+    );
   }
 
   /** 카메라 뷰 세로 절반(px) — 직교 투영에서 orthoHeight가 곧 뷰 절반이다. */
