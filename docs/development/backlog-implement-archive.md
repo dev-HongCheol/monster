@@ -10,6 +10,11 @@
 
 ---
 
+### 이동·아레나·장애물·한강 영구 절단 및 F150 수정 (2026-12-18)
+
+- **P-2a** 이동·아레나·장애물·한강 절단 → **완료**(`feat/p2a-arena-cut`, PR #136, 2026-12-18). 이동·경계 아레나·건물/원형 장애물·한강 감속 전용 스크립트 9개·`maps/seoul.json`·단위 테스트 6개를 영구 삭제하고, 플레이어를 `(0, 0)` 정면 대기로 고정하며 `CameraController` 고정 뷰 단일 출처 및 무할당 `isOutOfBounds` 판정으로 전환했다. 출처: [`sessions/2026-12-18-p2a-arena-cut-plan.md`](sessions/2026-12-18-p2a-arena-cut-plan.md) · [`../qa/p2a-arena-cut-test.md`](../qa/p2a-arena-cut-test.md) · [`../qa/p2a-arena-cut-review-issues.md`](../qa/p2a-arena-cut-review-issues.md)
+- **F150** 웹 빌드에서 `PlayerLayerSync.onLoad`가 `TypeError`로 멈춘다 — Map 키 펼치기 → **완료**(`feat/p2a-arena-cut`, PR #136, 2026-12-18). `PlayerLayerLogic.ts`와 `FireSchedulerLogic.ts`의 `[...map.keys()]` 이터레이터 펼치기를 `Array.from(...)`으로 교체하고 `P2aArenaCut.test.ts`에 `game/assets/scripts/**/*.ts` 전수 정적 회귀 가드를 추가했다. 출처: [`sessions/2026-12-18-p2a-arena-cut-plan.md`](sessions/2026-12-18-p2a-arena-cut-plan.md)
+
 ### 피벗 로드맵 등재 및 구 백로그 정리 (2026-12-18)
 
 - **P-1b** 피벗 로드맵 등재 · 구 백로그 정리 → **완료**(`feat/pivot-roadmap-cleanup`, PR #135, 2026-12-18). 피벗 마스터 로드맵 정본([`../planning/pivot-roadmap.md`](../planning/pivot-roadmap.md))을 신설해 핵심 결정(`D1~D23`)·한 판당 보스전 1회 완결 및 즉시 종료 정산·자산 전환 경계·실행 순서를 등재하고, 구 기획 정본 3종에 전환 배너를 추가했으며, 보관 백로그 3종에서 전제 소멸 항목 30건을 삭제하고 `F166~F171` 6건을 등록했다. 출처: [`sessions/2026-12-17-pivot-roadmap-cleanup-plan.md`](sessions/2026-12-17-pivot-roadmap-cleanup-plan.md) · [`../qa/pivot-roadmap-cleanup-review-issues.md`](../qa/pivot-roadmap-cleanup-review-issues.md)

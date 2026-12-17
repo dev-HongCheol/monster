@@ -14,13 +14,13 @@ export enum GameState {
 /** 플레이어 기본 수치 (player.json) */
 export interface IPlayerBaseData {
   maxHp: number;
-  /** 이동 속도 (units/sec) */
+  /** 이동 속도 (units/sec) — 플레이어 이동 절단 뒤 P-2b·P-3a 전까지 데이터·카드 호환용 유지 */
   speed: number;
-  /** 거리 기반 충돌 반경 */
+  /** 캐릭터 기준 반지름(px) — 궤도 마법 링 파묻힘 방지 바닥값(`SpellCaster`)으로 소비 */
   collisionRadius: number;
   /** XP 자동 흡수 반경 (units) — 픽업범위 패시브의 베이스값 */
   pickupRadius: number;
-  /** 피해 히트박스 반너비 (px) — 적·적 발사체(원) 대 플레이어(박스) 판정(docs/development/spec/game-combat.md §1). 이동 충돌은 collisionRadius(원) 유지. */
+  /** 피해 히트박스 반너비 (px) — 적·적 발사체(원) 대 플레이어(박스) 판정(docs/development/spec/game-combat.md §1). */
   hurtboxHalfWidth: number;
   /** 피해 히트박스 반높이 (px) — docs/development/spec/game-combat.md §1. */
   hurtboxHalfHeight: number;
@@ -316,31 +316,6 @@ export interface IXPData {
   baseXp: number;
   /** 레벨마다 요구 XP에 곱하는 배율 (예: 1.2 = 120%) */
   xpMultiplier: number;
-}
-
-/** 지형 구역 — 물(소프트 해저드). 폴리곤 좌표는 `IMapData.size`와 같은 원점(0,0) 중심 px 공간. */
-export interface IWaterRegion {
-  type: 'water';
-  /** 폴리곤 정점 [x,y] 배열. 오목 허용. 원점 중심 좌표계, `size`와 같은 단위(둘을 함께 맞춘다). */
-  poly: [number, number][];
-  /** 물속 플레이어 이동 속도 배율. 누락 시 MapManager가 1.0(무감속)으로 폴백 + 경고. */
-  playerSpeedMul?: number;
-  /** 물속 적 이동 속도 배율. 이번 슬라이스는 항상 1.0(미사용 레버 — 적 하이웨이가 불공평하면 낮춘다). */
-  enemySpeedMul?: number;
-}
-
-/**
- * 맵 데이터 (resources/data/maps/<id>.json) — 언어 중립. 원점(0,0) 중심 경계형 아레나.
- * 건물 장애물(obstacles) 필드는 건물 충돌 슬라이스(F38)에서 추가한다(현재 미포함).
- */
-export interface IMapData {
-  id: string;
-  /** 아레나 크기 [width, height] (px). 원점(0,0) 중심. */
-  size: [number, number];
-  /** 배경 스프라이트 리소스 경로 (resources 기준, 확장자 없음) */
-  backdrop: string;
-  /** 지형 구역(물 등). 없으면 무해저드. */
-  regions?: IWaterRegion[];
 }
 
 /** 씬 간 결과 데이터 전달용 전역 객체 */

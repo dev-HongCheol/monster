@@ -24,8 +24,9 @@ export class FireSchedulerLogic {
       // 신규 마법은 0(즉시 발사 가능), 기존 마법은 dt만큼 감소
       this._timers.set(id, t === undefined ? 0 : t - dt);
     }
-    // 로드아웃에서 빠진 마법 타이머 정리
-    for (const id of [...this._timers.keys()]) {
+    // 로드아웃에서 빠진 마법 타이머 정리 — Cocos 웹 빌드 Babel loose 모드는 `[...iterable]`을
+    // 배열 전용 변환으로 낮춰 MapIterator를 깨뜨리므로 Array.from으로 스냅샷을 만든다(F150).
+    for (const id of Array.from(this._timers.keys())) {
       if (!active.has(id)) this._timers.delete(id);
     }
   }

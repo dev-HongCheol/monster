@@ -2,7 +2,6 @@ import { _decorator, Component, JsonAsset, resources } from 'cc';
 import type {
   ICardData,
   IEnemyData,
-  IMapData,
   IPlayerBaseData,
   ISpawnTableEntry,
   ISpellData,
@@ -26,7 +25,6 @@ export class DataManager extends Component {
   private _spawnTable: ISpawnTableEntry[] = [];
   private _cards: ICardData[] = [];
   private _xpData: IXPData | null = null;
-  private _mapData: IMapData | null = null;
   private _isReady = false;
   private _onReadyCallbacks: (() => void)[] = [];
 
@@ -49,10 +47,6 @@ export class DataManager extends Component {
   /** 로드 완료(`isReady`) 전에는 null이다. */
   get xpData(): IXPData | null {
     return this._xpData;
-  }
-  /** 로드 완료(`isReady`) 전에는 null이다. */
-  get mapData(): IMapData | null {
-    return this._mapData;
   }
 
   /** id로 마법 데이터를 반환한다. 없으면 null. */
@@ -96,15 +90,13 @@ export class DataManager extends Component {
   /** 모든 JSON 데이터 파일을 병렬 로드하고 완료 콜백을 실행한다. */
   private async _loadAll() {
     try {
-      const [player, spells, enemies, spawnTable, cards, xpData, mapData] = await Promise.all([
+      const [player, spells, enemies, spawnTable, cards, xpData] = await Promise.all([
         this._load<IPlayerBaseData>('data/player'),
         this._load<ISpellData[]>('data/spells'),
         this._load<IEnemyData[]>('data/enemies'),
         this._load<ISpawnTableEntry[]>('data/spawn-table'),
         this._load<ICardData[]>('data/cards'),
         this._load<IXPData>('data/experience'),
-        // 활성 맵은 현재 seoul 고정 — 다중 맵 셀렉터는 이월(계획 §7)
-        this._load<IMapData>('data/maps/seoul'),
       ]);
       this._playerData = player;
       this._spells = spells;
@@ -112,7 +104,6 @@ export class DataManager extends Component {
       this._spawnTable = spawnTable;
       this._cards = cards;
       this._xpData = xpData;
-      this._mapData = mapData;
       // 실험실 상태는 onReady 콜백보다 먼저 정한다 — 스포너 · 마법이 첫 프레임부터 같은 값을 읽게
       await this._resolveLab();
       this._isReady = true;

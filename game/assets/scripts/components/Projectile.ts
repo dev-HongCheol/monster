@@ -1,13 +1,17 @@
-import { _decorator, Component, type Node, Vec3, view } from 'cc';
+import { _decorator, Component, type Node, Vec3 } from 'cc';
 import { GameState } from '../data/GameTypes';
-import { isOutsideArena } from '../logic/ArenaLogic';
 import { selectExplosionHits } from '../logic/ExplosionLogic';
 import { type ControlStrength, shouldApplyControl } from '../logic/StatusEffectLogic';
 import { GameManager } from '../systems/GameManager';
-import { MapManager } from '../systems/MapManager';
+import { CameraController } from './CameraController';
 import type { EnemyController } from './EnemyController';
 
 const { ccclass } = _decorator;
+
+/** 화면 밖 제거 여유(px) — 적 스폰 여유(100px)보다 넉넉해 화면 가장자리 사격이 즉시 소멸하지 않는다. */
+const OUT_OF_BOUNDS_MARGIN = 200;
+/** 카메라와 뷰 크기를 모두 못 읽을 때 쓰는 기본 제거 절반 크기(px). */
+const DEFAULT_OUT_OF_BOUNDS_HALF = 800;
 
 /** 발사체 명중 시 폭발 동작 설정 (단일 명중이면 null). */
 export interface ProjectileExplosion {
@@ -37,7 +41,6 @@ export class Projectile extends Component {
   private _speed: number = 500;
   private _damage: number = 25;
   private _radius: number = 8;
-  private _outOfBoundsLimit: number = 800;
   /** 풀 반환 콜백 (init에서 주입). null이면 destroy로 폴백. */
   private _onDespawn: ((node: Node) => void) | null = null;
   /** 이미 반환/소멸 처리됐는지 — 이중 반환 방어(멱등). */
@@ -75,13 +78,6 @@ export class Projectile extends Component {
     this._despawned = false;
     this._explosion = explosion;
     this._status = status;
-  }
-
-  // 화면 밖 제거 폴백 기준 거리 — 아레나 로드 전에만 쓴다(정적 카메라 가정, 화면 절반 + 여유 100).
-  // 아레나 로드 후엔 _checkOutOfBounds가 아레나 경계로 컬링한다(카메라 팔로우라 원점 기준은 무효).
-  onLoad() {
-    const size = view.getVisibleSize();
-    this._outOfBoundsLimit = Math.max(size.width, size.height) / 2 + 100;
   }
 
   // 매 프레임 이동 → 적 명중 판정 → 화면 밖 이탈 판정 순으로 처리한다
@@ -178,15 +174,19 @@ export class Projectile extends Component {
     }
   }
 
-  /** 아레나(원점 중심) 경계 + 여유를 벗어나면 풀로 반환한다. 아레나 미로드 시 화면 기준 폴백. */
+  /** 매 프레임 최신 카메라 뷰 바깥 여유 범위를 벗어나면 풀로 반환한다. */
   private _checkOutOfBounds(): void {
     const pos = this.node.position;
-    const arena = MapManager.instance?.arena;
-    if (arena && arena.width > 0) {
-      if (isOutsideArena({ x: pos.x, y: pos.y }, arena, 100)) this._despawn();
-      return;
-    }
-    if (Math.abs(pos.x) > this._outOfBoundsLimit || Math.abs(pos.y) > this._outOfBoundsLimit) {
+    if (
+      CameraController.isOutOfBounds(
+        pos.x,
+        pos.y,
+        this._direction.x,
+        this._direction.y,
+        OUT_OF_BOUNDS_MARGIN,
+        DEFAULT_OUT_OF_BOUNDS_HALF,
+      )
+    ) {
       this._despawn();
     }
   }
