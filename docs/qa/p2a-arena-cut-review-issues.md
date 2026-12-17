@@ -3,7 +3,7 @@
 - **브랜치:** `feat/p2a-arena-cut`
 - **리뷰어:** GPT (`codex exec`, `gpt-6.2-astra`, `model_reasoning_effort=high`)
 - **검토 기준(BASE):** `75537003d478951f3a3da577a464750f212b1ca0`
-- **최신 리뷰 커밋(HEAD):** `f941c64f2ebfcd39ffc02692a182a0a86cadcd0b`
+- **최신 리뷰 커밋(HEAD):** `e2487fc11bbbb8ee813d5e09c79cb4f0fda2a5de`
 
 ---
 
@@ -52,3 +52,39 @@
 ### 종합 판정 (1차)
 
 - **병합 가능 여부:** `With fixes` → 위 Important 4건·Minor 2건 모두 수정 후 재검증 및 2차 독립 재리뷰 진행.
+
+---
+
+## 2차 재리뷰 (`7553700..e2487fc`, 2026-12-18)
+
+### 검토 범위
+
+- 1차 리뷰 지적 6건 반영분(`f941c64..e2487fc`) 포함 전체 diff 검토. Critical 이슈 없음, `.meta` 변경 0건, 1차 Minor 2건 및 F150·웹 빌드 QA 조건 해소 확인.
+
+### 이슈
+
+#### Critical
+
+- 이슈 없음.
+
+#### Important
+
+1. **[수정됨] `game/assets/scripts/components/CameraController.ts:29, 51` — 발사체마다 매 프레임 `view.getVisibleSize()`의 `new Size()` 할당**
+   - **문제:** `CameraController.isOutOfBounds()`가 `cam.viewHalfW`를 통해 호출하는 Cocos 3.8.8의 `view.getVisibleSize()`가 매번 `new Size(...)`를 할당하므로 활성 탄 100개 × 60fps에서 초당 6,000개 객체가 생성된다.
+   - **조치:** `CameraController`에 `_aspect` 숫자 캐시를 두고 `onLoad`/`onDestroy`에서 `view`(`canvas-resize`·`design-resolution-changed`) 및 `screen`(`window-resize`·`orientation-change`·`fullscreen-change`) 이벤트로만 갱신하도록 수정해 정상 런타임의 매 프레임·매 발사체 할당을 0으로 제거했다.
+2. **[수정됨] `tests/logic/P2aArenaCut.test.ts:274` — 리사이즈 회귀 테스트가 발사체 컴포넌트의 캐시 부활을 잡지 못함**
+   - **문제:** 순수 함수 `isOutsideViewBounds`만 직접 호출해 `Projectile`·`EnemyProjectile`이 다시 `init()` 시점 경계를 캐시해도 통과했다.
+   - **조치:** `code-conventions.md`의 `cc` 모의 객체 금지 규약을 지키면서 `Projectile.ts`·`EnemyProjectile.ts` 양쪽 모두 `_outOfBounds*` 캐시 필드가 없고 `_checkOutOfBounds()`가 `CameraController.isOutOfBounds`를 직접 호출함을 검증하는 AST 구조 계약 테스트를 추가했다.
+3. **[수정됨] `docs/design/spec/art-asset-spec.md:155, 631` — 아트 정본의 잔존 발치 이동 원 설명과 `F64` 행**
+   - **문제:** §3.1에서 발치 오프셋 행을 삭제했지만 §3.3과 미결 목록의 `F64` 행에 이동 원·물 구역 발치 기준 문구가 남아 있었다.
+   - **조치:** §3.3은 층 겹침과 발밑 마법진의 시각적 발밑 점 설명만 남기고, 미결 목록의 `F64` 행을 제거했다.
+
+#### Minor
+
+1. **[수정됨] `tests/logic/P2aArenaCut.test.ts:73` — F150 정적 가드가 `Object.keys/values/entries` 배열 펼치기를 오탐**
+   - **문제:** 표준 배열을 반환하는 `Object.keys/values/entries` 펼치기까지 위반으로 보고했다.
+   - **조치:** 수신자가 `Object` 식별자인 호출을 허용하도록 분기를 추가하고 `Object.keys`·`Object.values`·`Object.entries` 허용 회귀 테스트를 추가했다.
+
+### 종합 판정 (2차)
+
+- **병합 가능 여부:** `With fixes` → 위 Important 3건·Minor 1건 모두 수정 후 재검증 진행.

@@ -70,7 +70,13 @@ function findIteratorSpreads(source: string, fileLabel: string): string[] {
   function visit(node: ts.Node): void {
     if (ts.isSpreadElement(node)) {
       const expr = unwrapExpression(node.expression);
+      const isStandardObjectMethod =
+        ts.isCallExpression(expr) &&
+        ts.isPropertyAccessExpression(expr.expression) &&
+        ts.isIdentifier(expr.expression.expression) &&
+        expr.expression.expression.text === 'Object';
       const isIteratorCall =
+        !isStandardObjectMethod &&
         ts.isCallExpression(expr) &&
         ts.isPropertyAccessExpression(expr.expression) &&
         ITERATOR_METHODS.has(expr.expression.name.text);
@@ -110,12 +116,19 @@ describe('F150 정적 가드 — game/assets/scripts/**/*.ts 이터레이터 펼
     ).toEqual([]);
   });
 
-  it('AST 검출기가 줄바꿈 메서드 호출·제네릭 생성자·함수 인자 펼치기를 모두 잡는다', () => {
+  it('AST 검출기가 줄바꿈 메서드 호출·제네릭 생성자·함수 인자 펼치기를 잡고 Object.keys/values/entries는 허용한다', () => {
     const sample = `
       const m = new Map<string, number>();
+      const record = { a: 1, b: 2 };
       // 주석 속 [...m.keys()]는 무시한다
       const text = '[...new Set<string>()]';
-      const ok = [...arr, ...Array.from(m.keys())];
+      const ok = [
+        ...arr,
+        ...Array.from(m.keys()),
+        ...Object.keys(record),
+        ...Object.values(record),
+        ...Object.entries(record),
+      ];
       const multi = [
         ...m
           .keys(),
@@ -284,5 +297,59 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
     expect(isOutsideViewBounds(841, 0, 0, 0, 1280, 720, margin, fallback)).toBe(true);
     expect(isOutsideViewBounds(800, 0, 0, 0, 0, 0, margin, fallback)).toBe(false);
     expect(isOutsideViewBounds(801, 0, 0, 0, Number.NaN, Number.NaN, margin, fallback)).toBe(true);
+  });
+
+  it('Projectile과 EnemyProjectile은 init 시점 경계 캐시 없이 매 프레임 CameraController.isOutOfBounds를 호출한다', () => {
+    // code-conventions.md 테스트 전략상 cc 모듈 모의 객체(mock)를 두지 않으므로,
+    // 두 발사체 컴포넌트가 경계 캐시로 되돌아가지 않고 매 프레임 CameraController.isOutOfBounds를
+    // 위임 호출함을 AST로 고정한다.
+    const targets = [
+      path.join(SCRIPTS_ROOT, 'components', 'Projectile.ts'),
+      path.join(SCRIPTS_ROOT, 'components', 'EnemyProjectile.ts'),
+    ];
+    for (const file of targets) {
+      const src = fs.readFileSync(file, 'utf8');
+      const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+
+      const cachedBoundFields: string[] = [];
+      let callsCameraIsOutOfBounds = false;
+
+      function walk(node: ts.Node): void {
+        if (ts.isPropertyDeclaration(node) && ts.isIdentifier(node.name)) {
+          if (node.name.text.startsWith('_outOfBounds')) {
+            cachedBoundFields.push(node.name.text);
+          }
+        }
+        if (
+          ts.isMethodDeclaration(node) &&
+          ts.isIdentifier(node.name) &&
+          node.name.text === '_checkOutOfBounds'
+        ) {
+          function walkBody(inner: ts.Node): void {
+            if (
+              ts.isCallExpression(inner) &&
+              ts.isPropertyAccessExpression(inner.expression) &&
+              ts.isIdentifier(inner.expression.expression) &&
+              inner.expression.expression.text === 'CameraController' &&
+              inner.expression.name.text === 'isOutOfBounds'
+            ) {
+              callsCameraIsOutOfBounds = true;
+            }
+            ts.forEachChild(inner, walkBody);
+          }
+          if (node.body) walkBody(node.body);
+        }
+        ts.forEachChild(node, walk);
+      }
+
+      walk(sf);
+      expect(cachedBoundFields, `${path.basename(file)}에 발사 시점 경계 캐시가 남아 있다`).toEqual(
+        [],
+      );
+      expect(
+        callsCameraIsOutOfBounds,
+        `${path.basename(file)}._checkOutOfBounds가 CameraController.isOutOfBounds를 호출해야 한다`,
+      ).toBe(true);
+    }
   });
 });

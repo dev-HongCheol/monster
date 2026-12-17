@@ -47,7 +47,7 @@
 
 ## 자동 테스트로 검증
 
-**통과 근거(2026-12-18, 2차 수정본):** 피처 `P2aArenaCut` 10/10(갱신 3파일 289/289), `pnpm wf verify` 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 58파일 2041/2041, 스킵 1).
+**통과 근거(2026-12-18, 3차 수정본):** 피처 `P2aArenaCut` 11/11(갱신 3파일 290/290), `pnpm wf verify` 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 58파일 2042/2042, 스킵 1).
 
 - [x] `P2aArenaCut.test.ts` — `game/assets/scripts/**/*.ts` 전수 이터레이터 펼치기 0건 정적 가드(`F150`), `PlayerLayerLogic.validateLayers`·`FireSchedulerLogic.tick` 동작 회귀, `Facing` 직접 내보내기 및 `SpawnGeometry.offViewSpawnPoint` 아레나 없는 새 계약 검증.
 - [x] `SpawnGeometry.test.ts` — 중앙 고정 뷰 사각형 4변 균등 분포, 종횡비 변주(16:9·21:9·세로 창), 경계·비유한 입력 가드, 파생 거리 3종 불변식, `classifyByDistance`·`canSpawn` 검증.
