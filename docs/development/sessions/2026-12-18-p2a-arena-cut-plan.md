@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-18
 - **브랜치:** `feat/p2a-arena-cut`
-- **상태:** 구현 완료 · 사용자 검증 대기
+- **상태:** 완료
 - **대상 항목:** `P-2a`([`next-up.md`](../next-up.md) §1), `F150`([`backlog-implement.md`](../backlog-implement.md) §F-1)
 - **정본:** [`spec/game-combat.md`](../spec/game-combat.md) — 플레이어 중앙 고정 전환에 따라 §2(이동 충돌)·§3(발치 오프셋 및 `collisionRadius` 용도) 갱신 및 기각 대안 기록 / [`spec/code-conventions.md`](../spec/code-conventions.md) — 싱글톤 소비 예시에서 절단된 `MapManager` 제거 / [`art-asset-spec.md`](../../design/spec/art-asset-spec.md)·[`art-direction.md`](../../design/spec/art-direction.md) — 삭제된 이동 충돌·발치 오프셋·건물 충돌·한강 감속 지침 정리
 
