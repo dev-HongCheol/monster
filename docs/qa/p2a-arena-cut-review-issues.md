@@ -1,9 +1,9 @@
 # p2a-arena-cut — 코드 리뷰 이슈 기록
 
 - **브랜치:** `feat/p2a-arena-cut`
-- **리뷰어:** GPT (`codex exec`, `gpt-6.2-astra`, `model_reasoning_effort=high`)
+- **리뷰어:** 1~3차 GPT (`codex exec`, `gpt-6.2-astra`) → 4차 Gemini 독립 서브에이전트 (자동 폴백: 4차 재리뷰 중 `codex exec` 사용량 한도 도달, exit code 1)
 - **검토 기준(BASE):** `75537003d478951f3a3da577a464750f212b1ca0`
-- **최신 리뷰 커밋(HEAD):** `6b88890354055972e3142f4c0953f738ded7e83f`
+- **최신 리뷰 커밋(HEAD):** `e7cd3676580f4962ca08319f6ccff4a91541d128`
 
 ---
 
@@ -121,3 +121,40 @@
 ### 종합 판정 (3차)
 
 - **병합 가능 여부:** `With fixes` → 위 Critical 1건·Important 2건 모두 수정 후 재검증 진행.
+
+---
+
+## 4차 재리뷰 (`7553700..e7cd367`, 2026-12-18 — Gemini 자동 폴백)
+
+### 폴백 사유 및 검토 범위
+
+- **자동 폴백 사유:** 4차 재리뷰 중 `codex exec`가 사용량 한도 도달(`You’ve hit your usage limit`, exit code 1)로 종료되어 `ops-skill-routing.md` 규칙에 따라 `pnpm wf set-reviewer gemini --fallback`으로 기록하고 새 컨텍스트의 읽기 전용 Gemini 독립 서브에이전트로 검토를 이어갔다.
+- **검토 범위:** `75537003d478951f3a3da577a464750f212b1ca0..e7cd3676580f4962ca08319f6ccff4a91541d128` 전체 40개 파일 및 3차 수정분(`6b88890..e7cd367`) 8개 파일, 호출부 및 정본 4종. `.meta` 변경 0건, 보안 기본선·Cocos 규약 이상 없음 확인.
+
+### 강점
+
+- `SpawnGeometry.isOutsideViewBounds`와 `CameraController.isOutOfBounds`가 진행 방향(`dirX`·`dirY`)으로 진입 탄을 보호하면서도 비영(non-zero) 방향 직선 발사체의 유한 시간 회수(영구 누수 0건)와 리사이즈 이벤트 기반 무할당 종횡비 캐시를 동시에 만족한다.
+- `P2aArenaCut.test.ts`가 두 발사체의 `_outOfBounds*` 캐시 부재와 `update() → _checkOutOfBounds() → CameraController.isOutOfBounds()` 호출 사슬, 세로 창(`viewHalfW=162`) 진입·이탈 경계, F150 AST 정적 가드(`Object.keys/values/entries` 허용 포함)를 모두 고정했다.
+- 개발 정본 2종(`game-combat.md`·`code-conventions.md`)과 아트 정본 2종(`art-asset-spec.md`·`art-direction.md`)이 중앙 고정 전투 규칙과 일치한다.
+
+### 이슈
+
+#### Critical
+
+- 이슈 없음.
+
+#### Important
+
+- 이슈 없음.
+
+#### Minor (기록 — 병합 차단 사유 아님)
+
+1. **`docs/design/spec/art-direction.md:258` · `docs/design/spec/art-asset-spec.md:321` — 수정한 아트 정본 내 구 용어 소량 잔존**
+   - `art-direction.md:258`(§9 5번)의 `서울 아레나`·`F41` 표현과 `art-asset-spec.md:321`(§6.4)의 `발치 판정의 기준` 표현이 남아 있다. 실제 규칙과 코드 계약은 §7·부록 A·`game-combat.md`에 정리되어 있어 오구현 위험은 낮으며 후속 문서 정리에서 함께 다듬을 수 있다.
+2. **`game/assets/scripts/logic/SpawnGeometry.ts:205-218` — `isOutsideViewBounds`의 `margin`·`defaultHalf` 비유한 방어 미비**
+   - 프로덕션 호출부(`Projectile`·`EnemyProjectile`)가 모두 고정 양수 상수(`200`, `800`)를 넘겨 런타임 영향은 없으나, 순수 함수 방어 일관성 차원에서 추후 `Number.isFinite` 정규화 추가를 검토할 수 있다.
+
+### 종합 판정 (4차)
+
+- **병합 가능 여부 (Ready to merge): Yes**
+- 1~3차 리뷰의 모든 Critical·Important 지적이 해소되었고 `.meta` 변경 0건·전체 테스트 2043/2043 통과를 확인했다. `user-verification` 단계에서 계획된 `main.scene` 노드 3곳 삭제·고아 `.meta` 11건 정리 및 웹 빌드 F150 수동 확인을 진행하면 된다.
