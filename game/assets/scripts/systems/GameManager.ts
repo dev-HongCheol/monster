@@ -128,10 +128,10 @@ export class GameManager extends Component {
   /**
    * 데이터 로드 완료 후 플레이어 HP를 초기화하고 첫 웨이브를 시작한다.
    *
-   * **부팅은 전부 성공하거나 전부 실패해야 한다.** 필요한 것(플레이어 데이터·경험치 매니저·
+   * **부팅은 전부 성공하거나 전부 실패해야 한다.** 필요한 것(플레이어 데이터·드롭 매니저·
    * 웨이브 매니저)을 먼저 다 받아 두고, 하나라도 없으면 `_started`를 켜지 않은 채 시끄럽게
    * 실패한다. 중간에 빠져나가면 `_started`만 켜진 반쪽 부팅이 되어 — 게임은 돌지만 웨이브가
-   * 영영 오지 않고 레벨업 콜백도 안 걸린 상태가 되며, 콘솔에는 아무 단서가 남지 않는다.
+   * 영영 오지 않거나 드롭 풀이 비어 있는 상태가 되며, 콘솔에는 아무 단서가 남지 않는다.
    * (클로저 안이라 start()의 내로잉이 여기까지 오지 않으므로 다시 받는다.)
    */
   private _onDataReady() {
@@ -149,7 +149,6 @@ export class GameManager extends Component {
     this._playerHp = base.maxHp;
     this._gameTimer = this.gameDuration;
     this._started = true;
-    xp.setOnLevelUp(() => this.enterLevelUp());
     wave.startWave();
   }
 
@@ -299,37 +298,7 @@ export class GameManager extends Component {
     }
   }
 
-  /** 레벨업으로 카드 선택을 위해 게임을 일시정지(LevelUp) 상태로 전환한다. */
-  enterLevelUp(): void {
-    if (this._state !== GameState.Playing) return;
-    this._state = GameState.LevelUp;
-  }
-
-  /**
-   * 카드 HP 보너스(이번 레벨업 증가분)를 적용하고 게임을 재개한다.
-   * HP 보너스 계산은 부수적이라 필요한 것이 없으면 건너뛰지만, **재개(Playing 복귀)는 어떤
-   * 경우에도 실행한다** — 여기서 빠져나가면 레벨업 상태에 영구히 갇힌다(카드 패널이 열린 채
-   * 게임이 멈춘다).
-   */
-  resumeFromLevelUp(): void {
-    if (this._state !== GameState.LevelUp) return;
-    const base = DataManager.instance?.playerData;
-    const deck = DeckManager.instance;
-    if (base && deck) {
-      const newMaxHp = base.maxHp + deck.maxHpBonus;
-      if (newMaxHp > this._maxPlayerHp) {
-        const hpDelta = newMaxHp - this._maxPlayerHp;
-        this._maxPlayerHp = newMaxHp;
-        this._playerHp = Math.min(this._playerHp + hpDelta, this._maxPlayerHp);
-      }
-    }
-    this._state = GameState.Playing;
-    // 웨이브 타이머는 LevelUp 동안 WaveManager.update의 state 가드로 이미 멈춰 있으므로,
-    // 재개 시 별도 리셋 없이 그대로 이어서 흐른다. (과거 resumeWave()의 타이머 리셋은
-    // 잦은 레벨업마다 타이머를 60초로 되돌려 웨이브가 진행되지 않는 버그를 유발했다.)
-  }
-
-  /** ESC로 게임을 수동 일시정지(Paused) 상태로 전환한다. Playing일 때만 동작한다(카드 선택·게임오버 중 무시). */
+  /** ESC로 게임을 수동 일시정지(Paused) 상태로 전환한다. Playing일 때만 동작한다(게임오버·승리 중 무시). */
   enterPause(): void {
     if (this._state !== GameState.Playing) return;
     this._state = GameState.Paused;
@@ -354,7 +323,8 @@ export class GameManager extends Component {
    */
   private _snapshotResult(): void {
     GameResult.survivalSec = this.gameDuration - this._gameTimer;
-    GameResult.level = ExperienceManager.instance?.level ?? 1;
+    // P-3d 정산 화면 개편 전까지 결과 화면 호환을 위해 레벨(1)과 패시브 6종(0)을 고정 기록한다.
+    GameResult.level = 1;
     // 적 이름을 지금(메인 씬, DataManager 생존) 해석해 담는다 — result 씬엔 DataManager가 없다.
     // 데이터 미존재 적(getEnemy=null)은 여기서 제외한다(정합 가드).
     const kills: { name: string; count: number }[] = [];
@@ -366,13 +336,12 @@ export class GameManager extends Component {
     GameResult.kills = kills;
     const ownedIds = SpellCaster.instance?.loadout.spells ?? [];
     GameResult.spells = DeckManager.instance?.resultSpellSnapshots(ownedIds) ?? [];
-    const deck = DeckManager.instance;
-    GameResult.passiveHpLevel = deck?.maxHpLevel ?? 0;
-    GameResult.passiveHpBonus = deck?.maxHpBonus ?? 0;
-    GameResult.passiveMoveLevel = deck?.moveSpeedLevel ?? 0;
-    GameResult.passiveMoveBonus = deck?.moveSpeedBonus ?? 0;
-    GameResult.passivePickupLevel = deck?.pickupLevel ?? 0;
-    GameResult.passivePickupBonus = deck?.pickupRangeBonus ?? 0;
+    GameResult.passiveHpLevel = 0;
+    GameResult.passiveHpBonus = 0;
+    GameResult.passiveMoveLevel = 0;
+    GameResult.passiveMoveBonus = 0;
+    GameResult.passivePickupLevel = 0;
+    GameResult.passivePickupBonus = 0;
   }
 
   /** main 씬을 재로드해 게임을 재시작한다. */

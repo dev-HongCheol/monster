@@ -8,10 +8,7 @@ export type PauseAction = 'pause' | 'resume' | 'ignore';
  *
  * - `Playing` → `'pause'` (일시정지 진입)
  * - `Paused` → `'resume'` (재개)
- * - 그 외(`LevelUp`·`GameOver`·`Victory`) → `'ignore'`
- *
- * `LevelUp`(카드 선택) 중 ESC를 무시하는 것이 핵심이다 — 이미 모달로 멈춰 있는 상태에
- * 일시정지를 겹쳐 걸지 않도록 막는다.
+ * - 그 외(`GameOver`·`Victory`) → `'ignore'`
  */
 export function pauseToggleAction(state: GameState): PauseAction {
   if (state === GameState.Playing) return 'pause';

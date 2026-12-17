@@ -25,8 +25,6 @@ export interface I18nKeyGuardInput {
   usedLiterals: string[];
   /** spells.json id — `spell.<id>.name` 패밀리 도메인 */
   spellIds: string[];
-  /** cards.json id — `card.<id>.{name,desc}` 패밀리 도메인 */
-  cardIds: string[];
   /** SpellCategory 값 — `category.<cat>` 패밀리 도메인 */
   categories: string[];
   /** SLICE_OPTIONS 값 — `upgrade.<opt>` 패밀리 도메인 (range/duration 등 미배선 옵션은 제외돼 갭이 비-이슈) */
@@ -62,15 +60,10 @@ function extractTokens(message: string): Set<string> {
 /**
  * 코드·데이터가 참조하는 동적 패밀리 키 전체를 도메인(데이터/enum)으로부터 조립한다.
  * 새 동적 키 패밀리(예: 적 이름 키)를 코드에 도입하면 여기에 도메인 한 줄을 추가해야 가드가 정합을 본다.
- * `card.<id>`는 정적 카드가 name·desc 키를 **둘 다** 갖는다는 전제다(이름만 있는 카드가 생기면 desc가 missing으로 잡힌다).
  */
 function buildFamilyKeys(input: I18nKeyGuardInput): Set<string> {
   const keys = new Set<string>();
   for (const id of input.spellIds) keys.add(`spell.${id}.name`);
-  for (const id of input.cardIds) {
-    keys.add(`card.${id}.name`);
-    keys.add(`card.${id}.desc`);
-  }
   for (const cat of input.categories) keys.add(`category.${cat}`);
   for (const opt of input.options) keys.add(`upgrade.${opt}`);
   return keys;

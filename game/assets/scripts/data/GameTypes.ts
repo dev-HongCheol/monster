@@ -3,18 +3,16 @@ import type { I18nParams } from '../logic/I18nLogic';
 /** 게임 전체 상태 */
 export enum GameState {
   Playing,
-  /** 레벨업으로 카드 선택을 위해 일시정지한 상태 (웨이브와 무관) */
-  LevelUp,
   GameOver,
   Victory,
-  /** ESC로 연 수동 일시정지 상태 (LevelUp과 별개 — 카드 선택 아님) */
+  /** ESC로 연 수동 일시정지 상태 */
   Paused,
 }
 
 /** 플레이어 기본 수치 (player.json) */
 export interface IPlayerBaseData {
   maxHp: number;
-  /** 이동 속도 (units/sec) — 플레이어 이동 절단 뒤 P-2b·P-3a 전까지 데이터·카드 호환용 유지 */
+  /** 이동 속도 (units/sec) — 플레이어 이동 절단 뒤 P-3a 전까지 데이터 호환용 유지 */
   speed: number;
   /** 캐릭터 기준 반지름(px) — 궤도 마법 링 파묻힘 방지 바닥값(`SpellCaster`)으로 소비 */
   collisionRadius: number;
@@ -308,14 +306,6 @@ export interface ISpawnTableEntry {
   fromWave: number;
   /** enemyId → 가중치. 합이 100일 필요 없음(상대 비율). */
   weights: Record<string, number>;
-}
-
-/** 경험치 공식 데이터 (experience.json) */
-export interface IXPData {
-  /** 레벨 1→2에 필요한 기본 XP */
-  baseXp: number;
-  /** 레벨마다 요구 XP에 곱하는 배율 (예: 1.2 = 120%) */
-  xpMultiplier: number;
 }
 
 /** 씬 간 결과 데이터 전달용 전역 객체 */
