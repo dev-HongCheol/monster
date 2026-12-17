@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-17
 - **브랜치:** `feat/pivot-roadmap-cleanup`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **리뷰어:** `gemini` (확정 — `pnpm wf set-reviewer gemini` 기록 완료)
 - **정본:** [`pivot-roadmap.md`](../../planning/pivot-roadmap.md) · [`roadmap.md`](../../planning/roadmap.md) · [`magic-system-mage.md`](../../planning/magic-system-mage.md) · [`enemy-system.md`](../../planning/enemy-system.md) — 피벗 마스터 로드맵 정본을 신설하고 구 기획 정본 3종 상단에 전환 안내 배너를 추가하며, 백로그 3종을 피벗 기준으로 정리한다
 
