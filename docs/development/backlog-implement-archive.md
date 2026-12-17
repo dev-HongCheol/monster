@@ -10,11 +10,6 @@
 
 ---
 
-### 중앙 고정형 전환 1차 절단 및 F150 수정 (2026-12-18)
-
-- **P-2a** 이동·아레나·장애물·한강 절단 → **완료**(`feat/p2a-arena-cut`, 2026-12-18). 이동·아레나·장애물·한강 모듈과 맵 데이터 및 전용 단위 테스트 16개 파일을 영구 절단하고, `PlayerController`와 `CameraController`를 중앙`(0, 0)` 고정 구조로 단순화했으며, `SpawnGeometry`·`EnemySpawner`·`EnemyController`·`Projectile`·`EnemyProjectile`·`DataManager`·`GameTypes`에서 아레나·장애물·맵 의존성을 제거했다. 정본 [`spec/game-combat.md`](spec/game-combat.md)와 [`spec/code-conventions.md`](spec/code-conventions.md)를 함께 갱신했다. 출처: [`sessions/2026-12-18-p2a-arena-cut-plan.md`](sessions/2026-12-18-p2a-arena-cut-plan.md) · [`../qa/p2a-arena-cut-test.md`](../qa/p2a-arena-cut-test.md)
-- **F150** 웹 빌드에서 `PlayerLayerSync.onLoad`가 `TypeError`로 멈춘다 — Map 키 펼치기 → **완료**(`feat/p2a-arena-cut`, 2026-12-18). `PlayerLayerLogic.ts`와 `FireSchedulerLogic.ts`의 `[...keys()]`를 `Array.from`으로 교체하고, `tests/logic/P2aArenaCut.test.ts`에 `game/assets/scripts/**/*.ts` 전수 이터레이터 펼치기 금지 정적 회귀 가드와 동작 회귀 테스트를 추가했다. 출처: [`../qa/ui-font-probe-test.md`](../qa/ui-font-probe-test.md) §8 · [`sessions/2026-12-18-p2a-arena-cut-plan.md`](sessions/2026-12-18-p2a-arena-cut-plan.md) §3.2
-
 ### 피벗 로드맵 등재 및 구 백로그 정리 (2026-12-18)
 
 - **P-1b** 피벗 로드맵 등재 · 구 백로그 정리 → **완료**(`feat/pivot-roadmap-cleanup`, PR #135, 2026-12-18). 피벗 마스터 로드맵 정본([`../planning/pivot-roadmap.md`](../planning/pivot-roadmap.md))을 신설해 핵심 결정(`D1~D23`)·한 판당 보스전 1회 완결 및 즉시 종료 정산·자산 전환 경계·실행 순서를 등재하고, 구 기획 정본 3종에 전환 배너를 추가했으며, 보관 백로그 3종에서 전제 소멸 항목 30건을 삭제하고 `F166~F171` 6건을 등록했다. 출처: [`sessions/2026-12-17-pivot-roadmap-cleanup-plan.md`](sessions/2026-12-17-pivot-roadmap-cleanup-plan.md) · [`../qa/pivot-roadmap-cleanup-review-issues.md`](../qa/pivot-roadmap-cleanup-review-issues.md)

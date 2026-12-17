@@ -139,7 +139,7 @@ export function classifyByDistance(
 /**
  * 카메라 뷰 사각형 바깥 네 변 위에서 스폰 지점을 균등 추출한다.
  *
- * 네 변 길이의 총합(`4 * (hw + hh)`)에 `roll`을 순차 매핑해 O(1)·무할당으로 뽑는다.
+ * 네 변 길이의 총합(`4 * (hw + hh)`)에 `roll`을 순차 매핑해 선분 배열을 만들지 않고 O(1)에 계산한다.
  * `m >= MIN_SPAWN_MARGIN(40)`이므로 둘레는 항상 양수이며, 반환점은 항상 유한 좌표이고
  * 카메라에서 `|p.x - cam.x| >= viewHalfW + m` 또는 `|p.y - cam.y| >= viewHalfH + m`를 만족한다.
  *
@@ -168,4 +168,46 @@ export function offViewSpawnPoint(field: SpawnField, roll: number): Vec2 {
   t -= hLen;
   // 상변 (roll=1의 부동소수 오차로 hLen을 미세하게 넘지 않게 클램프)
   return { x: cam.x - hw + Math.min(t, hLen), y: cam.y + hh };
+}
+
+/**
+ * 좌표가 현재 카메라 뷰 바깥 여유 범위를 벗어났는지 판정한다(객체 할당 없음).
+ *
+ * 발사 시점 캐시 대신 매 프레임 최신 카메라 뷰 크기를 받아 판정하므로, 비행 중 창을 넓히거나
+ * `VfxLab` 비교판에서 `orthoHeight`가 커져도 화면 안 발사체가 옛 한계에 갇혀 조기 소멸하지 않는다.
+ *
+ * @param x 대상 x 좌표(px)
+ * @param y 대상 y 좌표(px)
+ * @param viewHalfW 카메라 뷰 가로 절반(px, 0 이하·비유한이면 폴백)
+ * @param viewHalfH 카메라 뷰 세로 절반(px, 0 이하·비유한이면 폴백)
+ * @param fallbackW 카메라 부재 시 폴백 화면 전체 너비(px)
+ * @param fallbackH 카메라 부재 시 폴백 화면 전체 높이(px)
+ * @param margin 화면 밖 여유(px)
+ * @param defaultHalf 카메라·화면 크기 모두 비정상일 때 쓰는 기본 절반 한계(px)
+ */
+export function isOutsideViewBounds(
+  x: number,
+  y: number,
+  viewHalfW: number,
+  viewHalfH: number,
+  fallbackW: number,
+  fallbackH: number,
+  margin: number,
+  defaultHalf: number,
+): boolean {
+  let limitW = defaultHalf;
+  let limitH = defaultHalf;
+  if (Number.isFinite(viewHalfW) && Number.isFinite(viewHalfH) && viewHalfW > 0 && viewHalfH > 0) {
+    limitW = viewHalfW + margin;
+    limitH = viewHalfH + margin;
+  } else if (
+    Number.isFinite(fallbackW) &&
+    Number.isFinite(fallbackH) &&
+    fallbackW > 0 &&
+    fallbackH > 0
+  ) {
+    limitW = fallbackW / 2 + margin;
+    limitH = fallbackH / 2 + margin;
+  }
+  return Math.abs(x) > limitW || Math.abs(y) > limitH;
 }

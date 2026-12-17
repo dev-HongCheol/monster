@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { FireSchedulerLogic } from '../../game/assets/scripts/logic/FireSchedulerLogic';
 import {
@@ -10,6 +11,7 @@ import {
 } from '../../game/assets/scripts/logic/PlayerLayerLogic';
 import {
   engagementRadius,
+  isOutsideViewBounds,
   MIN_SPAWN_MARGIN,
   maxSpawnDistance,
   offViewSpawnPoint,
@@ -32,21 +34,63 @@ function collectTsFiles(dir: string): string[] {
   return results.sort();
 }
 
-/**
- * 주석과 문자열 리터럴의 비개행 문자를 공백으로 덮어 줄 번호를 유지한다.
- * 참고: 지역 변수에 담은 Set/Map 펼치기(`[...mySet]`)는 타입 정보가 필요한 영역이라
- * 정규식 기반 정적 검사의 한계이며, 여기서는 메서드 호출/생성자 펼치기를 전수 차단한다.
- */
-function stripCommentsAndStrings(src: string): string {
-  return src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, (match) =>
-    match.replace(/[^\n]/g, ' '),
-  );
+const ITERATOR_METHODS = new Set(['keys', 'values', 'entries']);
+const ITERABLE_CTORS = new Set(['Set', 'Map']);
+
+/** 괄호·타입 단언 래퍼를 벗겨 펼치기 대상의 핵심 표현식을 꺼낸다. */
+function unwrapExpression(expr: ts.Expression): ts.Expression {
+  let current = expr;
+  while (true) {
+    if (ts.isParenthesizedExpression(current)) {
+      current = current.expression;
+    } else if (
+      ts.isAsExpression(current) ||
+      ts.isTypeAssertionExpression(current) ||
+      ts.isNonNullExpression(current) ||
+      ts.isSatisfiesExpression(current)
+    ) {
+      current = current.expression;
+    } else {
+      return current;
+    }
+  }
 }
 
-const ITERATOR_SPREAD_PATTERNS: readonly RegExp[] = [
-  /\.\.\.\s*[\w$.()[\]?!]+\.(?:keys|values|entries)\s*\(\s*\)/g,
-  /\.\.\.\s*new\s+(?:Set|Map)\s*\(/g,
-];
+/**
+ * TypeScript AST에서 비배열 이터레이터 펼치기를 검출한다.
+ * - `...<expr>.(keys|values|entries)()` (여러 줄 체이닝 포함)
+ * - `...new Set<T>(...)` / `...new Map<K, V>(...)` (제네릭 인자 포함)
+ * 참고: 지역 변수에 담은 Set/Map 펼치기(`[...mySet]`)는 타입 체커 심볼 해석이 필요한 영역이라
+ * 구문 트리 단건 파싱의 한계이며, 여기서는 메서드 호출·생성자 펼치기를 전수 차단한다.
+ */
+function findIteratorSpreads(source: string, fileLabel: string): string[] {
+  const sf = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+  const violations: string[] = [];
+
+  function visit(node: ts.Node): void {
+    if (ts.isSpreadElement(node)) {
+      const expr = unwrapExpression(node.expression);
+      const isIteratorCall =
+        ts.isCallExpression(expr) &&
+        ts.isPropertyAccessExpression(expr.expression) &&
+        ITERATOR_METHODS.has(expr.expression.name.text);
+      const isIterableCtor =
+        ts.isNewExpression(expr) &&
+        ts.isIdentifier(expr.expression) &&
+        ITERABLE_CTORS.has(expr.expression.text);
+
+      if (isIteratorCall || isIterableCtor) {
+        const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
+        const snippet = node.getText(sf).replace(/\s+/g, ' ').trim();
+        violations.push(`${fileLabel}:${line + 1}: ${snippet}`);
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+
+  visit(sf);
+  return violations;
+}
 
 describe('F150 정적 가드 — game/assets/scripts/**/*.ts 이터레이터 펼치기 금지', () => {
   it('모든 게임 스크립트에 Map/Set 이터레이터 펼치기가 0건이다', () => {
@@ -56,25 +100,36 @@ describe('F150 정적 가드 — game/assets/scripts/**/*.ts 이터레이터 펼
     const violations: string[] = [];
     for (const file of files) {
       const raw = fs.readFileSync(file, 'utf8');
-      const cleaned = stripCommentsAndStrings(raw);
-      const lines = cleaned.split(/\r?\n/);
       const rel = path.relative(ROOT, file).replace(/\\/g, '/');
-
-      lines.forEach((line, idx) => {
-        for (const pattern of ITERATOR_SPREAD_PATTERNS) {
-          pattern.lastIndex = 0;
-          const match = pattern.exec(line);
-          if (match) {
-            violations.push(`${rel}:${idx + 1}: ${match[0].trim()}`);
-          }
-        }
-      });
+      violations.push(...findIteratorSpreads(raw, rel));
     }
 
     expect(
       violations,
       `Cocos 웹 빌드 Babel loose 모드 호환 위반(Array.from 사용 필요):\n${violations.join('\n')}`,
     ).toEqual([]);
+  });
+
+  it('AST 검출기가 줄바꿈 메서드 호출·제네릭 생성자·함수 인자 펼치기를 모두 잡는다', () => {
+    const sample = `
+      const m = new Map<string, number>();
+      // 주석 속 [...m.keys()]는 무시한다
+      const text = '[...new Set<string>()]';
+      const ok = [...arr, ...Array.from(m.keys())];
+      const multi = [
+        ...m
+          .keys(),
+      ];
+      const genericSet = [...new Set<string>(['a'])];
+      const genericMap = [...new Map<string, number>()];
+      fn(...m.values());
+    `;
+    const found = findIteratorSpreads(sample, 'sample.ts');
+    expect(found).toHaveLength(4);
+    expect(found[0]).toContain('.keys()');
+    expect(found[1]).toContain('new Set<string>');
+    expect(found[2]).toContain('new Map<string, number>');
+    expect(found[3]).toContain('m.values()');
   });
 });
 
@@ -176,7 +231,7 @@ describe('F150 동작 회귀 — PlayerLayerLogic.validateLayers & FireScheduler
   });
 });
 
-describe('P-2a 절단 계약 — Facing 이전 및 아레나 없는 SpawnField', () => {
+describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동적 뷰 경계', () => {
   it('PlayerLayerLogic이 Facing 타입을 직접 내보내고 4방향 모두 유효한 stackOrder를 반환한다', () => {
     const facings: readonly Facing[] = ['front', 'back', 'left', 'right'];
     for (const facing of facings) {
@@ -214,5 +269,20 @@ describe('P-2a 절단 계약 — Facing 이전 및 아레나 없는 SpawnField',
       expect(dist).toBeLessThanOrEqual(engage + 1e-6);
       expect(engage).toBeLessThan(maxDist);
     }
+  });
+
+  it('isOutsideViewBounds — 비행 중 창이 360→640으로 넓어져도 새 화면 안 발사체(x=561)를 회수하지 않는다', () => {
+    const margin = 200;
+    const fallback = 800;
+    // 좁은 창(360)에서는 360+200=560을 넘어 화면 밖
+    expect(isOutsideViewBounds(561, 0, 360, 360, 0, 0, margin, fallback)).toBe(true);
+    // 비행 중 창이 넓어져 640이 되면 640+200=840 안쪽이므로 회수하지 않는다
+    expect(isOutsideViewBounds(561, 0, 640, 360, 0, 0, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(841, 0, 640, 360, 0, 0, margin, fallback)).toBe(true);
+    // 카메라 뷰가 0이면 visibleSize 폴백을 사용하고, 둘 다 비정상이면 defaultHalf를 사용한다
+    expect(isOutsideViewBounds(839, 0, 0, 0, 1280, 720, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(841, 0, 0, 0, 1280, 720, margin, fallback)).toBe(true);
+    expect(isOutsideViewBounds(800, 0, 0, 0, 0, 0, margin, fallback)).toBe(false);
+    expect(isOutsideViewBounds(801, 0, 0, 0, Number.NaN, Number.NaN, margin, fallback)).toBe(true);
   });
 });

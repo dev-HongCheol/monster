@@ -12,14 +12,14 @@
 | 영구 삭제 16개 파일 (`ArenaLogic`·`FacingLogic`·`FootprintLogic`·`MoveInputLogic`·`ObstacleLogic`·`RegionLogic`·`MapManager`·`CircleObstacle`·`RegionRenderer`·`seoul.json`·관련 단위 테스트 6개) | 삭제 후 전체 타입 검사·린트·테스트 통과 및 잔여 import 0건 |
 | `logic/PlayerLayerLogic.ts` · `logic/FireSchedulerLogic.ts` | `Facing` 타입 직접 내보내기, `Array.from` 교체(`F150`), `validateLayers`·`tick` 동작 회귀 없음, 전체 스크립트 이터레이터 펼치기 0건 |
 | `components/PlayerLayerSync.ts` | `PlayerLayerLogic`에서 `Facing` 참조, 4개 층 겹침 순서 및 정면 대기 재생 유지 |
-| `components/CameraController.ts` | `static instance` 제공, `(0, 0)` 및 `orthoHeight = 360` 고정, `viewHalfW`·`viewHalfH` 단일 출처 유지 |
+| `components/CameraController.ts` | `static instance` 제공, `(0, 0)` 및 `orthoHeight = 360` 고정, `viewHalfW`·`viewHalfH` 단일 출처 및 `isOutOfBounds` 매 프레임 경계 판정 |
 | `components/PlayerController.ts` | `(0, 0)` 고정, 이동 입력 제거, `facing='front'`·`isMoving=false`·`isTicking` 계약 유지, 데이터 준비 오류 로그 유지 |
-| `logic/SpawnGeometry.ts` · `systems/EnemySpawner.ts` | 아레나 클리핑 제거 후 카메라 뷰 밖 4변 균등 스폰, 파생 거리(`engagementRadius`·`maxSpawnDistance`·`clampRecycleDistance`) 불변식 유지 |
+| `logic/SpawnGeometry.ts` · `systems/EnemySpawner.ts` | 아레나 클리핑 제거 후 카메라 뷰 밖 4변 균등 스폰, `isOutsideViewBounds` 동적 경계 판정, 파생 거리(`engagementRadius`·`maxSpawnDistance`·`clampRecycleDistance`) 불변식 유지 |
 | `components/EnemyController.ts` | 장애물 우회 제거 후 추격·지그재그·돌진·유격·근접 휘두르기·제어 효과(CC) 정상 동작 |
-| `components/Projectile.ts` · `components/EnemyProjectile.ts` | `init()` 시 `CameraController.instance` 뷰 절반 + 200px 기준 화면 밖 풀 반환(폴백 포함) |
+| `components/Projectile.ts` · `components/EnemyProjectile.ts` | 매 프레임 `CameraController.isOutOfBounds`로 최신 카메라 뷰 절반 + 200px 기준 화면 밖 풀 반환(비행 중 창 리사이즈·비교판 확대 대응) |
 | `systems/DataManager.ts` · `data/GameTypes.ts` | `seoul.json` 로드 및 `IMapData`·`IWaterRegion` 제거, 나머지 6개 JSON 로드 정상 |
-| `tests/logic/P2aArenaCut.test.ts` · `SpawnGeometry.test.ts` · `Blender3dGate.test.ts` | F150 정적 가드·동작 회귀·중앙 고정 스폰 기하 자동 검증 |
-| 정본·백로그 (`game-combat.md`·`code-conventions.md`·`backlog-implement*.md`·`next-up.md`·구 앵커 2곳) | 현재 명세 일치 및 `pnpm wf check-links` 통과 |
+| `tests/logic/P2aArenaCut.test.ts` · `SpawnGeometry.test.ts` · `Blender3dGate.test.ts` | F150 AST 정적 가드·동작 회귀·중앙 고정 스폰 기하·리사이즈 경계 판정 자동 검증 |
+| 정본·구 앵커 (`game-combat.md`·`code-conventions.md`·`art-asset-spec.md`·`art-direction.md`·구 앵커 2곳) | 현재 명세 일치 및 `pnpm wf check-links` 통과 (`F150`·`P-2a` 완료 아카이브 이동은 `pr-ready`에서 수행) |
 | **무변경(회귀 확인)** | `SpellCaster` 궤도 마법 링 반경(`player.json.collisionRadius`), `PauseController`(ESC), `PlayerLayerSync`(DEV T키), `VfxLab`(`?lab=compare`·`?lab=font`), `XPItemController`(50px 근접 흡수 과도기 상태) |
 
 ## 씬/프리팹 변경 사항
@@ -47,7 +47,7 @@
 
 ## 자동 테스트로 검증
 
-**통과 근거(2026-12-18):** 피처 `P2aArenaCut` 8/8(갱신 3파일 287/287), `pnpm wf start-verification` 통합 검사 통과(`biome` 663ms · `typecheck` full 3,985ms · `vitest` 전체 58파일 2039/2039, 스킵 1).
+**통과 근거(2026-12-18, 2차 수정본):** 피처 `P2aArenaCut` 10/10(갱신 3파일 289/289), `pnpm wf verify` 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 58파일 2041/2041, 스킵 1).
 
 - [x] `P2aArenaCut.test.ts` — `game/assets/scripts/**/*.ts` 전수 이터레이터 펼치기 0건 정적 가드(`F150`), `PlayerLayerLogic.validateLayers`·`FireSchedulerLogic.tick` 동작 회귀, `Facing` 직접 내보내기 및 `SpawnGeometry.offViewSpawnPoint` 아레나 없는 새 계약 검증.
 - [x] `SpawnGeometry.test.ts` — 중앙 고정 뷰 사각형 4변 균등 분포, 종횡비 변주(16:9·21:9·세로 창), 경계·비유한 입력 가드, 파생 거리 3종 불변식, `classifyByDistance`·`canSpawn` 검증.
@@ -69,5 +69,5 @@
 
 - [ ] 게임 시작 시 플레이어가 화면 중앙`(0, 0)`에 고정되어 정면 대기(`idle`) 애니메이션을 재생하며, WASD 및 화살표 키를 눌러도 이동하지 않는다.
 - [ ] 적이 화면 밖 네 방향에서 정상 스폰되어 장애물 없이 중앙 플레이어를 향해 이동·공격하고, 자동 마법 발사체가 적에게 명중하거나 화면 밖 여유 범위에서 정상 소멸한다. (50px 바깥 원거리 처치 XP가 그 자리에 멈춰 있는 것은 `P-2c` 자석 비행 도입 전 의도된 과도기 동작이다.)
-- [ ] 웹 빌드 또는 브라우저 프리뷰 콘솔에 `TypeError: e.split is not a function` 오류 없이 `PlayerLayerSync`가 초기화되고 캐릭터 층 4개(`body`·`top`·`staff`·`shield`)가 올바른 순서로 표시된다.
+- [ ] 대상 커밋으로 Cocos Creator에서 생성한 **웹 빌드(`Build` 산출물)**의 일반 게임 화면을 열고, 브라우저 콘솔에 `TypeError: e.split is not a function` 오류가 0건이며 `PlayerLayerSync`가 정상 초기화되어 캐릭터 층 4개(`body`·`top`·`staff`·`shield`)가 올바른 순서로 표시되는지 확인한다. (F150은 웹 빌드 트랜스파일에서만 재현되므로 브라우저 프리뷰 단독 확인은 완료로 인정하지 않는다.)
 - [ ] 일시정지(ESC)·사망 및 결과 화면 전환·실험실(`?lab=compare`, `?lab=font`)이 회귀 없이 열린다.

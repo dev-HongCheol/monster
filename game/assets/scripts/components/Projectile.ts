@@ -1,4 +1,4 @@
-import { _decorator, Component, type Node, Vec3, view } from 'cc';
+import { _decorator, Component, type Node, Vec3 } from 'cc';
 import { GameState } from '../data/GameTypes';
 import { selectExplosionHits } from '../logic/ExplosionLogic';
 import { type ControlStrength, shouldApplyControl } from '../logic/StatusEffectLogic';
@@ -41,8 +41,6 @@ export class Projectile extends Component {
   private _speed: number = 500;
   private _damage: number = 25;
   private _radius: number = 8;
-  private _outOfBoundsHalfW: number = DEFAULT_OUT_OF_BOUNDS_HALF;
-  private _outOfBoundsHalfH: number = DEFAULT_OUT_OF_BOUNDS_HALF;
   /** 풀 반환 콜백 (init에서 주입). null이면 destroy로 폴백. */
   private _onDespawn: ((node: Node) => void) | null = null;
   /** 이미 반환/소멸 처리됐는지 — 이중 반환 방어(멱등). */
@@ -80,7 +78,6 @@ export class Projectile extends Component {
     this._despawned = false;
     this._explosion = explosion;
     this._status = status;
-    this._refreshOutOfBoundsLimit();
   }
 
   // 매 프레임 이동 → 적 명중 판정 → 화면 밖 이탈 판정 순으로 처리한다
@@ -177,33 +174,12 @@ export class Projectile extends Component {
     }
   }
 
-  /** 발사 시점 카메라 뷰 크기를 1회 읽어 화면 밖 제거 한계를 갱신한다(리사이즈·비교판 orthoHeight 확대 반영). */
-  private _refreshOutOfBoundsLimit(): void {
-    const cam = CameraController.instance;
-    if (cam && cam.viewHalfW > 0 && cam.viewHalfH > 0) {
-      this._outOfBoundsHalfW = cam.viewHalfW + OUT_OF_BOUNDS_MARGIN;
-      this._outOfBoundsHalfH = cam.viewHalfH + OUT_OF_BOUNDS_MARGIN;
-      return;
-    }
-    const size = view.getVisibleSize();
-    if (
-      Number.isFinite(size.width) &&
-      Number.isFinite(size.height) &&
-      size.width > 0 &&
-      size.height > 0
-    ) {
-      this._outOfBoundsHalfW = size.width / 2 + OUT_OF_BOUNDS_MARGIN;
-      this._outOfBoundsHalfH = size.height / 2 + OUT_OF_BOUNDS_MARGIN;
-      return;
-    }
-    this._outOfBoundsHalfW = DEFAULT_OUT_OF_BOUNDS_HALF;
-    this._outOfBoundsHalfH = DEFAULT_OUT_OF_BOUNDS_HALF;
-  }
-
-  /** 카메라 뷰 바깥 여유 범위를 벗어나면 풀로 반환한다. */
+  /** 매 프레임 최신 카메라 뷰 바깥 여유 범위를 벗어나면 풀로 반환한다. */
   private _checkOutOfBounds(): void {
     const pos = this.node.position;
-    if (Math.abs(pos.x) > this._outOfBoundsHalfW || Math.abs(pos.y) > this._outOfBoundsHalfH) {
+    if (
+      CameraController.isOutOfBounds(pos.x, pos.y, OUT_OF_BOUNDS_MARGIN, DEFAULT_OUT_OF_BOUNDS_HALF)
+    ) {
       this._despawn();
     }
   }

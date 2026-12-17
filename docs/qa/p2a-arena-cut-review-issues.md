@@ -1,0 +1,54 @@
+# p2a-arena-cut — 코드 리뷰 이슈 기록
+
+- **브랜치:** `feat/p2a-arena-cut`
+- **리뷰어:** GPT (`codex exec`, `gpt-6.2-astra`, `model_reasoning_effort=high`)
+- **검토 기준(BASE):** `75537003d478951f3a3da577a464750f212b1ca0`
+- **최신 리뷰 커밋(HEAD):** `f941c64f2ebfcd39ffc02692a182a0a86cadcd0b`
+
+---
+
+## 1차 리뷰 (`7553700..f941c64`, 2026-12-18)
+
+### 검토 범위 및 `.meta` 확인
+
+- 변경 파일 40개(게임 코드·데이터 22개, 테스트 9개, 문서 9개) 검토.
+- `.meta` 변경 0건, 잠금 파일 및 생성 바이너리 변경 없음. 삭제 대상 11개 `.meta`와 `main.scene` 노드 3곳 정리는 계획대로 사용자 검증 단계에 남겨져 있음을 확인.
+
+### 강점
+
+- F150 발생 경로 두 곳(`PlayerLayerLogic.ts:196`·`FireSchedulerLogic.ts:29`)을 `Array.from`으로 교체했고, `FireSchedulerLogic` 테스트가 로드아웃 제거 후 재추가 시 즉시 발사 가능 상태까지 검증한다.
+- `SpawnGeometry.test.ts`가 4변 위 배치와 둘레 길이 비례 분포를 고정 표본 2,400개로 검증해 가로·세로 축 스왑 회귀를 결정적으로 잡는다.
+
+### 이슈
+
+#### Critical
+
+- 이슈 없음.
+
+#### Important
+
+1. **[수정됨] `game/assets/scripts/components/Projectile.ts:83` · `game/assets/scripts/components/EnemyProjectile.ts:75` — 비행 중 창 리사이즈 시 화면 안 발사체 조기 회수**
+   - **문제:** 두 발사체가 `init()`에서만 화면 밖 한계를 저장하므로, 비행 중 창을 넓혀 뷰 반폭이 360에서 640으로 커지면 `x=561`의 화면 안 발사체가 발사 시점 한계(560)에 걸려 조기 반환된다.
+   - **조치:** 순수 경계 판정 함수 `SpawnGeometry.isOutsideViewBounds`와 `CameraController.isOutOfBounds`를 추가하고, `Projectile`·`EnemyProjectile`이 매 프레임 최신 카메라 뷰 크기를 할당 없이 조회하도록 변경했다. `P2aArenaCut.test.ts`에 `360→640` 리사이즈 및 폴백 회귀 테스트를 추가했다.
+2. **[수정됨] `tests/logic/P2aArenaCut.test.ts:46` — F150 정적 검사의 줄바꿈 메서드 호출·제네릭 생성자 검출 누락**
+   - **문제:** 정규식 기반 정적 검사가 여러 줄에 걸친 `.keys()` 호출과 `[...new Set<string>()]` 제네릭 생성자 펼치기를 놓쳤다.
+   - **조치:** `typescript` AST(`ts.createSourceFile`)로 `SpreadElement`의 피연산자를 검사하도록 교체하고, 줄바꿈 `.keys()`·`new Set<string>()`·`new Map<string, number>()`·함수 인자 `fn(...m.values())` 회귀 테스트를 추가했다.
+3. **[수정됨] `docs/qa/p2a-arena-cut-test.md:72` — F150 수동 QA가 브라우저 프리뷰 단독 확인으로 완료 가능한 문구**
+   - **문제:** 원래 F150은 Cocos 웹 빌드 트랜스파일에서만 재현되는데 체크리스트가 웹 빌드 또는 브라우저 프리뷰 중 하나를 허용했다.
+   - **조치:** 대상 커밋으로 생성한 웹 빌드(`Build` 산출물) 일반 게임 화면에서의 콘솔 오류 0건 및 4개 층 표시 확인을 필수 완료 조건으로 좁히고, 프리뷰 단독 확인 불가를 명시했다.
+4. **[수정됨] `docs/design/spec/art-asset-spec.md:126` · `docs/design/spec/art-direction.md:218` — 개발 정본과 아트 정본 간 `collisionRadius`·발치 오프셋 불일치**
+   - **문제:** 개발 정본(`game-combat.md`)은 `collisionRadius`를 궤도 마법 링 바닥값으로 갱신하고 발치 이동 충돌 오프셋을 제거했으나, 아트 정본 두 곳이 여전히 이동·장애물·아레나 경계 용도와 발치 오프셋 계산을 안내했다.
+   - **조치:** 두 아트 정본에서 시각 정렬 기준만 남기고, `collisionRadius` 등 런타임 판정 용도는 `game-combat.md` §2~§3을 가리키도록 동기화했으며, 삭제된 발치 이동 충돌 오프셋 행을 제거했다.
+
+#### Minor
+
+1. **[수정됨] `docs/development/backlog-implement-archive.md:15` · `docs/development/next-up.md` — 사용자 검증 전 백로그 완료 및 아카이브 이동 선행**
+   - **문제:** `user-verification.md` 절차상 완료 상태 변경과 아카이브 이동은 사용자 검증 뒤 `pr-ready` 단계에서 수행해야 한다.
+   - **조치:** `backlog-implement.md`의 `F150`, `next-up.md`의 `P-2a`를 원래 열린 상태로 되돌리고 `backlog-implement-archive.md`의 선행 완료 항목을 제거해 `pr-ready` 단계에서 이관하도록 정리했다.
+2. **[수정됨] `game/assets/scripts/logic/SpawnGeometry.ts:142` — `offViewSpawnPoint` JSDoc의 ‘무할당’ 문구 부정확**
+   - **문제:** `normPoint()`와 반환 분기가 좌표 객체를 생성하므로 ‘무할당’ 설명이 구현과 다르다.
+   - **조치:** ‘선분 배열을 만들지 않고 O(1)에 계산한다’로 정확하게 정정했다.
+
+### 종합 판정 (1차)
+
+- **병합 가능 여부:** `With fixes` → 위 Important 4건·Minor 2건 모두 수정 후 재검증 및 2차 독립 재리뷰 진행.
