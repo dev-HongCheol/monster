@@ -16,5 +16,6 @@
 | 1 | P-2a | 열림 | 이동·아레나·장애물·한강 절단 + F150 수정 | `P-1b` 완료. `CameraController` 고정 뷰 유지, `main.scene` 4노드 분리 |
 | 2 | P-2b | 열림 | 인게임 카드·레벨업 순수 절단 | `P-2a` 후. `DeckManager`·`ExperienceManager` 슬림 유지, `CardSelectPanel` 분리 |
 | 3 | P-2c | 열림 | SP 자석 결정·고액 병합·런 타이머 기초 | `P-2b` 후. `SpCrystalLogic`(상한 80), `runDurationSec` 타이머 연결 |
-| 4 | P-3a | 열림 | 세이브·성장·도감·보스·유물 순수 코어 | `P-2c` 후. `SaveDataV1`·`StorageAdapter`·1구역 데이터·통합 테스트 |
-| 5 | P-3-gate | 열림 | Fun Gate 임시 오버레이 실플레이 검증 | `P-3a` 후. 코드 생성 `FunGateOverlay.ts` 1파일로 4개 관찰 신호 판정 |
+| 4 | F172 | 열림 | 스크립트·테스트 폴더 구조 세분화 리팩토링 | `P-2c` 후(`P-3a` 전). 도메인별 하위 폴더 정리(`F153`·`F127` 통합 검토, `.meta` 보존) |
+| 5 | P-3a | 열림 | 세이브·성장·도감·보스·유물 순수 코어 | `F172` 후. `SaveDataV1`·`StorageAdapter`·1구역 데이터·통합 테스트 |
+| 6 | P-3-gate | 열림 | Fun Gate 임시 오버레이 실플레이 검증 | `P-3a` 후. 코드 생성 `FunGateOverlay.ts` 1파일로 4개 관찰 신호 판정 |
