@@ -11,11 +11,11 @@ import {
   type SpriteFrame,
 } from 'cc';
 import { DEV } from 'cc/env';
-import type { Facing } from '../logic/FacingLogic';
 import {
   advanceAnim,
   createAnimState,
   DEFAULT_ANIM_FPS,
+  type Facing,
   frameName,
   type IAnimState,
   type LayerAction,
@@ -49,9 +49,8 @@ function frameKey(layer: AtlasLayer, action: LayerAction, facing: Facing): strin
  * 붙이고, 방향이 바뀌면 자식의 형제 순서를 방향별 겹치는 순서로 다시 매기는 컴포넌트. 규칙은 전부 `PlayerLayerLogic`에 있고 여기는
  * 연결만 한다.
  *
- * `lateUpdate`에서 도는 것은 같은 노드의 `PlayerController.update`가 방향을 갱신한 뒤에 읽어야 한 프레임 늦지 않기
- * 때문이다. 시계는 그 컨트롤러의 getter 셋(`facing` · `isMoving` · `isTicking`)만 보고 돌린다 — 컴포넌트가 스스로
- * 멈춤을 판정하면 레벨업 중에도 시계가 흐를 수 있다.
+ * `lateUpdate`에서 같은 노드의 `PlayerController` 읽기 전용 getter 셋(`facing` · `isMoving` · `isTicking`)을
+ * 조회해 시계를 돌린다 — 컴포넌트가 스스로 멈춤을 판정하면 일시정지나 데이터 로드 전에도 시계가 흐를 수 있다.
  */
 @ccclass('PlayerLayerSync')
 export class PlayerLayerSync extends Component {
@@ -156,7 +155,7 @@ export class PlayerLayerSync extends Component {
     if (DEV) input.off(Input.EventType.KEY_DOWN, this._onDevKey, this);
   }
 
-  // 컨트롤러가 update에서 정한 방향 · 이동 · 진행 여부로 시계를 돌리고, 바뀐 것이 있을 때만 그린다
+  // 컨트롤러의 읽기 전용 상태(방향 · 이동 · 진행 여부)로 시계를 돌리고, 바뀐 것이 있을 때만 그린다
   lateUpdate(dt: number) {
     const controller = this._controller;
     if (!controller) return;

@@ -25,7 +25,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Facing } from '../../game/assets/scripts/logic/FacingLogic';
+import type { Facing } from '../../game/assets/scripts/logic/PlayerLayerLogic';
 import * as PlayerLayerLogic from '../../game/assets/scripts/logic/PlayerLayerLogic';
 import {
   buildAtlas,

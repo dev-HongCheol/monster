@@ -1,5 +1,3 @@
-import type { Facing } from './FacingLogic';
-
 /**
  * 층별 프레임을 재생하는 동기화 컴포넌트가 쓰는 순수 함수들 — 시계와 프레임 번호, 프레임 이름, 층별 프레임 수
  * 검사, 빠진 프레임 처리, 방향별 겹치는 순서.
@@ -8,6 +6,9 @@ import type { Facing } from './FacingLogic';
  * `game/assets` 밖을 import할 수 없어 같은 값을 여기 따로 들고, 두 쪽이 같은지는 `tests/logic/Blender3dGate.test.ts`가
  * 단언한다. 한쪽만 고치면 굽기가 잰 것과 다른 순서 · 속도 · 이름으로 재생되는데, 그림만 봐서는 드러나지 않는다.
  */
+
+/** 캐릭터가 바라보는 네 방향. */
+export type Facing = 'front' | 'back' | 'left' | 'right';
 
 /** 구운 동작. 걷기는 이동 입력이 있을 때, 대기는 없을 때다. */
 export type LayerAction = 'walk' | 'idle';
@@ -28,7 +29,7 @@ export interface IAnimState {
 /** 한 프레임의 입력. 셋은 `PlayerController`의 getter에서 읽는다. */
 export interface IAnimInput {
   facing: Facing;
-  /** 이동 입력이 있는가 — 실제 변위가 아니라 입력 의도다(`FacingLogic`과 같은 기준) */
+  /** 이동 여부 — 중앙 고정 상태에서는 항상 대기(`false`)이며, 아틀라스 재생 로직은 걷기·대기를 모두 지원한다 */
   moving: boolean;
   /** 시계를 돌려도 되는가 — 데이터가 준비됐고 게임이 Playing일 때만 참 */
   ticking: boolean;
@@ -191,7 +192,8 @@ export function validateLayers(
       row[layer] += 1;
     }
   }
-  const actions = new Set([...counts.keys()].map((key) => key.split('|')[1]));
+  // Cocos 웹 빌드 Babel loose 모드는 `[...iterable]`을 배열 전용 변환으로 낮춰 MapIterator를 깨뜨린다(F150).
+  const actions = new Set(Array.from(counts.keys(), (key) => key.split('|')[1]));
   for (const action of actions) {
     for (const facing of facings) {
       const key = `${facing}|${action}`;

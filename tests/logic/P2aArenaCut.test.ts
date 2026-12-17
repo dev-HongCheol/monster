@@ -1,0 +1,218 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { FireSchedulerLogic } from '../../game/assets/scripts/logic/FireSchedulerLogic';
+import {
+  type Facing,
+  frameName,
+  stackOrder,
+  validateLayers,
+} from '../../game/assets/scripts/logic/PlayerLayerLogic';
+import {
+  engagementRadius,
+  MIN_SPAWN_MARGIN,
+  maxSpawnDistance,
+  offViewSpawnPoint,
+} from '../../game/assets/scripts/logic/SpawnGeometry';
+import { ROOT } from '../helpers/DocFs';
+
+const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
+
+/** 지정 디렉터리 아래 모든 .ts 파일 경로를 정렬해 수집한다. */
+function collectTsFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectTsFiles(full));
+    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
+      results.push(full);
+    }
+  }
+  return results.sort();
+}
+
+/**
+ * 주석과 문자열 리터럴의 비개행 문자를 공백으로 덮어 줄 번호를 유지한다.
+ * 참고: 지역 변수에 담은 Set/Map 펼치기(`[...mySet]`)는 타입 정보가 필요한 영역이라
+ * 정규식 기반 정적 검사의 한계이며, 여기서는 메서드 호출/생성자 펼치기를 전수 차단한다.
+ */
+function stripCommentsAndStrings(src: string): string {
+  return src.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\/|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"/g, (match) =>
+    match.replace(/[^\n]/g, ' '),
+  );
+}
+
+const ITERATOR_SPREAD_PATTERNS: readonly RegExp[] = [
+  /\.\.\.\s*[\w$.()[\]?!]+\.(?:keys|values|entries)\s*\(\s*\)/g,
+  /\.\.\.\s*new\s+(?:Set|Map)\s*\(/g,
+];
+
+describe('F150 정적 가드 — game/assets/scripts/**/*.ts 이터레이터 펼치기 금지', () => {
+  it('모든 게임 스크립트에 Map/Set 이터레이터 펼치기가 0건이다', () => {
+    const files = collectTsFiles(SCRIPTS_ROOT);
+    expect(files.length).toBeGreaterThan(0);
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const raw = fs.readFileSync(file, 'utf8');
+      const cleaned = stripCommentsAndStrings(raw);
+      const lines = cleaned.split(/\r?\n/);
+      const rel = path.relative(ROOT, file).replace(/\\/g, '/');
+
+      lines.forEach((line, idx) => {
+        for (const pattern of ITERATOR_SPREAD_PATTERNS) {
+          pattern.lastIndex = 0;
+          const match = pattern.exec(line);
+          if (match) {
+            violations.push(`${rel}:${idx + 1}: ${match[0].trim()}`);
+          }
+        }
+      });
+    }
+
+    expect(
+      violations,
+      `Cocos 웹 빌드 Babel loose 모드 호환 위반(Array.from 사용 필요):\n${violations.join('\n')}`,
+    ).toEqual([]);
+  });
+});
+
+describe('F150 동작 회귀 — PlayerLayerLogic.validateLayers & FireSchedulerLogic.tick', () => {
+  const FACINGS: readonly Facing[] = ['front', 'back', 'left', 'right'];
+
+  function makeLayerNames(
+    layer: string,
+    facings: readonly Facing[],
+    idleCount: number,
+    walkCount = 0,
+  ): string[] {
+    const names: string[] = [];
+    for (const facing of facings) {
+      for (let i = 0; i < idleCount; i++) {
+        names.push(frameName(layer, 'idle', facing, i));
+      }
+      for (let i = 0; i < walkCount; i++) {
+        names.push(frameName(layer, 'walk', facing, i));
+      }
+    }
+    return names;
+  }
+
+  it('validateLayers — 정상 세트는 빈 배열을 반환한다', () => {
+    const namesByLayer = {
+      body: makeLayerNames('body', FACINGS, 3, 4),
+      topA: makeLayerNames('topA', FACINGS, 3, 4),
+    };
+    expect(validateLayers(namesByLayer, FACINGS)).toEqual([]);
+  });
+
+  it('validateLayers — 한 층만 프레임이 누락되면 reason=layers로 보고한다', () => {
+    const namesByLayer = {
+      body: makeLayerNames('body', FACINGS, 3),
+      topA: makeLayerNames('topA', FACINGS, 3).filter((n) => n !== 'topA_idle_front_02'),
+    };
+    const mismatches = validateLayers(namesByLayer, FACINGS);
+    expect(mismatches).toEqual([
+      {
+        facing: 'front',
+        action: 'idle',
+        counts: { body: 3, topA: 2 },
+        reason: 'layers',
+      },
+    ]);
+  });
+
+  it('validateLayers — 한 방향의 프레임 수가 적으면 reason=facings로 보고한다', () => {
+    const dropBack = (names: string[]) => names.filter((n) => !n.endsWith('_back_02'));
+    const namesByLayer = {
+      body: dropBack(makeLayerNames('body', FACINGS, 3)),
+      topA: dropBack(makeLayerNames('topA', FACINGS, 3)),
+    };
+    const mismatches = validateLayers(namesByLayer, FACINGS);
+    expect(mismatches).toEqual([
+      {
+        facing: 'back',
+        action: 'idle',
+        counts: { body: 2, topA: 2 },
+        reason: 'facings',
+      },
+    ]);
+  });
+
+  it('validateLayers — facings 인자로 모든 층에서 통째로 빠진 방향을 0장으로 잡아낸다', () => {
+    const withoutLeft: readonly Facing[] = ['front', 'back', 'right'];
+    const namesByLayer = {
+      body: makeLayerNames('body', withoutLeft, 3),
+      topA: makeLayerNames('topA', withoutLeft, 3),
+    };
+    const mismatches = validateLayers(namesByLayer, FACINGS);
+    expect(mismatches).toEqual([
+      {
+        facing: 'left',
+        action: 'idle',
+        counts: { body: 0, topA: 0 },
+        reason: 'facings',
+      },
+    ]);
+  });
+
+  it('FireSchedulerLogic.tick — 로드아웃에서 빠진 마법 타이머를 정리하고 재추가 시 즉시 준비된다', () => {
+    const scheduler = new FireSchedulerLogic();
+    scheduler.tick(0.1, ['fireball', 'ice_bolt']);
+    scheduler.consume('fireball', 5);
+    scheduler.consume('ice_bolt', 5);
+    expect(scheduler.isReady('fireball')).toBe(false);
+    expect(scheduler.isReady('ice_bolt')).toBe(false);
+
+    // ice_bolt가 로드아웃에서 제거되면 타이머도 제거된다
+    scheduler.tick(0.5, ['fireball']);
+    expect(scheduler.isReady('ice_bolt')).toBe(false);
+
+    // ice_bolt가 다시 추가되면 이전 쿨다운이 남지 않고 즉시 발사 준비(0) 상태가 된다
+    scheduler.tick(0.1, ['fireball', 'ice_bolt']);
+    expect(scheduler.isReady('ice_bolt')).toBe(true);
+    expect(scheduler.isReady('fireball')).toBe(false);
+  });
+});
+
+describe('P-2a 절단 계약 — Facing 이전 및 아레나 없는 SpawnField', () => {
+  it('PlayerLayerLogic이 Facing 타입을 직접 내보내고 4방향 모두 유효한 stackOrder를 반환한다', () => {
+    const facings: readonly Facing[] = ['front', 'back', 'left', 'right'];
+    for (const facing of facings) {
+      const order = stackOrder(facing);
+      expect(order).toHaveLength(4);
+      expect(new Set(order)).toEqual(new Set(['body', 'top', 'staff', 'shield']));
+    }
+  });
+
+  it('SpawnGeometry.offViewSpawnPoint가 arena·radius·player 없이 뷰 밖 4변 위 유한 좌표를 반환한다', () => {
+    const viewHalfW = 640;
+    const viewHalfH = 360;
+    const margin = 100;
+    const field = {
+      cam: { x: 0, y: 0 },
+      viewHalfW,
+      viewHalfH,
+      margin,
+    };
+
+    const hw = viewHalfW + Math.max(margin, MIN_SPAWN_MARGIN);
+    const hh = viewHalfH + Math.max(margin, MIN_SPAWN_MARGIN);
+    const engage = engagementRadius(viewHalfW, viewHalfH, margin);
+    const maxDist = maxSpawnDistance(viewHalfW, viewHalfH, margin);
+
+    for (let i = 0; i <= 100; i++) {
+      const p = offViewSpawnPoint(field, i / 100);
+      expect(Number.isFinite(p.x)).toBe(true);
+      expect(Number.isFinite(p.y)).toBe(true);
+      const onVertical = Math.abs(Math.abs(p.x) - hw) < 1e-6 && Math.abs(p.y) <= hh + 1e-6;
+      const onHorizontal = Math.abs(Math.abs(p.y) - hh) < 1e-6 && Math.abs(p.x) <= hw + 1e-6;
+      expect(onVertical || onHorizontal).toBe(true);
+
+      const dist = Math.hypot(p.x, p.y);
+      expect(dist).toBeLessThanOrEqual(engage + 1e-6);
+      expect(engage).toBeLessThan(maxDist);
+    }
+  });
+});

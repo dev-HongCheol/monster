@@ -4,7 +4,6 @@ import { EnemyController, type FireProjectileFn } from '../components/EnemyContr
 import { EnemyProjectile } from '../components/EnemyProjectile';
 import { PoolManager } from '../components/PoolManager';
 import { GameState } from '../data/GameTypes';
-import type { Arena } from '../logic/ArenaLogic';
 import { SpawnDirectorLogic } from '../logic/SpawnDirectorLogic';
 import {
   canSpawn,
@@ -13,13 +12,11 @@ import {
   engagementRadius,
   offViewSpawnPoint,
   type SpawnField,
-  spawnPerimeterLength,
 } from '../logic/SpawnGeometry';
 import { COMPARE_LIVE_HALF, measureSpawnPoint } from '../logic/VfxRecipeLogic';
 import { DataManager } from './DataManager';
 import { GameManager } from './GameManager';
 import { isCompareMode, isLabStage, LabRuntime } from './LabRuntime';
-import { MapManager } from './MapManager';
 import { WaveManager } from './WaveManager';
 
 const { ccclass, property } = _decorator;
@@ -30,9 +27,6 @@ const { ccclass, property } = _decorator;
  * 수 초씩 멈춰 측정 화면이 얼어 보인다. 10이면 400마리를 약 40프레임에 채운다.
  */
 const MEASURE_FILL_PER_FRAME = 10;
-
-/** 아레나 데이터가 없을 때 쓰는 빈 아레나 — 이때 스폰은 뷰 사각 둘레에서만 뽑는다. */
-const NO_ARENA: Arena = { width: 0, height: 0 };
 
 /** 주기적으로 적을 카메라 뷰 밖에서 스폰하고, 너무 멀어진 적을 풀로 회수하는 시스템 */
 @ccclass('EnemySpawner')
@@ -76,8 +70,6 @@ export class EnemySpawner extends Component {
   private _engaged: number = 0;
   /** 이번 프레임 교전 반경 밖에서 걸어오는 중인 적 수 (_sweepEnemies가 매 프레임 갱신). */
   private _inbound: number = 0;
-  /** 유효 스폰 둘레가 0인 퇴화 맵을 이미 경고했는지 — 스폰 틱마다 쏟아지지 않도록 1회만 찍는다. */
-  private _warnedDegenerate: boolean = false;
   /** 적 발사체 노드 재사용 풀 (영속 단일 소유자 — onLoad에서 생성). */
   private _enemyBulletPool: PoolManager | null = null;
   /** 적 발사체 반환 콜백 — 1회 바인딩해 재사용. */
@@ -244,12 +236,7 @@ export class EnemySpawner extends Component {
   }
 
   /**
-   * 카메라 뷰 사각형 바깥(+ 아레나 안)에 적을 스폰하고, 디렉터가 고른 종류·추적 대상을 설정한다.
-   *
-   * 기준은 플레이어가 아니라 **카메라**다. 카메라는 아레나 벽에서 멈추므로, 플레이어가 벽에 붙으면
-   * 플레이어는 화면 중앙이 아니라 벽 쪽 가장자리에 선다. 그러면 벽 반대 방향으로는 화면이
-   * 플레이어보다 멀리까지 펼쳐져, 플레이어 기준으로 뽑은 점이 그 방향에서는 아직 화면 안이다 —
-   * 적이 눈앞에서 튀어나온다.
+   * 중앙 고정 카메라의 뷰 사각형 바깥 네 변에서 적을 균등 스폰하고, 디렉터가 고른 종류·추적 대상을 설정한다.
    *
    * @param wave 현재 웨이브 (스폰 디렉터의 종류 선택 게이팅에 사용)
    * @param viewHalfW 카메라 뷰 가로 절반(px)
@@ -259,33 +246,23 @@ export class EnemySpawner extends Component {
     if (!this.playerNode || !this.cameraController || !this._director || !this._enemyPool) return;
 
     const enemyId = this._director.selectEnemyId(wave, Math.random());
-    const radius = DataManager.instance?.getEnemy(enemyId)?.collisionRadius ?? 0;
-    // 맵 데이터가 없으면(MapManager가 에러만 찍고 {0,0}으로 남기는 경로) 아레나 제약 없이 뷰 사각
-    // 둘레에서만 뽑는다. 이 분기가 없으면 모든 계산이 원점으로 붕괴해 적이 전부 플레이어 몸 안에서
-    // 스폰된다 — "시끄럽게 에러 찍고 플레이는 굴러간다"가 "플레이 불가"로 바뀐다.
-    const arena = MapManager.instance?.arena ?? NO_ARENA;
 
-    // 카메라 위치는 CameraController가 lateUpdate에서 쓴 것이라 여기서는 한 프레임 낡았다.
-    // 최대 오차는 카메라 속도 × 1프레임(300px/s에서 ~5px)이라 여유(margin 100)가 통째로 흡수한다.
-    // 재계산하지 않는 것이 더 중요하다 — 복제본을 들면 F42(카메라 스무딩)에서 말없이 어긋난다.
+    // 중앙 고정 카메라의 현재 좌표를 그대로 사용한다.
     const camPos = this.cameraController.node.position;
     const playerPos = this.playerNode.position;
     const field: SpawnField = {
       cam: { x: camPos.x, y: camPos.y },
-      player: { x: playerPos.x, y: playerPos.y },
       viewHalfW,
       viewHalfH,
       margin: this.spawnMargin,
-      arena,
-      radius,
     };
-    this._warnIfDegenerate(field);
 
     // 실험 판의 적은 죽지 않고 제자리에 서므로 화면 밖이 아니라 화면 안에 흩어 놓는다. 비교판은
     // 오른쪽 격자를 가리지 않게 캐릭터 둘레의 가운데 자리 안에만 놓는다
+    const liveCenter = { x: playerPos.x, y: playerPos.y };
     const live = isCompareMode()
-      ? { center: field.player, viewHalfW: COMPARE_LIVE_HALF, viewHalfH: COMPARE_LIVE_HALF }
-      : { center: field.player, viewHalfW, viewHalfH };
+      ? { center: liveCenter, viewHalfW: COMPARE_LIVE_HALF, viewHalfH: COMPARE_LIVE_HALF }
+      : { center: liveCenter, viewHalfW, viewHalfH };
     const spawn = isLabStage()
       ? measureSpawnPoint(live, Math.random(), Math.random())
       : offViewSpawnPoint(field, Math.random());
@@ -300,24 +277,5 @@ export class EnemySpawner extends Component {
       return;
     }
     enemyCtrl.reset(enemyId, this.playerNode, this._releaseEnemy, this._fireEnemyProjectile);
-  }
-
-  /**
-   * 뷰 밖이면서 아레나 안인 지점이 아예 없는 맵(아레나가 뷰보다 작음)이면 경고한다.
-   * 이때 스폰은 "플레이어에게서 가장 먼 아레나 안쪽 점"으로 폴백하므로 플레이는 굴러가지만,
-   * 적이 화면 안에서 나타나므로 맵 크기가 잘못됐다는 사실은 드러나야 한다.
-   *
-   * 검사 자체는 스폰마다 한다(맵 교체·창 크기 변경으로 상태가 뒤집힐 수 있다). 경고 출력만 1회로
-   * 잠근다 — 스폰 틱마다 콘솔이 쏟아지면 정작 다른 경고가 묻힌다. 스폰은 초당 0.5~2회라 비용은
-   * 무시할 수준이다(계획 §4 — 스폰 경로 할당 최적화는 스코프 밖).
-   */
-  private _warnIfDegenerate(field: SpawnField): void {
-    if (this._warnedDegenerate) return;
-    if (spawnPerimeterLength(field) > 0) return;
-    this._warnedDegenerate = true;
-    console.warn(
-      '[EnemySpawner] 아레나가 카메라 뷰보다 작아 화면 밖 스폰 지점이 없습니다 — ' +
-        '가장 먼 아레나 안쪽 점으로 폴백합니다. 맵 크기를 확인하세요.',
-    );
   }
 }
