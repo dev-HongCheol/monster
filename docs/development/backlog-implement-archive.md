@@ -10,6 +10,10 @@
 
 ---
 
+### 피벗 로드맵 등재 및 구 백로그 정리 (2026-12-18)
+
+- **P-1b** 피벗 로드맵 등재 · 구 백로그 정리 → **완료**(`feat/pivot-roadmap-cleanup`, PR #135, 2026-12-18). 피벗 마스터 로드맵 정본([`../planning/pivot-roadmap.md`](../planning/pivot-roadmap.md))을 신설해 핵심 결정(`D1~D23`)·한 판당 보스전 1회 완결 및 즉시 종료 정산·자산 전환 경계·실행 순서를 등재하고, 구 기획 정본 3종에 전환 배너를 추가했으며, 보관 백로그 3종에서 전제 소멸 항목 30건을 삭제하고 `F166~F171` 6건을 등록했다. 출처: [`sessions/2026-12-17-pivot-roadmap-cleanup-plan.md`](sessions/2026-12-17-pivot-roadmap-cleanup-plan.md) · [`../qa/pivot-roadmap-cleanup-review-issues.md`](../qa/pivot-roadmap-cleanup-review-issues.md)
+
 ### ADR 층 폐지 마무리 (2026-12-14)
 
 - **F75** ADR 층 폐지 — 남은 일곱을 정본으로 접고 `docs/decisions/`를 없앤다 → **완료**(`feat/adr-retire-absorb` PR #128 · `feat/adr-retire-cleanup` PR #132, 2026-12-14). 1차에서 ADR 001~007을 각 소유 정본 5종에 흡수한 데 이어, 2차에서 `docs/decisions/` 9개 파일을 삭제하고 지침·정본·과거 세션/QA 링크·코드/테스트 주석을 정리했으며 `DocLinks.test.ts`에 `docs/decisions/` 추적 파일 0건 영구 회귀 가드를 추가했다. 출처: [`sessions/2026-09-28-2d-generation-history-removal.md`](sessions/2026-09-28-2d-generation-history-removal.md) §4 · [`sessions/2026-08-12-canon-layer-restructure.md`](sessions/2026-08-12-canon-layer-restructure.md) §3·§4-3 · [`sessions/2026-12-10-adr-retire-absorb-plan.md`](sessions/2026-12-10-adr-retire-absorb-plan.md) · [`sessions/2026-12-14-adr-retire-cleanup-plan.md`](sessions/2026-12-14-adr-retire-cleanup-plan.md)

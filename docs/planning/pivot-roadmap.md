@@ -1,0 +1,260 @@
+# 피벗 마스터 로드맵 — 증분형 마법 디펜스 & 파밍
+
+> 중앙 고정형 마법 디펜스 & 증분형 파밍 피벗의 핵심 규칙, 자산 전환 경계, 단계별 실행 순서는 어떻게 되나
+
+- **최초 작성:** 2026-12-17
+- **상태:** CONFIRMED — 피벗 핵심 결정(D1~D23)과 MVP 실행 계획(P-1~P-3) 확정. 구 기획 정본 본문은 각 구현 슬라이스에서 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
+
+---
+
+이 문서는 **정본**이다. 피벗 규칙이나 실행 계획이 바뀌면 새로 만들지 않고 이 문서를 고친다. 변경 경위와 의사결정 맥락은 해당 슬라이스의 세션 문서에 남긴다.
+
+## 1. 피벗 방향과 핵심 루프
+
+v0.1 뱀서라이크 코드베이스는 `backup/v0.1-monster` 브랜치와 `v0.1-backup` 태그로 보존한다. 본선은 이동·아레나·장애물·인게임 랜덤 카드 레벨업을 제거하고 **중앙 고정형 마법 디펜스 & 증분형 파밍 로그라이트**로 전환한다.
+
+- **핵심 전투·성장 루프:** 중앙 고정 자동 시전으로 요괴를 처치해 SP 결정을 자석 수확하고, 정산 뒤 로비 3탭(`[마법 서재]`·`[본체 강화]`·`[요괴 도감]`)에서 빌드와 출현 구간을 재설계한다. `X-10` 구간에서 보스와 일반 요괴가 동시에 출현하는 30초 DPS 체크를 돌파해 유물·강화 재료·마법책을 얻고, 더 빠른 속도로 보스를 격파하며 상위 구역을 열어 나간다.
+- **v2 스킨 판매 일관성(북극성 제약):** 캐릭터가 중앙에 고정되더라도 장기 수익화 목표는 v2 스킨 판매다. AI로 서로 다른 세트를 생성할 때 캐릭터 크기·포즈·비율이 어긋나지 않는 동일 품질 파이프라인이 필수다. MVP 기간에는 기존 3D VRoid+Blender 층별 아틀라스(`tools/blender/`)를 임시 유지하고 4단계에서 캐릭터 아트 파이프라인을 재검토한다. 유료 스킨 사양·코드·결과물 작업 전에는 `F109`(레포 비공개 전환 및 출처 기록 구조)를 선행한다.
+- **백로그 2계층 운영 토대 (`D1`):** 활성 대기열([`next-up.md`](../development/next-up.md), 상한 2KB, 최상단 `§0` 연속 후속 슬롯)과 보관 백로그 3종([`backlog.md`](../development/backlog.md)·[`backlog-implement.md`](../development/backlog-implement.md)·[`backlog-docs.md`](../development/backlog-docs.md), 키워드 검색 전용)으로 백로그 조회 비용을 줄이고 분할 슬라이스(`a→b`)의 세션 연속성을 보장한다.
+
+## 2. 용어 계층과 MVP 범위
+
+### 2.1 3단 용어 계층 (`D20`)
+
+문서와 코드 전반의 진행 단위 용어를 아래 3단 계층으로 통일한다.
+
+| 계층 | 의미 | 예시 |
+|---|---|---|
+| **사이클 (티어)** | 전체 구역 순환 단위 | 1사이클(1~3구역), 2사이클(4구역~) |
+| **구역 (Zone = 스테이지)** | 국가 테마별 전투 무대와 보스 단위 | 1구역(한국), 2구역(일본), 3구역(중국) |
+| **요괴 구간 (`X-1`~`X-10`)** | 한 구역 안의 일반 요괴 10단계 출현 트랙 | `1-1`(달걀귀신) ~ `1-10`(두억시니) |
+
+### 2.2 MVP 범위 (`D17`·`D19`)
+
+- **전투 무대:** 한국 1구역(`1-1`~`1-10` 일반 요괴 10종 + 1구역 보스 1종).
+- **마법 서재 UI:** 데이터(`spells.json`) 기반 동적 스크롤 그리드로 구성한다. MVP에서는 **4속성 × 1~4서클 16칸(`4×4`)**과 하단 `5~9서클 확장 예정` 예고 배너 1줄만 표시하며, 4단계에서 5~9서클 데이터를 추가하면 UI 코드 수정 없이 자동으로 `4×9`로 확장된다.
+- **UI 디자인 계승:** 기존 UI 1~2층 결정(폰트·팔레트·해상도 규격은 [`design-roadmap.md`](design-roadmap.md) 소유)을 로비 3탭·HUD·정산 화면에 그대로 계승한다.
+
+### 2.3 한국 귀신 12종 배치와 1구역 보스 드랍 시드 (`D17`)
+
+아래 배치는 현행 `game/assets/resources/data/enemies.json`의 ID를 기준으로 한다. 외형·이름 교체 5종의 원본 명세는 [`enemy-roster-art.md`](enemy-roster-art.md)가 소유하고 본편 데이터 반영은 `F148`을 따른다.
+
+| 구분 | 구간/역할 | `enemies.json` ID | 현행 명칭 | 전투 역할 |
+|---|---|---|---|---|
+| 일반 1 | `1-1` | `dalgyal` | 달걀귀신 | 초반 근접 진입 |
+| 일반 2 | `1-2` | `cheonyeo` | 처녀귀신 | 근접 추격 |
+| 일반 3 | `1-3` | `eodukshini` | 어둑시니 | 근접 압박 |
+| 일반 4 | `1-4` | `geuseundae` | 그슨대 | 중초반 근접 |
+| 일반 5 | `1-5` | `jangsanbeom` | 장산범 | 고속 근접 |
+| 일반 6 | `1-6` | `yacha` | 야차 | 근접 부채꼴 공격 |
+| 일반 7 | `1-7` | `bulgasari` | 불가사리 | 돌진 압박 |
+| 일반 8 | `1-8` | `kumiho` | 구미호 | 중후반 원거리 유격(`kite`) |
+| 일반 9 | `1-9` | `mulgwisin` | 물귀신 | 중후반 방사 원거리 유격(`kite`) |
+| 일반 10 | `1-10` | `dueokshini` | 두억시니 | 보스 소환 관문 대형 탱커 |
+| 1구역 보스 | Boss | `imugi` | 이무기 | 부채꼴 3발 투사체 1구역 보스 |
+| 예비 자산 | 2사이클(4구역) | `dokkaebi` | 도깨비 | 삭제하지 않고 2사이클 한국 구역 예비로 보존 |
+
+**한국 1구역 보스(`imugi`) 드랍 시드 3종:**
+
+- **1번 핵심 유물 (100% 확정):** `여의주(이무기의 구슬)` (ID 예: `yeouiju`)
+- **유물 강화 재료:** `이무기의 비늘` (ID 예: `imugi_scale`)
+- **MVP 검증용 4서클 마법책:** `비전서: 용염 폭발` (MVP 검증용으로 4서클 1종에 임시 적용하고 정식 확장 시 7서클 이상으로 이전)
+
+## 3. 핵심 게임 규칙
+
+### 3.1 전투·생존·SP 수확 (`D2`·`D6`·`D7`·`D14`)
+
+- **중앙 고정·순수 자동 시전:** 플레이어는 화면 중앙에 고정되어 메모라이즈한 마법을 자동 시전한다. 수동 조준은 MVP 범위 밖(`F167`)이다.
+- **생존·피격·방어력 모델:** 기존 HP와 0.5초 무적 구간(i-frame) 피격 모델을 유지하고, 본체 강화의 방어력(고정 피해 감소)을 결합한다. 방어력 계산(`PlayerDamageLogic.applyDefense`)에는 피해가 음수가 되어 체력이 회복되는 사고를 막는 하한 클램프를 둔다.
+- **일반 런 타이머 (`runDurationSec`):** 일반 런 타이머는 데이터 상수로 관리하며(초반·Fun Gate 기준 60초 등 밸런스에 따라 조정), `X-10` 전용이 아니라 게임 시작부터 종료까지(보스전 일시정지 제외) 전체 일반 플레이 시간이다. 화력이 충분하면 한 판 안에서 여러 요괴 구간을 돌파해 보스전까지 도달할 수 있으며, 보스를 격파하면 남은 시간과 무관하게 승리·클리어로 즉시 런을 마친다.
+- **종료 경로 4종 통일 정산:** 보스 격파(승리·클리어), 일반 타이머 만료, 플레이어 HP 0 사망, 보스전 30초 타임아웃 네 종료 경로 모두 동일한 정산 로직(`SaveManager.commitRun`)을 탄다. 보스 격파 시에는 **누적 SP 100%와 보스 드랍·구역 해금 보상**을 확정 정산하며, 시간 만료·사망·타임아웃 경로에서도 **누적 SP 100%를 전액 유지**한다. 실패·조기 종료 시 재화를 깎거나 몰수하면 상위 구간 실험과 재도전 선순환이 끊기기 때문이다.
+- **원거리·유격 적 3종 처리:** `kumiho`·`mulgwisin`·`imugi`의 기존 유격(`kite`) 이동과 `EnemyProjectile` 코드를 유지한다. 이동 회피가 없는 중앙 고정 전투에서 초반 급사를 막기 위해 1구역 중후반에 배치하고 발사 피해·주기를 하향 튜닝해 최대 HP·방어력·제어(CC)·선제 처치의 성장 벽 역할을 맡긴다.
+- **SP 결정 자석 수확과 고액 병합:** 기존 `XPItem` 풀링 경로를 SP 결정으로 전환해 바깥에서 중앙 플레이어로 자석 비행하게 한다. 활성 SP 결정이 **80개**를 넘으면 최근접·최저액 결정을 고액 결정으로 병합해 대량 처치 시 노드·GC 폭증을 막는다.
+
+### 3.2 메모라이즈·잔가지·SP 단일 재화 (`D8`)
+
+SP 단일 재화를 로비 3탭 전체에 통합한다.
+
+| 로비 탭 | SP 소비처 | 비고 |
+|---|---|---|
+| **`[마법 서재]`** | 마법 해금 · 개별 마법 잔가지 강화(Lv.1~5) | 잔가지 강화는 메모라이즈 용량 무료 |
+| **`[본체 강화]`** | 본체 스탯 5종 + 한계 돌파 2종 | 유물 인벤토리(장착·강화 재료 소비·중복 판매) 함께 배치 |
+| **`[요괴 도감]`** | 스폰 풀 폭 압축(`전체→6→5→4종`) · 개별 요괴 가중치/SP 드랍 강화 | 요괴 구간 순차 해금은 SP 소비가 아닌 전투 처치 관문(`D9`) |
+
+- **본체 강화 5+2:** 본체 스탯 5종은 최대 HP · 방어력 · SP 획득량 · 공격력 · 시전 속도이며, 한계 돌파 2종은 **용량 돌파(`+5 × 20단계 → 최대 125`)**와 **슬롯 돌파(`+1 × 2단계 → 최대 8칸`)**다.
+- **초기 메모라이즈와 서클별 비용:** MVP 시작 시점은 **6슬롯 · 용량 25**로 출발한다. 서클별 메모라이즈 비용은 1~4서클 **`2 / 4 / 6 / 9`**, 5~9서클 **`13 / 18 / 25 / 34 / 45`**다. 4서클 마법을 2개 이상 조합하는 시점에 초기 용량 25의 한계에 닿아 본체 용량 돌파의 체감이 자연스럽게 열린다.
+
+### 3.3 요괴 구간 해금과 캘린더 윈도우 도감 (`D9`·`D16`)
+
+- **단일 런 처치 관문 해금:** `1-1`~`1-10` 순차 해금은 SP 소비가 아니라 **단일 런 내 처치 관문**(예: 현재 구간 요괴 50마리 처치 시 즉시 다음 구간 해금·전진 및 출현 윈도우 자동 포함, 목표 처치 수는 데이터 상수화)으로 처리한다. 구간 돌파 카운터는 단일 런 내 휘발이며, 해금된 최고 구간(`highestUnlockedTrackIndex`)만 영구 저장한다.
+- **캘린더 윈도우 스포너:** 로비 `[요괴 도감]`에서 해금된 요괴 일렬 트랙 중 **자유 시작점 연속 N종 윈도우**를 선택하고, SP로 윈도우 폭을 **`전체 → 6종 → 5종 → 4종`**으로 압축하며, SP로 개별 요괴의 출현 가중치와 SP 드랍량을 강화한다.
+- **조작 경계:** 출현 구간·폭·가중치 설정 변경은 로비 전용으로 한정한다. 인게임에서는 현재 적용된 옵션을 HUD 요약 또는 ESC 일시정지 패널에서 **읽기 전용**으로 확인할 수 있다(인게임 실시간 폭 변경은 4단계 이월 `F170`).
+
+### 3.4 보스 조우·타이머·보상 3축 (`D4`·`D5`·`D10`~`D15`·`D20`)
+
+- **보스 소환 조건:** `X-10` 요괴를 단일 런 안에 누적 **100마리** 처치하면 보스가 등장한다. 소환 카운터는 단일 런 내 휘발이라 매 런 0에서 시작한다. 카운터를 런 간 누적하면 아직 보스 DPS가 부족한 플레이어가 다음 판 시작 직후 원치 않는 보스 타임아웃에 걸려 파밍 시간을 잃기 때문이다.
+- **보스전 타이머와 동시 출현 규칙:** 보스가 등장하면 일반 런 타이머가 일시정지되고 **보스전 전용 30초 카운트다운**이 시작된다. 보스전 중에도 일반 요괴가 계속 함께 출현해 광역 마법(잡몹 처리)과 단일·제어 마법(보스 속전속결) 사이의 빌드 트레이드오프를 유지한다. 일반 타이머 정지 구간에서 보스를 살려 두고 잡몹만 무한 파밍하는 편법을 막기 위해, 보스 활성 중에는 **일반 요괴 SP 드랍을 0으로 차단**한다. 또한 한 판당 보스 소환은 1회로 고정하므로 보스 등장 뒤에는 `X-10` 소환 카운터 누적을 중단해 보스전 중 중복 소환을 막는다.
+- **격파 vs 타임아웃 분기:**
+  - **30초 내 격파 (승리·클리어):** 보스 드랍과 구역 해금 보상을 확정하고, 일반 런 타이머를 재개하지 않은 채 즉시 이번 런을 종료해 정산 화면으로 이동한다. 한 판당 보스전은 1회로 완결되며, 보스 반복 파밍이나 다음 구역 도전은 정산 뒤 로비에서 장비를 재정비해 새 런으로 진입한다.
+  - **30초 초과 (타임아웃):** DPS 체크 실패 관문으로 즉시 런을 종료하고 정산 화면으로 이동한다(누적 SP 100% 전액 유지).
+- **보스 보상 3축:**
+  1. **다음 구역 해금:** 한국 1구역 보스(`imugi`)를 처음 격파하면 `highestUnlockedZone`을 `2`로 정식 저장하고, 정산 화면과 로비 구역 선택 바에 `1구역(한국) 정복 · 2구역(일본) 해금(업데이트 예정)` 배지를 표시한다. 추후 2구역 추가 시 세이브 마이그레이션 없이 바로 이어지기 위함이다.
+  2. **보스 유물과 강화 재료:** 보스별 드랍 테이블(`bossDrops`)에 따라 1번 핵심 유물(100% 확정)을 포함해 1~2개 아이템(유물·강화 재료·마법책)이 드랍된다. 유물은 정산 뒤 로비 `[본체 강화]`·인벤토리에서 장착해 **다음 런 시작 시 스탯 스냅샷에 1회 반영되는 영구 메타 아이템**이다. 보스 격파로 런이 즉시 종료되므로 런 중 스탯을 재계산하지 않으며, 격파 시 드랍 이펙트·획득 토스트를 표시한 뒤 정산 화면에서 보상 내역을 확인한다. 유물은 보스 드랍 강화 재료로 `Lv.1~5`까지 강화하며, 중복 획득한 유물은 자동 합성하지 않고 인벤토리에 보관해 소량~적정 SP(데이터 상수화)로 판매할 수 있다(장착 슬롯은 MVP 1칸에서 추후 3칸으로 확장).
+  3. **고서클 마법책:** 상위 마법 해금은 유물 장착과 분리된 별도 보스 드랍 '마법책' 아이템으로 처리한다. 최초 해금 시 인벤토리에서 해당 마법책 1권을 소비(삭제)하고 `unlockedSpellIds`에 영구 기록하므로, 이후 유물을 교체하거나 판매해도 해금된 마법이 다시 잠기지 않는다. 중복 드랍된 마법책은 로비 인벤토리에서 SP로 판매한다. 데이터 필드 `requiredSpellBookId`로 MVP에서는 4서클 마법 1종에 임시 적용하고 정식 확장 시 7서클 이상으로 코드 수정 없이 이전한다.
+
+### 3.5 세이브 계약(`SaveDataV1`)과 웹 배포 안전 폴백 (`D18`)
+
+정식 세이브 스키마 버전은 `1`, 기본 저장 키는 `monster_save_v1`, 손상 원본 백업 키는 `monster_save_v1_corrupt_backup`이다.
+
+```ts
+export interface RelicInstance {
+  uid: string;      // 중복 보관 개체 식별자
+  relicId: string;  // 예: 'yeouiju'
+  level: number;    // 1..5
+}
+
+export interface SaveDataV1 {
+  version: 1;
+  sp: number;
+  highestUnlockedZone: number;                // 1=한국, 2=일본(1구역 보스 첫 격파 시 2 저장)
+  highestUnlockedTrackIndex: number;          // 0..9 (1-1~1-10)
+  clearedBossIds: string[];                   // 최초 격파 보스 ID 목록
+  unlockedSpellIds: string[];                 // 영구 해금 마법 ID 목록 (초기 ['fireball'])
+  spellSubLevels: Record<string, [number, number, number]>; // 잔가지 Lv.0..5
+  equippedSpellIds: string[];                 // 메모라이즈 장착 마법 ID 목록
+  bodyUpgrades: {
+    maxHpLv: number;
+    defenseLv: number;
+    spGainLv: number;
+    attackLv: number;
+    castSpeedLv: number;
+    capacityBreakLv: number;                  // 0..20 (+5/Lv -> 25..125)
+    slotBreakLv: number;                      // 0..2  (+1/Lv -> 6..8)
+  };
+  relicInventory: RelicInstance[];
+  equippedRelicUids: (string | null)[];       // MVP 1칸 -> 확장 3칸
+  enhanceMaterials: Record<string, number>;   // 예: { imugi_scale: 3 }
+  spellBooks: Record<string, number>;         // 미사용 마법책 수량 (최초 해금 시 -1)
+  codex: {
+    windowStartIndex: number;
+    windowCompressionLevel: 0 | 1 | 2 | 3;    // 0=전체, 1=6종, 2=5종, 3=4종
+    enemyWeightLv: Record<string, number>;
+    enemySpDropLv: Record<string, number>;
+  };
+}
+```
+
+- **`StorageAdapter` 안전 폴백:** v1 웹 빌드는 itch.io 크로스-오리진 iframe에서 실행되므로 사생활 보호 모드나 서드파티 스토리지 차단 환경에서 `localStorage`가 `SecurityError`나 `QuotaExceededError`를 던질 수 있다. 예외가 발생하면 크래시하거나 조용히 데이터를 버리지 않고 인메모리 세션으로 자동 폴백하며 로비 상단에 저장 불가 경고 배너를 띄운다.
+- **손상 복구와 수동 백업:** JSON 파싱이 깨지거나 스키마가 손상된 문자열을 읽으면 원본 문자열을 `monster_save_v1_corrupt_backup` 키에 보존한 뒤 깨끗한 `SaveDataV1`로 초기화하고 경고를 표시한다. 로비 설정 패널에는 스키마 검증이 포함된 세이브 문자열 Export/Import 기능을 기본 탑재한다.
+- **배포 파이프라인 소유권:** v1 itch.io 웹 빌드와 v2 Steam PC 배포 절차는 [`ops-build.md`](../development/spec/ops-build.md)가 소유한다.
+
+## 4. 현행 자산 전환 경계와 씬·테스트 계약
+
+### 4.1 현행 자산 분류 매핑 (74 TS · 63 Test · 10 JSON · 3 Scene · 9 Prefab)
+
+| 계층 | 유지 (Retain) | 슬림 유지 / 교체 (Slim / Replace) | 영구 절단 (Retire) |
+|---|---|---|---|
+| **`logic/` (37개)** | **23개:** `DebugEnhancementSeed`, `EnemyAttackLogic`, `EnemyVisualLogic`, `ExplosionLogic`, `FireGeometry`, `FireSchedulerLogic`, `FrameStatsLogic`, `HitboxLogic`, `I18nLogic`, `LoadoutLogic`, `MeasureScheduleLogic`, `MovementLogic`, `ObjectPoolLogic`, `OrbitLogic`, `PauseMenuLogic`, `PlayerLayerLogic`(`P-2a` `F150` 수정 + `Facing` 타입 수용), `SpatialGrid`, `SpellIconRowLogic`, `SpellPatternLogic`, `SpellVisual`, `StatusEffectLogic`, `UiFontProbeLogic`, `VfxRecipeLogic` | **6개:** `SpawnGeometry`(`P-2a` 아레나 클리핑 제거 + `Vec2`를 `MovementLogic`에서 참조), `PlayerDamageLogic`(`P-3a` 방어력 추가), `EnhancementLogic`(`P-3a` `GrowthStatLogic` 교체), `HudFormatLogic`(SP·보스 타이머 갱신), `ResultStatsLogic`(SP·유물·마법책·보스 정산 갱신), `SpawnDirectorLogic`(`P-3c` `CalendarSpawnLogic` 교체) | **8개:** **`P-2a` 6개**(`ArenaLogic`, `FacingLogic`, `FootprintLogic`, `MoveInputLogic`, `ObstacleLogic`, `RegionLogic`) / **`P-2b` 2개**(`DeckLogic`, `ExperienceLogic`) |
+| **`systems/` (9개)** | **4개:** `DataManager`(`P-2a` `maps/seoul`·`P-2b` `cards`/`experience` 로드 제거 + 신규 JSON 추가), `I18n`, `LabRuntime`, `GameManager`(보스·방어력·정산 확장) | **4개:** `DeckManager`(`P-2b` 슬림 → `GrowthStatProvider`), `ExperienceManager`(`P-2b` 슬림 → `SpDropManager`), `EnemySpawner`(`P-2a` `ArenaLogic`·`MapManager` 참조 제거 + `P-3c` 캘린더 스포너 연결), `WaveManager`(`P-3c` 트랙 진행 교체) | **1개:** **`P-2a`** `MapManager` |
+| **`data/` (1개)** | **1개:** `GameTypes.ts`(`SaveDataV1`·유물·마법책·보스 타입 확장) | — | — |
+| **`components/` (19개)** | **14개:** `EnemyController`(`P-2a` `ObstacleLogic`·`MapManager` 참조 제거 + 보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` 가져오기 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`P-3a` 스냅샷 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지), `PlayerController`(`P-2a` 이동 제거, 중앙 고정 앵커), `XPItemController`(`P-2c` SP 자석 비행·병합 전환) | **2개:** **`P-2a`** `CircleObstacle`, `RegionRenderer` |
+| **`ui/` (8개)** | **3개:** `DeathSequence`, `LocalizedLabel`, `Theme` | **4개:** `HudController`(SP·보스 타이머·도감 읽기 전용), `MainMenuController`(`P-3b` 로비 3탭), `PauseController`(도감 옵션 읽기 전용), `ResultController`(`P-3d` 정산) | **1개:** **`P-2b`** `CardSelectPanel` |
+| **JSON (10개)** | **5개:** `debug-enhancements.json`, `font-probe.json`, `player.json`, `vfx-lab.json`, `enemies.json`(12종 10+1+예비 1 배치·수치 튜닝) | **2개:** `spells.json`(1~4서클 16종 + `requiredSpellBookId`), `spawn-table.json`(`P-3c` 트랙·보스 테이블 교체) | **3개:** **`P-2a`** `maps/seoul.json` / **`P-2b`** `cards.json`, `experience.json` |
+| **Scene (3개)** | — | **3개:** `main.scene`(노드 정리 절차 §4.2), `menu.scene`(`P-3b` 로비 3탭), `result.scene`(`P-3d` 정산) | — |
+| **Prefab (9개)** | **8개:** `Bullet`, `Enemy`, `EnemyBullet`, `ExplosionVfx`, `NovaVfx`, `OrbVfx`, `SpellRow`, `SpellSlot` | **1개:** `XPItem.prefab`(`P-2c` SP 결정 재활용, 프리팹명·GUID 유지로 씬 참조 보호) | — |
+| **Test (63개)** | **38개:** `tests/logic` 22개 + `tests/workflow` 15개 + `tests/docs` 1개 무변경 회귀 보존 | **14개:** `P-2a` 2개(`SpawnGeometry`, `Blender3dGate`) · `P-2b` 1개(`I18nKeyGuard`) · `P-3a~3d` 11개(`HudLayout`, `ResultStats`, `SpawnDirector`, `SpellEnhancementFramework` + `EnhancementLogic` 연동 7개: `DebugEnhancementSeed`, `FrostNova`, `Inferno`, `MagicCc`, `MagicExplosion`, `MagicSlow`, `ProjectileCount`) | **11개:** **`P-2a` 6개**(`BuildingCollision`, `CircleObstacle`, `HanRiverHazard`, `InputFocusReset`, `MapArena`, `Player4dir`) / **`P-2b` 5개**(`DeckLogic`, `ExperienceLogic`, `MagicAddCard`, `PassiveEffects`, `XpBarFill`) |
+
+**절단 연동 경계 메모:**
+
+- `MovementLogic.ts`는 적 이동 알고리즘(지그재그·돌진·유격)과 공용 `Vec2` 타입을 제공하므로 유지하고, 플레이어 이동 충돌 전용인 `FootprintLogic.ts`를 `P-2a`에서 절단한다.
+- `P-2a`에서 `ArenaLogic.ts`·`FacingLogic.ts`·`ObstacleLogic.ts`·`MapManager.ts`를 절단할 때, `SpawnGeometry.ts`는 아레나 클리핑을 제거하고 `Vec2`를 `MovementLogic.ts`에서 가져오도록 갱신하며, `Facing` 타입은 `PlayerLayerLogic.ts`로 이전해 `PlayerLayerLogic.ts`·`PlayerLayerSync.ts`·`Blender3dGate.test.ts`의 가져오기(`import`) 경로를 함께 갱신한다. 같은 슬라이스에서 `EnemyController.ts`(`ObstacleLogic`·`MapManager`), `EnemySpawner.ts`(`ArenaLogic`·`MapManager`), `DataManager.ts`(`maps/seoul`)의 절단 참조도 함께 제거한다.
+- `P-2b`에서 `cards.json`·`experience.json`을 제거할 때 `DataManager.ts`의 해당 로드 경로와 `I18nKeyGuard.test.ts`의 `cards.json` 검사를 함께 정리하고, `P-3a`에서 `EnhancementLogic.ts`를 `GrowthStatLogic.ts`로 교체할 때 연동되는 `DebugEnhancementSeed.ts`·`VfxRecipeLogic.ts`와 7개 테스트를 함께 전환한다.
+
+### 4.2 `main.scene` Missing Script 0건 방지 절차 (`D3`·`D22`)
+
+1. **슬림 유지 3개 (씬 편집 0건):**
+   - `CameraController`: 플레이어 추적과 아레나 클램프만 제거하고 고정 중앙`(0, 0)`과 `viewHalfW`·`viewHalfH` 제공을 유지한다. 이로써 `EnemySpawner`·`VfxLab` 수정과 `main.scene` 편집 없이 향후 보스·대마법 카메라 쉐이크 확장 자리를 보존한다.
+   - `DeckManager`: 카드 드로우를 제거하고 `GrowthStatProvider`와 `LabRuntime` 시드 호환 역할로 슬림 유지한다.
+   - `ExperienceManager`: 레벨업 로직을 제거하고 `SpDropManager`(SP 결정 풀 및 런 SP 누적 소유자)로 슬림 유지한다.
+2. **에디터 분리 5개 (스크립트 삭제 전·동시에 Cocos 에디터에서 노드·컴포넌트 분리 후 씬 저장):**
+   - **`P-2a` (4개):** `RegionRenderer`(`RegionOverlay`), `CircleObstacle`(`Dome_1`·`Dome_2`), `MapManager`.
+   - **`P-2b` (1개):** `CardSelectPanel`.
+3. **에셋 `.meta` 규칙:** `.meta` 파일 생성·정리와 씬 저장 검증 절차는 [`ops-cocos-assets.md`](../development/spec/ops-cocos-assets.md)가 소유한다. 각 절단 슬라이스의 인게임 검증에서 Cocos 에디터 콘솔에 `Missing Script` 경고가 0건임을 확인한다.
+
+### 4.3 신규 테스트 계약과 60fps 웹 성능 가드 (`D23`)
+
+- **신규 순수 코어 7종 단위 테스트 (경계·예외 포함):** `SpCrystalLogic`, `SaveLogic`+`StorageAdapter`(모의 `SecurityError`·`QuotaExceededError`·손상 JSON·Export/Import), `GrowthStatLogic`, `BossEncounterLogic`, `BossRewardLogic`+`RelicInventoryLogic`, `CalendarSpawnLogic`, `PlayerDamageLogic.applyDefense`.
+- **헤드리스 통합 시뮬레이션 테스트:** `tests/logic/PivotRunLoop.integration.test.ts`를 `P-3a`에 추가해 `1-1→1-10 처치 관문 → 이무기 보스(잡몹 SP 0 · 30초 분기) → 여의주·비늘·마법책 드랍 → StorageAdapter 정산 커밋 → 마법책 소비 영구 해금 → 재출격` 종단간 루프를 Cocos 진입 전 Vitest로 검증한다.
+- **신규 데이터 JSON:** `bosses.json`, `relics.json`, `zone-tracks.json`.
+- **60fps 웹 성능 가드 (16.6ms/frame, itch.io WebGL 기준):**
+  - 활성 SP 결정 상한 **80개** 초과 시 고액 결정 병합 + 기존 `PoolManager` 재사용(`P-2c`).
+  - 동일 반경 버킷 **0.05초** 내 중복 피격·사망 VFX 스로틀링과 경량 파편 풀링(`P-3e`), 기존 `VfxLab`·`FrameStatsLogic`으로 프레임 상위 5% 실측.
+  - 기존 `SpatialGrid`(128px 셀, 프레임당 1회 지연 재구축) 유지 및 `CalendarSpawnLogic` 가중치 누적합 배열을 로비 설정 변경 시 1회 사전 계산(`P-3c`).
+
+## 5. 단계별 실행 로드맵 (`P-1` ~ `P-3`)
+
+단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 `P-1a`~`P-3-gate`는 직렬로 진행하고, Fun Gate 통과 뒤 `P-3b`·`P-3c`·`P-3d`는 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `P-3a`에서 고정). 각 슬라이스의 현재 진행 상태(대기·진행중·완료)는 [`next-up.md`](../development/next-up.md)와 완료 아카이브가 소유한다.
+
+| 단계 | 슬라이스 | 핵심 범위 | 선행 |
+|---|---|---|---|
+| **P-1 (토대)** | `P-1a` | 백로그 2계층(`next-up.md` + `§0` 연속 후속 슬롯) 및 가드 테스트 도입 | — |
+| | `P-1b` | `pivot-roadmap.md` 신설, 구 기획 정본 3종 전환 배너, 구 백로그 30건 삭제 및 `F166~F171` 등록 | `P-1a` |
+| **P-2 (절단·SP 기초)** | `P-2a` | 이동·아레나·장애물·한강 영구 절단, `CameraController` 슬림 유지, `SpawnGeometry`·`Facing` 이전, `F150` 수정, `main.scene` 4노드 분리 | `P-1b` |
+| | `P-2b` | 인게임 카드·레벨업 순수 절단, `DeckManager`·`ExperienceManager` 슬림 유지, `I18nKeyGuard` 갱신, `CardSelectPanel` 분리 | `P-2a` |
+| | `P-2c` | `SpCrystalLogic`(자석 비행·80 상한 병합), `XPItemController`/`ExperienceManager` SP 전환, `runDurationSec` 런 타이머 기초 연결 | `P-2b` |
+| **P-3 (코어·검증·MVP)** | `P-3a` | `SaveDataV1`·`StorageAdapter`·성장·도감·보스·유물/마법책·방어력 순수 코어, 1구역 데이터, 단위 7종 + `PivotRunLoop.integration.test.ts` | `P-2c` |
+| | `P-3-gate` | 코드 생성 임시 오버레이 `ui/FunGateOverlay.ts` 1파일(`.meta`/프리팹 변경 0건, `P-3b` 착수 시 삭제)로 Fun Gate 4신호 실플레이 검증 | `P-3a` |
+| | `P-3b` | `FunGateOverlay.ts` 삭제, 정식 로비 3탭(`menu.scene` — `4×4` + 5~9서클 예고 배너, 본체 5+2 & 유물 인벤토리, 도감 캘린더 윈도우, 저장 경고 배너·Export/Import) | `P-3-gate` |
+| | `P-3c` | `CalendarSpawnLogic`·보스 조우 시스템(`EnemySpawner`·`WaveManager`) 연결, 인게임 HUD/ESC 도감 읽기 전용 표시 | `P-3-gate` |
+| | `P-3d` | 정산 씬 개편(`ResultController`·`result.scene` — SP·유물·강화 재료·마법책·`highestUnlockedZone=2` 배지, `F32` 유휴 노드 정리) | `P-3-gate` |
+| | `P-3e` | 1~4서클 16종 공통 효과 원형 마법 구현(`spells.json`·`SpellCaster`), 0.05초 VFX 스로틀링, MVP 최종 검증 | `P-3b`, `P-3c`, `P-3d` |
+
+**구 기획 정본 3종 본문 교체 시점:** 실제 코드가 바뀌기 전에 구 기획 정본 본문을 미리 덮어쓰면 코드와 정본이 어긋나므로, 각 정본은 해당 구현·검증 슬라이스에서 본문을 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
+
+- [`magic-system-mage.md`](magic-system-mage.md) → `P-3a` · `P-3e`
+- [`enemy-system.md`](enemy-system.md) → `P-3a` · `P-3c`
+- [`roadmap.md`](roadmap.md) → `P-3e` (MVP 검증 완료 후)
+
+## 6. 검증 관문 (Fun Gate & MVP 통과 기준)
+
+### 6.1 Fun Gate (`P-3-gate`, `D21`)
+
+정식 로비 3탭 UI(`P-3b`)에 착수하기 전에 얇은 코드 생성 오버레이(`ui/FunGateOverlay.ts` 1파일)로 아래 **4개 객관 관찰 신호**를 실플레이 판정한다.
+
+1. 광역 프리셋과 단일·제어 프리셋 사이에 잡몹 처리 효율과 보스 30초 컷 효율의 격차가 실제로 나타난다.
+2. 테스트 런 안에서 `1-10` 구간 도달과 `이무기` 보스 30초 내 격파가 성립한다.
+3. `여의주` 장착과 4서클 `용염 폭발` 마법책 해금 뒤 같은 구간 요괴의 처치 속도 가속이 체감된다.
+4. 잡몹 파밍 런과 보스 30초 컷 도전 런(또는 보스 클리어 시간 단축) 사이에 목적에 맞춰 메모라이즈 조합을 자발적으로 바꾸려는 유인이 생긴다.
+
+**2단 실패 분기 (사용자 판정, 인위적 반복 상한 없음):**
+
+- **수치·스폰 템포 문제** (예: 60초 안에 보스 도달 불가, 원거리 피해 과다) → JSON 밸런스 수치 조정 후 재검증한다.
+- **구조적 재미 부재** (예: 단일 프리셋 하나로 잡몹·보스를 모두 압도해 조합 변경 유인이 없음) → `P-3b` 정식 로비 UI 착수를 중단하고 핵심 메커니즘을 재설계한다.
+
+### 6.2 MVP 통과 기준 (`P-3e`)
+
+1. 강화 뒤 같은 요괴의 처치 속도가 눈에 띄게 빨라진다.
+2. 같은 자원 총량에서 메모라이즈와 캘린더 윈도우 선택에 따라 분당 SP와 보스 수익 차이가 발생한다.
+3. 더 강해지기 위해 자발적으로 재출격할 동기가 형성된다.
+4. 요괴 구간 이동과 스폰 풀 압축의 유인이 플레이어에게 이해된다.
+5. 보스 유물(`여의주`) 장착과 4서클 마법책(`용염 폭발`) 해금이 체감 돌파로 이어진다.
+
+## 7. 범위 밖 (4단계 이후 확장)
+
+아래 항목은 MVP 범위에서 분리해 [`backlog.md`](../development/backlog.md)에 이월 등록한다.
+
+- **수동 조준 부가 기능 (`F167`):** MVP 순수 중앙 고정 자동 시전 검증 후 재검토한다(`D2`).
+- **상점(포션·스킬 초기화) 및 꾸미기·스킨 파이프라인 재검토 (`F168`·`F109`):** 유료 스킨 착수 전 `F109` 레포 비공개 전환이 필수다(`D11`).
+- **보스 격파 시 캐릭터 주위 유물 회전 연출 (`F169`):** 4단계 아트·스킨 파이프라인에 합류시킨다(`D12`).
+- **인게임 실시간 캘린더 윈도우 폭 변경 (`F170`):** MVP는 로비 설정과 인게임 HUD/ESC 읽기 전용 표시로 한정한다(`D16`).
+- **5~9서클 마법 콘텐츠 & 2구역(일본)·3구역(중국)·2사이클(`도깨비` 예비) 확장 (`F171`):** MVP는 한국 1구역 + 1~4서클 16칸으로 완결한다(`D17`·`D19`·`D20`).
+
+## 기각된 대안
+
+- **Approach A — 최소 실증 우선** (2026-12-15) — 백로그 컨텍스트 과소비와 분할 슬라이스 단절을 해소하지 못한 채 버림 코드가 먼저 생김
+- **Approach B — Fun Gate 생략 정석 직행** (2026-12-15) — 정식 로비 3탭 UI 완성 전까지 보스·메모라이즈 핵심 재미 검증이 지연되어 재작업 위험이 큼
+- **`wf backlog` 통합 CLI 신규 구축** (2026-12-15) — 마크다운 2계층(`next-up.md` + `§0`)으로 충분해 스코프 팽창을 피하고 ID 조회·중복 검사만 `F166`으로 분리
+- **보스전 중 일반 요괴 SP 드랍 유지 및 타임아웃 시 보스 퇴각** (2026-12-15) — 일반 타이머 정지 구간에서 잡몹 무한 파밍 편법이 열리고 30초 DPS 체크 관문이 흐려짐
+- **보스 유물 런 중 즉시 발동 및 슬롯 장착 종속 마법 해금** (2026-12-15) — 런 시작 시 스탯 스냅샷 1회 계산 불변식이 깨지고 유물 교체·판매 시 해금 마법이 다시 잠기는 복잡도가 생김
+- **`CameraController` 완전 삭제** (2026-12-15) — `EnemySpawner`·`VfxLab`의 화면 크기 참조가 끊겨 스폰 중단과 `main.scene` Missing Script 위험이 생기고 향후 카메라 쉐이크 자리도 사라짐
+- **보스 격파 후 일반 타이머 재개 및 동일 런 다중 보스 연속 소환** (2026-12-17 반전) — 보스 격파가 한 판의 명확한 클리어·종료 지점이 되어야 정산·로비 정비 리듬이 살고 같은 보스를 한 판에서 반복하는 늘어짐을 막을 수 있음

@@ -29,11 +29,10 @@
 
 ## 정본 구조 — 무엇이 어느 문서에 사나
 
-정본 층 자체를 재배치하는 항목이다. 셋 다 「지금 명세가 어디 있는가」를 바꾸므로, 집을 때 참조하는 쪽 문서를 함께 고쳐야 한다.
+정본 층 자체를 재배치하거나 경로 변경 뒤 남은 참조를 정리하는 항목이다. 「지금 명세가 어디 있는가」를 다루므로, 집을 때 참조하는 쪽 문서를 함께 확인한다.
 
 | # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |
 |---|------|------|------|-----------|------|
-| F83 | 열림 | 중(J4 착수 때) | 📐 `ui-completeness-plan.md`를 정본으로 승격 | 스스로 DRAFT라고 적으면서도 세션 넷과 QA 하나가 머리말에서 `§4 P0-N`으로 부르는 **J4의 실질 인덱스**다. 그런데 §2 감사가 낡았고(닫힌 P0-3·P0-4가 아직 ❌다) 백로그 J4와 서로를 "상세는 저쪽"으로 가리켜 순환 참조다. 처방은 §2·§3 현황 감사를 덜어내고(진행 상태는 J4가 든다) 남는 요소 목록·우선순위·갈림길만 `docs/design/spec/ui-completeness.md`로 올리는 것이다. **절 번호는 그대로 둬야** 세션 여섯의 `P0-N` 참조가 산다. 기각: 세션 폴더로 강등(슬라이스 여섯이 쓰는 P0 인덱스가 시점 기록층으로 사라진다). **J4 착수 때 한다** — 승격에 미확정 스코프(메타 진행 모델·아이콘 아트 의존 시점) 확정이 선행하고 그건 UI 기획 판단이다. | [`sessions/2026-08-13-art-canon-move-plan.md`](sessions/2026-08-13-art-canon-move-plan.md) §8 |
 | F80 | 열림 | 낮음 | 📐 옮긴 정본 여섯을 **맨 파일명**으로 부르는 평문 약 123곳 | `feat/canon-spec-move`가 경로가 붙은 참조는 전부 고쳤지만(D5), `conventions.md`처럼 경로 없이 이름만 적힌 언급은 그대로 뒀다. 대부분 세션·QA 문서라 그 시점의 문장으로 보존하는 것이 맞지만, 문제는 **`git grep conventions.md`가 여전히 옛 이름으로 걸린다**는 것이다. 다음 사람이 그 결과를 보고 없는 파일을 찾게 된다. 링크가 아니라서 `wf check-links`가 한 건도 못 잡는다. 고칠지 그대로 둘지를 정하는 것이 이 항목이고, 고치기로 하면 층별로 규칙을 나눠야 한다(현재 명세 층은 고치고 시점 기록은 두는 식). **F69의 개명(`asset-production-spec.md` → `art-asset-spec.md`)이 남긴 맨 이름 여섯 곳은 여기 더하지 않는다** — 전부 세션·QA 시점 기록이라 「다른 슬라이스의 결정 기록은 찾아가 고치지 않는다」에 걸리는 자리이고, **안 고치는 것이 규칙에 맞다.** | [`sessions/2026-08-13-canon-spec-move-plan.md`](sessions/2026-08-13-canon-spec-move-plan.md) D5 |
 
 ---
@@ -45,19 +44,20 @@
 | # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |
 |---|------|------|------|-----------|------|
 | F158 | 열림 | 중 | 📐 절차 규칙인데 장비별 AI 메모리에만 있는 것을 레포로 옮긴다 | 슬라이스를 시작하는 말(「다음 슬라이스 추천해줘」 · 「<ID> 진행해줘」)에 맞춰 AI가 하던 동작이 레포 문서가 아니라 한 장비의 AI 메모리에 있었다(2026-11-10 워크플로 분석). 지금 장비 메모리에도 「`/autoplan` 리뷰도 서브에이전트로 띄운다」 · 「문서 경로 PR도 머지 승인을 묻기 전에 `pnpm test`와 독립 리뷰를 돌린다」(F160과 겹친다) · 「승인 전 초안은 `docs/temp`에 둔다」 · 「QA 문서는 검증 단계에서 채운 뒤 커밋한다」처럼 절차 규칙인데 레포에 없는 것이 더 있다. 다른 장비의 AI는 이 규칙을 모르므로 같은 지적이 되풀이된다. 메모리 항목을 「레포 정본으로 옮길 것」과 「개인 설정으로 둘 것」으로 나누고, 옮길 것을 해당 정본에 넣는다. 시작하는 말 둘(다음 작업 추천·특정 ID 착수)은 7단계가 `CLAUDE.md`에 반영했고(문서 경로 PR 규칙도 7단계 `pnpm wf` 통일로 전제가 바뀌었다), 나머지 장비 메모리 항목 정리만 남았다. | [`sessions/2026-11-10-workflow-docs-refactor.md`](sessions/2026-11-10-workflow-docs-refactor.md) §4, [`sessions/2026-12-09-workflow-refactor-7-plan.md`](sessions/2026-12-09-workflow-refactor-7-plan.md) |
-| F165 | 열림 | 낮음(F75 2차 완료 후 검토) | 📐 `pr-ready` 컨텍스트 절감 및 백로그 요약 행 길이 정리 검토 | `pr-ready` 단계에서 `ops-gbrain.md`를 매번 열지 않도록 `workflow/pr-ready.md` §3에 `node .claude/lib/gbrain-sync.mjs` 명령을 직접 명시하고 백로그·아카이브 갱신 시 부분 읽기 지침을 검토한다. 또한 `planning` 진입 시 백로그 3종 전체 읽기 부담을 줄이기 위해 길어진 백로그 요약 행 정리 방안을 `F75` 2차(`adr-retire-cleanup`) 완료 이후 검토한다. | [`sessions/2026-12-14-canon-history-strip-b-plan.md`](sessions/2026-12-14-canon-history-strip-b-plan.md) |
+| F165 | 열림 | 낮음 | 📐 `pr-ready` 컨텍스트 절감 및 부분 읽기 지침 정리 | `pr-ready` 단계에서 `ops-gbrain.md`를 매번 열지 않도록 `workflow/pr-ready.md` §3에 `node .claude/lib/gbrain-sync.mjs` 명령을 직접 명시하고 백로그·아카이브 갱신 시 부분 읽기 지침을 검토한다(`P-1a` 백로그 2계층 도입으로 `planning` 시 백로그 3종 전체 읽기 부담은 이미 해소됨). | [`sessions/2026-12-14-canon-history-strip-b-plan.md`](sessions/2026-12-14-canon-history-strip-b-plan.md) |
 
 ---
 
 ## 문서 검사 도구 — 링크·정본 등재·회귀망
 
-`wf check-links`·`wf check-qa`와 `tests/logic/Docs*.test.ts`가 문서를 재는 장치다. 여기 모인 넷은 그 장치의 구멍·중복·낡은 메시지라, 고쳐도 게임 동작은 바뀌지 않는다.
+`wf check-links`·`wf check-qa`와 `tests/logic/Docs*.test.ts`가 문서를 재는 장치다. 여기 모인 항목은 그 장치의 구멍·중복·낡은 메시지 보완과 백로그 ID 검사 도구라, 고쳐도 게임 동작은 바뀌지 않는다.
 
 | # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |
 |---|------|------|------|-----------|------|
 | F82 | 열림(⑤ 완료) | 낮음 | ♻️🔧 링크 검사 도구의 남은 구멍·중복 다섯 | 2차 코드 리뷰가 낸 저순위 발견이다. ① 「표시 텍스트 = 파일명」 단언만 `blankFences`·`EXTERNAL`을 안 거쳐 코드 펜스 속 예시와 외부 URL을 오탐할 표면이 있다. **더는 이론이 아니다** — 2026-08-15에 QA 문서가 위반 형태를 설명하려고 코드 스팬 안에 링크 모양을 적자 그 단언이 물었고, 검사기에 맞춰 문장을 바꿔야 했다(`canon-quote-guard-review-issues.md`). ② `wf check-links` 가드가 대상 파일에 `findBrokenLinks` **문자열**이 있는지만 봐서, 레포 전체 회귀망 `it`만 지워도 초록을 유지한다. 인용 형태 회귀망이 한때 같은 파일에 세입자로 들어와 이 구멍을 넓혔으나 2026-08-19에 함께 걷혔고, 가드가 `findBrokenLinks` 문자열만 찾는다는 구멍 자체는 그대로다. ③ `EMPHASIS`가 `_`를 뺀 뒤 완전 무동작인데(제목 2,747개 전수로 결과 차이 0건) 상수와 JSDoc 여섯 줄이 남아 "여기서 표기를 벗긴다"고 주장한다 — 지우고 설명을 `SLUG_KEEP`으로 옮긴다. **인용 검사기는 `EMPHASIS`를 쓰지 않으므로 이 제거를 막지 않는다**(2026-08-15 확인). ④ `code-conventions.md`의 표를 포인터로 줄이며 `I18n.instance.t(key, params)`라는 구체 호출 형태가 어느 정본에도 안 남았다 — `code-i18n.md` §8.1에 되살린다. ⑤ ~~검사 도구 쪽 중복 둘~~ → **완료**(`feat/canon-quote-guard`, 2026-08-15). `tests/helpers/DocFs.ts`에 한 벌로 접었다 — **`LinkCheck.ts`가 아니다.** 그 파일은 머리말에서 「디스크를 읽지 않는다」를 스스로 규약으로 걸고 있어 파일 읽기를 넣으면 그 규약이 깨진다. | [`../qa/canon-spec-move-review-issues.md`](../qa/canon-spec-move-review-issues.md) N2~N5 · [`../qa/art-canon-move-review-issues.md`](../qa/art-canon-move-review-issues.md) M5·「넘긴 것」 |
 | F94 | 열림 | 낮음 | 📐 `DocsReferences.test.ts`의 「「문서 정리 규칙」 이전 결과」 여섯 단언 선별 | `CLAUDE.md` 분할이 일어났고 유지되는지를 재는 블록이라 성격이 `CanonSpecMove`·`ArtCanonMove`(2026-08-19 폐기)와 같다. 다만 여섯이 섞여 있어 일괄 삭제가 안 된다 — 「참조 조항 다섯이 새 정본에 도착했다」와 「`planning.md`가 `정본:` 줄·탈출구·검사기를 다 든다」는 누가 지우면 빨개져야 하는 살아 있는 불변식이고, 나머지 넷이 과거-사건 단언이다. 남길 둘을 성격에 맞는 자리로 옮기고 넷을 걷는다. | [`sessions/2026-08-19-docs-guard-cut-plan.md`](sessions/2026-08-19-docs-guard-cut-plan.md) §3 |
 | F97 | 열림 | 낮음 | ✨ `정본:` 줄 검사 실패 메시지 둘 — F90에서 고아가 됐다 | `DocsReferences.test.ts`의 메시지가 (a) 검사 대상이 머리말 **첫 줄**임을 안 밝히고 (b) 줄이 있는데 형태가 어긋난 경우도 「없음」으로 뭉뚱그린다. 둘 다 `F90`에 얹혀 있었는데 F90이 주석 지칭 수정만 하고 완료로 닫혀 주인이 사라졌다. 검사기 자체는 남았으므로 후속은 살아 있다. | [`../qa/docs-references-review-issues.md`](../qa/docs-references-review-issues.md) |
+| F166 | 열림 | 중 | 🔧 `pnpm wf id` — 백로그 ID 채번·검색·중복 검사 CLI | `next-up.md` + 보관 백로그 3종 + 아카이브 2종 총 6개 파일을 즉시 파싱해 `wf id next [계열]`·`wf id find <ID>`·`wf id check`를 제공하고 `check-docs`에 ID 중복 차단을 연동한다. | [`../planning/pivot-roadmap.md`](../planning/pivot-roadmap.md) · [`sessions/2026-12-17-pivot-roadmap-cleanup-plan.md`](sessions/2026-12-17-pivot-roadmap-cleanup-plan.md) |
 
 ---
 
