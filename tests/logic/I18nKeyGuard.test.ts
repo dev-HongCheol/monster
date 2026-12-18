@@ -76,8 +76,6 @@ function cleanInput(): I18nKeyGuardInput {
       'hud.hp': { message: 'HP: {cur} / {max}' },
       'menu.play': { message: 'PLAY' },
       'spell.fireball.name': { message: '파이어볼' },
-      'card.hp_up.name': { message: '생명력 강화' },
-      'card.hp_up.desc': { message: '최대 HP +20' },
       'category.fire': { message: '화염' },
       'upgrade.damage': { message: '데미지' },
     },
@@ -85,14 +83,11 @@ function cleanInput(): I18nKeyGuardInput {
       'hud.hp': 'HP: {cur} / {max}',
       'menu.play': 'PLAY',
       'spell.fireball.name': 'Fireball',
-      'card.hp_up.name': 'Vitality',
-      'card.hp_up.desc': 'Max HP +20',
       'category.fire': 'Fire',
       'upgrade.damage': 'Damage',
     },
     usedLiterals: ['hud.hp'],
     spellIds: ['fireball'],
-    cardIds: ['hp_up'],
     categories: ['fire'],
     options: ['damage'],
     sceneKeyPrefixes: ['menu.'],
@@ -205,7 +200,6 @@ describe('findCatalogIssues — 실제 카탈로그 게이트 (영구 CI 게이�
     const ko = readJson<Record<string, unknown>>('game/assets/resources/i18n/ko.json');
     const en = readJson<Record<string, unknown>>('game/assets/resources/i18n/en.json');
     const spells = readJson<{ id: string }[]>('game/assets/resources/data/spells.json');
-    const cards = readJson<{ id: string }[]>('game/assets/resources/data/cards.json');
     const usedLiterals = scanUsedLiterals(path.join(ROOT, 'game/assets/scripts'));
 
     const issues = findCatalogIssues({
@@ -213,7 +207,6 @@ describe('findCatalogIssues — 실제 카탈로그 게이트 (영구 CI 게이�
       en,
       usedLiterals,
       spellIds: spells.map((s) => s.id),
-      cardIds: cards.map((c) => c.id),
       categories: Object.values(SpellCategory),
       options: CARD_LABEL_OPTIONS,
       sceneKeyPrefixes: ['menu.', 'result.', 'gameover.'],

@@ -1,16 +1,11 @@
 import { _decorator, Component, JsonAsset, resources } from 'cc';
 import { DEV } from 'cc/env';
-import { type ICardData, type ISpellData, UpgradeOption, UpgradeTrack } from '../data/GameTypes';
+import { type ISpellData, UpgradeOption, UpgradeTrack } from '../data/GameTypes';
 import {
   type IDebugEnhancementSeed,
   parseDebugEnhancementSeed,
 } from '../logic/DebugEnhancementSeed';
-import { DeckLogic } from '../logic/DeckLogic';
-import {
-  type EnhancementDebugSnapshot,
-  EnhancementLogic,
-  GLOBAL_UPGRADE_CAP,
-} from '../logic/EnhancementLogic';
+import { EnhancementLogic } from '../logic/EnhancementLogic';
 import type { ResultSpellSnapshot } from '../logic/ResultStatsLogic';
 import { DataManager } from './DataManager';
 
@@ -19,43 +14,13 @@ const DEBUG_SEED_PATH = 'data/debug-enhancements';
 
 const { ccclass } = _decorator;
 
-/** 카드 풀 관리, 드로우, 강화 적용(플레이어 패시브 + per-spell/분류)을 담당하는 싱글톤 */
+/** 마법 강화 배율 조회와 DEV·실험실 강화 시드 적용을 담당하는 싱글톤 */
 @ccclass('DeckManager')
 export class DeckManager extends Component {
   /** 씬 리로드 시 onDestroy가 null로 되돌리므로 정직하게 nullable이다 (싱글톤 컨벤션 참고). */
   static instance: DeckManager | null = null;
 
-  private _logic = new DeckLogic();
   private _enhancement = new EnhancementLogic();
-
-  get maxHpBonus() {
-    return this._logic.maxHpBonus;
-  }
-
-  /** 이동속도 보너스 누적값 (가산·상한 없음). 소비처: PlayerController._move */
-  get moveSpeedBonus() {
-    return this._logic.moveSpeedBonus;
-  }
-
-  /** 픽업범위 보너스 누적값 (가산·상한 없음). 소비처: ExperienceManager 픽업 반경 getter */
-  get pickupRangeBonus() {
-    return this._logic.pickupRangeBonus;
-  }
-
-  /** 최대HP 강화 레벨(획득 횟수) — 결과 화면 패시브 표시용. */
-  get maxHpLevel() {
-    return this._logic.maxHpLevel;
-  }
-
-  /** 이동속도 강화 레벨(획득 횟수) — 결과 화면 패시브 표시용. */
-  get moveSpeedLevel() {
-    return this._logic.moveSpeedLevel;
-  }
-
-  /** 픽업범위 강화 레벨(획득 횟수) — 결과 화면 패시브 표시용. */
-  get pickupLevel() {
-    return this._logic.pickupLevel;
-  }
 
   /**
    * 결과 화면용 마법 강화 스냅샷을 만든다 — 보유 마법별 데미지·쿨다운의 전역/분류/개별 레벨 + 최종 배율.
@@ -124,11 +89,6 @@ export class DeckManager extends Component {
     return this._enhancement.factor(spell, UpgradeOption.Duration);
   }
 
-  /** 디버그 로그용 강화 수치 스냅샷 (DEV 빌드의 카드 픽 로그에서 사용). */
-  debugEnhancement(spells: ISpellData[]): EnhancementDebugSnapshot {
-    return this._enhancement.debugSnapshot(spells);
-  }
-
   onLoad() {
     DeckManager.instance = this;
   }
@@ -163,66 +123,5 @@ export class DeckManager extends Component {
       for (let i = 0; i < op.level; i++) this._enhancement.raise(op.track, op.key, op.option);
     }
     for (const g of ops.globals) this._enhancement.addGlobal(g.option, g.bonus);
-  }
-
-  /**
-   * base 카드 + 미보유 마법 합성 카드로 풀을 만들고 n장을 무작위로 뽑아 반환한다.
-   * @param n 뽑을 장 수
-   * @param ownedSpellIds 현재 로드아웃 보유 마법 id (마법 추가 카드 합성 제외용)
-   * @param isFull 로드아웃이 가득 찼는지 (true면 마법 추가 카드 미합성)
-   */
-  drawCards(n: number, ownedSpellIds: string[], isFull: boolean): ICardData[] {
-    const dm = DataManager.instance;
-    if (!dm) {
-      console.error('[DeckManager] DataManager 없음 — 카드를 뽑을 수 없습니다.');
-      return [];
-    }
-    const pool = this._logic.buildDrawPool(dm.cards, dm.spells, ownedSpellIds, isFull);
-    // 보유 마법·분류의 개별/분류 강화 카드를 합성해 풀에 더한다(레벨4·보조·발사체 적격은 EnhancementLogic이 처리).
-    // .map 클로저 안에서는 내로잉이 살아남지 않으므로 위에서 받아 둔 dm을 쓴다.
-    const ownedSpells = ownedSpellIds
-      .map((id) => dm.getSpell(id))
-      .filter((s): s is ISpellData => s !== null);
-    const upgradeCards = this._enhancement.buildUpgradeCards(ownedSpells);
-    // 전역 강화가 상한(GLOBAL_UPGRADE_CAP·B2)에 도달한 옵션의 베이스 카드는 풀에서 뺀다
-    // (상한 도달 후 아무 효과 없는 카드가 뜨지 않도록 — 개별/분류 maxed 제외와 대칭).
-    const available = [...pool, ...upgradeCards].filter((card) => !this._isMaxedGlobalCard(card));
-    return this._logic.drawCards(available, n);
-  }
-
-  /**
-   * 전역 강화(데미지/쿨다운) 카드가 해당 옵션 상한에 도달했는지 — drawCards 풀 제외용.
-   * 현 전역 카드는 damageMult·cooldownMult 중 하나만 갖는다(damage_boost·cooldown_reduce 분리).
-   * 둘 다 가진 카드가 생기면 한 옵션만 maxed여도 제외되므로, 그때 옵션별 판정으로 분리할 것.
-   */
-  private _isMaxedGlobalCard(card: ICardData): boolean {
-    const e = card.effect;
-    if (
-      e.damageMult !== undefined &&
-      this._enhancement.getGlobalLevel(UpgradeOption.Damage) >= GLOBAL_UPGRADE_CAP
-    ) {
-      return true;
-    }
-    return (
-      e.cooldownMult !== undefined &&
-      this._enhancement.getGlobalLevel(UpgradeOption.Cooldown) >= GLOBAL_UPGRADE_CAP
-    );
-  }
-
-  /**
-   * 카드 효과를 영구 적용한다. 각 effect는 독립이므로 early-return 없이 모두 반영한다 —
-   * 강화 카드(개별/분류)는 raise, 전역 데미지/쿨다운은 addGlobal, 나머지(HP)는 DeckLogic.
-   */
-  applyCard(card: ICardData): void {
-    const e = card.effect;
-    if (e.upgrade) {
-      this._enhancement.raise(e.upgrade.track, e.upgrade.target, e.upgrade.option);
-    }
-    // 전역(플레이어) 데미지/쿨다운 강화 — 모든 마법 공통 보너스
-    if (e.damageMult !== undefined) this._enhancement.addGlobal(UpgradeOption.Damage, e.damageMult);
-    if (e.cooldownMult !== undefined) {
-      this._enhancement.addGlobal(UpgradeOption.Cooldown, e.cooldownMult);
-    }
-    this._logic.applyCard(card);
   }
 }

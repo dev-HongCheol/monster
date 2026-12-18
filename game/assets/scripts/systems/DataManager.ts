@@ -1,12 +1,5 @@
 import { _decorator, Component, JsonAsset, resources } from 'cc';
-import type {
-  ICardData,
-  IEnemyData,
-  IPlayerBaseData,
-  ISpawnTableEntry,
-  ISpellData,
-  IXPData,
-} from '../data/GameTypes';
+import type { IEnemyData, IPlayerBaseData, ISpawnTableEntry, ISpellData } from '../data/GameTypes';
 import { type IFontProbeParse, parseFontProbeConfig } from '../logic/UiFontProbeLogic';
 import { hasLabParam, type IVfxRecipe, parseLabUrl, textHash } from '../logic/VfxRecipeLogic';
 import { LabRuntime } from './LabRuntime';
@@ -23,8 +16,6 @@ export class DataManager extends Component {
   private _spells: ISpellData[] = [];
   private _enemies: IEnemyData[] = [];
   private _spawnTable: ISpawnTableEntry[] = [];
-  private _cards: ICardData[] = [];
-  private _xpData: IXPData | null = null;
   private _isReady = false;
   private _onReadyCallbacks: (() => void)[] = [];
 
@@ -35,18 +26,11 @@ export class DataManager extends Component {
   get playerData(): IPlayerBaseData | null {
     return this._playerData;
   }
-  get cards(): ICardData[] {
-    return this._cards;
-  }
   get spells(): ISpellData[] {
     return this._spells;
   }
   get spawnTable(): ISpawnTableEntry[] {
     return this._spawnTable;
-  }
-  /** 로드 완료(`isReady`) 전에는 null이다. */
-  get xpData(): IXPData | null {
-    return this._xpData;
   }
 
   /** id로 마법 데이터를 반환한다. 없으면 null. */
@@ -90,20 +74,16 @@ export class DataManager extends Component {
   /** 모든 JSON 데이터 파일을 병렬 로드하고 완료 콜백을 실행한다. */
   private async _loadAll() {
     try {
-      const [player, spells, enemies, spawnTable, cards, xpData] = await Promise.all([
+      const [player, spells, enemies, spawnTable] = await Promise.all([
         this._load<IPlayerBaseData>('data/player'),
         this._load<ISpellData[]>('data/spells'),
         this._load<IEnemyData[]>('data/enemies'),
         this._load<ISpawnTableEntry[]>('data/spawn-table'),
-        this._load<ICardData[]>('data/cards'),
-        this._load<IXPData>('data/experience'),
       ]);
       this._playerData = player;
       this._spells = spells;
       this._enemies = enemies;
       this._spawnTable = spawnTable;
-      this._cards = cards;
-      this._xpData = xpData;
       // 실험실 상태는 onReady 콜백보다 먼저 정한다 — 스포너 · 마법이 첫 프레임부터 같은 값을 읽게
       await this._resolveLab();
       this._isReady = true;

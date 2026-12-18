@@ -136,9 +136,9 @@ sequenceDiagram
 가드가 "코드·데이터가 기대하는 키"를 알아야 하는데, 출처가 두 가지다.
 
 - **정적 리터럴 키** — `.ts` 소스에 문자열 그대로 박힌 키. 테스트가 `game/assets/scripts/**/*.ts`를 스캔해 번역 함수 호출 인자(`t('hud.hp')`)와 `nameKey`/`descKey` 속성의 리터럴을 모은다. 이렇게 모은 값이 `usedLiterals`로 들어간다.
-- **동적 패밀리 키** — 데이터에서 template literal로 조립되는 키. `buildFamilyKeys`가 도메인(데이터·enum)으로부터 전체를 만든다: `spell.<id>.name`(spells.json), `card.<id>.{name,desc}`(cards.json), `category.<cat>`(`SpellCategory`), `upgrade.<opt>`(`CARD_LABEL_OPTIONS` — `damage` · `cooldown` · `projectile_count` · `range` · `duration` 5종).
+- **동적 패밀리 키** — 데이터에서 template literal로 조립되는 키. `buildFamilyKeys`가 도메인(데이터·enum)으로부터 전체를 만든다: `spell.<id>.name`(spells.json), `category.<cat>`(`SpellCategory`), `upgrade.<opt>`(`CARD_LABEL_OPTIONS` — `damage` · `cooldown` · `projectile_count` · `range` · `duration` 5종).
 
-> **새 동적 패밀리를 도입하면** `buildFamilyKeys`에 도메인 한 줄을 추가해야 가드가 정합을 본다(예: 적 이름 키). `card.<id>`는 카드가 name·desc 키를 **둘 다** 갖는다는 전제라, 이름만 있는 카드가 생기면 desc가 missing으로 잡힌다.
+> **새 동적 패밀리를 도입하면** `buildFamilyKeys`에 도메인 한 줄을 추가해야 가드가 정합을 본다(예: 적 이름 키).
 
 ### 7.3. 오탐을 막는 두 가지 장치
 
@@ -188,7 +188,7 @@ sequenceDiagram
 |---|---|---|
 | `menu.scene` | 2 — 제목, 시작 버튼 | 없음 |
 | `result.scene` | 2 — 다시하기·메뉴 버튼 | `ResultController` — 승리/패배 웨이브 헤더, 생존 시간 · 레벨 · 처치 수, 패시브 3종, 동적 `SpellRow`(마법 이름 · 강화 옵션) |
-| `main.scene` | 4 — 일시정지 패널 (**잔재**, §8.2) | `HudController` 4 · `PauseController` 4 · `CardSelectPanel`(레벨업 카드 이름 · 설명 · 중첩 키 선해석) |
+| `main.scene` | 4 — 일시정지 패널 (**잔재**, §8.2) | `HudController` 3 · `PauseController` 4 |
 
 `result.scene`이 규칙이 뜻하는 모습이다. 값이 안 섞이는 버튼 둘은 `LocalizedLabel`이 맡고, 수치나 조건이 섞이는 헤더 · 통계 · 동적 마법 행 · 패시브는 컨트롤러가 맡는다. 두 장치가 같은 화면에 있어도 **맡는 라벨이 겹치지 않는다.**
 

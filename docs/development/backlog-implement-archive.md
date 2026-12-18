@@ -10,6 +10,10 @@
 
 ---
 
+### 인게임 카드·레벨업 순수 절단 (2026-12-18)
+
+- **P-2b** 인게임 카드·레벨업 순수 절단 → **완료**(`feat/p2b-card-levelup-cut`, PR #137, 2026-12-18). 인게임 카드 선택과 경험치 레벨업 전용 자산 10개(`DeckLogic.ts`·`ExperienceLogic.ts`·`CardSelectPanel.ts`·`cards.json`·`experience.json`·단위 테스트 5개) 및 고아 i18n 12키·`main.scene` `CardSelectPanel` 노드를 영구 삭제하고, `DeckManager`·`ExperienceManager`를 `P-2c`·`P-3a` 직전 토대로 슬림화했다. 출처: [`sessions/2026-12-18-p2b-card-levelup-cut-plan.md`](sessions/2026-12-18-p2b-card-levelup-cut-plan.md) · [`../qa/p2b-card-levelup-cut-test.md`](../qa/p2b-card-levelup-cut-test.md) · [`../qa/p2b-card-levelup-cut-review-issues.md`](../qa/p2b-card-levelup-cut-review-issues.md)
+
 ### 이동·아레나·장애물·한강 영구 절단 및 F150 수정 (2026-12-18)
 
 - **P-2a** 이동·아레나·장애물·한강 절단 → **완료**(`feat/p2a-arena-cut`, PR #136, 2026-12-18). 이동·경계 아레나·건물/원형 장애물·한강 감속 전용 스크립트 9개·`maps/seoul.json`·단위 테스트 6개를 영구 삭제하고, 플레이어를 `(0, 0)` 정면 대기로 고정하며 `CameraController` 고정 뷰 단일 출처 및 무할당 `isOutOfBounds` 판정으로 전환했다. 출처: [`sessions/2026-12-18-p2a-arena-cut-plan.md`](sessions/2026-12-18-p2a-arena-cut-plan.md) · [`../qa/p2a-arena-cut-test.md`](../qa/p2a-arena-cut-test.md) · [`../qa/p2a-arena-cut-review-issues.md`](../qa/p2a-arena-cut-review-issues.md)

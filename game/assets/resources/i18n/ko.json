@@ -44,41 +44,6 @@
     "desc": "HUD 전체 게임 잔여 시간. time은 formatTimer가 산출한 mm:ss 문자열(언어 중립)",
     "params": ["time"]
   },
-  "hud.level": { "message": "Lv.{level}", "desc": "HUD 플레이어 레벨", "params": ["level"] },
-
-  "card.add_magic": {
-    "message": "신규 마법 추가 ({category} · {tier}등급)",
-    "desc": "미보유 마법 합성 카드 설명. {category}는 분류명(category.* 해석값), {tier}는 등급 숫자",
-    "params": ["category", "tier"]
-  },
-  "card.damage_boost.name": {
-    "message": "공격력 강화",
-    "desc": "전역(플레이어) 강화 카드 이름 — 모든 마법 공통"
-  },
-  "card.damage_boost.desc": {
-    "message": "모든 마법 데미지 +5%",
-    "desc": "전역 강화 카드 설명. 수치는 밸런싱 전 임시값(전역은 개별/분류보다 작게)"
-  },
-  "card.cooldown_reduce.name": {
-    "message": "속사",
-    "desc": "전역(플레이어) 강화 카드 이름 — 모든 마법 공통"
-  },
-  "card.cooldown_reduce.desc": {
-    "message": "모든 마법 쿨다운 -5%",
-    "desc": "전역 강화 카드 설명. 수치는 밸런싱 전 임시값"
-  },
-  "card.hp_up.name": { "message": "생명력 강화", "desc": "패시브 카드 이름" },
-  "card.hp_up.desc": { "message": "최대 HP +20", "desc": "패시브 카드 설명" },
-  "card.move_speed_up.name": { "message": "신속", "desc": "이동속도 패시브 카드 이름" },
-  "card.move_speed_up.desc": {
-    "message": "이동속도 +10%",
-    "desc": "이동속도 패시브 카드 설명. 수치는 밸런싱 전 임시값"
-  },
-  "card.pickup_range_up.name": { "message": "자력", "desc": "픽업범위 패시브 카드 이름" },
-  "card.pickup_range_up.desc": {
-    "message": "경험치 획득 범위 +30%",
-    "desc": "픽업범위 패시브 카드 설명. 수치는 밸런싱 전 임시값"
-  },
 
   "card.spell_upgrade.name": { "message": "마법 강화", "desc": "개별(선택 마법) 강화 카드 이름" },
   "card.spell_upgrade.desc": {

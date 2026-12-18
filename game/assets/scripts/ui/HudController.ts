@@ -8,15 +8,12 @@ import {
   Prefab,
   ProgressBar,
   Sprite,
-  UITransform,
 } from 'cc';
 import { SpellCaster } from '../components/SpellCaster';
-import { GameState } from '../data/GameTypes';
-import { barFillStartX, barRatio, formatNumber, formatTimer } from '../logic/HudFormatLogic';
+import { barRatio, formatNumber, formatTimer } from '../logic/HudFormatLogic';
 import { MAX_SLOTS } from '../logic/LoadoutLogic';
 import { buildSpellIconRow, type SpellIconSlot } from '../logic/SpellIconRowLogic';
 import { DataManager } from '../systems/DataManager';
-import { ExperienceManager } from '../systems/ExperienceManager';
 import { GameManager } from '../systems/GameManager';
 import { I18n } from '../systems/I18n';
 import { LabRuntime } from '../systems/LabRuntime';
@@ -26,7 +23,7 @@ import { COLORS } from './Theme';
 const { ccclass, executionOrder, property } = _decorator;
 
 /**
- * HP·XP 바, 웨이브 타이머, 레벨업 카드 선택 패널을 관리하는 UI 컴포넌트.
+ * HP 바, 웨이브, 잔여 타이머, 보유 마법 아이콘 행을 관리하는 UI 컴포넌트.
  * HUD가 게임 로직 뒤에 돌아 매 프레임 최신 상태(HP 포함)를 읽도록 executionOrder를 뒤로 미룬다
  * (GameManager는 기본 0 — 작을수록 먼저 실행). 게임오버는 별도 result 씬으로 처리한다.
  */
@@ -39,13 +36,11 @@ export class HudController extends Component {
   @property(Label) levelLabel: Label | null = null;
   @property(ProgressBar) hpBar: ProgressBar | null = null;
   @property(ProgressBar) xpBar: ProgressBar | null = null;
-  @property(Node) cardSelectPanel: Node | null = null;
   /** 마법 슬롯 한 칸 프리팹 (분류색 Sprite + 티어 Label). MAX_SLOTS개 복제한다. */
   @property(Prefab) spellSlotPrefab: Prefab | null = null;
   /** 슬롯들이 붙는 부모 노드 (가로 Layout 권장). */
   @property(Node) spellSlotContainer: Node | null = null;
 
-  private _prevState: GameState = GameState.Playing;
   /** 인스턴스화한 슬롯 노드들 (길이 MAX_SLOTS). */
   private _spellSlots: Node[] = [];
   /** 마지막으로 그린 보유 마법 서명(id join) — 바뀔 때만 슬롯을 재빌드한다. */
@@ -53,18 +48,20 @@ export class HudController extends Component {
   /** 실험실에 넘긴 `LabRuntime.hudControl` 값. 거둘 때 다른 HUD가 넘긴 것을 지우지 않으려고 들고 있는다 */
   private _labHandle: typeof LabRuntime.hudControl = null;
 
-  // 필수 프로퍼티 검증 → 카드 패널 숨김 초기화 → 바 색을 테마에서 적용 → 실험실에 HUD를 켜고 끄는 함수와 라벨을 넘긴다
+  // 필수 프로퍼티 검증 → 구 XP 바 숨김 및 레벨 플레이스홀더 초기화 → HP 바 색 적용 → 실험실 제어 핸들 등록
   onLoad() {
     if (!this.hpLabel || !this.hpBar) {
       console.error('[HudController] required properties not assigned');
       this.enabled = false;
       return;
     }
-    if (this.cardSelectPanel) this.cardSelectPanel.active = false;
+    if (this.xpBar) this.xpBar.node.active = false;
+    // levelLabel 노드는 VfxLab UI 몫 측정(`?lab=measure&off=ui`)과 P-2c SP 라벨 재활용을 위해 활성 유지하되,
+    // 일반 플레이에서 씬 플레이스홀더("LevelLabel")가 보이지 않도록 빈 문자열로 비운다.
+    if (this.levelLabel) this.levelLabel.string = '';
 
     // 바 채움 색을 테마 단일 출처에서 적용 — 에디터의 흰 스프라이트를 코드가 틴트한다.
     if (this.hpBar?.barSprite) this.hpBar.barSprite.color = COLORS.HP_FILL;
-    if (this.xpBar?.barSprite) this.xpBar.barSprite.color = COLORS.XP_FILL;
 
     this._initSpellSlots();
     this._registerLabHandle();
@@ -74,13 +71,15 @@ export class HudController extends Component {
     if (LabRuntime.hudControl === this._labHandle) LabRuntime.hudControl = null;
   }
 
-  // 매 프레임 HP·웨이브·XP 레이블을 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드한다
+  // 매 프레임 HP·웨이브·타이머를 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드하며, 일반 플레이에서 levelLabel을 비워 둔다
   update() {
     this._updateHp();
     this._updateWaveInfo();
-    this._updateXpInfo();
     this._updateSpellRow();
-    this._handleStateChange();
+    // UI 몫 측정 종료 뒤에도 일반 플레이 화면에 잔여 문구가 남지 않도록 비운다.
+    if (this.levelLabel && !LabRuntime.hudDriven && this.levelLabel.string !== '') {
+      this.levelLabel.string = '';
+    }
   }
 
   /** 카탈로그 키를 현재 언어로 해석한다 (로드 전엔 키 폴백). */
@@ -139,54 +138,6 @@ export class HudController extends Component {
       this.timerLabel.string = this._t('hud.timer', {
         time: formatTimer(gm.gameTimer),
       });
-    }
-  }
-
-  /**
-   * 레벨 레이블과 XP 바(진행도)를 갱신한다. XP 진행은 수치 라벨 없이 바로만 표시한다. 실험실(`VfxLab`)이
-   * 라벨 글자를 쓰는 동안은 바만 갱신한다.
-   */
-  private _updateXpInfo(): void {
-    if (!ExperienceManager.instance) return;
-    const em = ExperienceManager.instance;
-    if (this.levelLabel && !LabRuntime.hudDriven) {
-      this.levelLabel.string = this._t('hud.level', { level: em.level });
-    }
-    // XP 바는 하단 풀폭이라 Widget으로 폭이 늘어난다. ProgressBar.totalLength는
-    // 고정 px 값이고 채움 노드의 시작 x도 엔진이 처음 한 번만 놓으므로, 둘 다
-    // 스트레치를 안 따라간다. 매 프레임 실제 UITransform 폭으로 길이와 시작 x를
-    // 맞춘 뒤 진행도를 세팅한다 — 시작 x를 안 맞추면 넓은 화면에서 채움이 바
-    // 안쪽에서 시작하고 다 차면 오른쪽 끝을 넘친다. (requiredXp가 Infinity면
-    // barRatio가 0을 반환해 바가 비워진다.)
-    if (this.xpBar) {
-      const trans = this.xpBar.node.getComponent(UITransform);
-      const width = trans?.contentSize.width;
-      if (trans && width) {
-        this.xpBar.totalLength = width;
-        const fill = this.xpBar.barSprite?.node;
-        // 엔진처럼 채움이 바의 직계 자식일 때만 놓고, 값이 같으면 다시 넣지 않는다.
-        if (fill && fill.parent === this.xpBar.node) {
-          const pos = fill.position;
-          const x = barFillStartX(width, trans.anchorX);
-          if (pos.x !== x) fill.setPosition(x, pos.y, pos.z);
-        }
-      }
-      this.xpBar.progress = barRatio(em.currentXp, em.requiredXp);
-    }
-  }
-
-  /** 게임 상태 변경을 감지해 레벨업 카드 선택 패널을 전환한다. (게임오버는 별도 result 씬으로 처리) */
-  private _handleStateChange(): void {
-    const gm = GameManager.instance;
-    if (!gm) return;
-    const state = gm.state;
-    if (state === this._prevState) return;
-    this._prevState = state;
-
-    if (state === GameState.LevelUp) {
-      if (this.cardSelectPanel) this.cardSelectPanel.active = true;
-    } else if (state === GameState.Playing) {
-      if (this.cardSelectPanel) this.cardSelectPanel.active = false;
     }
   }
 

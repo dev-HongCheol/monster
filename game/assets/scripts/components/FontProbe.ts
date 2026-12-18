@@ -623,15 +623,7 @@ export class FontProbe extends Component {
       (id) => cat.t(`spell.${id}.name`),
     );
     const categories = ['fire', 'ice', 'lightning', 'support'].map((c) => cat.t(`category.${c}`));
-    const plain = [
-      'damage_boost',
-      'cooldown_reduce',
-      'hp_up',
-      'move_speed_up',
-      'pickup_range_up',
-    ].map((k) => cat.t(`card.${k}.desc`));
     const candidates = [
-      ...plain,
       ...pairs(spells, options).map(([spell, option]) =>
         cat.t('card.spell_upgrade.desc', { spell, option }),
       ),
