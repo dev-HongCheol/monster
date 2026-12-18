@@ -1,67 +1,135 @@
-import { _decorator, Component, Node, Vec3 } from 'cc';
+import { _decorator, Color, Component, Node, Sprite } from 'cc';
 import { GameState } from '../data/GameTypes';
+import {
+  resolveSpCrystalVisual,
+  shouldSpawnSpCrystal,
+  stepSpCrystal,
+} from '../logic/SpCrystalLogic';
 import { GameManager } from '../systems/GameManager';
 
 const { ccclass, property } = _decorator;
 
-/** 적 사망 시 드롭되는 XP 아이템. 플레이어가 근접하면 흡수된다. */
+const TIER_0_RGB = resolveSpCrystalVisual(0, 0).colorRgb;
+const TIER_1_RGB = resolveSpCrystalVisual(0, 1).colorRgb;
+const TIER_2_RGB = resolveSpCrystalVisual(0, 4).colorRgb;
+
+/** 고액 티어별 Color 캐시 — 병합·재사용 시 매 프레임 Color 객체 할당을 없앤다. */
+const TIER_COLORS: readonly [Color, Color, Color] = [
+  new Color(TIER_0_RGB[0], TIER_0_RGB[1], TIER_0_RGB[2], 255),
+  new Color(TIER_1_RGB[0], TIER_1_RGB[1], TIER_1_RGB[2], 255),
+  new Color(TIER_2_RGB[0], TIER_2_RGB[1], TIER_2_RGB[2], 255),
+];
+
+/** 적 사망 시 드롭되는 SP 결정. 짧은 대기 후 중앙 플레이어로 가속 비행해 흡수된다. */
 @ccclass('XPItemController')
 export class XPItemController extends Component {
   /** 추적 대상 플레이어 노드 (스폰 시 코드로 설정) */
   @property(Node) playerNode: Node | null = null;
-  /** 이 아이템이 주는 XP량 */
+  /** 이 결정이 주는 SP 수량 (XPItem.prefab 직렬화 호환을 위해 필드명 유지) */
   @property xpValue: number = 10;
   /** 자동 흡수 반경 (units) — getter 미주입 시 폴백. 실사용 반경은 init의 getPickupRadius. */
   @property pickupRadius: number = 50;
 
   /**
-   * 흡수 시 호출할 콜백 (init에서 주입). XP 가산·풀 반환은 소유자(ExperienceManager)가
+   * 흡수 시 호출할 콜백 (init에서 주입). SP 가산·활성 목록 제거·풀 반환은 소유자(ExperienceManager)가
    * 책임진다 — XPItemController가 ExperienceManager를 직접 참조하지 않도록 역주입해
    * 순환 import를 끊는다. null이면 destroy로 폴백.
    */
-  private _onAbsorb: ((xpValue: number, node: Node) => void) | null = null;
+  private _onAbsorb: ((spValue: number, node: Node, ctrl: XPItemController) => void) | null = null;
   /**
-   * 현재 흡수 반경을 돌려주는 getter (init에서 주입). 매 프레임 호출해 반경을 재계산하므로
-   * 픽업범위 패시브가 오르면 이미 떠 있는 XP에도 즉시 넓어진 반경이 적용된다(라이브).
-   * null이면 `@property pickupRadius`로 폴백.
+   * 현재 흡수 반경을 돌려주는 getter (init에서 주입). null이면 `@property pickupRadius`로 폴백.
    */
   private _getPickupRadius: (() => number) | null = null;
+  private _sprite: Sprite | null = null;
+  /** 스폰 이후 경과 시간 (sec) — 자석 지연·가속 계산에 사용한다. */
+  private _ageSec: number = 0;
+  /** 제자리 병합 누적 횟수 — 고액 티어 시각 단계 산출에 사용한다. */
+  private _mergedCount: number = 0;
   /** 이미 흡수 처리됐는지 — 이중 흡수 방어(멱등). */
   private _absorbed: boolean = false;
 
+  /** 이미 흡수 또는 런 종료 정산 처리된 결정인지 여부. */
+  get isAbsorbed(): boolean {
+    return this._absorbed;
+  }
+
+  onLoad() {
+    this._sprite = this.getComponent(Sprite);
+  }
+
   /**
-   * XP 아이템을 초기화한다. 풀에서 꺼낸 직후(또는 instantiate 직후) 반드시 호출한다.
-   * 재사용 노드의 상태(추적 대상·획득 값·흡수 플래그)를 매번 새로 설정한다.
-   * @param playerNode 흡수 판정 대상 플레이어 노드
-   * @param xpValue 흡수 시 가산할 XP량
-   * @param getPickupRadius 현재 흡수 반경을 돌려주는 getter (매 프레임 호출 — 픽업범위 패시브 라이브 반영)
-   * @param onAbsorb 흡수 시 호출할 콜백 (xpValue와 자신의 node 전달)
+   * SP 결정을 초기화한다. 풀에서 꺼낸 직후(또는 instantiate 직후) 반드시 호출한다.
+   * 재사용 노드의 상태(추적 대상·SP 수량·비행 나이·병합 횟수·시각 스케일/색)를 매번 새로 설정한다.
+   * @param playerNode 자석 추적 및 흡수 판정 대상 플레이어 노드
+   * @param spValue 흡수 시 가산할 SP 수량
+   * @param getPickupRadius 현재 흡수 반경을 돌려주는 getter
+   * @param onAbsorb 흡수 시 호출할 콜백 (SP 수량·노드·컴포넌트 전달)
    */
   init(
     playerNode: Node,
-    xpValue: number,
+    spValue: number,
     getPickupRadius: () => number,
-    onAbsorb: (xpValue: number, node: Node) => void,
+    onAbsorb: (spValue: number, node: Node, ctrl: XPItemController) => void,
   ): void {
     this.playerNode = playerNode;
-    this.xpValue = xpValue;
+    this.xpValue = spValue;
     this._getPickupRadius = getPickupRadius;
     this._onAbsorb = onAbsorb;
+    this._ageSec = 0;
+    this._mergedCount = 0;
     this._absorbed = false;
+    this._applyVisual();
   }
 
-  update(_dt: number) {
-    // 일시정지(Paused)·레벨업(LevelUp) 등 비-Playing 상태에서는 XP를 흡수하지 않는다(I2).
-    // Projectile·EnemyProjectile의 일시정지 가드와 동일 패턴.
+  /**
+   * 활성 상한 초과 시 신규 드롭 SP를 이 결정에 제자리 합산하고 고액 시각 단계를 갱신한다.
+   * @param amount 합산할 SP 수량 (유한 양수만 반영)
+   * @returns 병합에 성공하면 true, 이미 흡수됐거나 비정상 수량이면 false
+   */
+  mergeSp(amount: number): boolean {
+    if (this._absorbed || !shouldSpawnSpCrystal(amount)) return false;
+    this.xpValue += amount;
+    this._mergedCount++;
+    this._applyVisual();
+    return true;
+  }
+
+  /**
+   * 런 종료 정산 시 공중에 남은 미흡수 SP를 멱등하게 1회 회수하고 흡수 완료로 잠근다.
+   * @returns 회수한 SP 수량 (이미 흡수됐거나 비정상 수량이면 0)
+   */
+  consumeUnabsorbed(): number {
+    if (this._absorbed) return 0;
+    this._absorbed = true;
+    return shouldSpawnSpCrystal(this.xpValue) ? this.xpValue : 0;
+  }
+
+  // Playing 상태에서만 자석 비행 이동 → 흡수 반경 도달 시 콜백으로 SP 가산 및 풀 반환
+  update(dt: number) {
+    // 일시정지(Paused) 등 비-Playing 상태에서는 비행·흡수를 멈춘다.
     const gm = GameManager.instance;
     if (!gm || gm.state !== GameState.Playing) return;
-    if (this._absorbed || !this.playerNode) return;
+    if (this._absorbed || !this.playerNode || !this.playerNode.isValid) return;
+
     const radius = this._getPickupRadius ? this._getPickupRadius() : this.pickupRadius;
-    const dist = Vec3.distance(this.node.position, this.playerNode.position);
-    if (dist <= radius) {
+    const pos = this.node.position;
+    const targetPos = this.playerNode.position;
+    const next = stepSpCrystal(pos.x, pos.y, targetPos.x, targetPos.y, this._ageSec, dt, radius);
+    this._ageSec = next.ageSec;
+    this.node.setPosition(next.x, next.y, pos.z);
+
+    if (next.absorbed) {
       this._absorbed = true;
-      if (this._onAbsorb) this._onAbsorb(this.xpValue, this.node);
+      if (this._onAbsorb) this._onAbsorb(this.xpValue, this.node, this);
       else this.node.destroy();
     }
+  }
+
+  /** 현재 SP 수량과 병합 횟수에 맞춰 노드 스케일과 스프라이트 색을 갱신한다. */
+  private _applyVisual(): void {
+    const visual = resolveSpCrystalVisual(this.xpValue, this._mergedCount);
+    this.node.setScale(visual.scale, visual.scale, 1);
+    if (!this._sprite) this._sprite = this.getComponent(Sprite);
+    if (this._sprite) this._sprite.color = TIER_COLORS[visual.tier];
   }
 }
