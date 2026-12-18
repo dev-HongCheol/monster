@@ -188,7 +188,7 @@ sequenceDiagram
 |---|---|---|
 | `menu.scene` | 2 — 제목, 시작 버튼 | 없음 |
 | `result.scene` | 2 — 다시하기·메뉴 버튼 | `ResultController` — 승리/패배 웨이브 헤더, 생존 시간 · 레벨 · 처치 수, 패시브 3종, 동적 `SpellRow`(마법 이름 · 강화 옵션) |
-| `main.scene` | 4 — 일시정지 패널 (**잔재**, §8.2) | `HudController` 3 · `PauseController` 4 |
+| `main.scene` | 4 — 일시정지 패널 (**잔재**, §8.2) | `HudController` 4 · `PauseController` 4 |
 
 `result.scene`이 규칙이 뜻하는 모습이다. 값이 안 섞이는 버튼 둘은 `LocalizedLabel`이 맡고, 수치나 조건이 섞이는 헤더 · 통계 · 동적 마법 행 · 패시브는 컨트롤러가 맡는다. 두 장치가 같은 화면에 있어도 **맡는 라벨이 겹치지 않는다.**
 
