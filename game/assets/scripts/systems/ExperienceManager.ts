@@ -177,7 +177,7 @@ export class ExperienceManager extends Component {
     }
   }
 
-  /** 활성 결정 1개를 O(1) swap-remove로 목록에서 뺀다. */
+  /** 활성 결정 1개를 찾아 끝 요소와 맞바꿔 목록에서 뺀다(뒤쪽 요소 이동 회피). */
   private _removeActive(ctrl: XPItemController): void {
     const idx = this._activeCrystals.indexOf(ctrl);
     if (idx === -1) return;

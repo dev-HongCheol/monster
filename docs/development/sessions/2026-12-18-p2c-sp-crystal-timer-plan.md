@@ -24,7 +24,7 @@
 
 1. 순수 로직 `SpCrystalLogic.ts`가 자석 지연·가속 비행·오버슈트 방지 흡수 판정, 활성 상한 80개 초과 시 최근접·최저액 고액 병합 대상 선정, 고액 티어별 시각 규격을 Cocos 엔진(`cc`) 비의존으로 제공하고 단위 테스트가 정상·경계·비정상 입력을 모두 통과한다.
 2. `ExperienceManager`와 `XPItemController`가 기존 클래스명·`@property`·`XPItem.prefab` GUID를 유지한 채(`main.scene`·프리팹 편집 0건) 모든 드롭 SP 결정을 중앙 플레이어로 자석 비행시키며, 활성 결정이 80개에 도달하면 새 노드를 할당하지 않고 기존 결정에 SP를 병합해 크기와 색으로 고액 결정을 구분한다.
-3. `player.json`에 데이터 상수 `runDurationSec: 600`(10분)이 추가되고, `GameManager`가 별도 타이머 로직 모듈을 신설하지 않고 `main.scene`의 직렬화 값 `900` 대신 `player.json`의 유한 양수 `runDurationSec`을 우선 적용(미설정·비정상 시 `gameDuration` 폴백)해 타이머 카운트다운과 결과 화면 `survivalSec`을 정확히 계산한다. 실험실(`?lab=font`, `?lab=measure`, `?lab=compare`)에서는 기존과 같이 타이머가 정지한다.
+3. `player.json`에 데이터 상수 `runDurationSec: 600`(10분)이 추가되고, `GameManager`가 별도 타이머 로직 모듈을 신설하지 않고 `main.scene`의 직렬화 값 `900` 대신 `player.json`의 유한 양수 `runDurationSec`을 우선 적용(미설정·비정상 시 `gameDuration` 폴백)해 타이머 카운트다운과 결과 화면 `survivalSec`을 정확히 계산한다. 폰트 판정 화면(`?lab=font`)에서는 기존과 같이 `pausesGameTimer()`로 타이머가 정지한다.
 4. `HudController`가 `P-2b`에서 비워 둔 `levelLabel`에 현재 런 누적 SP(`hud.sp`)를 천단위 콤마로 표시하되, `VfxLab` UI 몫 측정(`LabRuntime.hudDriven`) 중에는 쓰기를 양보해 기존 4라벨 측정과 충돌하지 않는다.
 5. `ko.json`·`en.json`에 `hud.sp`가 추가되고, `I18nKeyGuard` 영구 게이트와 `P2bCardLevelupCut` 회귀 테스트를 포함한 전체 검증(`pnpm wf verify`)이 오류 없이 통과한다.
 6. 정본 2건을 동기화한다 — [`code-i18n.md`](../spec/code-i18n.md) §8.3의 `HudController` 코드 구동 라벨 수를 4로 갱신하고, [`pivot-roadmap.md`](../../planning/pivot-roadmap.md) §3.1·§6.1·기각된 대안의 일반 런 기본 타이머 기준을 최소 10분(`600`초)으로 갱신한다.
@@ -115,7 +115,7 @@
     - 먼저 유효하지 않거나 비활성·이미 흡수된 낡은 항목을 `_pruneActiveCrystals()`로 정리한다.
     - `_activeCrystals.length >= MAX_ACTIVE_SP_CRYSTALS`이면 `selectSpMergeTarget`으로 병합 대상을 골라 `target.mergeSp(value)`를 호출하고 새 노드 할당 없이 반환한다.
     - 상한 미만이면 풀에서 노드를 꺼내 위치를 설정하고 `ctrl.init(...)` 뒤 `_activeCrystals.push(ctrl)`로 등록한다.
-  - `_absorb(spValue, node, ctrl)`는 배열 끝 요소와 맞바꿔 O(1)로 제거하는 `_removeActive(ctrl)`로 활성 목록에서 빼고 `addCollected(spValue)`와 `_xpPool?.release(node)`를 실행한다.
+  - `_absorb(spValue, node, ctrl)`는 대상을 찾아 끝 요소와 맞바꿔 제거하는 `_removeActive(ctrl)`로 활성 목록에서 빼고 `addCollected(spValue)`와 `_xpPool?.release(node)`를 실행한다.
   - `collectRemainingSp(): number`를 추가해 런 종료 시 `_activeCrystals`의 미흡수 SP를 전액 회수해 `collectedAmount`에 더하고 목록을 비운다.
   - `onDestroy()`에서 `_activeCrystals.length = 0`, `_xpPool = null`을 정리해 씬 리로드 시 낡은 참조를 차단한다.
 
@@ -156,7 +156,7 @@
 - **`docs/planning/pivot-roadmap.md` (`wf canon-done` 등록)**
   - `§3.1` 일반 런 타이머 설명의 60초 기준을 기본 10분(`600`초) 이상·밸런스에 따라 조정으로 갱신한다.
   - `§6.1` 2단 실패 분기 예시의 60초 표현을 제한 시간으로 일반화한다.
-  - 최하단 `## 기각된 대안`에 `- **일반 런 기본 타이머 60초 단축안** (2026-12-19 반전) — 한 판 플레이 타임이 지나치게 짧아 최소 10분(600초) 기준으로 전환` 항목을 추가한다.
+  - 최하단 `## 기각된 대안`에 `- **일반 런 기본 타이머 60초 단축안** (2026-12-18 반전) — 한 판 플레이 타임이 지나치게 짧아 최소 10분(600초) 기준으로 전환` 항목을 추가한다.
 - **`docs/development/next-up.md` (`pr-ready` 단계에서 수행)**
   - `PR 승인` 뒤 `pr-ready` 단계에서 `P-2c` 항목을 정리해 다음 대기 항목(`F172`)이 최상단이 되도록 갱신한다.
 
@@ -191,7 +191,7 @@
   1. `main.scene`과 `XPItem.prefab`을 수정하지 않은 상태에서 에디터 콘솔 `Missing Script` 경고 0건 확인.
   2. 일반 플레이 실행 시 HUD 타이머가 `10:00`(600초)에서 카운트다운되고, 왼쪽 아래 라벨이 `SP 0`으로 시작해 적 처치 시 결정이 중앙으로 자석 비행하며 흡수될 때마다 SP가 오르는지 확인.
   3. 런 종료 및 생존 시간 정합성 확인 — 사망(HP 0)으로 결과 화면(`result.scene`) 전환 시 생존 시간이 `15:00` 기준 오차 없이 실제 경과 시간으로 표시되는지 확인(만료 승리 경로를 즉시 확인하려면 검증 중 `player.json`의 `runDurationSec`을 임시 단축해 만료·생존 시간 일치 확인 후 `600`으로 복원).
-  4. 실험실(`?lab=font`, `?lab=measure&off=ui`, `?lab=compare`)에서 타이머가 정지하고 HUD 라벨 측정과 콘솔 오류 0건이 유지되는지 확인.
+  4. 실험실 호환 확인 — `?lab=font`에서 타이머가 정지(`pausesGameTimer()`)하고 콘솔 오류가 0건이며, `?lab=measure&off=ui&font=UiSans&weight=500`에서 `LabRuntime.hudDriven` 4라벨 측정이 충돌 없이 진행되고, `?lab=compare&method=ga`가 콘솔 오류 0건으로 동작하는지 확인.
 - `PR 승인` 뒤 `approve-pr` 실행 전에 신규 `.meta` 1개를 커밋·푸시하고 `pnpm wf check-meta` 통과를 확인한다.
 
 ---
@@ -201,7 +201,7 @@
 | 위험 | 원인·증상 | 대응 |
 |---|---|---|
 | `main.scene`의 `"gameDuration": 900`이 타이머를 덮어씀 | Cocos 인스펙터 직렬화 값이 스크립트 기본값보다 우선함 | `GameManager._onDataReady()`에서 `player.json`의 유한 양수 `runDurationSec`(600)을 우선 적용하고 `_snapshotResult()`도 `_runDurationSec` 기준으로 계산 |
-| 실험실 측정 중 결과 화면 전환 | `?lab=measure`는 장시간 실행될 수 있음 | `GameManager.update()`의 기존 `if (pausesGameTimer()) return;` 가드를 그대로 유지해 실험실 타이머 정지 보존 |
+| 폰트 판정 화면 실행 중 결과 화면 전환 | `?lab=font`는 장시간 열어 두고 비교할 수 있음 | `GameManager.update()`의 기존 `if (pausesGameTimer()) return;` 가드를 그대로 유지해 `?lab=font` 타이머 정지 보존 |
 | 풀 재사용 SP 결정의 크기·색 오염 | 고액 결정(티어 1·2)이 풀에 반환됐다가 다음 일반 결정으로 재사용될 때 큰 스케일·금색이 남음 | `XPItemController.init()`에서 매번 `_mergedCount = 0`과 `_applyVisual()`로 기본 스케일·시안 색으로 초기화 |
 | `VfxLab` UI 측정과 `HudController` SP 라벨 충돌 | 두 컴포넌트가 동시에 `levelLabel.string`을 덮어쓰면 프레임당 문자열 갱신 횟수가 흔들림 | `_updateSpInfo()` 진입부에서 `if (LabRuntime.hudDriven) return;` 가드 유지 |
 | `P2bCardLevelupCut.test.ts` 회귀 실패 | `HudController`가 `ExperienceManager`를 다시 import하면 기존 금지 import 단언이 실패함 | 247행 배열에서 `ExperienceManager`만 제거하고 나머지 절단 단언은 전부 유지 |

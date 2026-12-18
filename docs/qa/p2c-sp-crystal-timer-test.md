@@ -11,7 +11,7 @@
 |---|---|
 | `logic/SpCrystalLogic.ts` (신설) | 자석 지연·가속 비행·오버슈트 방지 흡수, 활성 상한 80개 군집 최저액·전체 최근접 병합 대상 선정, 고액 티어 3단계 스케일·RGB, 비정상·경계 입력 안전 가드 |
 | `components/XPItemController.ts` | `@ccclass`·`@property`(`playerNode`·`xpValue`·`pickupRadius`) 유지, 자석 비행·고액 시각 적용(`node.setScale`·`sprite.color`), 풀 재사용 시 티어 0 초기화, `mergeSp`·`consumeUnabsorbed` 멱등성 |
-| `systems/ExperienceManager.ts` | 공개 계약(`collectedAmount`·`addCollected`·`spawnXpItem`) 유지, `value <= 0` 차단, 활성 상한 80개 초과 시 제자리 병합, O(1) 제거, `collectRemainingSp()` 전액 회수 및 `onDestroy` 정리 |
+| `systems/ExperienceManager.ts` | 공개 계약(`collectedAmount`·`addCollected`·`spawnXpItem`) 유지, `value <= 0` 차단, 활성 상한 80개 초과 시 제자리 병합, 끝 요소 맞바꿈 제거, `collectRemainingSp()` 전액 회수 및 `onDestroy` 정리 |
 | `resources/data/player.json` · `data/GameTypes.ts` · `systems/GameManager.ts` | `runDurationSec: 600` 추가 및 `main.scene` `"gameDuration": 900` 우선 대체, `_snapshotResult()` 미흡수 SP 회수 및 `_runDurationSec` 기준 `survivalSec` 계산, 실험실 타이머 정지(`pausesGameTimer`) 보존 |
 | `ui/HudController.ts` · `resources/i18n/ko.json` · `en.json` | `hud.sp` 한·영 카탈로그 추가, `levelLabel`에 천단위 콤마 런 누적 SP 표시, `LabRuntime.hudDriven` 측정 중 쓰기 양보 |
 | `tests/logic/P2cSpCrystalTimer.test.ts` (신설) · `tests/logic/P2bCardLevelupCut.test.ts` | `SpCrystalLogic` 전 함수·200드롭 보존 불변식·`player.json` 및 `hud.sp` 계약 검증, `HudController`의 `ExperienceManager` 재연결 반영 |
@@ -68,4 +68,5 @@
 
 - [ ] 일반 플레이 시작 시 상단 타이머가 `10:00`(600초)에서 카운트다운되는지 확인한다.
 - [ ] 플레이어 사망(HP 0)으로 결과 화면(`result.scene`)에 진입했을 때 생존 시간이 `15:00` 기준 오차 없이 실제 플레이 경과 시간으로 정확히 표시되는지 확인한다. (만료 승리 경로를 즉시 확인하려면 검증 중 `player.json`의 `runDurationSec`을 임시로 `10` 등으로 낮춰 `00:10` 만료 후 결과 화면 생존 시간 `00:10` 표시를 확인한 뒤 다시 `600`으로 복원한다.)
-- [ ] 실험실(`?lab=font`, `?lab=measure&off=ui`, `?lab=compare`)에서 타이머가 정지하고 HUD 라벨 측정과 콘솔 오류 0건이 유지되는지 확인한다.
+- [ ] 폰트 판정 화면(`?lab=font`)에서 타이머가 정지(`pausesGameTimer()`)하고 콘솔 오류가 0건인지 확인한다.
+- [ ] UI 몫 측정(`?lab=measure&off=ui&font=UiSans&weight=500`)에서 `LabRuntime.hudDriven` 4라벨 측정이 `HudController`와 충돌하지 않고 콘솔 오류 0건으로 동작하며, 비교판(`?lab=compare&method=ga`)도 콘솔 오류 0건으로 유지되는지 확인한다.

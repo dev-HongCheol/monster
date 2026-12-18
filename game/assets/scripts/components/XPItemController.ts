@@ -2,6 +2,7 @@ import { _decorator, Color, Component, Node, Sprite } from 'cc';
 import { GameState } from '../data/GameTypes';
 import {
   resolveSpCrystalVisual,
+  SP_CRYSTAL_VISUALS,
   shouldSpawnSpCrystal,
   stepSpCrystal,
 } from '../logic/SpCrystalLogic';
@@ -9,15 +10,26 @@ import { GameManager } from '../systems/GameManager';
 
 const { ccclass, property } = _decorator;
 
-const TIER_0_RGB = resolveSpCrystalVisual(0, 0).colorRgb;
-const TIER_1_RGB = resolveSpCrystalVisual(0, 1).colorRgb;
-const TIER_2_RGB = resolveSpCrystalVisual(0, 4).colorRgb;
-
 /** 고액 티어별 Color 캐시 — 병합·재사용 시 매 프레임 Color 객체 할당을 없앤다. */
 const TIER_COLORS: readonly [Color, Color, Color] = [
-  new Color(TIER_0_RGB[0], TIER_0_RGB[1], TIER_0_RGB[2], 255),
-  new Color(TIER_1_RGB[0], TIER_1_RGB[1], TIER_1_RGB[2], 255),
-  new Color(TIER_2_RGB[0], TIER_2_RGB[1], TIER_2_RGB[2], 255),
+  new Color(
+    SP_CRYSTAL_VISUALS[0].colorRgb[0],
+    SP_CRYSTAL_VISUALS[0].colorRgb[1],
+    SP_CRYSTAL_VISUALS[0].colorRgb[2],
+    255,
+  ),
+  new Color(
+    SP_CRYSTAL_VISUALS[1].colorRgb[0],
+    SP_CRYSTAL_VISUALS[1].colorRgb[1],
+    SP_CRYSTAL_VISUALS[1].colorRgb[2],
+    255,
+  ),
+  new Color(
+    SP_CRYSTAL_VISUALS[2].colorRgb[0],
+    SP_CRYSTAL_VISUALS[2].colorRgb[1],
+    SP_CRYSTAL_VISUALS[2].colorRgb[2],
+    255,
+  ),
 ];
 
 /** 적 사망 시 드롭되는 SP 결정. 짧은 대기 후 중앙 플레이어로 가속 비행해 흡수된다. */

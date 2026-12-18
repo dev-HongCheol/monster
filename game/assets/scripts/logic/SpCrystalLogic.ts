@@ -1,3 +1,7 @@
+// SP 결정 자석 수확·활성 상한 고액 병합·시각 티어의 순수 로직.
+// cc import 없이 스폰 자격(shouldSpawnSpCrystal) → 자석 비행(stepSpCrystal) →
+// 상한 초과 제자리 병합 대상 선정(selectSpMergeTarget) → 고액 시각 규격(resolveSpCrystalVisual) 순으로 계산한다.
+
 /** 활성 SP 결정 동시 상한 — 초과 드롭은 기존 결정에 제자리 병합해 노드·GC 폭증을 막는다. */
 export const MAX_ACTIVE_SP_CRYSTALS = 80;
 
@@ -63,6 +67,10 @@ const VISUAL_TIER_2: ISpCrystalVisual = Object.freeze({
   scale: 1.75,
   colorRgb: Object.freeze([255, 112, 214] as const),
 });
+
+/** 티어 0·1·2 시각 규격 고정 목록 — 컴포넌트가 내부 병합 임계값에 결합하지 않고 색 캐시를 만들 수 있게 노출한다. */
+export const SP_CRYSTAL_VISUALS: readonly [ISpCrystalVisual, ISpCrystalVisual, ISpCrystalVisual] =
+  Object.freeze([VISUAL_TIER_0, VISUAL_TIER_1, VISUAL_TIER_2] as const);
 
 /**
  * 드롭된 SP 수량이 결정을 생성·병합할 유효한 양수인지 판정한다.
@@ -152,8 +160,10 @@ export function stepSpCrystal(
 
 /**
  * 활성 SP 결정이 상한에 도달했을 때 신규 드롭을 제자리 병합할 대상 인덱스를 고른다.
- * 군집 반경 내 최저액(동액 시 최근접 → 낮은 인덱스)을 우선하고, 반경 내 후보가 없으면
- * 전체 최근접(동거리 시 최저액 → 낮은 인덱스)을 선택한다. 상한 미만이면 null을 반환한다.
+ * 전체 최저액만 고르면 반대편 화면 결정에 합쳐져 시각 인과가 끊기고, 무조건 최근접만 고르면
+ * 한 고액 결정에만 무한히 쏠린다. 이를 막기 위해 군집 반경 내 최저액(동액 시 최근접 → 낮은 인덱스)을
+ * 우선하고, 반경 내 후보가 없으면 전체 최근접(동거리 시 최저액 → 낮은 인덱스)을 선택한다.
+ * 상한 미만이면 null을 반환한다.
  * @param actives 현재 활성 SP 결정 목록
  * @param spawnX 신규 드롭 X 좌표
  * @param spawnY 신규 드롭 Y 좌표

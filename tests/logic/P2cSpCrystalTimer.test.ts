@@ -5,6 +5,7 @@ import {
   DEFAULT_SP_MAGNET_CONFIG,
   MAX_ACTIVE_SP_CRYSTALS,
   resolveSpCrystalVisual,
+  SP_CRYSTAL_VISUALS,
   SP_MERGE_CLUSTER_RADIUS,
   selectSpMergeTarget,
   shouldSpawnSpCrystal,
@@ -153,13 +154,15 @@ describe('SpCrystalLogic — selectSpMergeTarget (상한 80 제자리 병합)', 
     expect(totalActive).toBe(totalDropped);
   });
 
-  it('비유한 스폰 좌표·음수 상한 같은 경계 입력에서도 전체 최저액으로 안전 폴백한다', () => {
+  it('비유한 스폰 좌표는 전체 최저액으로 폴백하고 음수 상한은 즉시 병합 대상을 고른다', () => {
     const actives = [
       { x: 10, y: 0, value: 50 },
       { x: 20, y: 0, value: 12 },
       { x: 30, y: 0, value: 12 },
     ];
+    // 스폰 좌표가 비유한이면 거리 계산을 건너뛰고 전체 최저액(동액 시 낮은 인덱스)으로 폴백한다.
     expect(selectSpMergeTarget(actives, Number.NaN, 0, 3)).toBe(1);
+    // 음수 상한은 null을 반환하지 않고 즉시 병합 대상(군집 반경 내 최저액)을 선정한다.
     expect(selectSpMergeTarget(actives, 0, 0, -5)).toBe(1);
   });
 });
@@ -167,15 +170,18 @@ describe('SpCrystalLogic — selectSpMergeTarget (상한 80 제자리 병합)', 
 describe('SpCrystalLogic — resolveSpCrystalVisual (고액 3단계 시각 규격)', () => {
   it('일반(티어 0)·중액(티어 1)·대액(티어 2)의 스케일과 RGB를 반환한다', () => {
     const t0 = resolveSpCrystalVisual(10, 0);
+    expect(t0).toBe(SP_CRYSTAL_VISUALS[0]);
     expect(t0).toEqual({ tier: 0, scale: 1.0, colorRgb: [96, 220, 255] });
 
     const t1ByMerge = resolveSpCrystalVisual(20, 1);
     const t1ByValue = resolveSpCrystalVisual(60, 0);
+    expect(t1ByMerge).toBe(SP_CRYSTAL_VISUALS[1]);
     expect(t1ByMerge).toEqual({ tier: 1, scale: 1.35, colorRgb: [255, 214, 79] });
     expect(t1ByValue).toBe(t1ByMerge); // 동일 모듈 상수 재사용(할당 0건)
 
     const t2ByMerge = resolveSpCrystalVisual(40, 4);
     const t2ByValue = resolveSpCrystalVisual(200, 0);
+    expect(t2ByMerge).toBe(SP_CRYSTAL_VISUALS[2]);
     expect(t2ByMerge).toEqual({ tier: 2, scale: 1.75, colorRgb: [255, 112, 214] });
     expect(t2ByValue).toBe(t2ByMerge);
   });
