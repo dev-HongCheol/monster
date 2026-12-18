@@ -13,8 +13,7 @@
 
 | 순서 | ID | 상태 | 작업 | 범위 · 선행 |
 |---|---|---|---|---|
-| 1 | P-2b | 열림 | 인게임 카드·레벨업 순수 절단 | `P-2a` 완료. `DeckManager`·`ExperienceManager` 슬림 유지, `CardSelectPanel` 분리 |
-| 2 | P-2c | 열림 | SP 자석 결정·고액 병합·런 타이머 기초 | `P-2b` 후. `SpCrystalLogic`(상한 80), `runDurationSec` 타이머 연결 |
-| 3 | F172 | 열림 | 스크립트·테스트 폴더 구조 세분화 리팩토링 | `P-2c` 후(`P-3a` 전). 도메인별 하위 폴더 정리(`F153`·`F127` 통합 검토, `.meta` 보존) |
-| 4 | P-3a | 열림 | 세이브·성장·도감·보스·유물 순수 코어 | `F172` 후. `SaveDataV1`·`StorageAdapter`·1구역 데이터·통합 테스트 |
-| 5 | P-3-gate | 열림 | Fun Gate 임시 오버레이 실플레이 검증 | `P-3a` 후. 코드 생성 `FunGateOverlay.ts` 1파일로 4개 관찰 신호 판정 |
+| 1 | P-2c | 열림 | SP 자석 결정·고액 병합·런 타이머 기초 | `P-2b` 완료. `SpCrystalLogic`(상한 80), `runDurationSec` 타이머 연결 |
+| 2 | F172 | 열림 | 스크립트·테스트 폴더 구조 세분화 리팩토링 | `P-2c` 후(`P-3a` 전). 도메인별 하위 폴더 정리(`F153`·`F127` 통합 검토, `.meta` 보존) |
+| 3 | P-3a | 열림 | 세이브·성장·도감·보스·유물 순수 코어 | `F172` 후. `SaveDataV1`·`StorageAdapter`·1구역 데이터·통합 테스트 |
+| 4 | P-3-gate | 열림 | Fun Gate 임시 오버레이 실플레이 검증 | `P-3a` 후. 코드 생성 `FunGateOverlay.ts` 1파일로 4개 관찰 신호 판정 |

@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-18
 - **브랜치:** `feat/p2b-card-levelup-cut`
-- **상태:** 구현 완료 (검증 중)
+- **상태:** 완료
 - **대상 항목:** `P-2b`([`next-up.md`](../next-up.md) §1)
 - **정본:** [`spec/code-i18n.md`](../spec/code-i18n.md) — 동적 패밀리 키 도메인에서 `cards.json`을 제거하고 `main.scene` 코드 구동 표에서 `CardSelectPanel`과 `HudController` 레벨 키를 정리 / [`spec/code-conventions.md`](../spec/code-conventions.md) — i18n 예시에서 삭제된 `cards.json`·`CardSelectPanel`·`card.add_magic` 참조를 현행 구조로 교체
 
