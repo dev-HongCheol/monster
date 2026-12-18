@@ -229,4 +229,4 @@ Cocos 씬 파일과 `.meta` 파일은 에이전트가 직접 편집하지 않으
 
 - **선택지 1 (`gpt`):** `pnpm wf set-reviewer gpt` — 구현과 다른 모델 계열의 시각으로 누락된 참조와 문서 정합성을 점검한다(실행 시 한도 도달·오류 발생 시 `ops-skill-routing.md` 절차에 따라 `gemini`로 자동 폴백).
 - **선택지 2 (`gemini`):** `pnpm wf set-reviewer gemini` — `codex exec` 한도 소진 상태라면 처음부터 독립 읽기 전용 서브에이전트(`high` 이상)로 바로 검토한다.
-- **확정값:** 사용자 선택 대기
+- **확정값:** `gemini` (`pnpm wf set-reviewer gemini`, 직전 `P-2a`의 `codex exec` 한도 도달 이력 반영)
