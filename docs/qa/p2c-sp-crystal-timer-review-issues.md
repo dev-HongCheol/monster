@@ -3,7 +3,7 @@
 - **브랜치:** `feat/p2c-sp-crystal-timer`
 - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
 - **계획 문서:** [`../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md`](../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md)
-- **최신 리뷰 커밋:** `21c67c2` (1차 검토 범위 `c7bb28a..21c67c2`)
+- **최신 리뷰 커밋:** `249a668` (누적 검토 범위 `c7bb28a..249a668`)
 
 ---
 
@@ -51,3 +51,12 @@
 - **미검증 항목:** Cocos Creator 3.8 에디터에서의 `SpCrystalLogic.ts.meta` 자동 생성, `main.scene`·`XPItem.prefab` 무오류 오픈, 인게임 SP 자석 수확·고액 시각 구분·`10:00` 카운트다운·사망/만료 생존 시간 및 실험실 3종 수동 확인은 `user-verification`에서 사용자가 수행한다.
 - **잔여 위험:** `player.json`의 `runDurationSec: 600`이 기존 15분 대비 10분으로 줄어 비교판(`?lab=compare&method=ga`)을 10분 넘게 켜 두면 결과 화면으로 전환될 수 있다.
 - **롤백 방법:** 피처 브랜치 스쿼시 머지 전이므로 `main`은 무영향이며, 머지 후 되돌릴 때는 해당 스쿼시 커밋 1건을 `git revert`한다(`main.scene`·프리팹 무변경이라 에셋 충돌 없음).
+
+---
+
+## 재리뷰 (2차, `249a668`)
+
+- **검토 범위:** `21c67c2..249a668` (누적 `c7bb28a..249a668`), 수정 파일 8개 전체 및 `.meta` 변경 0건 재확인.
+- **1차 지적 해소 결과:** Important 1건(실험실 타이머 정지 범위·URL 파라미터 일치) 및 Minor 4건(`SP_CRYSTAL_VISUALS` 분리, `pivot-roadmap.md` 반전 날짜 `2026-12-18` 통일, `SpCrystalLogic` 흐름·설계 이유 주석 보강, `_removeActive` 주석 및 테스트 제목 정합) 모두 해소 확인.
+- **신규 이슈:** 없음.
+- **종합 판정:** `Ready to merge: Yes` (`pnpm wf verify` 최신 커밋 `249a668` 기준 Biome · TypeScript `full` · Vitest 55파일 2,030/2,030 통과, 실패 0, 스킵 1).
