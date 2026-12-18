@@ -25,6 +25,7 @@
   "hud.hp": "{cur}",
   "hud.wave": "Wave {wave}",
   "hud.timer": "{time}",
+  "hud.sp": "SP {amount}",
 
   "card.spell_upgrade.name": "Spell Upgrade",
   "card.spell_upgrade.desc": "{spell} {option} +1",

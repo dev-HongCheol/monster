@@ -14,6 +14,7 @@ import { barRatio, formatNumber, formatTimer } from '../logic/HudFormatLogic';
 import { MAX_SLOTS } from '../logic/LoadoutLogic';
 import { buildSpellIconRow, type SpellIconSlot } from '../logic/SpellIconRowLogic';
 import { DataManager } from '../systems/DataManager';
+import { ExperienceManager } from '../systems/ExperienceManager';
 import { GameManager } from '../systems/GameManager';
 import { I18n } from '../systems/I18n';
 import { LabRuntime } from '../systems/LabRuntime';
@@ -23,7 +24,7 @@ import { COLORS } from './Theme';
 const { ccclass, executionOrder, property } = _decorator;
 
 /**
- * HP 바, 웨이브, 잔여 타이머, 보유 마법 아이콘 행을 관리하는 UI 컴포넌트.
+ * HP 바, 웨이브, 잔여 타이머, 런 누적 SP, 보유 마법 아이콘 행을 관리하는 UI 컴포넌트.
  * HUD가 게임 로직 뒤에 돌아 매 프레임 최신 상태(HP 포함)를 읽도록 executionOrder를 뒤로 미룬다
  * (GameManager는 기본 0 — 작을수록 먼저 실행). 게임오버는 별도 result 씬으로 처리한다.
  */
@@ -56,8 +57,8 @@ export class HudController extends Component {
       return;
     }
     if (this.xpBar) this.xpBar.node.active = false;
-    // levelLabel 노드는 VfxLab UI 몫 측정(`?lab=measure&off=ui`)과 P-2c SP 라벨 재활용을 위해 활성 유지하되,
-    // 일반 플레이에서 씬 플레이스홀더("LevelLabel")가 보이지 않도록 빈 문자열로 비운다.
+    // levelLabel 노드는 VfxLab UI 몫 측정(`?lab=measure&off=ui`)과 런 누적 SP 표시를 겸하므로 활성 유지하고,
+    // ExperienceManager 준비 전 씬 플레이스홀더("LevelLabel")가 노출되지 않도록 빈 문자열로 초기화한다.
     if (this.levelLabel) this.levelLabel.string = '';
 
     // 바 채움 색을 테마 단일 출처에서 적용 — 에디터의 흰 스프라이트를 코드가 틴트한다.
@@ -71,15 +72,12 @@ export class HudController extends Component {
     if (LabRuntime.hudControl === this._labHandle) LabRuntime.hudControl = null;
   }
 
-  // 매 프레임 HP·웨이브·타이머를 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드하며, 일반 플레이에서 levelLabel을 비워 둔다
+  // 매 프레임 HP·웨이브·타이머·런 누적 SP를 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드한다
   update() {
     this._updateHp();
     this._updateWaveInfo();
+    this._updateSpInfo();
     this._updateSpellRow();
-    // UI 몫 측정 종료 뒤에도 일반 플레이 화면에 잔여 문구가 남지 않도록 비운다.
-    if (this.levelLabel && !LabRuntime.hudDriven && this.levelLabel.string !== '') {
-      this.levelLabel.string = '';
-    }
   }
 
   /** 카탈로그 키를 현재 언어로 해석한다 (로드 전엔 키 폴백). */
@@ -139,6 +137,18 @@ export class HudController extends Component {
         time: formatTimer(gm.gameTimer),
       });
     }
+  }
+
+  /**
+   * 이번 런 누적 SP를 재활용 `levelLabel`에 천단위 콤마로 표시한다. 실험실(`VfxLab`)이 라벨 글자를
+   * 쓰는 동안은 쓰기를 양보하고, 일반 플레이에서는 표시 문자열이 바뀔 때만 대입한다.
+   */
+  private _updateSpInfo(): void {
+    if (LabRuntime.hudDriven || !this.levelLabel) return;
+    const xp = ExperienceManager.instance;
+    if (!xp) return;
+    const next = this._t('hud.sp', { amount: formatNumber(xp.collectedAmount) });
+    if (this.levelLabel.string !== next) this.levelLabel.string = next;
   }
 
   /** 슬롯 프리팹을 MAX_SLOTS개 인스턴스화해 컨테이너에 붙인다(로드 1회). MAX_SLOTS만 바꾸면 칸 수가 따라 변한다. */

@@ -23,13 +23,16 @@ const PLAYER_HIT_TICK_SEC = 0.5;
 /** DeathSequence 미배선 시 폴백으로 쓰는 죽음 비트 길이(sec). 실제 연출·타이밍은 DeathSequence가 소유한다. */
 const DEATH_BEAT_SEC = 0.8;
 
+/** player.json runDurationSec과 씬 직렬화 gameDuration이 모두 비정상일 때 쓰는 기본 일반 런 제한 시간(sec). */
+const DEFAULT_RUN_DURATION_SEC = 600;
+
 /** 게임 전체 상태와 플레이어 HP를 관리하는 싱글톤 */
 @ccclass('GameManager')
 export class GameManager extends Component {
   /** 씬 리로드 시 onDestroy가 null로 되돌리므로 정직하게 nullable이다 (싱글톤 컨벤션 참고). */
   static instance: GameManager | null = null;
 
-  /** 전체 게임 제한 시간 (sec). 0이 되면 승리 */
+  /** 씬 직렬화 호환용 폴백 제한 시간 (sec). 런타임은 player.json의 runDurationSec을 우선 적용한다. */
   @property gameDuration: number = 900;
 
   /** 사망 시 죽음 비트 연출(오버레이 페이드). 미배선이면 DEATH_BEAT_SEC 폴백. 연출 교체는 이 컴포넌트만 손댄다. */
@@ -38,6 +41,8 @@ export class GameManager extends Component {
   private _state: GameState = GameState.Playing;
   private _playerHp: number = 0;
   private _maxPlayerHp: number = 0;
+  /** 현재 런에 실제 적용된 제한 시간 (sec) — survivalSec 계산의 단일 출처. */
+  private _runDurationSec: number = DEFAULT_RUN_DURATION_SEC;
   private _gameTimer: number = 0;
   private _started: boolean = false;
   private _enemies: EnemyController[] = [];
@@ -67,6 +72,9 @@ export class GameManager extends Component {
   }
   get gameTimer() {
     return this._gameTimer;
+  }
+  get runDurationSec() {
+    return this._runDurationSec;
   }
   get enemies() {
     return this._enemies;
@@ -147,7 +155,18 @@ export class GameManager extends Component {
     }
     this._maxPlayerHp = base.maxHp;
     this._playerHp = base.maxHp;
-    this._gameTimer = this.gameDuration;
+    if (Number.isFinite(base.runDurationSec) && base.runDurationSec > 0) {
+      this._runDurationSec = base.runDurationSec;
+    } else {
+      warn(
+        '[GameManager] player.json runDurationSec 누락 또는 비정상 — 씬 폴백 제한 시간을 사용합니다.',
+      );
+      this._runDurationSec =
+        Number.isFinite(this.gameDuration) && this.gameDuration > 0
+          ? this.gameDuration
+          : DEFAULT_RUN_DURATION_SEC;
+    }
+    this._gameTimer = this._runDurationSec;
     this._started = true;
     wave.startWave();
   }
@@ -322,7 +341,13 @@ export class GameManager extends Component {
    * 매니저 null 가드로 방어한다.
    */
   private _snapshotResult(): void {
-    GameResult.survivalSec = this.gameDuration - this._gameTimer;
+    // 씬 전환 직전 공중에 남은 미흡수 SP 결정을 회수해 런 누적치 정합을 지킨다.
+    ExperienceManager.instance?.collectRemainingSp();
+    const clampedRemaining = Math.max(0, this._gameTimer);
+    GameResult.survivalSec = Math.max(
+      0,
+      Math.min(this._runDurationSec, this._runDurationSec - clampedRemaining),
+    );
     // P-3d 정산 화면 개편 전까지 결과 화면 호환을 위해 레벨(1)과 패시브 6종(0)을 고정 기록한다.
     GameResult.level = 1;
     // 적 이름을 지금(메인 씬, DataManager 생존) 해석해 담는다 — result 씬엔 DataManager가 없다.

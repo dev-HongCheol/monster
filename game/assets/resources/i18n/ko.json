@@ -44,6 +44,11 @@
     "desc": "HUD 전체 게임 잔여 시간. time은 formatTimer가 산출한 mm:ss 문자열(언어 중립)",
     "params": ["time"]
   },
+  "hud.sp": {
+    "message": "SP {amount}",
+    "desc": "HUD 이번 런 누적 SP 표시. amount는 formatNumber가 산출한 천단위 콤마 숫자 문자열",
+    "params": ["amount"]
+  },
 
   "card.spell_upgrade.name": { "message": "마법 강화", "desc": "개별(선택 마법) 강화 카드 이름" },
   "card.spell_upgrade.desc": {

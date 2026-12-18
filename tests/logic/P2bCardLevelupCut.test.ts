@@ -244,7 +244,8 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
     for (const name of ['cardSelectPanel', '_prevState', '_handleStateChange', '_updateXpInfo']) {
       expect(hudMembers.has(name), `HudController.${name}이 제거돼야 한다`).toBe(false);
     }
-    for (const name of ['barFillStartX', 'ExperienceManager', 'GameState']) {
+    // ExperienceManager는 P-2c에서 HUD 런 누적 SP(hud.sp) 표시에 재연결됐으므로 제외한다.
+    for (const name of ['barFillStartX', 'GameState']) {
       expect(hudImported.has(name), `HudController에서 ${name} import가 제거돼야 한다`).toBe(false);
     }
     // VfxLab UI 몫 측정 호환과 P-2c SP 라벨 재활용을 위해 levelLabel 프로퍼티는 유지한다.
