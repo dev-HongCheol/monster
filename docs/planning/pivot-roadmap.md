@@ -13,7 +13,7 @@
 
 v0.1 뱀서라이크 코드베이스는 `backup/v0.1-monster` 브랜치와 `v0.1-backup` 태그로 보존한다. 본선은 이동·아레나·장애물·인게임 랜덤 카드 레벨업을 제거하고 **중앙 고정형 마법 디펜스 & 증분형 파밍 로그라이트**로 전환한다.
 
-- **핵심 전투·성장 루프:** 중앙 고정 자동 시전으로 요괴를 처치해 SP 결정을 자석 수확하고, 정산 뒤 로비 3탭(`[마법 서재]`·`[본체 강화]`·`[요괴 도감]`)에서 빌드와 출현 구간을 재설계한다. `X-10` 구간에서 보스와 일반 요괴가 동시에 출현하는 30초 DPS 체크를 돌파해 유물·강화 재료·마법책을 얻고, 더 빠른 속도로 보스를 격파하며 상위 구역을 열어 나간다.
+- **핵심 전투·성장 루프:** 중앙 고정 자동 시전으로 요괴를 처치해 SP 결정을 자석 수확하고, 정산 뒤 로비 3탭(`[마법 서재]`·`[본체 강화]`·`[요괴 도감]`)에서 빌드와 출현 구간을 재설계한다. `X-10` 구간에서 좌우 대결 구도로 전환되는 30초 보스전(약점 파괴·그로기·클릭 집중 사격)을 돌파해 유물·강화 재료·마법책을 얻고, 더 빠른 속도로 보스를 격파하며 상위 구역을 열어 나간다.
 - **v2 스킨 판매 일관성(북극성 제약):** 캐릭터가 중앙에 고정되더라도 장기 수익화 목표는 v2 스킨 판매다. AI로 서로 다른 세트를 생성할 때 캐릭터 크기·포즈·비율이 어긋나지 않는 동일 품질 파이프라인이 필수다. MVP 기간에는 기존 3D VRoid+Blender 층별 아틀라스(`tools/blender/`)를 임시 유지하고 4단계에서 캐릭터 아트 파이프라인을 재검토한다. 유료 스킨 사양·코드·결과물 작업 전에는 `F109`(레포 비공개 전환 및 출처 기록 구조)를 선행한다.
 - **백로그 2계층 운영 토대 (`D1`):** 활성 대기열([`next-up.md`](../development/next-up.md), 상한 2KB, 최상단 `§0` 연속 후속 슬롯)과 보관 백로그 3종([`backlog.md`](../development/backlog.md)·[`backlog-implement.md`](../development/backlog-implement.md)·[`backlog-docs.md`](../development/backlog-docs.md), 키워드 검색 전용)으로 백로그 조회 비용을 줄이고 분할 슬라이스(`a→b`)의 세션 연속성을 보장한다.
 
@@ -64,7 +64,7 @@ v0.1 뱀서라이크 코드베이스는 `backup/v0.1-monster` 브랜치와 `v0.1
 
 ### 3.1 전투·생존·SP 수확 (`D2`·`D6`·`D7`·`D14`)
 
-- **중앙 고정·순수 자동 시전:** 플레이어는 화면 중앙에 고정되어 메모라이즈한 마법을 자동 시전한다. 수동 조준은 MVP 범위 밖(`F167`)이다.
+- **고정 배치·자동 시전과 보스전 한정 점사:** 일반 전투에서 플레이어는 화면 중앙에 고정되어 메모라이즈한 마법을 순수 자동 시전한다. 보스전에서는 좌우 대결 구도로 시점을 전환한 채 클릭(탭)으로 우선 대상을 지정하는 집중 사격(점사)만 예외적으로 허용하며(§3.4), 일반 전투의 수동·자유 조준 기능은 MVP 범위 밖(`F167`)이다.
 - **생존·피격·방어력 모델:** 기존 HP와 0.5초 무적 구간(i-frame) 피격 모델을 유지하고, 본체 강화의 방어력(고정 피해 감소)을 결합한다. 방어력 계산(`PlayerDamageLogic.applyDefense`)에는 피해가 음수가 되어 체력이 회복되는 사고를 막는 하한 클램프를 둔다.
 - **일반 라운드 타이머 (`roundDurationSec`):** 일반 라운드 타이머는 데이터 상수로 관리하며(기본 10분=600초 이상, 밸런스에 따라 조정), `X-10` 전용이 아니라 게임 시작부터 종료까지(보스전 일시정지 제외) 전체 일반 플레이 시간이다. 화력이 충분하면 한 판 안에서 여러 요괴 구간을 돌파해 보스전까지 도달할 수 있으며, 보스를 격파하면 남은 시간과 무관하게 승리·클리어로 즉시 라운드를 마친다.
 - **종료 경로 4종 통일 정산:** 보스 격파(승리·클리어), 일반 타이머 만료, 플레이어 HP 0 사망, 보스전 30초 타임아웃 네 종료 경로 모두 동일한 정산 로직(`SaveManager.commitRound`)을 탄다. 보스 격파 시에는 **누적 SP 100%와 보스 드랍·구역 해금 보상**을 확정 정산하며, 시간 만료·사망·타임아웃 경로에서도 **누적 SP 100%를 전액 유지**한다. 실패·조기 종료 시 재화를 깎거나 몰수하면 상위 구간 실험과 재도전 선순환이 끊기기 때문이다.
@@ -93,7 +93,10 @@ SP 단일 재화를 로비 3탭 전체에 통합한다.
 ### 3.4 보스 조우·타이머·보상 3축 (`D4`·`D5`·`D10`~`D15`·`D20`)
 
 - **보스 소환 조건:** `X-10` 요괴를 단일 라운드 안에 누적 **100마리** 처치하면 보스가 등장한다. 소환 카운터는 단일 라운드 내 휘발이라 매 라운드 0에서 시작한다. 카운터를 라운드 간 누적하면 아직 보스 DPS가 부족한 플레이어가 다음 판 시작 직후 원치 않는 보스 타임아웃에 걸려 파밍 시간을 잃기 때문이다.
-- **보스전 타이머와 동시 출현 규칙:** 보스가 등장하면 일반 라운드 타이머가 일시정지되고 **보스전 전용 30초 카운트다운**이 시작된다. 보스전 중에도 일반 요괴가 계속 함께 출현해 광역 마법(잡몹 처리)과 단일·제어 마법(보스 속전속결) 사이의 빌드 트레이드오프를 유지한다. 일반 타이머 정지 구간에서 보스를 살려 두고 잡몹만 무한 파밍하는 편법을 막기 위해, 보스 활성 중에는 **일반 요괴 SP 드랍을 0으로 차단**한다. 또한 한 판당 보스 소환은 1회로 고정하므로 보스 등장 뒤에는 `X-10` 소환 카운터 누적을 중단해 보스전 중 중복 소환을 막는다.
+- **좌우 대결 구도 전환 (`1280×720` 16:9 최적화):** 플레이어가 화면 중앙 `(0, 0)`에 놓인 상태에서는 세로 반높이가 `360px`(HUD 제외 약 `280px`)에 불과해 거대 보스를 배치할 거리와 크기 여유가 부족하다. 보스전에 진입하면 카메라 오프셋 이동(또는 플레이어 좌측 고정 + 보스 우측 고정)으로 **좌측 플레이어 대 우측 거대 보스** 좌우 대결 구도로 전환한다. 카메라 오프셋 방식을 채택하면 플레이어의 월드 좌표 `(0, 0)`을 유지한 채 기존 마법(노바·인페르노 등) 코드를 수정하지 않고 화면 구도만 바꿀 수 있다. 보스전은 격파와 타임아웃 어느 쪽이든 즉시 라운드 종료 및 정산으로 끝나므로 종료 뒤 화면 중앙으로 복귀할 필요가 없다.
+- **보스전 타이머와 우측 잡몹 스폰 규칙:** 보스가 등장하면 일반 라운드 타이머가 일시정지되고 **보스전 전용 30초 카운트다운**이 시작된다. 보스전 중 일반 요괴는 화면 사방이 아니라 **오른쪽 보스 쪽 화면 끝**에서 스폰되어 좌측 플레이어를 향해 진격하며, 이를 통해 광역 마법(잡몹 처리)과 단일·제어 마법(보스 속전속결) 사이의 빌드 트레이드오프를 유지한다. 일반 타이머 정지 구간에서 보스를 살려 두고 잡몹만 무한 파밍하는 편법을 막기 위해, 보스 활성 중에는 **일반 요괴 SP 드랍을 0으로 차단**한다. 또한 한 판당 보스 소환은 1회로 고정하므로 보스 등장 뒤에는 `X-10` 소환 카운터 누적을 중단해 보스전 중 중복 소환을 막는다.
+- **파괴형 차징 약점 오브젝트와 그로기 기믹:** 단순한 30초 DPS 체크를 넘어 보스가 주기적으로 강공격을 충전하며 **파괴 가능한 약점 오브젝트**를 노출한다(1구역 이무기는 여의주를 노출하며, 상위 구역 보스마다 같은 역할을 맡는 구역 고유 오브젝트로 일반화한다). 충전이 끝나기 전에 약점 오브젝트를 파괴하면 보스의 강공격이 **취소(캔슬)**되고, 보스가 일정 시간 **그로기 상태(받는 피해 증가)**에 빠져 집중 타격 기회가 열린다.
+- **보스전 플레이어 개입 — 클릭(탭) 집중 사격(점사):** 이동 없는 고정 배치를 유지하되, 보스전 중에는 **플레이어가 클릭(탭)한 대상(보스 본체·약점 오브젝트·거대 투사체)**을 마법이 우선 집중 사격한다. 자동 조준만 두면 마법이 가까이 붙은 잡몹에게만 집중되어 보스나 약점을 때리지 못하는 구조적 함정이 생기는데, 보스전 한정 점사로 이 함정을 해결하고 이동 없이도 판단과 조작 감각을 제공한다. 거대 보스 투사체를 마법으로 요격·파괴하는 기믹은 `P-3c` 상세 설계에서 선택적으로 검토한다.
 - **격파 vs 타임아웃 분기:**
   - **30초 내 격파 (승리·클리어):** 보스 드랍과 구역 해금 보상을 확정하고, 일반 라운드 타이머를 재개하지 않은 채 즉시 이번 라운드를 종료해 정산 화면으로 이동한다. 한 판당 보스전은 1회로 완결되며, 보스 반복 파밍이나 다음 구역 도전은 정산 뒤 로비에서 장비를 재정비해 새 라운드로 진입한다.
   - **30초 초과 (타임아웃):** DPS 체크 실패 관문으로 즉시 라운드를 종료하고 정산 화면으로 이동한다(누적 SP 100% 전액 유지).
@@ -157,7 +160,7 @@ export interface SaveDataV1 {
 | **`logic/` (37개)** | **23개:** `DebugEnhancementSeed`, `EnemyAttackLogic`, `EnemyVisualLogic`, `ExplosionLogic`, `FireGeometry`, `FireSchedulerLogic`, `FrameStatsLogic`, `HitboxLogic`, `I18nLogic`, `LoadoutLogic`, `MeasureScheduleLogic`, `MovementLogic`, `ObjectPoolLogic`, `OrbitLogic`, `PauseMenuLogic`, `PlayerLayerLogic`(`P-2a` `F150` 수정 + `Facing` 타입 수용), `SpatialGrid`, `SpellIconRowLogic`, `SpellPatternLogic`, `SpellVisual`, `StatusEffectLogic`, `UiFontProbeLogic`, `VfxRecipeLogic` | **6개:** `SpawnGeometry`(`P-2a` 아레나 클리핑 제거 + `Vec2`를 `MovementLogic`에서 참조), `PlayerDamageLogic`(`P-3a` 방어력 추가), `EnhancementLogic`(`P-3a` `GrowthStatLogic` 교체), `HudFormatLogic`(SP·보스 타이머 갱신), `ResultStatsLogic`(SP·유물·마법책·보스 정산 갱신), `SpawnDirectorLogic`(`P-3c` `CalendarSpawnLogic` 교체) | **8개:** **`P-2a` 6개**(`ArenaLogic`, `FacingLogic`, `FootprintLogic`, `MoveInputLogic`, `ObstacleLogic`, `RegionLogic`) / **`P-2b` 2개**(`DeckLogic`, `ExperienceLogic`) |
 | **`systems/` (9개)** | **4개:** `DataManager`(`P-2a` `maps/seoul`·`P-2b` `cards`/`experience` 로드 제거 + 신규 JSON 추가), `I18n`, `LabRuntime`, `GameManager`(보스·방어력·정산 확장) | **4개:** `DeckManager`(`P-2b` 슬림 → `GrowthStatProvider`), `ExperienceManager`(`P-2b` 슬림 → `SpDropManager`), `EnemySpawner`(`P-2a` `ArenaLogic`·`MapManager` 참조 제거 + `P-3c` 캘린더 스포너 연결), `WaveManager`(`P-3c` 트랙 진행 교체) | **1개:** **`P-2a`** `MapManager` |
 | **`data/` (1개)** | **1개:** `GameTypes.ts`(`SaveDataV1`·유물·마법책·보스 타입 확장) | — | — |
-| **`components/` (19개)** | **14개:** `EnemyController`(`P-2a` `ObstacleLogic`·`MapManager` 참조 제거 + 보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` 가져오기 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`P-3a` 스냅샷 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지), `PlayerController`(`P-2a` 이동 제거, 중앙 고정 앵커), `XPItemController`(`P-2c` SP 자석 비행·병합 전환) | **2개:** **`P-2a`** `CircleObstacle`, `RegionRenderer` |
+| **`components/` (19개)** | **14개:** `EnemyController`(`P-2a` `ObstacleLogic`·`MapManager` 참조 제거 + 보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` 가져오기 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`P-3a` 스냅샷 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지 + `P-3c` 보스전 카메라 오프셋 전환 확장), `PlayerController`(`P-2a` 이동 제거, 중앙 고정 앵커), `XPItemController`(`P-2c` SP 자석 비행·병합 전환) | **2개:** **`P-2a`** `CircleObstacle`, `RegionRenderer` |
 | **`ui/` (8개)** | **3개:** `DeathSequence`, `LocalizedLabel`, `Theme` | **4개:** `HudController`(SP·보스 타이머·도감 읽기 전용), `MainMenuController`(`P-3b` 로비 3탭), `PauseController`(도감 옵션 읽기 전용), `ResultController`(`P-3d` 정산) | **1개:** **`P-2b`** `CardSelectPanel` |
 | **JSON (10개)** | **5개:** `debug-enhancements.json`, `font-probe.json`, `player.json`, `vfx-lab.json`, `enemies.json`(12종 10+1+예비 1 배치·수치 튜닝) | **2개:** `spells.json`(1~4서클 16종 + `requiredSpellBookId`), `spawn-table.json`(`P-3c` 트랙·보스 테이블 교체) | **3개:** **`P-2a`** `maps/seoul.json` / **`P-2b`** `cards.json`, `experience.json` |
 | **Scene (3개)** | — | **3개:** `main.scene`(노드 정리 절차 §4.2), `menu.scene`(`P-3b` 로비 3탭), `result.scene`(`P-3d` 정산) | — |
@@ -173,7 +176,7 @@ export interface SaveDataV1 {
 ### 4.2 `main.scene` Missing Script 0건 방지 절차 (`D3`·`D22`)
 
 1. **슬림 유지 3개 (씬 편집 0건):**
-   - `CameraController`: 플레이어 추적과 아레나 클램프만 제거하고 고정 중앙`(0, 0)`과 `viewHalfW`·`viewHalfH` 제공을 유지한다. 이로써 `EnemySpawner`·`VfxLab` 수정과 `main.scene` 편집 없이 향후 보스·대마법 카메라 쉐이크 확장 자리를 보존한다.
+   - `CameraController`: 플레이어 추적과 아레나 클램프만 제거하고 고정 중앙`(0, 0)`과 `viewHalfW`·`viewHalfH` 제공을 유지한다. 이로써 `EnemySpawner`·`VfxLab` 수정과 `main.scene` 편집 없이 향후 보스전 좌우 대결 카메라 오프셋 전환과 대마법 카메라 쉐이크 확장 자리를 보존한다.
    - `DeckManager`: 카드 드로우를 제거하고 `GrowthStatProvider`와 `LabRuntime` 시드 호환 역할로 슬림 유지한다.
    - `ExperienceManager`: 레벨업 로직을 제거하고 `SpDropManager`(SP 결정 풀 및 라운드 SP 누적 소유자)로 슬림 유지한다.
 2. **에디터 분리 5개 (스크립트 삭제 전·동시에 Cocos 에디터에서 노드·컴포넌트 분리 후 씬 저장):**
@@ -183,7 +186,7 @@ export interface SaveDataV1 {
 
 ### 4.3 신규 테스트 계약과 60fps 웹 성능 가드 (`D23`)
 
-- **신규 순수 코어 7종 단위 테스트 (경계·예외 포함):** `SpCrystalLogic`, `SaveLogic`+`StorageAdapter`(모의 `SecurityError`·`QuotaExceededError`·손상 JSON·Export/Import), `GrowthStatLogic`, `BossEncounterLogic`, `BossRewardLogic`+`RelicInventoryLogic`, `CalendarSpawnLogic`, `PlayerDamageLogic.applyDefense`.
+- **신규 순수 코어 7종 단위 테스트 (경계·예외 포함):** `SpCrystalLogic`, `SaveLogic`+`StorageAdapter`(모의 `SecurityError`·`QuotaExceededError`·손상 JSON·Export/Import), `GrowthStatLogic`, `BossEncounterLogic`(30초 타이머·약점 오브젝트 파괴·그로기·우선 점사 타겟팅), `BossRewardLogic`+`RelicInventoryLogic`, `CalendarSpawnLogic`, `PlayerDamageLogic.applyDefense`.
 - **헤드리스 통합 시뮬레이션 테스트:** `tests/logic/PivotRoundLoop.integration.test.ts`를 `P-3a`에 추가해 `1-1→1-10 처치 관문 → 이무기 보스(잡몹 SP 0 · 30초 분기) → 여의주·비늘·마법책 드랍 → StorageAdapter 정산 커밋 → 마법책 소비 영구 해금 → 재출격` 종단간 루프를 Cocos 진입 전 Vitest로 검증한다.
 - **신규 데이터 JSON:** `bosses.json`, `relics.json`, `zone-tracks.json`.
 - **60fps 웹 성능 가드 (16.6ms/frame, itch.io WebGL 기준):**
@@ -202,10 +205,10 @@ export interface SaveDataV1 {
 | **P-2 (절단·SP 기초)** | `P-2a` | 이동·아레나·장애물·한강 영구 절단, `CameraController` 슬림 유지, `SpawnGeometry`·`Facing` 이전, `F150` 수정, `main.scene` 4노드 분리 | `P-1b` |
 | | `P-2b` | 인게임 카드·레벨업 순수 절단, `DeckManager`·`ExperienceManager` 슬림 유지, `I18nKeyGuard` 갱신, `CardSelectPanel` 분리 | `P-2a` |
 | | `P-2c` | `SpCrystalLogic`(자석 비행·80 상한 병합), `XPItemController`/`ExperienceManager` SP 전환, `roundDurationSec` 라운드 타이머 기초 연결 | `P-2b` |
-| **P-3 (코어·검증·MVP)** | `P-3a` | `SaveDataV1`·`StorageAdapter`·성장·도감·보스·유물/마법책·방어력 순수 코어, 1구역 데이터, 단위 7종 + `PivotRoundLoop.integration.test.ts` | `P-2c` |
+| **P-3 (코어·검증·MVP)** | `P-3a` | `SaveDataV1`·`StorageAdapter`·성장·도감·보스(약점 오브젝트·그로기·우선 점사 규칙 포함)·유물/마법책·방어력 순수 코어, 1구역 데이터, 단위 7종 + `PivotRoundLoop.integration.test.ts` | `P-2c` |
 | | `P-3-gate` | 코드 생성 임시 오버레이 `ui/FunGateOverlay.ts` 1파일(`.meta`/프리팹 변경 0건, `P-3b` 착수 시 삭제)로 Fun Gate 4신호 실플레이 검증 | `P-3a` |
 | | `P-3b` | `FunGateOverlay.ts` 삭제, 정식 로비 3탭(`menu.scene` — `4×4` + 5~9서클 예고 배너, 본체 5+2 & 유물 인벤토리, 도감 캘린더 윈도우, 저장 경고 배너·Export/Import) | `P-3-gate` |
-| | `P-3c` | `CalendarSpawnLogic`·보스 조우 시스템(`EnemySpawner`·`WaveManager`) 연결, 인게임 HUD/ESC 도감 읽기 전용 표시 | `P-3-gate` |
+| | `P-3c` | `CalendarSpawnLogic`·보스 조우 시스템(`EnemySpawner`·`WaveManager`·좌우 카메라 오프셋 전환·우측 잡몹 스폰·약점/그로기·클릭 점사 입력·거대 투사체 요격 선택 검토) 연결, 인게임 HUD/ESC 도감 읽기 전용 표시 | `P-3-gate` |
 | | `P-3d` | 정산 씬 개편(`ResultController`·`result.scene` — SP·유물·강화 재료·마법책·`highestUnlockedZone=2` 배지, `F32` 유휴 노드 정리) | `P-3-gate` |
 | | `P-3e` | 1~4서클 16종 공통 효과 원형 마법 구현(`spells.json`·`SpellCaster`), 0.05초 VFX 스로틀링, MVP 최종 검증 | `P-3b`, `P-3c`, `P-3d` |
 
@@ -243,7 +246,7 @@ export interface SaveDataV1 {
 
 아래 항목은 MVP 범위에서 분리해 [`backlog.md`](../development/backlog.md)에 이월 등록한다.
 
-- **수동 조준 부가 기능 (`F167`):** MVP 순수 중앙 고정 자동 시전 검증 후 재검토한다(`D2`).
+- **일반 전투 수동 조준 부가 기능 (`F167`):** MVP에서는 일반 전투 순수 자동 시전과 보스전 한정 클릭(탭) 집중 사격(점사)까지만 검증하고, 일반 전투의 수동·자유 조준 기능은 4단계에서 재검토한다(`D2`).
 - **상점(포션·스킬 초기화) 및 꾸미기·스킨 파이프라인 재검토 (`F168`·`F109`):** 유료 스킨 착수 전 `F109` 레포 비공개 전환이 필수다(`D11`).
 - **보스 격파 시 캐릭터 주위 유물 회전 연출 (`F169`):** 4단계 아트·스킨 파이프라인에 합류시킨다(`D12`).
 - **인게임 실시간 캘린더 윈도우 폭 변경 (`F170`):** MVP는 로비 설정과 인게임 HUD/ESC 읽기 전용 표시로 한정한다(`D16`).
@@ -259,3 +262,5 @@ export interface SaveDataV1 {
 - **`CameraController` 완전 삭제** (2026-12-15) — `EnemySpawner`·`VfxLab`의 화면 크기 참조가 끊겨 스폰 중단과 `main.scene` Missing Script 위험이 생기고 향후 카메라 쉐이크 자리도 사라짐
 - **보스 격파 후 일반 타이머 재개 및 동일 라운드 다중 보스 연속 소환** (2026-12-17 반전) — 보스 격파가 한 판의 명확한 클리어·종료 지점이 되어야 정산·로비 정비 리듬이 살고 같은 보스를 한 판에서 반복하는 늘어짐을 막을 수 있음
 - **일반 라운드 기본 타이머 60초 단축안** (2026-12-18 반전) — 한 판 플레이 타임이 지나치게 짧아 최소 10분(600초) 기준으로 전환
+- **보스전 화면 중앙 (0, 0) 고정 유지 및 사방 잡몹 스폰** (2026-12-20 반전) — `1280×720` 16:9 화면에서 세로 반높이 `360px`(HUD 제외 약 `280px`)로는 거대 보스를 배치할 거리와 크기 여유가 부족해 좌우 대결 구도(카메라 오프셋)와 우측 잡몹 스폰으로 전환
+- **보스전 무개입 순수 자동 조준(단순 30초 DPS 체크) 유지** (2026-12-20 반전) — 자동 조준이 가까운 잡몹에게만 집중되어 보스나 약점을 타격하지 못하는 구조적 함정과 플레이어 개입 부재를 해소하기 위해 파괴형 약점·그로기 기믹과 보스전 한정 클릭(탭) 집중 사격을 도입
