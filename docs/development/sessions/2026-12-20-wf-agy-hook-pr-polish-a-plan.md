@@ -3,7 +3,7 @@
 - **작성일:** 2026-12-20
 - **브랜치:** `feat/wf-agy-hook-pr-polish-a`
 - **백로그:** `F176a` (활성 대기열 `F176` 1차 분할 · 후속 `F176b`는 `wf-agy-hook-pr-polish-b`)
-- **상태:** 계획 초안
+- **상태:** 완료 (`feat/wf-agy-hook-pr-polish-a`, PR #141)
 - **코드 리뷰어:** `gpt` (`gpt-6.3-astra`, `high`) — 확정 (`pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`workflow/README.md`](../workflow/README.md) · [`workflow/planning.md`](../workflow/planning.md) · [`workflow/user-verification.md`](../workflow/user-verification.md) · [`spec/ops-environment.md`](../spec/ops-environment.md) — 사람 게이트 승인 키워드 공백 엄격 제거(`기획시작`·`기획승인`·`PR승인`·`리워크`) 및 `;;` 질문 프리픽스 생각 레벨 예외 반영
 

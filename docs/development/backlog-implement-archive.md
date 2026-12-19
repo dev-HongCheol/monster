@@ -10,6 +10,10 @@
 
 ---
 
+### Antigravity 훅 승인 키워드 통일·`;;` 질문 예외·하향 승인 턴 유예 (2026-12-20)
+
+- **F176a** Antigravity 훅 승인 키워드 통일·`;;` 질문 예외·하향 유예 → **완료**(`feat/wf-agy-hook-pr-polish-a`, PR #141, 2026-12-20). `shell-parser-agy.mjs`에서 승인 키워드를 공백 없는 3~4자 단독 일치(`기획시작`·`기획승인`·`PR승인`·`리워크`·`구현복귀`)로 엄격화하고, `thinking-gate-agy.mjs`에 하향 승인 턴 1회 조회 유예(`invocationNum` `0`·`1`) 및 `;;` 질문 예외(`deferBanner: true`, 캐시 보존)를 도입했으며, `gate-scripts-agy.mjs`·`human-gates-agy.mjs`와 `parseSingleDirectCommand` 기반 고정 읽기 전용 허용 목록으로 질문 턴 읽기 전용 계약을 강제했다. 출처: [`sessions/2026-12-20-wf-agy-hook-pr-polish-a-plan.md`](sessions/2026-12-20-wf-agy-hook-pr-polish-a-plan.md) · [`../qa/wf-agy-hook-pr-polish-a-review-issues.md`](../qa/wf-agy-hook-pr-polish-a-review-issues.md)
+
 ### SP 자석 결정·고액 병합·라운드 타이머 기초 (2026-12-20)
 
 - **P-2c** SP 자석 결정·고액 병합·라운드 타이머 기초 → **완료**(`feat/p2c-sp-crystal-timer`, PR #138, 2026-12-20). 순수 로직 `SpCrystalLogic.ts`를 신설해 중앙 플레이어 자석 비행·활성 상한 80개 제자리 고액 병합·누적 SP 단일 기준 시각 티어(전 티어 `scale: 0.6`)를 `XPItemController`·`ExperienceManager`에 연결하고, `player.json`에 `roundDurationSec: 600`(10분)을 추가해 `GameManager` 우선 적용 및 `HudController` `levelLabel`의 라운드 누적 SP(`hud.sp`) 표시를 구현했다. 출처: [`sessions/2026-12-18-p2c-sp-crystal-timer-plan.md`](sessions/2026-12-18-p2c-sp-crystal-timer-plan.md) · [`../qa/p2c-sp-crystal-timer-test.md`](../qa/p2c-sp-crystal-timer-test.md) · [`../qa/p2c-sp-crystal-timer-review-issues.md`](../qa/p2c-sp-crystal-timer-review-issues.md)
