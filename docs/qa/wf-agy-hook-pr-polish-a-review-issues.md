@@ -81,3 +81,10 @@
 
 - **[I4] `git branch --contains` / `git tag --merged` 기본 커밋 생략 오차단** (`shell-parser-agy.mjs`)
   - **조치:** **수정됨** — `--contains`·`--no-contains`·`--merged`·`--no-merged`·`--points-at`을 커밋 생략 가능 조회 옵션(`optCommitFlags`)으로 분리해 생략·명시 모두 허용하고 2번째 위치 인자(`--contains HEAD review-demo`)는 차단.
+
+---
+
+## 5차 최종 재리뷰 (`21979ea..321c20f`, `gpt-6.3-astra`, `medium`)
+
+- **판정 (5차):** **Ready to merge: Yes** (C4·I4 해소, Critical·Important 0건, Minor 1건)
+- **Minor (보류):** `.agents/hooks/shell-parser-agy.mjs:101` — `git branch --points-at`은 설치된 Git에서 값 생략 시 종료 코드 129가 발생하므로 주석 보완 권고. 읽기 전용 판정·보안에 영향 없어 이번 PR은 보류하고 후속 슬라이스(`F176b`)에서 필요 시 함께 정리.
