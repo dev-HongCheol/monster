@@ -35,11 +35,11 @@
 
 | 순서 | 대상 | `@property` / 확인 항목 | 확인 기준 | 상태 |
 |---|---|---|---|---|
-| 1 | `game/assets/scripts/logic/SpCrystalLogic.ts.meta` | 에디터 자동 생성 | Cocos Creator 3.8로 프로젝트 오픈 시 자동 생성되고 콘솔 컴파일 오류 0건 | ⬜ |
-| 2 | `game/assets/prefabs/XPItem.prefab` | `XPItemController` · `Sprite` | `Missing Script` 없고 `playerNode`·`xpValue`·`pickupRadius` 슬롯 및 흰색 `Sprite` 유지 | ⬜ |
-| 3 | `Canvas > GameManager` | `gameDuration` · `deathSequence` | `Missing Script` 없고 기존 배선 유지 | ⬜ |
-| 4 | `Canvas > ExperienceManager` | `ExperienceManager` 컴포넌트 | `Missing Script` 없이 정상 부착 유지 | ⬜ |
-| 5 | `UICanvas > HUD` (`HudController`) | `timerLabel` · `levelLabel` 외 기존 6개 프로퍼티 | 8개 프로퍼티 참조가 모두 깨지지 않고 유지됨 | ⬜ |
+| 1 | `game/assets/scripts/logic/SpCrystalLogic.ts.meta` | 에디터 자동 생성 | Cocos Creator 3.8로 프로젝트 오픈 시 자동 생성되고 콘솔 컴파일 오류 0건 | ✅ (1차 확인) |
+| 2 | `game/assets/prefabs/XPItem.prefab` | `XPItemController` · `Sprite` | `Missing Script` 없고 `playerNode`·`xpValue`·`pickupRadius` 슬롯 및 흰색 `Sprite` 유지 | ✅ (1차 확인) |
+| 3 | `Canvas > GameManager` | `gameDuration` · `deathSequence` | `Missing Script` 없고 기존 배선 유지 | ✅ (1차 확인) |
+| 4 | `Canvas > ExperienceManager` | `ExperienceManager` 컴포넌트 | `Missing Script` 없이 정상 부착 유지 | ✅ (1차 확인) |
+| 5 | `UICanvas > HUD` (`HudController`) | `timerLabel` · `levelLabel` 외 기존 6개 프로퍼티 | 8개 프로퍼티 참조가 모두 깨지지 않고 유지됨 | ✅ (1차 확인) |
 
 ## 자동 테스트로 검증
 
@@ -66,7 +66,7 @@
 
 ### 3. 10분 라운드 타이머·생존 시간·실험실 호환 확인
 
-- [x] 일반 플레이 시작 시 상단 타이머가 `10:00`(600초)에서 카운트다운되는지 확인한다.
-- [x] 플레이어 사망(HP 0)으로 결과 화면(`result.scene`)에 진입했을 때 생존 시간이 `15:00` 기준 오차 없이 실제 플레이 경과 시간으로 정확히 표시되는지 확인한다. (만료 승리 경로를 즉시 확인하려면 검증 중 `player.json`의 `roundDurationSec`을 임시로 `10` 등으로 낮춰 `00:10` 만료 후 결과 화면 생존 시간 `00:10` 표시를 확인한 뒤 다시 `600`으로 복원한다.)
+- [ ] 일반 플레이 시작 시 상단 타이머가 `10:00`(600초)에서 카운트다운되는지 확인한다. *(리워크에서 `player.json` 키를 `roundDurationSec`으로 변경해 재확인 필요)*
+- [ ] 플레이어 사망(HP 0)으로 결과 화면(`result.scene`)에 진입했을 때 생존 시간이 `15:00` 기준 오차 없이 실제 플레이 경과 시간으로 정확히 표시되는지 확인한다. (만료 승리 경로를 즉시 확인하려면 검증 중 `player.json`의 `roundDurationSec`을 임시로 `10` 등으로 낮춰 `00:10` 만료 후 결과 화면 생존 시간 `00:10` 표시를 확인한 뒤 다시 `600`으로 복원한다.) *(리워크 키 변경 후 재확인 필요)*
 - [x] 폰트 판정 화면(`?lab=font`)에서 타이머가 정지(`pausesGameTimer()`)하고 콘솔 오류가 0건인지 확인한다.
 - [x] UI 몫 측정(`?lab=measure&off=ui&font=UiSans&weight=500`)에서 `LabRuntime.hudDriven` 4라벨 측정이 `HudController`와 충돌하지 않고 콘솔 오류 0건으로 동작하며, 비교판(`?lab=compare&method=ga`)도 콘솔 오류 0건으로 유지되는지 확인한다.

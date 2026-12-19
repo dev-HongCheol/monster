@@ -244,7 +244,7 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
     for (const name of ['cardSelectPanel', '_prevState', '_handleStateChange', '_updateXpInfo']) {
       expect(hudMembers.has(name), `HudController.${name}이 제거돼야 한다`).toBe(false);
     }
-    // ExperienceManager는 P-2c에서 HUD 런 누적 SP(hud.sp) 표시에 재연결됐으므로 제외한다.
+    // ExperienceManager는 P-2c에서 HUD 라운드 누적 SP(hud.sp) 표시에 재연결됐으므로 제외한다.
     for (const name of ['barFillStartX', 'GameState']) {
       expect(hudImported.has(name), `HudController에서 ${name} import가 제거돼야 한다`).toBe(false);
     }

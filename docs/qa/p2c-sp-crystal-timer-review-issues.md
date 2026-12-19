@@ -3,7 +3,7 @@
 - **브랜치:** `feat/p2c-sp-crystal-timer`
 - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
 - **계획 문서:** [`../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md`](../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md)
-- **최신 리뷰 커밋:** `249a668` (누적 검토 범위 `c7bb28a..249a668`)
+- **최신 리뷰 커밋:** `d5475ae` (누적 검토 범위 `c7bb28a..d5475ae`, 지적 2건 반영 후 재확인)
 
 ---
 
@@ -60,3 +60,13 @@
 - **1차 지적 해소 결과:** Important 1건(실험실 타이머 정지 범위·URL 파라미터 일치) 및 Minor 4건(`SP_CRYSTAL_VISUALS` 분리, `pivot-roadmap.md` 반전 날짜 `2026-12-18` 통일, `SpCrystalLogic` 흐름·설계 이유 주석 보강, `_removeActive` 주석 및 테스트 제목 정합) 모두 해소 확인.
 - **신규 이슈:** 없음.
 - **종합 판정:** `Ready to merge: Yes` (`pnpm wf verify` 최신 커밋 `249a668` 기준 Biome · TypeScript `full` · Vitest 55파일 2,030/2,030 통과, 실패 0, 스킵 1).
+
+---
+
+## 재리뷰 (3차 — 리워크 용어·문구 정비, `d5475ae`)
+
+- **검토 범위:** 리워크 `ad302f3..d5475ae` (12개 파일) 및 누적 `c7bb28a..d5475ae` (16개 파일), `.meta` 커밋 변경 0건 (`SpCrystalLogic.ts.meta` 미커밋 유지 확인).
+- **강점:** `player.json` → `GameTypes.ts` → `GameManager.ts` → `P2cSpCrystalTimer.test.ts` 전 경로의 `roundDurationSec` 정합성, `런타임`·`밸런스` 오치환 0건 및 조사 일관성, `비유한`·`나이` 문구의 명확한 정비(`0 이하·NaN·Infinity`, `경과 시간(ageSec)`), 정본 `pivot-roadmap.md` 규칙 준수 확인.
+- **이슈 및 조치:**
+  1. **[Important · 수정됨]** `docs/qa/p2c-sp-crystal-timer-test.md:38-42, 69-70` — 에디터 연결 체크리스트 표(`⬜`)와 1절 수동 체크박스(`[x]`)의 불일치 및 리워크에서 `roundDurationSec` 키가 변경된 3절 타이머·생존 시간 항목 선체크 문제. 표 38~42행을 `✅ (1차 확인)`으로 일치시키고, 키 변경으로 재확인이 필요한 69~70행은 `[ ]`로 되돌려 재확인 표시를 남겼다.
+  2. **[Minor · 수정됨]** `tests/logic/P2bCardLevelupCut.test.ts:247` — 신규 주석의 잔여 `HUD 런 누적 SP`를 `HUD 라운드 누적 SP`로 통일했다.
