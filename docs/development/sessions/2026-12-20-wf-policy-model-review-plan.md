@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-20
 - **브랜치:** `feat/wf-policy-model-review`
-- **상태:** 구현 중
+- **상태:** 완료
 - **대상 항목:** `wf-policy-model-review` (리뷰 지적 즉시 수정 기준 조정, 단계별 모델·생각 레벨 4구간 운영안 반영, 독립 코드 리뷰어 모델 갱신, 후속 슬라이스 `F176` 활성 대기열 등재)
 - **정본:** [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`workflow/README.md`](../workflow/README.md) · [`workflow/verification.md`](../workflow/verification.md) · [`templates/code-reviewer.md`](../templates/code-reviewer.md) — 독립 코드 리뷰어 모델(`gpt-6.3-astra`·`Gemini Neon (High)`), Antigravity 단계별 권장 모델·생각 레벨 4구간 전환 운영안, 리뷰 지적 즉시 수정 기준과 `Important` 판정 경계를 갱신한다
 - **독립 코드 리뷰어:** `gemini` (확정 — 코드·씬·에셋 변경이 없는 문서 전용 소형 슬라이스)
