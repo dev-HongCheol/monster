@@ -2,10 +2,10 @@
  * Antigravity 훅 UX 보정 회귀 테스트 (설계 개정 5차).
  *
  * 1. `shell-parser-agy.mjs`: 엄격 단일 직접 실행 파서(`parseSingleDirectCommand`),
- *    실제 PowerShell 5.1 / POSIX `sh` argv 일치, 3~5자 순수 키워드 단독 승인 판별(`resolveExplicitApproval`),
+ *    실제 PowerShell 5.1 / POSIX `sh` argv 일치, 공백 없는 3~4자 순수 키워드 단독 승인 판별(`resolveExplicitApproval`),
  *    복수 PR 동작 파서(`extractPrPublishCommands`).
  * 2. `thinking-gate-agy.mjs`: 공용 상태 판독기(`readPhaseState`), 정본 키 집합 단일화,
- *    `qa-setup: high`, 사람 게이트 4종 승인 턴 목표 단계 판정(`invocationNum === 0` 한정),
+ *    `qa-setup: high`, 사람 게이트 4종 승인 턴 목표 단계 판정(하향 승인 `invocationNum` `0`·`1` 유예, 동일 레벨 `0`),
  *    `done` 비차단 안내(`advisory`), `v: 2` 캐시 초기화 및 무출력 하락 커밋,
  *    `metadata`·`terminationBehavior` 제거 및 `<hook-banner>`/`[hook-action]` 경계.
  * 3. `human-gates-agy.mjs`: 한정 `auto_approve` 3종(`wf` 게이트 4종 · `gh pr ready` · `gbrain-sync`),
@@ -254,21 +254,17 @@ describe('shell-parser-agy.mjs — parseSingleDirectCommand', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. resolveExplicitApproval / isExplicitApproval (3~5자 순수 키워드 단독 일치)
+// 2. resolveExplicitApproval / isExplicitApproval (공백 없는 3~4자 순수 키워드 단독 일치)
 // ---------------------------------------------------------------------------
 
-describe('shell-parser-agy.mjs — 3~5자 단독 승인 판별', () => {
+describe('shell-parser-agy.mjs — 공백 없는 3~4자 단독 승인 판별', () => {
   it.each([
     ['기획시작', 'start'],
-    ['기획 시작', 'start'],
-    ['계획승인', 'approve-plan'],
-    ['계획 승인', 'approve-plan'],
+    ['기획승인', 'approve-plan'],
     ['PR승인', 'approve-pr'],
-    ['PR 승인', 'approve-pr'],
     ['pr승인', 'approve-pr'],
     ['리워크', 'rework'],
     ['구현복귀', 'rework'],
-    ['구현 복귀', 'rework'],
   ] as const)('순수 키워드 입력 예시(%s)는 %s로 판별된다', (input, expected) => {
     expect(resolveExplicitApproval(input)).toBe(expected);
     expect(isExplicitApproval(input, expected)).toBe(true);
@@ -283,48 +279,54 @@ describe('shell-parser-agy.mjs — 3~5자 단독 승인 판별', () => {
     [''],
     ['  '],
     ['리워'],
-    ['계획 승인!'],
-    ['계획 승인.'],
+    ['기획 시작'],
+    ['기획 승인'],
+    ['계획승인'],
+    ['계획 승인'],
+    ['PR 승인'],
+    ['구현 복귀'],
+    ['기획승인!'],
+    ['기획승인.'],
     ['좋아, 기획시작'],
     ['기획시작 해줘'],
-    ['계획 승인해줘'],
-    ['확인했어 계획 승인합니다'],
-    ['버그, 구현 복귀'],
-    ['PR 승인, 리워크'],
+    ['기획승인해줘'],
+    ['확인했어 기획승인합니다'],
+    ['버그, 구현복귀'],
+    ['PR승인, 리워크'],
     ['기획시작. 근데 슬러그는 뭐가 좋을까?'],
     ['기획\u00A0시작'],
     ['기획\u3000시작'],
-    ['\u200B계획 승인'],
-    ['계획  승인'],
-    ['계획\t승인'],
-    ['계획\n승인'],
+    ['\u200B기획승인'],
+    ['기획  승인'],
+    ['기획\t승인'],
+    ['기획\n승인'],
     // 다중 USER_REQUEST: 앞 블록 승인 + 뒤 블록 질문/공백/취소 → 최신 블록만 판정하므로 거부
     [
-      '<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
+      '<USER_REQUEST>\n기획승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
     ],
-    ['<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n   \n</USER_REQUEST>'],
-    ['<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n잠깐 취소\n</USER_REQUEST>'],
+    ['<USER_REQUEST>\n기획승인\n</USER_REQUEST>\n<USER_REQUEST>\n   \n</USER_REQUEST>'],
+    ['<USER_REQUEST>\n기획승인\n</USER_REQUEST>\n<USER_REQUEST>\n잠깐 취소\n</USER_REQUEST>'],
     // 닫히지 않은 태그·중첩 태그·교차 태그·바깥 평문
-    ['<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n미완성'],
-    ['<USER_REQUEST><USER_REQUEST>계획 승인</USER_REQUEST></USER_REQUEST>'],
-    ['<USER_REQUEST>계획 승인</USER_REQUEST><USER_REQUEST>취소</ADDITIONAL_METADATA>'],
-    ['<ADDITIONAL_METADATA>x</USER_REQUEST><USER_REQUEST>계획 승인</USER_REQUEST>'],
-    ['<USER_REQUEST>계획 승인</USER_REQUEST> 이거 맞아?'],
+    ['<USER_REQUEST>\n기획승인\n</USER_REQUEST>\n<USER_REQUEST>\n미완성'],
+    ['<USER_REQUEST><USER_REQUEST>기획승인</USER_REQUEST></USER_REQUEST>'],
+    ['<USER_REQUEST>기획승인</USER_REQUEST><USER_REQUEST>취소</ADDITIONAL_METADATA>'],
+    ['<ADDITIONAL_METADATA>x</USER_REQUEST><USER_REQUEST>기획승인</USER_REQUEST>'],
+    ['<USER_REQUEST>기획승인</USER_REQUEST> 이거 맞아?'],
     ['<ADDITIONAL_METADATA>2026-12-04</ADDITIONAL_METADATA>'],
-  ] as const)('단독 3~5자 순수 키워드가 아닌 입력(%s)은 거부한다', (input) => {
+  ] as const)('단독 공백 없는 3~4자 순수 키워드가 아닌 입력(%s)은 거부한다', (input) => {
     expect(resolveExplicitApproval(input)).toBeNull();
   });
 
   it('다중 USER_REQUEST에서 맨 마지막 블록이 단독 키워드면 승인된다', () => {
     expect(
       resolveExplicitApproval(
-        '<USER_REQUEST>\n이전 질문?\n</USER_REQUEST>\n<USER_REQUEST>\n계획 승인\n</USER_REQUEST>',
+        '<USER_REQUEST>\n이전 질문?\n</USER_REQUEST>\n<USER_REQUEST>\n기획승인\n</USER_REQUEST>',
       ),
     ).toBe('approve-plan');
   });
 
   it('누락·비문자열 입력은 모두 null을 반환한다', () => {
-    for (const v of [undefined, null, 123, true, {}, ['계획 승인']]) {
+    for (const v of [undefined, null, 123, true, {}, ['기획승인']]) {
       expect(resolveExplicitApproval(v)).toBeNull();
     }
   });
@@ -405,12 +407,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ['done', 'pnpm wf start new-slice', '기획시작', 'gemini-4-neon-xhigh'],
     ['done', 'node .claude/workflow.mjs start new-slice', '기획시작', 'gemini-4-neon-xhigh'],
     ['done', 'node ./.claude/workflow.mjs start new-slice', '기획시작', 'gemini-4-neon-xhigh'],
-    ['planning', 'pnpm wf approve-plan', '계획 승인', 'gemini-4-neon-high'],
-    ['planning', 'node .claude/workflow.mjs approve-plan', '계획 승인', 'gemini-4-neon-xhigh'],
-    ['user-verification', 'pnpm wf approve-pr', 'PR 승인', 'gemini-4-neon-medium'],
-    ['user-verification', 'node .claude/workflow.mjs approve-pr', 'PR 승인', 'gemini-4-neon-high'],
+    ['planning', 'pnpm wf approve-plan', '기획승인', 'gemini-4-neon-high'],
+    ['planning', 'node .claude/workflow.mjs approve-plan', '기획승인', 'gemini-4-neon-xhigh'],
+    ['user-verification', 'pnpm wf approve-pr', 'PR승인', 'gemini-4-neon-medium'],
+    ['user-verification', 'node .claude/workflow.mjs approve-pr', 'PR승인', 'gemini-4-neon-high'],
     ['user-verification', 'pnpm wf rework', '리워크', 'gemini-4-neon-high'],
-    ['user-verification', 'node .claude/workflow.mjs rework', '구현 복귀', 'gemini-4-neon-xhigh'],
+    ['user-verification', 'node .claude/workflow.mjs rework', '구현복귀', 'gemini-4-neon-xhigh'],
   ] as const)('출발 phase=%s, 단독 승인, 레벨 충족 단독 명령(%s)은 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
     const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
@@ -434,7 +436,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
   it('node .claude/workflow.mjs 호출은 실제 스크립트 fixture가 없으면 auto_approve하지 않고 빈 stdout으로 폴백한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false, stubClaudeScripts: false });
     const res = runAgyHumanGateHook(repo, 'node .claude/workflow.mjs approve-plan', {
-      lastUserInput: '계획 승인',
+      lastUserInput: '기획승인',
       modelName: 'gemini-4-neon-high',
     });
     expect(res.status).toBe(0);
@@ -446,9 +448,9 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ['done', 'pnpm wf start new-slice', '기획시작', 'gemini-4-neon-high'],
     ['done', 'pnpm wf start new-slice', '기획시작', 'auto'],
     ['done', 'pnpm wf start new-slice', '기획시작', undefined],
-    ['planning', 'pnpm wf approve-plan', '계획 승인', 'gemini-4-neon-medium'],
+    ['planning', 'pnpm wf approve-plan', '기획승인', 'gemini-4-neon-medium'],
     ['user-verification', 'pnpm wf rework', '리워크', 'gemini-4-neon-medium'],
-    ['user-verification', 'pnpm wf approve-pr', 'PR 승인', 'gemini-pro-orchestrator'],
+    ['user-verification', 'pnpm wf approve-pr', 'PR승인', 'gemini-pro-orchestrator'],
   ] as const)('단독 실행에서도 목표 생각 레벨 미달·미확인(%s, model=%s)이면 deny를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
     const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
@@ -572,7 +574,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     expect(
       parsePreTool(
         runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-          lastUserInput: '계획 승인',
+          lastUserInput: '기획승인',
           modelName: 'gemini-4-neon-high',
           commandCwd: '.',
           execCwd: agentsDir,
@@ -583,7 +585,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     // 2) 상대 Cwd '..'는 payload.cwd 기준 상위 디렉터리이므로 .agents/에서 실행되어도 거부
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         modelName: 'gemini-4-neon-high',
         commandCwd: '..',
         execCwd: agentsDir,
@@ -594,7 +596,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     for (const badCwd of ['', 123, null]) {
       expect(
         runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-          lastUserInput: '계획 승인',
+          lastUserInput: '기획승인',
           modelName: 'gemini-4-neon-high',
           commandCwd: badCwd,
         }).stdout,
@@ -605,14 +607,14 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     // 4) CLAUDE_PROJECT_DIR가 다른 체크아웃(절대·상대 `..`)을 가리키면 wf 자동 승인 거부
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         modelName: 'gemini-4-neon-high',
         envOverride: { CLAUDE_PROJECT_DIR: otherDir },
       }).stdout,
     ).toBe('');
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         modelName: 'gemini-4-neon-high',
         execCwd: agentsDir,
         envOverride: { CLAUDE_PROJECT_DIR: '..' },
@@ -637,7 +639,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
 
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         modelName: 'gemini-4-neon-high',
         commandCwd: otherDir,
       }).stdout,
@@ -645,7 +647,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
 
     expect(
       runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         modelName: 'gemini-4-neon-high',
         payloadCwd: otherDir,
       }).stdout,
@@ -659,7 +661,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ]) {
       expect(
         runAgyHumanGateHook(repo, cmd, {
-          lastUserInput: '계획 승인',
+          lastUserInput: '기획승인',
           modelName: 'gemini-4-neon-high',
         }).stdout,
         cmd,
@@ -835,38 +837,47 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(toolHigh.stdout).toBe('');
   });
 
-  it('planning + High + 계획 승인: invocationNum 0만 통과(배너 보류), 미호출·누락 차단, qa-setup 전이 후 [!TIP] 주입', () => {
+  it('planning + High + 기획승인: invocationNum 0·1 유예 통과(배너 보류), 2·누락 차단, qa-setup 전이 후 [!TIP] 주입', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
     const convId = 'conv-plan-approve-high';
 
-    // invocationNum === 0 → 통과 + 전이 전 배너 보류(빈 stdout)
+    // invocationNum === 0·1 → 통과 + 전이 전 배너 보류(빈 stdout)
     const r0 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-high',
       conversationId: convId,
-      lastUserInput: '계획 승인',
+      lastUserInput: '기획승인',
       invocationNum: 0,
     });
     expect(r0.status).toBe(0);
     expect(r0.stdout).toBe('');
 
-    // 전이 미호출·실패 후 invocationNum === 1 → planning(xhigh) 복귀 차단
-    const r1Fail = parsePreInvocation(
+    const r1Grace = runAgyThinkingGateHook(repo, {
+      modelName: 'gemini-4-neon-high',
+      conversationId: convId,
+      lastUserInput: '기획승인',
+      invocationNum: 1,
+    });
+    expect(r1Grace.status).toBe(0);
+    expect(r1Grace.stdout).toBe('');
+
+    // 전이 미호출·실패 후 invocationNum === 2 → planning(xhigh) 복귀 차단
+    const r2Fail = parsePreInvocation(
       runAgyThinkingGateHook(repo, {
         modelName: 'gemini-4-neon-high',
         conversationId: convId,
-        lastUserInput: '계획 승인',
-        invocationNum: 1,
+        lastUserInput: '기획승인',
+        invocationNum: 2,
       }).stdout,
     );
-    expect(r1Fail?.terminationBehavior).toBe('terminate');
-    expect(r1Fail?.injectSteps?.[0]?.errorMessage?.userMessage).toContain('planning 단계');
+    expect(r2Fail?.terminationBehavior).toBe('terminate');
+    expect(r2Fail?.injectSteps?.[0]?.errorMessage?.userMessage).toContain('planning 단계');
 
     // invocationNum 누락 → fail-closed 차단
     const rMissingNum = parsePreInvocation(
       runAgyThinkingGateHook(repo, {
         modelName: 'gemini-4-neon-high',
         conversationId: convId,
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
       }).stdout,
     );
     expect(rMissingNum?.terminationBehavior).toBe('terminate');
@@ -877,7 +888,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       runAgyThinkingGateHook(repo, {
         modelName: 'gemini-4-neon-high',
         conversationId: convId,
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         invocationNum: 1,
       }).stdout,
     );
@@ -885,14 +896,14 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(r1Success?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('qa-setup');
   });
 
-  it('planning + XHigh + 계획 승인: 전이 전 배너 보류 → qa-setup 전이 후 XHigh 초과 [!WARNING] 주입', () => {
+  it('planning + XHigh + 기획승인: 전이 전 배너 보류 → qa-setup 전이 후 XHigh 초과 [!WARNING] 주입', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
     const convId = 'conv-plan-approve-xhigh';
 
     const r0 = runAgyThinkingGateHook(repo, {
       modelName: 'gemini-4-neon-xhigh',
       conversationId: convId,
-      lastUserInput: '계획 승인',
+      lastUserInput: '기획승인',
       invocationNum: 0,
     });
     expect(r0.stdout).toBe('');
@@ -902,7 +913,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       runAgyThinkingGateHook(repo, {
         modelName: 'gemini-4-neon-xhigh',
         conversationId: convId,
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         invocationNum: 1,
       }).stdout,
     );
@@ -910,7 +921,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(r1?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('qa-setup');
   });
 
-  it('done/missing + 기획시작, user-verification + 리워크/PR 승인, auto/누락 차단 문구를 검증한다', () => {
+  it('done/missing + 기획시작, user-verification + 리워크/PR승인, auto/누락 차단 문구를 검증한다', () => {
     // 1) done + Medium + 기획시작 → invocationNum 0 및 누락 모두 즉시 차단(목표 planning·재입력 안내)
     const repoDone = makeRepo({ phase: 'done', git: false });
     for (const invocationNum of [0, undefined]) {
@@ -978,13 +989,13 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(rPlanTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
     expect(rPlanTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('planning');
 
-    // 4) user-verification + Medium + 구현 복귀 → 즉시 차단(대표 키워드 `리워크` 표기)
+    // 4) user-verification + Medium + 구현복귀 → 즉시 차단(대표 키워드 `리워크` 표기)
     const repoUv = makeRepo({ phase: 'user-verification', git: false });
     const outRework = parsePreInvocation(
       runAgyThinkingGateHook(repoUv, {
         modelName: 'gemini-4-neon-medium',
         conversationId: 'conv-uv-rework',
-        lastUserInput: '구현 복귀',
+        lastUserInput: '구현복귀',
         invocationNum: 0,
       }).stdout,
     );
@@ -1015,14 +1026,14 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(rImplTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
     expect(rImplTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('implementation');
 
-    // 6) user-verification + Medium + PR 승인 → 0 보류 → 1(.meta 커밋, 아직 uv) 통과 → 2(pr-ready) [!TIP]
+    // 6) user-verification + Medium + PR승인 → 0 보류 → 1(.meta 커밋, 아직 uv) 통과 → 2(pr-ready) [!TIP]
     const repoPr = makeRepo({ phase: 'user-verification', git: false });
     const convPr = 'conv-uv-pr';
     expect(
       runAgyThinkingGateHook(repoPr, {
         modelName: 'gemini-4-neon-medium',
         conversationId: convPr,
-        lastUserInput: 'PR 승인',
+        lastUserInput: 'PR승인',
         invocationNum: 0,
       }).stdout,
     ).toBe('');
@@ -1030,7 +1041,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       runAgyThinkingGateHook(repoPr, {
         modelName: 'gemini-4-neon-medium',
         conversationId: convPr,
-        lastUserInput: 'PR 승인',
+        lastUserInput: 'PR승인',
         invocationNum: 1,
       }).stdout,
     );
@@ -1040,7 +1051,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       runAgyThinkingGateHook(repoPr, {
         modelName: 'gemini-4-neon-medium',
         conversationId: convPr,
-        lastUserInput: 'PR 승인',
+        lastUserInput: 'PR승인',
         invocationNum: 2,
       }).stdout,
     );
@@ -1049,8 +1060,8 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     // 7) 4종 목표 모두 auto 및 모델 누락(undefined)에서 unknown_effort 차단 + 문구 확인
     for (const [phase, input, target, kw] of [
       ['done', '기획시작', 'planning', '기획시작'],
-      ['planning', '계획 승인', 'qa-setup', '계획 승인'],
-      ['user-verification', 'PR 승인', 'pr-ready', 'PR 승인'],
+      ['planning', '기획승인', 'qa-setup', '기획승인'],
+      ['user-verification', 'PR승인', 'pr-ready', 'PR승인'],
       ['user-verification', '리워크', 'implementation', '리워크'],
     ] as const) {
       const repoAuto = makeRepo({ phase, git: false });
@@ -1086,7 +1097,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     // 8) ThinkingPass / ThinkingBlock 메타데이터 보존 및 lastUserInput 누락·비문자열 비승인
     expect(
       evaluateThinkingGuard('planning', 'gemini-4-neon-high', {
-        lastUserInput: '계획 승인',
+        lastUserInput: '기획승인',
         invocationNum: 0,
       }),
     ).toMatchObject({
@@ -1279,7 +1290,7 @@ describe('실물 정합성 — 설정·문서·코드 정본 일치', () => {
     expect(raw.indexOf('"thinking-context-guard"')).toBeLessThan(raw.indexOf('"human-gates"'));
   });
 
-  it('GEMINI.md와 CLAUDE.md가 단독 실행·단독 3~5자 키워드·첫 도구 호출·지연 배너 규칙을 반영한다', () => {
+  it('GEMINI.md와 CLAUDE.md가 단독 실행·단독 3~4자 키워드·첫 도구 호출·지연 배너 규칙을 반영한다', () => {
     const gemini = fs.readFileSync(path.join(REPO_ROOT, 'GEMINI.md'), 'utf8');
     const claude = fs.readFileSync(path.join(REPO_ROOT, 'CLAUDE.md'), 'utf8');
 
@@ -1287,8 +1298,8 @@ describe('실물 정합성 — 설정·문서·코드 정본 일치', () => {
     expect(gemini).toContain('[hook-action]');
     expect(gemini).toContain('gh pr ready');
     expect(gemini).toContain('첫 도구 호출로 `wf approve-plan`');
-    expect(claude).not.toContain('버그, 구현 복귀');
-    expect(claude).toContain('구현 복귀');
+    expect(claude).not.toContain('버그, 구현복귀');
+    expect(claude).toContain('구현복귀');
   });
 
   it('docs/development/workflow/README.md의 최소 생각 레벨 표가 PHASE_MIN_EFFORT 코드 정본과 일치한다', () => {

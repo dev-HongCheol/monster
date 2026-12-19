@@ -334,10 +334,10 @@ describe('문서 정합성 — /cso 요청 시 선택 전환', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 5. 2단계 — PR 승인 이후 한정 git 자동 승인 · 실경로 · 환경변수 · 플랫폼 셸 프로브
+// 5. 2단계 — PR승인 이후 한정 git 자동 승인 · 실경로 · 환경변수 · 플랫폼 셸 프로브
 // ---------------------------------------------------------------------------
 
-describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 보안 경계', () => {
+describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 보안 경계', () => {
   it('pr-ready 단계에서 현재 슬라이스 세션 문서와 백로그 5종의 git add · commit -m · push를 자동 승인한다', () => {
     const repo = makeRepo({ phase: 'pr-ready', feature: 'wf-gate-and-hook-polish' });
     writeRepoFile(repo, 'docs/development/sessions/2026-12-05-wf-gate-and-hook-polish-plan.md');
@@ -370,7 +370,7 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
     });
   });
 
-  it('user-verification + PR 승인 단독 입력 턴에서 신규 미추적 .meta의 git add · commit -m · push만 자동 승인한다', () => {
+  it('user-verification + PR승인 단독 입력 턴에서 신규 미추적 .meta의 git add · commit -m · push만 자동 승인한다', () => {
     const repo = makeRepo({ phase: 'user-verification', feature: 'demo' });
     // 이미 Git에 추적 중인 기존 .meta를 준비하고 수정한다.
     writeRepoFile(repo, 'game/assets/scripts/Existing.ts.meta', '{"uuid":"old"}');
@@ -382,7 +382,7 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
     writeRepoFile(repo, 'game/assets/scripts/NewLogic.ts.meta', '{}');
     writeRepoFile(repo, 'game/assets/resources/data.json.meta', '{}');
 
-    const opts = { lastUserInput: 'PR 승인' };
+    const opts = { lastUserInput: 'PR승인' };
     expect(
       parsePreTool(
         runAgyHumanGateHook(
@@ -414,7 +414,7 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
       decision: 'auto_approve',
     });
 
-    // PR 승인 단독 키워드가 없는 user-verification 턴에서는 폴백한다.
+    // PR승인 단독 키워드가 없는 user-verification 턴에서는 폴백한다.
     expect(
       runAgyHumanGateHook(repo, 'git push origin feat/demo', { lastUserInput: '확인 중' }).stdout,
     ).toBe('');
@@ -471,7 +471,7 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
       'game/assets/[a-z].meta',
     ]) {
       expect(
-        runAgyHumanGateHook(metaRepo, `git add "${badMeta}"`, { lastUserInput: 'PR 승인' }).stdout,
+        runAgyHumanGateHook(metaRepo, `git add "${badMeta}"`, { lastUserInput: 'PR승인' }).stdout,
         badMeta,
       ).toBe('');
     }
@@ -484,13 +484,13 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
     expect(
       parsePreTool(
         runAgyHumanGateHook(caseRepo, 'git add game/assets/Hero.ts.meta', {
-          lastUserInput: 'PR 승인',
+          lastUserInput: 'PR승인',
         }).stdout,
       ),
     ).toEqual({ decision: 'auto_approve' });
     expect(
       runAgyHumanGateHook(caseRepo, 'git add game/assets/hero.ts.meta', {
-        lastUserInput: 'PR 승인',
+        lastUserInput: 'PR승인',
       }).stdout,
     ).toBe('');
 
@@ -520,7 +520,7 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
     );
     expect(
       runAgyHumanGateHook(linkRepo, 'git add game/assets/linked/evil.ts.meta', {
-        lastUserInput: 'PR 승인',
+        lastUserInput: 'PR승인',
       }).stdout,
     ).toBe('');
   });
@@ -535,7 +535,7 @@ describe('human-gates-agy.mjs — PR 승인 이후 한정 git 자동 승인 및 
     }
     // tokens.length === 2 + 63 === 65 > 64 → 거부
     expect(
-      runAgyHumanGateHook(repo, `git add ${paths.join(' ')}`, { lastUserInput: 'PR 승인' }).stdout,
+      runAgyHumanGateHook(repo, `git add ${paths.join(' ')}`, { lastUserInput: 'PR승인' }).stdout,
     ).toBe('');
 
     const prRepo = makeRepo({ phase: 'pr-ready', feature: 'demo' });

@@ -3,6 +3,7 @@
 // Antigravity PreToolUse 사람 게이트 · 조기 머지 차단 · 한정 자동 승인 훅 (`matcher: "run_command"`).
 //
 // 평가 우선순위:
+// 0. `;;` 질문 턴의 상태 변경·커밋·푸시·PR 공개·색인 쓰기 명령 → `deny` (자동 승인도 금지)
 // 1. 미승인 워크플로우 사람 게이트 4종(`start`·`approve-plan`·`approve-pr`·`rework`) → `deny`
 // 2. `pr-ready` 외 단계의 `gh pr ready` · `gh pr merge` → `deny`
 // 3. `wf` 목표 생각 레벨 미달·미확인(`evaluateTransitionGuard`) → `deny` (훅 순서 독립)
@@ -23,7 +24,9 @@ import {
   extractWorkflowGateCommands,
   extractWorkflowSubcommands,
   GATE_RULES,
+  getQuestionBypassCommandDenial,
   isExplicitApproval,
+  isQuestionBypassInput,
   parseSingleDirectCommand,
   resolveExplicitApproval,
 } from './shell-parser-agy.mjs';
@@ -72,7 +75,7 @@ const PR_READY_BACKLOG_PATHS = new Set([
 /** `pr-ready` 단계 현재 슬라이스 세션 문서 경로 패턴. */
 const SESSION_DOC_PATH_RE = /^docs\/development\/sessions\/([A-Za-z0-9][A-Za-z0-9._-]*)\.md$/;
 
-/** `user-verification` `PR 승인` 턴의 신규 Cocos `.meta` 경로 패턴. */
+/** `user-verification` `PR승인` 턴의 신규 Cocos `.meta` 경로 패턴. */
 const ASSET_META_PATH_RE =
   /^game\/assets\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*\.meta$/;
 
@@ -287,7 +290,7 @@ function isAllowedPrReadyDocPath(relPath, feature) {
 }
 
 /**
- * `user-verification` `PR 승인` 턴의 `.meta` 추가 경로가 모두 Git 미추적(신규) 파일인지 확인한다.
+ * `user-verification` `PR승인` 턴의 `.meta` 추가 경로가 모두 Git 미추적(신규) 파일인지 확인한다.
  * 기존 추적 중인 `.meta`의 UUID 변경이 자동 승인되는 사고를 막기 위해 해당 분기에서만 1회 실행하며,
  * 실행 실패·타임아웃 시 fail-closed(`false`)로 기본 확인창에 위임한다.
  *
@@ -311,7 +314,7 @@ function areAllPathsUntrackedInGit(root, relPaths) {
 }
 
 /**
- * `PR 승인` 직후(`user-verification` 승인 턴 신규 `.meta` 또는 `pr-ready` 상태 확정 문서)의
+ * `PR승인` 직후(`user-verification` 승인 턴 신규 `.meta` 또는 `pr-ready` 상태 확정 문서)의
  * 한정된 `git add` · `git commit -m` · `git push origin feat/<feature>` 명령인지 판별한다.
  *
  * @param {readonly string[]} tokens
@@ -533,7 +536,7 @@ function matchAutoAllowCommand(tokens, root, state, payload) {
     return true;
   }
 
-  // 4. `PR 승인` 이후 한정 `git add`/`commit -m`/`push`
+  // 4. `PR승인` 이후 한정 `git add`/`commit -m`/`push`
   if (matchPostApprovalGitCommand(tokens, root, state, payload)) {
     return true;
   }
@@ -637,6 +640,14 @@ async function main() {
     const commandLine = extractCommandLine(payload);
     if (commandLine === '') process.exit(0);
 
+    const questionBypass = isQuestionBypassInput(payload.lastUserInput);
+    if (questionBypass) {
+      const questionDenyReason = getQuestionBypassCommandDenial(commandLine);
+      if (questionDenyReason !== null) {
+        deny(questionDenyReason);
+      }
+    }
+
     const root = resolveRoot(payload);
     const state = readPhaseState(root);
 
@@ -658,7 +669,7 @@ async function main() {
             ? '(알 수 없는 phase)'
             : '없음';
       deny(
-        `현재 phase="${phaseLabel}" — \`gh ${prCommands[0]}\`는 사용자 'PR 승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
+        `현재 phase="${phaseLabel}" — \`gh ${prCommands[0]}\`는 사용자 'PR승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
       );
     }
 
@@ -703,8 +714,9 @@ async function main() {
       }
     }
 
-    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 4종 통과 → 실측 통과 응답
+    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 4종 통과 → 실측 통과 응답 (`;;` 질문 턴은 자동 승인 금지)
     if (
+      !questionBypass &&
       strictTokens !== null &&
       hasMatchingEffectiveCwd(payload, root) &&
       matchAutoAllowCommand(strictTokens, root, state, payload)

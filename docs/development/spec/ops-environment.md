@@ -275,6 +275,6 @@ planning → qa-setup → implementation → verification → user-verification 
 ```
 
 - **단계 확인과 절차 조회:** 현재 상태는 `pnpm wf status`, 단계 절차는 `pnpm wf steps [phase]`로 본다.
-- **사람 게이트:** 사용자가 `기획시작` · `계획 승인` · `PR 승인` · `리워크`를 지시하면 에이전트가 해당 전이 명령을 실행한다.
+- **사람 게이트:** 사용자가 `기획시작` · `기획승인` · `PR승인` · `리워크`를 지시하면 에이전트가 해당 전이 명령을 실행한다.
 - **문서 · 설계 변경:** `game/**`와 신규 테스트 변경이 없는 PR도 동일한 `pnpm wf` 경로를 타며, `qa-setup`에서 `skip-test` · `skip-qa`를 적용한다.
 - **gstack · superpowers 조건부 호출:** 상시 파이프라인 대신 불확실한 기획 · 보안 변경 · 반복 버그 같은 조건이 맞을 때만 호출한다. 매핑과 판단 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)를 따른다.

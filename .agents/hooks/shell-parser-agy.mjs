@@ -6,7 +6,9 @@
 // - 한정 자동 승인(`auto_approve`) 경로: Windows PowerShell 5.1과 POSIX 셸 간 파서 불일치·
 //   명령 주입·제어문자·인접 따옴표 결합을 원천 차단하는 엄격 단일 직접 실행 파서(`parseSingleDirectCommand`).
 // - 채팅 승인 판별(`resolveExplicitApproval` · `isExplicitApproval`): 마지막 `<USER_REQUEST>` 블록의
-//   3~5자 순수 키워드 단독 완전 일치만 승인으로 인정한다.
+//   공백 없는 3~4자 순수 키워드 단독 완전 일치만 승인으로 인정한다.
+// - 질문 예외 판별(`isQuestionBypassInput`): 마지막 `<USER_REQUEST>` 블록 본문이 ASCII 공백·개행 제거 후
+//   `;;`로 시작하는지 확인해 낮은 생각 레벨 읽기 전용 질문 예외에 사용한다.
 
 /** @typedef {'start' | 'approve-plan' | 'approve-pr' | 'rework'} GateCommand */
 /** @typedef {'pr ready' | 'pr merge'} PrPublishCommand */
@@ -35,9 +37,131 @@ const PM_VALUE_FLAGS = new Set(['-c', '--dir', '--prefix', '-f', '--filter', '--
 /** 값 토큰을 하나 소비하는 `gh` CLI 옵션(`-R <repo>`, `--repo <repo>` 등). */
 const GH_VALUE_FLAGS = new Set(['-r', '--repo', '--hostname']);
 
+/** `;;` 질문 턴에서 허용하는 읽기 전용 `wf` 서브커맨드 집합. */
+const READ_ONLY_WF_SUBCOMMANDS = new Set([
+  'status',
+  'steps',
+  'check-meta',
+  'check-qa',
+  'check-links',
+  'check-docs',
+]);
+
+/** `;;` 질문 턴에서 허용하는 순수 조회 전용 `git` 하위 명령(`grep` 제외). */
+const READ_ONLY_GIT_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'show',
+  'rev-parse',
+  'merge-base',
+  'ls-files',
+  'blame',
+  'shortlog',
+  'describe',
+  'cat-file',
+  'ls-tree',
+  'diff-tree',
+  'check-ignore',
+]);
+
+/** `git` 조회 명령에서 옵션 종료 구분자(`--`) 앞 금지 옵션 접두사. */
+const UNSAFE_GIT_READ_FLAGS = [
+  '--output',
+  '--ext-diff',
+  '--textconv',
+  '--open-files-in-pager',
+  '--exec',
+  '-O',
+];
+
+/** `git branch` 조회 전용 불리언 옵션 집합. */
+const GIT_BRANCH_READ_BOOL_FLAGS = new Set([
+  '--show-current',
+  '-l',
+  '--list',
+  '-a',
+  '--all',
+  '-r',
+  '--remotes',
+  '-v',
+  '-vv',
+  '--verbose',
+  '--no-color',
+  '--abbrev',
+  '--no-abbrev',
+  '--no-column',
+  '--ignore-case',
+  '-i',
+]);
+
+/** `git branch` 선택 `=` 결합 전용 옵션(`--color=always`, `--column=dense` — 독립 토큰 소비 금지). */
+const GIT_BRANCH_READ_OPT_EQ_FLAGS = new Set(['--color', '--column']);
+
+/** `git branch` 커밋 생략 시 기본값 `HEAD`를 사용하는 조회 옵션 집합. */
+const GIT_BRANCH_READ_OPT_COMMIT_FLAGS = new Set([
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--points-at',
+]);
+
+/** `git branch` 필수 값 소비 조회 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
+const GIT_BRANCH_READ_REQ_VALUE_FLAGS = new Set(['--sort', '--format']);
+
+/** `git tag` 조회 전용 불리언 옵션 집합. */
+const GIT_TAG_READ_BOOL_FLAGS = new Set([
+  '-l',
+  '--list',
+  '--no-color',
+  '--no-column',
+  '--ignore-case',
+  '-i',
+  '-n',
+]);
+
+/** `git tag` 선택 `=` 결합 전용 옵션(`--color=always`, `--column=dense` — 독립 토큰 소비 금지). */
+const GIT_TAG_READ_OPT_EQ_FLAGS = new Set(['--color', '--column']);
+
+/** `git tag` 커밋 생략 시 기본값 `HEAD`를 사용하는 조회 옵션 집합. */
+const GIT_TAG_READ_OPT_COMMIT_FLAGS = new Set([
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--points-at',
+]);
+
+/** `git tag` 필수 값 소비 조회 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
+const GIT_TAG_READ_REQ_VALUE_FLAGS = new Set(['--sort', '--format']);
+
+/** `git config`에서 동작 토큰 앞에 허용하는 범위·출력 옵션 집합. */
+const GIT_CONFIG_READ_PREFIX_FLAGS = new Set([
+  '--local',
+  '--global',
+  '--system',
+  '--worktree',
+  '--show-origin',
+  '--show-scope',
+  '--null',
+  '-z',
+]);
+
+/** `;;` 질문 턴에서 허용하는 `gh` 조회 하위 명령. */
+const READ_ONLY_GH_ACTIONS = Object.freeze({
+  pr: new Set(['view', 'list', 'status', 'diff', 'checks']),
+  issue: new Set(['view', 'list', 'status']),
+  repo: new Set(['view']),
+});
+
+/** Antigravity XML 래퍼 태그 힌트(닫는 `>` 누락·미완성 태그 포함). */
+const ENVELOPE_TAG_HINT =
+  /<\/?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)(?:[\s>/]|$)/i;
+
 /**
  * 워크플로우 사람 게이트 4종의 유일한 정본 정의.
- * 모든 승인 키워드는 ASCII 스페이스 포함 3~5글자 순수 키워드 단독 완전 일치만 허용한다.
+ * 모든 승인 키워드는 공백 없는 3~4글자 순수 키워드 단독 완전 일치만 허용한다.
  *
  * @type {Readonly<Record<GateCommand, { keyword: string; denyReason: string; pattern: RegExp }>>}
  */
@@ -46,25 +170,25 @@ export const GATE_RULES = Object.freeze({
     keyword: '기획시작',
     denyReason:
       "사용자 채팅 승인('기획시작') 없이 wf start를 실행할 수 없습니다. 먼저 진행 가능 여부·선행 작업·크기별 분할 여부를 분석·추천하고 최종 대상 1개를 확정한 뒤 사용자에게 '기획시작' 입력을 안내하세요.",
-    pattern: /^기획 ?시작$/,
+    pattern: /^기획시작$/,
   }),
   'approve-plan': Object.freeze({
-    keyword: '계획 승인',
+    keyword: '기획승인',
     denyReason:
-      "사용자 채팅 승인('계획 승인') 없이 wf approve-plan을 실행할 수 없습니다. 계획 문서를 요약하고 사용자에게 '계획 승인' 입력을 먼저 받으세요.",
-    pattern: /^계획 ?승인$/,
+      "사용자 채팅 승인('기획승인') 없이 wf approve-plan을 실행할 수 없습니다. 계획 문서를 요약하고 사용자에게 '기획승인' 입력을 먼저 받으세요.",
+    pattern: /^기획승인$/,
   }),
   'approve-pr': Object.freeze({
-    keyword: 'PR 승인',
+    keyword: 'PR승인',
     denyReason:
-      "사용자 채팅 승인('PR 승인') 없이 wf approve-pr을 실행할 수 없습니다. 사용자 검증 완료 후 'PR 승인' 입력을 먼저 받으세요.",
-    pattern: /^pr ?승인$/i,
+      "사용자 채팅 승인('PR승인') 없이 wf approve-pr을 실행할 수 없습니다. 사용자 검증 완료 후 'PR승인' 입력을 먼저 받으세요.",
+    pattern: /^pr승인$/i,
   }),
   rework: Object.freeze({
     keyword: '리워크',
     denyReason:
       "사용자 채팅 지시('리워크') 없이 wf rework를 실행할 수 없습니다. 사용자에게 '리워크' 입력을 먼저 받으세요.",
-    pattern: /^(?:리워크|구현 ?복귀)$/,
+    pattern: /^(?:리워크|구현복귀)$/,
   }),
 });
 
@@ -477,6 +601,15 @@ function collectExecutableCommands(commandLine, depth = 0) {
       }
     }
 
+    if (exe === 'corepack') {
+      let idx = 1;
+      while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
+      const inner = stripLeadingModifiers(tokens.slice(idx));
+      if (inner.length > 0 && PACKAGE_MANAGERS.has(baseCommandName(inner[0]))) {
+        collected.push(inner);
+      }
+    }
+
     if (PACKAGE_MANAGERS.has(exe)) {
       let idx = 1;
       while (idx < tokens.length && tokens[idx].startsWith('-')) {
@@ -708,19 +841,20 @@ export function parseSingleDirectCommand(commandLine) {
 }
 
 /**
- * `lastUserInput`이 Antigravity XML 래퍼(`<USER_REQUEST>`·`<ADDITIONAL_METADATA>`·`<USER_SETTINGS_CHANGE>`)로만
- * 구성된 입력일 때 맨 마지막(가장 최신) `<USER_REQUEST>` 블록 본문을 반환한다.
- * 닫히지 않은 태그·중첩 태그·바깥 평문이 섞여 있으면 원문 전체를 돌려줘 3~5자 완전 일치에서 거부되게 한다.
+ * `lastUserInput`을 순수 평문과 Antigravity XML 래퍼 입력으로 구분해 최신 `<USER_REQUEST>` 본문과
+ * 해석 성공 여부(`ok`)를 반환한다.
+ * 래퍼 태그 힌트가 존재하는데 닫히지 않았거나 중첩·교차·바깥 평문 혼입이 있거나 `<USER_REQUEST>` 블록이
+ * 비어 있으면 `ok: false`와 원문을 반환한다.
  *
  * @param {string} rawInput
- * @returns {string}
+ * @returns {{ text: string; ok: boolean }}
  */
-function extractLatestUserRequest(rawInput) {
+function unwrapLatestUserRequest(rawInput) {
   const envelopePattern =
     /<(USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>([\s\S]*?)<\/\1>/gi;
   const withoutEnvelopeTags = rawInput.replace(envelopePattern, '');
   if (withoutEnvelopeTags.trim() !== '') {
-    return rawInput;
+    return { text: rawInput, ok: !ENVELOPE_TAG_HINT.test(rawInput) };
   }
 
   /** @type {string[]} */
@@ -730,21 +864,35 @@ function extractLatestUserRequest(rawInput) {
   while (match !== null) {
     const tag = match[1].toUpperCase();
     const body = match[2];
-    if (/<\/?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/i.test(body)) {
-      return rawInput;
+    if (ENVELOPE_TAG_HINT.test(body)) {
+      return { text: rawInput, ok: false };
     }
     if (tag === 'USER_REQUEST') {
       blocks.push(body);
     }
     match = envelopePattern.exec(rawInput);
   }
-  return blocks.length > 0 ? blocks[blocks.length - 1] : rawInput;
+  return blocks.length > 0
+    ? { text: blocks[blocks.length - 1], ok: true }
+    : { text: rawInput, ok: false };
+}
+
+/**
+ * `lastUserInput`이 Antigravity XML 래퍼(`<USER_REQUEST>`·`<ADDITIONAL_METADATA>`·`<USER_SETTINGS_CHANGE>`)로만
+ * 구성된 입력일 때 맨 마지막(가장 최신) `<USER_REQUEST>` 블록 본문을 반환한다.
+ * 닫히지 않은 태그·중첩 태그·바깥 평문이 섞여 있으면 원문 전체를 돌려줘 승인 완전 일치에서 거부되게 한다.
+ *
+ * @param {string} rawInput
+ * @returns {string}
+ */
+export function extractLatestUserRequest(rawInput) {
+  return unwrapLatestUserRequest(rawInput).text;
 }
 
 /**
  * 직전 사용자 입력(`lastUserInput`)이 사람 게이트 4종 중 어느 승인 키워드와 단독 완전 일치하는지 판별한다.
- * 앞뒤 ASCII 공백·탭·개행만 벗긴 뒤 3~5글자 순수 키워드만 허용하므로,
- * 문장 결합·복수 키워드·부정문·질문·비ASCII 공백은 모두 구조적으로 `null`이 된다.
+ * 앞뒤 ASCII 공백·탭·개행만 벗긴 뒤 공백 없는 3~4글자 순수 키워드만 허용하므로,
+ * 공백 포함 변형·문장 결합·복수 키워드·부정문·질문·비ASCII 공백은 모두 구조적으로 `null`이 된다.
  *
  * @param {unknown} lastUserInput
  * @returns {GateCommand | null}
@@ -755,13 +903,262 @@ export function resolveExplicitApproval(lastUserInput) {
   const latest = extractLatestUserRequest(lastUserInput);
   // XML 래퍼 줄바꿈과 앞뒤 ASCII 공백만 제거한다(NBSP·전각·제로폭 문자는 그대로 남겨 거부).
   const normalized = latest.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-  if (normalized.length < 3 || normalized.length > 5) return null;
+  if (normalized.length < 3 || normalized.length > 4) return null;
 
   for (const [gateCmd, rule] of Object.entries(GATE_RULES)) {
     if (rule.pattern.test(normalized)) {
       return /** @type {GateCommand} */ (gateCmd);
     }
   }
+  return null;
+}
+
+/**
+ * 직전 사용자 입력(`lastUserInput`)의 최신 `<USER_REQUEST>` 블록 본문이
+ * 앞쪽 ASCII 공백·탭·개행을 벗긴 뒤 `;;`로 시작하는 질문 예외 입력인지 판별한다.
+ *
+ * 닫히지 않은·중첩·바깥 평문 혼입 XML 태그는 `unwrapLatestUserRequest`가 `ok: false`를 반환하므로
+ * 바깥 평문이 `;;`로 시작해도 거부되며, 비-ASCII 공백 선행과 단일 `;`도 거부한다.
+ *
+ * @param {unknown} lastUserInput
+ * @returns {boolean}
+ */
+export function isQuestionBypassInput(lastUserInput) {
+  if (typeof lastUserInput !== 'string' || lastUserInput === '') return false;
+  const unwrapped = unwrapLatestUserRequest(lastUserInput);
+  if (!unwrapped.ok) return false;
+  return unwrapped.text.replace(/^[ \t\r\n]+/, '').startsWith(';;');
+}
+
+/**
+ * `git branch` / `git tag`의 조회 전용 인자를 검사한다.
+ * - 불리언·선택 `=` 결합 옵션(`--color`, `--column`)은 독립된 다음 토큰을 소비하지 않아
+ *   `git branch --color review-demo` 같은 브랜치 생성 우회를 차단한다.
+ * - 커밋 생략 가능 옵션(`--contains`, `--merged`, `--points-at` 등)은 인자 생략(기본 `HEAD`)과
+ *   명시적 커밋 1개를 모두 허용한다.
+ * - 필수 값 옵션(`--sort`, `--format`)은 `=` 결합 또는 다음 토큰 1개를 요구한다.
+ * - 비옵션 위치 인자는 `-l`/`--list` 명시 시에만 패턴 인자로 허용한다.
+ *
+ * @param {string[]} args
+ * @param {ReadonlySet<string>} boolFlags
+ * @param {ReadonlySet<string>} optEqFlags
+ * @param {ReadonlySet<string>} optCommitFlags
+ * @param {ReadonlySet<string>} reqValueFlags
+ * @returns {boolean}
+ */
+function isReadOnlyRefListArgs(args, boolFlags, optEqFlags, optCommitFlags, reqValueFlags) {
+  const hasListMode = args.some((a) => a === '-l' || a === '--list');
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') {
+      return hasListMode;
+    }
+    if (a.startsWith('-')) {
+      const eqIdx = a.indexOf('=');
+      const flagName = eqIdx === -1 ? a : a.slice(0, eqIdx);
+      if (optEqFlags.has(flagName)) {
+        continue;
+      }
+      if (optCommitFlags.has(flagName)) {
+        if (eqIdx === -1 && i + 1 < args.length && !args[i + 1].startsWith('-')) {
+          i++;
+        }
+        continue;
+      }
+      if (reqValueFlags.has(flagName)) {
+        if (eqIdx === -1) {
+          i++;
+          if (i >= args.length) return false;
+        }
+        continue;
+      }
+      if (eqIdx === -1 && boolFlags.has(flagName)) {
+        continue;
+      }
+      return false;
+    }
+    if (!hasListMode) return false;
+  }
+  return true;
+}
+
+/**
+ * `git config`의 조회 전용 문법(`--get`/`get`/`--list`/`list`)을 위치 기반으로 검사한다.
+ * `git config set key --get`처럼 쓰기 동작 뒤에 조회 플래그 문자열이 값으로 오는 우회를 차단한다.
+ *
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function isReadOnlyGitConfigArgs(args) {
+  let idx = 0;
+  while (idx < args.length && GIT_CONFIG_READ_PREFIX_FLAGS.has(args[idx])) {
+    idx++;
+  }
+  const op = args[idx];
+  if (!op) return false;
+  const rest = args.slice(idx + 1);
+  if (op === 'list' || op === '--list' || op === '-l') {
+    return rest.length === 0;
+  }
+  if (
+    op === 'get' ||
+    op === '--get' ||
+    op === '--get-all' ||
+    op === '--get-regexp' ||
+    op === '--get-urlmatch'
+  ) {
+    return rest.length >= 1 && rest.length <= 2 && rest.every((a) => !a.startsWith('-'));
+  }
+  return false;
+}
+
+/**
+ * `;;` 질문 턴에서 허용하는 단일 직접 실행 읽기 전용 `git` 명령인지 판별한다.
+ * 전역 옵션은 `--no-optional-locks`·`--no-pager`·`-C <dir>`만 허용해 `-c core.pager=...`를 차단한다.
+ *
+ * @param {string[]} tokens
+ * @returns {boolean}
+ */
+function isReadOnlyGitCommand(tokens) {
+  let idx = 1;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const tok = tokens[idx];
+    if (tok === '--version' || tok === '-v') return idx === tokens.length - 1;
+    if (tok === '-C') {
+      idx += 2;
+      if (idx > tokens.length) return false;
+      continue;
+    }
+    if (tok === '--no-pager' || tok === '--no-optional-locks') {
+      idx++;
+      continue;
+    }
+    return false;
+  }
+  const sub = tokens[idx]?.toLowerCase();
+  if (!sub) return false;
+  const args = tokens.slice(idx + 1);
+
+  if (READ_ONLY_GIT_SUBCOMMANDS.has(sub)) {
+    const stopIdx = args.indexOf('--');
+    const optionSlice = stopIdx === -1 ? args : args.slice(0, stopIdx);
+    return !optionSlice.some((a) =>
+      UNSAFE_GIT_READ_FLAGS.some((flag) => a === flag || a.startsWith(`${flag}=`)),
+    );
+  }
+  if (sub === 'branch') {
+    return isReadOnlyRefListArgs(
+      args,
+      GIT_BRANCH_READ_BOOL_FLAGS,
+      GIT_BRANCH_READ_OPT_EQ_FLAGS,
+      GIT_BRANCH_READ_OPT_COMMIT_FLAGS,
+      GIT_BRANCH_READ_REQ_VALUE_FLAGS,
+    );
+  }
+  if (sub === 'tag') {
+    return isReadOnlyRefListArgs(
+      args,
+      GIT_TAG_READ_BOOL_FLAGS,
+      GIT_TAG_READ_OPT_EQ_FLAGS,
+      GIT_TAG_READ_OPT_COMMIT_FLAGS,
+      GIT_TAG_READ_REQ_VALUE_FLAGS,
+    );
+  }
+  if (sub === 'config') {
+    return isReadOnlyGitConfigArgs(args);
+  }
+  return false;
+}
+
+/**
+ * `;;` 질문 턴에서 허용하는 단일 직접 실행 읽기 전용 `gh` 명령인지 판별한다.
+ *
+ * @param {string[]} tokens
+ * @returns {boolean}
+ */
+function isReadOnlyGhCommand(tokens) {
+  let idx = 1;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const lower = tokens[idx].toLowerCase();
+    idx += GH_VALUE_FLAGS.has(lower) ? 2 : 1;
+  }
+  const group = tokens[idx]?.toLowerCase();
+  if (group !== 'pr' && group !== 'issue' && group !== 'repo') return false;
+  idx++;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const lower = tokens[idx].toLowerCase();
+    idx += GH_VALUE_FLAGS.has(lower) ? 2 : 1;
+  }
+  const action = tokens[idx]?.toLowerCase();
+  return action !== undefined && READ_ONLY_GH_ACTIONS[group].has(action);
+}
+
+/**
+ * `parseSingleDirectCommand`가 반환한 단일 직접 실행 명령이 `;;` 질문 턴의 고정 읽기 전용
+ * 허용 목록(읽기 `wf` 조회 · 안전 `git` 조회 · 읽기 `gh` 조회)에 속하는지 판별한다.
+ *
+ * @param {string[]} tokens
+ * @returns {boolean}
+ */
+function isStrictReadOnlyQuestionCommand(tokens) {
+  const exe = tokens[0];
+  if (exe === 'git') return isReadOnlyGitCommand(tokens);
+  if (exe === 'gh') return isReadOnlyGhCommand(tokens);
+
+  if (exe === 'pnpm') {
+    let idx = 1;
+    while (idx < tokens.length && tokens[idx].startsWith('-')) {
+      const tok = tokens[idx].toLowerCase();
+      if (tok === '--version' || tok === '-v') return idx === tokens.length - 1;
+      idx += PM_VALUE_FLAGS.has(tok) ? 2 : 1;
+    }
+    if (tokens[idx]?.toLowerCase() === 'run') {
+      idx++;
+      while (idx < tokens.length && tokens[idx].startsWith('-')) {
+        idx += PM_VALUE_FLAGS.has(tokens[idx].toLowerCase()) ? 2 : 1;
+      }
+    }
+    if (tokens[idx]?.toLowerCase() !== 'wf') return false;
+    idx++;
+    if (tokens[idx] === '--') idx++;
+    const sub = tokens[idx]?.toLowerCase();
+    return sub === undefined || READ_ONLY_WF_SUBCOMMANDS.has(sub);
+  }
+
+  if (exe === 'node') {
+    if (tokens.length === 2 && (tokens[1] === '--version' || tokens[1] === '-v')) return true;
+    if (!isWorkflowScript(tokens[1])) return false;
+    let subIdx = 2;
+    if (tokens[subIdx] === '--') subIdx++;
+    const sub = tokens[subIdx]?.toLowerCase();
+    return sub === undefined || READ_ONLY_WF_SUBCOMMANDS.has(sub);
+  }
+
+  return false;
+}
+
+/**
+ * `;;` 질문 턴에서 실행하려는 `run_command` 명령줄을 엄격 단일 직접 실행 파서(`parseSingleDirectCommand`)와
+ * 고정 읽기 전용 허용 목록(`wf` 조회 · 안전 `git` 조회 · `gh` 조회)으로 검증한다.
+ * 체이닝·파이프·서브셸(`$(...)`)·리다이렉션(`>`)·래퍼(`bash`/`pwsh`/`corepack`)·비허용 명령은
+ * 해석을 시도하지 않고 즉시 `deny` 사유를 반환해 구조적 우회를 차단한다.
+ *
+ * @param {string} commandLine
+ * @returns {string | null}
+ */
+export function getQuestionBypassCommandDenial(commandLine) {
+  if (typeof commandLine !== 'string' || commandLine.trim() === '') return null;
+
+  const tokens = parseSingleDirectCommand(commandLine);
+  if (tokens === null) {
+    return '⛔ [GATE] `;;` 질문 턴에서는 단일 직접 조회 명령만 허용합니다(체이닝·파이프·서브셸·리다이렉션·래퍼·비허용 실행파일 차단). 상태 변경이나 복합 명령은 `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
+  }
+
+  if (!isStrictReadOnlyQuestionCommand(tokens)) {
+    const label = tokens.slice(0, 2).join(' ');
+    return `⛔ [GATE] \`;;\` 질문 턴에서는 \`${label}\` 명령을 실행할 수 없습니다. 읽기 전용 조회 외 작업은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
+  }
+
   return null;
 }
 
