@@ -69,3 +69,15 @@
 
 - **[I3] 정상 `git` 조회 4종 오차단** (`shell-parser-agy.mjs`)
   - **조치:** **수정됨** — `--no-optional-locks`, `branch --contains HEAD`, `tag --points-at HEAD`, `config get <key>` 정확히 허용.
+
+---
+
+## 4차 재리뷰 (`ac1131e..21979ea`, `gpt-6.3-astra`, `medium`)
+
+- **판정 (4차):** **No** (3차 이슈 4건 전부 해소, 신규 C4·I4)
+
+- **[C4] `git branch --color review-demo` / `git tag --color review-demo` 통과** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `--color`·`--column`을 선택 `=` 결합 전용 옵션(`optEqFlags`)으로 분리해 독립된 다음 토큰을 소비하지 않도록 수정(`--color`·`"--color=always"` 허용, `--color review-demo` `deny`).
+
+- **[I4] `git branch --contains` / `git tag --merged` 기본 커밋 생략 오차단** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `--contains`·`--no-contains`·`--merged`·`--no-merged`·`--points-at`을 커밋 생략 가능 조회 옵션(`optCommitFlags`)으로 분리해 생략·명시 모두 허용하고 2번째 위치 인자(`--contains HEAD review-demo`)는 차단.

@@ -95,18 +95,20 @@ const GIT_BRANCH_READ_BOOL_FLAGS = new Set([
   '-i',
 ]);
 
-/** `git branch` 조회 전용 값 소비 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
-const GIT_BRANCH_READ_VALUE_FLAGS = new Set([
+/** `git branch` 선택 `=` 결합 전용 옵션(`--color=always`, `--column=dense` — 독립 토큰 소비 금지). */
+const GIT_BRANCH_READ_OPT_EQ_FLAGS = new Set(['--color', '--column']);
+
+/** `git branch` 커밋 생략 시 기본값 `HEAD`를 사용하는 조회 옵션 집합. */
+const GIT_BRANCH_READ_OPT_COMMIT_FLAGS = new Set([
   '--contains',
   '--no-contains',
   '--merged',
   '--no-merged',
   '--points-at',
-  '--sort',
-  '--format',
-  '--color',
-  '--column',
 ]);
+
+/** `git branch` 필수 값 소비 조회 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
+const GIT_BRANCH_READ_REQ_VALUE_FLAGS = new Set(['--sort', '--format']);
 
 /** `git tag` 조회 전용 불리언 옵션 집합. */
 const GIT_TAG_READ_BOOL_FLAGS = new Set([
@@ -116,21 +118,23 @@ const GIT_TAG_READ_BOOL_FLAGS = new Set([
   '--no-column',
   '--ignore-case',
   '-i',
+  '-n',
 ]);
 
-/** `git tag` 조회 전용 값 소비 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
-const GIT_TAG_READ_VALUE_FLAGS = new Set([
+/** `git tag` 선택 `=` 결합 전용 옵션(`--color=always`, `--column=dense` — 독립 토큰 소비 금지). */
+const GIT_TAG_READ_OPT_EQ_FLAGS = new Set(['--color', '--column']);
+
+/** `git tag` 커밋 생략 시 기본값 `HEAD`를 사용하는 조회 옵션 집합. */
+const GIT_TAG_READ_OPT_COMMIT_FLAGS = new Set([
   '--contains',
   '--no-contains',
   '--merged',
   '--no-merged',
   '--points-at',
-  '-n',
-  '--sort',
-  '--format',
-  '--color',
-  '--column',
 ]);
+
+/** `git tag` 필수 값 소비 조회 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
+const GIT_TAG_READ_REQ_VALUE_FLAGS = new Set(['--sort', '--format']);
 
 /** `git config`에서 동작 토큰 앞에 허용하는 범위·출력 옵션 집합. */
 const GIT_CONFIG_READ_PREFIX_FLAGS = new Set([
@@ -928,15 +932,21 @@ export function isQuestionBypassInput(lastUserInput) {
 
 /**
  * `git branch` / `git tag`의 조회 전용 인자를 검사한다.
- * 불리언 옵션과 값 소비 옵션(`--contains HEAD`, `--points-at=HEAD` 등)을 구분하고,
- * 비옵션 위치 인자는 `-l`/`--list` 명시 시에만 패턴 인자로 허용한다.
+ * - 불리언·선택 `=` 결합 옵션(`--color`, `--column`)은 독립된 다음 토큰을 소비하지 않아
+ *   `git branch --color review-demo` 같은 브랜치 생성 우회를 차단한다.
+ * - 커밋 생략 가능 옵션(`--contains`, `--merged`, `--points-at` 등)은 인자 생략(기본 `HEAD`)과
+ *   명시적 커밋 1개를 모두 허용한다.
+ * - 필수 값 옵션(`--sort`, `--format`)은 `=` 결합 또는 다음 토큰 1개를 요구한다.
+ * - 비옵션 위치 인자는 `-l`/`--list` 명시 시에만 패턴 인자로 허용한다.
  *
  * @param {string[]} args
  * @param {ReadonlySet<string>} boolFlags
- * @param {ReadonlySet<string>} valueFlags
+ * @param {ReadonlySet<string>} optEqFlags
+ * @param {ReadonlySet<string>} optCommitFlags
+ * @param {ReadonlySet<string>} reqValueFlags
  * @returns {boolean}
  */
-function isReadOnlyRefListArgs(args, boolFlags, valueFlags) {
+function isReadOnlyRefListArgs(args, boolFlags, optEqFlags, optCommitFlags, reqValueFlags) {
   const hasListMode = args.some((a) => a === '-l' || a === '--list');
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -946,7 +956,16 @@ function isReadOnlyRefListArgs(args, boolFlags, valueFlags) {
     if (a.startsWith('-')) {
       const eqIdx = a.indexOf('=');
       const flagName = eqIdx === -1 ? a : a.slice(0, eqIdx);
-      if (valueFlags.has(flagName)) {
+      if (optEqFlags.has(flagName)) {
+        continue;
+      }
+      if (optCommitFlags.has(flagName)) {
+        if (eqIdx === -1 && i + 1 < args.length && !args[i + 1].startsWith('-')) {
+          i++;
+        }
+        continue;
+      }
+      if (reqValueFlags.has(flagName)) {
         if (eqIdx === -1) {
           i++;
           if (i >= args.length) return false;
@@ -1028,10 +1047,22 @@ function isReadOnlyGitCommand(tokens) {
     );
   }
   if (sub === 'branch') {
-    return isReadOnlyRefListArgs(args, GIT_BRANCH_READ_BOOL_FLAGS, GIT_BRANCH_READ_VALUE_FLAGS);
+    return isReadOnlyRefListArgs(
+      args,
+      GIT_BRANCH_READ_BOOL_FLAGS,
+      GIT_BRANCH_READ_OPT_EQ_FLAGS,
+      GIT_BRANCH_READ_OPT_COMMIT_FLAGS,
+      GIT_BRANCH_READ_REQ_VALUE_FLAGS,
+    );
   }
   if (sub === 'tag') {
-    return isReadOnlyRefListArgs(args, GIT_TAG_READ_BOOL_FLAGS, GIT_TAG_READ_VALUE_FLAGS);
+    return isReadOnlyRefListArgs(
+      args,
+      GIT_TAG_READ_BOOL_FLAGS,
+      GIT_TAG_READ_OPT_EQ_FLAGS,
+      GIT_TAG_READ_OPT_COMMIT_FLAGS,
+      GIT_TAG_READ_REQ_VALUE_FLAGS,
+    );
   }
   if (sub === 'config') {
     return isReadOnlyGitConfigArgs(args);
