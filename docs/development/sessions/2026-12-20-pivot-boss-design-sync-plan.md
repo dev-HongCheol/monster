@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-20
 - **브랜치:** `feat/pivot-boss-design-sync`
-- **상태:** 구현 진행 중 (계획 승인 완료)
+- **상태:** 1차 리뷰 반영 완료 · 재리뷰 대기
 - **대상 항목:** `pivot-boss-design-sync` (정본 보스전 설계 동기화 및 신규 백로그 `F173`~`F175` 등재)
 - **정본:** [`planning/pivot-roadmap.md`](../../planning/pivot-roadmap.md) — §3.4에 보스전 좌우 대결 구도·우측 잡몹 스폰·파괴형 약점 오브젝트와 그로기·보스전 한정 클릭 집중 사격 4종을 반영하고, §1·§3.1·§4·§5·§7·기각된 대안의 관련 서술을 정합화한다
 - **독립 코드 리뷰어:** `gemini` (확정 — 코드·씬·에셋 변경이 없는 문서 전용 4파일 슬라이스)
@@ -54,7 +54,7 @@
 
 ### 2.3 후속 백로그 3건 배치 결정
 
-- **`F173` (`backlog-implement.md` §D. 데이터 · 스키마):** 현재 `game/assets/resources/data/player.json`에 임시 배치된 `roundDurationSec`(실제 키명 `roundDurationSec` 확인 완료, 논의 메모의 `runDurationSec` 표기 보정)을 `P-3a`·`P-3c`에서 구역·런 설정 JSON 신설 시 이관 검토한다. 데이터 스키마 소속이므로 코드 백로그 `§D`에 둔다.
+- **`F173` (`backlog-implement.md` §D. 데이터 · 스키마):** 현재 `game/assets/resources/data/player.json`에 임시 배치된 `roundDurationSec`(실제 키명 `roundDurationSec` 확인 완료, 논의 메모의 `runDurationSec` 표기 보정)을 `P-3a`·`P-3c`에서 구역·라운드 설정 JSON 신설 시 이관 검토한다. 데이터 스키마 소속이므로 코드 백로그 `§D`에 둔다.
 - **`F174` (`backlog-implement.md` §F-3. 정리 · 리팩터):** `XPItem.prefab` · `XPItemController` · `ExperienceManager` · `DeckManager`는 `main.scene`·프리팹 GUID 호환을 위해 `P-2b`·`P-2c`에서 구 명칭을 유지했다. 실제 클래스·파일 개명을 `F172` 또는 씬·프리팹을 함께 여는 후속 슬라이스에서 검토한다. 동작 무영향 리팩터링이므로 코드 백로그 `§F-3`에 둔다.
 - **`F175` (`backlog.md` §E. 게임필 · 아트):** SP 자석 결정 연출이 전투 시인성과 시각 복잡도에 미치는 영향을 평가해 즉시 지급 또는 HUD 아이콘 비행으로 전환할지 재검토한다. 플레이어가 체감하는 인게임 연출·시인성 항목이므로 게임 백로그 `§E`에 둔다.
 
@@ -73,7 +73,7 @@
   2. **보스전 타이머와 우측 잡몹 스폰 규칙:** 기존 30초 카운트다운·일반 요괴 동시 출현·SP 드랍 0 차단·중복 소환 차단 규칙에 **보스전 중 일반 요괴는 사방이 아니라 오른쪽 보스 쪽 화면 끝에서 출현해 좌측 플레이어로 진격**한다는 방향 규칙을 통합한다.
   3. **파괴형 차징 약점 오브젝트와 그로기 기믹:** 보스의 주기적 강공격 충전 중 파괴 가능한 약점 오브젝트(1구역 이무기=여의주, 구역별 보스 고유 오브젝트 일반화)를 노출하며, 충전 완료 전 파괴 시 강공격 취소(캔슬)와 일정 시간 그로기(받는 피해 증가) 발동을 명시한다.
   4. **보스전 플레이어 개입 — 클릭(탭) 집중 사격(점사):** 보스전 중 클릭(탭)한 대상(보스 본체·약점 오브젝트·거대 투사체)을 마법이 우선 집중 사격해 잡몹 쏠림 함정을 막고 조작 감각을 제공함을 명시하며, 거대 보스 투사체 요격·파괴 기믹은 `P-3c` 상세 설계에서 선택 검토함을 적는다.
-- **§4.1 · §4.2 (`CameraController`) 및 §4.3 (`BossEncounterLogic`):** `CameraController` 확장 자리에 보스전 좌우 대결 카메라 오프셋 전환을 추가하고, §4.3 `BossEncounterLogic` 테스트 계약에 약점 오브젝트 파괴·그로기·우선 점사 타겟팅 규칙을 반영한다.
+- **§4.1 · §4.2 (`CameraController`·`SpawnGeometry`·`SpellCaster`) 및 §4.3 (`BossEncounterLogic`·통합 테스트):** `CameraController` 확장 자리에 보스전 좌우 대결 카메라 오프셋 전환을 추가하고, `SpawnGeometry`에 카메라 오프셋 기준 뷰 경계·우측 스폰 반영을, `SpellCaster`에 보스전 클릭 점사 우선 타겟팅 연결을 반영한다. §4.3 `BossEncounterLogic` 단위 테스트 계약과 `PivotRoundLoop.integration.test.ts` 요약에도 약점 오브젝트 파괴·그로기·우선 점사 규칙을 맞춘다.
 - **§5 단계별 실행 로드맵:** `P-3a` 핵심 범위에 보스 약점·그로기·우선 점사 순수 코어를, `P-3c` 핵심 범위에 좌우 카메라 오프셋 전환·우측 잡몹 스폰·약점/그로기·클릭 점사 입력·거대 투사체 요격 선택 검토를 한 줄 보완한다.
 - **§7 범위 밖 (`F167`):** `F167`을 "일반 전투 수동 조준 부가 기능"으로 구체화해 일반 전투 순수 자동 시전 + 보스전 한정 클릭 점사와의 경계를 맞춘다.
 - **`## 기각된 대안` (최하단):** 정본 → 세션 링크 금지 규칙(`docs-references.md` §2·§11)을 지켜 링크 없이 날짜(`2026-12-20 반전`)와 짧은 사유만 두 줄 추가한다.
@@ -84,7 +84,7 @@
 
 > **쉬운 풀이:** `player.json`에 임시로 둔 라운드 시간 설정을 나중에 구역 설정 JSON으로 옮길 검토 과제(`F173`)와, 씬 호환 때문에 남겨 둔 옛 XP·카드 클래스·파일 이름을 정리할 검토 과제(`F174`)를 코드 백로그에 등록한다.
 
-- **`## D. 데이터 · 스키마` 표 끝 — `F173` 추가:** 상태 `열림`, 우선 `낮음`. `game/assets/resources/data/player.json`에 임시 배치한 `roundDurationSec`을 `P-3a`·`P-3c` 구역·런 설정 JSON 신설 시 이관 검토. 출처는 본 계획 문서와 [`2026-12-18-p2c-sp-crystal-timer-plan.md`](2026-12-18-p2c-sp-crystal-timer-plan.md) §2.3.
+- **`## D. 데이터 · 스키마` 표 끝 — `F173` 추가:** 상태 `열림`, 우선 `낮음`. `game/assets/resources/data/player.json`에 임시 배치한 `roundDurationSec`을 `P-3a`·`P-3c` 구역·라운드 설정 JSON 신설 시 이관 검토. 출처는 본 계획 문서와 [`2026-12-18-p2c-sp-crystal-timer-plan.md`](2026-12-18-p2c-sp-crystal-timer-plan.md) §2.3.
 - **`### F-3. 정리 · 리팩터` 표 끝 — `F174` 추가:** 상태 `열림`, 우선 `낮음`. `XPItem.prefab` · `XPItemController` · `ExperienceManager` · `DeckManager`의 실제 클래스·파일 개명을 `F172` 또는 씬·프리팹을 함께 여는 후속 슬라이스에서 검토. 출처는 본 계획 문서와 [`pivot-roadmap.md`](../../planning/pivot-roadmap.md) §4.2.
 
 ### 3.3 [`backlog.md`](../backlog.md) 게임 후속 1건 등재 (`F175`) 및 `F167` 경계 정합화
@@ -104,7 +104,7 @@
 - **정본 갱신 기록 (`implementation`):** `node .claude/workflow.mjs canon-done docs/planning/pivot-roadmap.md`.
 - **자동 검증 (`verification`):** `pnpm wf verify` 및 `pnpm wf check-links` 통과(문서 링크·앵커·정본 머리말·이력 서사·세션 `정본:` 줄·문서 위생 전체 초록).
 - **수동 확인 항목 (리뷰 및 검증 체크리스트):**
-  - [ ] `pivot-roadmap.md` §3.4에 보스전 구도·기믹 4종(좌우 대결 카메라 오프셋, 우측 잡몹 스폰·SP 0, 파괴형 차징 약점 오브젝트·그로기, 보스전 클릭 집중 사격·거대 투사체 요격 `P-3c` 선택 검토)이 누락 없이 반영되었는가
-  - [ ] `pivot-roadmap.md` §1·§3.1·§3.4·§4.1·§4.2·§4.3·§5·§7·기각된 대안과 `backlog.md` `F167` 사이에 조준·카메라·구도 모순이 없는가
-  - [ ] `pivot-roadmap.md`가 머리말 4요소를 유지하고 정본 → `sessions/` 링크, 본문 이력 서사·정정 서사, 불필요한 날짜 도장이 없는가
-  - [ ] `backlog-implement.md`(`F173`·`F174`)와 `backlog.md`(`F175`)의 ID가 전체 백로그에서 중복되지 않고 `roundDurationSec` 키명·파일 경로·출처 링크가 정확한가
+  - [x] `pivot-roadmap.md` §3.4에 보스전 구도·기믹 4종(좌우 대결 카메라 오프셋, 우측 잡몹 스폰·SP 0, 파괴형 충전 약점 오브젝트·그로기, 보스전 클릭 집중 사격·거대 투사체 요격 `P-3c` 선택 검토)이 누락 없이 반영되었는가
+  - [x] `pivot-roadmap.md` §1·§3.1·§3.4·§4.1·§4.2·§4.3·§5·§7·기각된 대안과 `backlog.md` `F167` 사이에 조준·카메라·구도·경계 보정 모순이 없는가
+  - [x] `pivot-roadmap.md`가 머리말 4요소를 유지하고 정본 → `sessions/` 링크, 본문 이력 서사·정정 서사, 불필요한 날짜 도장이 없는가
+  - [x] `backlog-implement.md`(`F173`·`F174`)와 `backlog.md`(`F175`)의 ID가 전체 백로그에서 중복되지 않고 `roundDurationSec` 키명·파일 경로·출처 링크가 정확한가
