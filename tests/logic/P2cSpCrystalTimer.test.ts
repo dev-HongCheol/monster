@@ -25,7 +25,7 @@ describe('SpCrystalLogic — shouldSpawnSpCrystal', () => {
     expect(shouldSpawnSpCrystal(250)).toBe(true);
   });
 
-  it('0·음수·비유한 값은 조기 차단한다', () => {
+  it('0 이하·NaN·Infinity 값은 조기 차단한다', () => {
     expect(shouldSpawnSpCrystal(0)).toBe(false);
     expect(shouldSpawnSpCrystal(-10)).toBe(false);
     expect(shouldSpawnSpCrystal(Number.NaN)).toBe(false);
@@ -35,7 +35,7 @@ describe('SpCrystalLogic — shouldSpawnSpCrystal', () => {
 });
 
 describe('SpCrystalLogic — stepSpCrystal (자석 지연·가속 비행·오버슈트 방지)', () => {
-  it('대기 구간(ageSec + dt <= magnetDelaySec) 동안 위치를 유지하고 나이만 증가한다', () => {
+  it('대기 구간(ageSec + dt <= magnetDelaySec) 동안 위치를 유지하고 경과 시간(ageSec)만 증가한다', () => {
     const r = stepSpCrystal(300, 0, 0, 0, 0, 0.1, 50);
     expect(r.absorbed).toBe(false);
     expect(r.x).toBe(300);
@@ -80,7 +80,7 @@ describe('SpCrystalLogic — stepSpCrystal (자석 지연·가속 비행·오버
     expect(r.y).toBe(0);
   });
 
-  it('dt <= 0 또는 비유한 입력이면 위치와 나이를 바꾸지 않고 미흡수를 반환한다', () => {
+  it('dt <= 0이거나 좌표·경과 시간(ageSec)·dt에 NaN·Infinity가 들어오면 이동하지 않고 미흡수를 반환한다', () => {
     expect(stepSpCrystal(100, 50, 0, 0, 0.5, 0, 50)).toEqual({
       x: 100,
       y: 50,
@@ -154,13 +154,13 @@ describe('SpCrystalLogic — selectSpMergeTarget (상한 80 제자리 병합)', 
     expect(totalActive).toBe(totalDropped);
   });
 
-  it('비유한 스폰 좌표는 전체 최저액으로 폴백하고 음수 상한은 즉시 병합 대상을 고른다', () => {
+  it('스폰 좌표에 NaN·Infinity가 들어오면 전체 최저액으로 폴백하고 음수 상한은 즉시 병합 대상을 고른다', () => {
     const actives = [
       { x: 10, y: 0, value: 50 },
       { x: 20, y: 0, value: 12 },
       { x: 30, y: 0, value: 12 },
     ];
-    // 스폰 좌표가 비유한이면 거리 계산을 건너뛰고 전체 최저액(동액 시 낮은 인덱스)으로 폴백한다.
+    // 스폰 좌표에 NaN·Infinity가 들어오면 거리 계산을 건너뛰고 전체 최저액(동액 시 낮은 인덱스)으로 폴백한다.
     expect(selectSpMergeTarget(actives, Number.NaN, 0, 3)).toBe(1);
     // 음수 상한은 null을 반환하지 않고 즉시 병합 대상(군집 반경 내 최저액)을 선정한다.
     expect(selectSpMergeTarget(actives, 0, 0, -5)).toBe(1);
@@ -193,12 +193,12 @@ describe('SpCrystalLogic — resolveSpCrystalVisual (고액 3단계 시각 규�
   });
 });
 
-describe('P-2c 데이터·i18n 계약 (runDurationSec · hud.sp)', () => {
-  it('player.json에 유한 양수 runDurationSec(기본 600초 = 10분)이 정의돼 있다', () => {
+describe('P-2c 데이터·i18n 계약 (roundDurationSec · hud.sp)', () => {
+  it('player.json에 유한 양수 roundDurationSec(기본 600초 = 10분)이 정의돼 있다', () => {
     const player = readJson<Record<string, unknown>>('game/assets/resources/data/player.json');
-    expect(typeof player.runDurationSec).toBe('number');
-    expect(Number.isFinite(player.runDurationSec)).toBe(true);
-    expect(player.runDurationSec).toBeGreaterThanOrEqual(600);
+    expect(typeof player.roundDurationSec).toBe('number');
+    expect(Number.isFinite(player.roundDurationSec)).toBe(true);
+    expect(player.roundDurationSec).toBeGreaterThanOrEqual(600);
   });
 
   it('ko.json과 en.json에 hud.sp 엔트리가 amount 파라미터와 함께 정의돼 있다', () => {

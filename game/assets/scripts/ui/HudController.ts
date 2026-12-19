@@ -24,7 +24,7 @@ import { COLORS } from './Theme';
 const { ccclass, executionOrder, property } = _decorator;
 
 /**
- * HP 바, 웨이브, 잔여 타이머, 런 누적 SP, 보유 마법 아이콘 행을 관리하는 UI 컴포넌트.
+ * HP 바, 웨이브, 잔여 타이머, 라운드 누적 SP, 보유 마법 아이콘 행을 관리하는 UI 컴포넌트.
  * HUD가 게임 로직 뒤에 돌아 매 프레임 최신 상태(HP 포함)를 읽도록 executionOrder를 뒤로 미룬다
  * (GameManager는 기본 0 — 작을수록 먼저 실행). 게임오버는 별도 result 씬으로 처리한다.
  */
@@ -57,7 +57,7 @@ export class HudController extends Component {
       return;
     }
     if (this.xpBar) this.xpBar.node.active = false;
-    // levelLabel 노드는 VfxLab UI 몫 측정(`?lab=measure&off=ui`)과 런 누적 SP 표시를 겸하므로 활성 유지하고,
+    // levelLabel 노드는 VfxLab UI 몫 측정(`?lab=measure&off=ui`)과 라운드 누적 SP 표시를 겸하므로 활성 유지하고,
     // ExperienceManager 준비 전 씬 플레이스홀더("LevelLabel")가 노출되지 않도록 빈 문자열로 초기화한다.
     if (this.levelLabel) this.levelLabel.string = '';
 
@@ -72,7 +72,7 @@ export class HudController extends Component {
     if (LabRuntime.hudControl === this._labHandle) LabRuntime.hudControl = null;
   }
 
-  // 매 프레임 HP·웨이브·타이머·런 누적 SP를 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드한다
+  // 매 프레임 HP·웨이브·타이머·라운드 누적 SP를 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드한다
   update() {
     this._updateHp();
     this._updateWaveInfo();
@@ -140,7 +140,7 @@ export class HudController extends Component {
   }
 
   /**
-   * 이번 런 누적 SP를 재활용 `levelLabel`에 천단위 콤마로 표시한다. 실험실(`VfxLab`)이 라벨 글자를
+   * 이번 라운드 누적 SP를 재활용 `levelLabel`에 천단위 콤마로 표시한다. 실험실(`VfxLab`)이 라벨 글자를
    * 쓰는 동안은 쓰기를 양보하고, 일반 플레이에서는 표시 문자열이 바뀔 때만 대입한다.
    */
   private _updateSpInfo(): void {

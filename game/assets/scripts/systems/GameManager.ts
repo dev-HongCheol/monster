@@ -23,8 +23,8 @@ const PLAYER_HIT_TICK_SEC = 0.5;
 /** DeathSequence 미배선 시 폴백으로 쓰는 죽음 비트 길이(sec). 실제 연출·타이밍은 DeathSequence가 소유한다. */
 const DEATH_BEAT_SEC = 0.8;
 
-/** player.json runDurationSec과 씬 직렬화 gameDuration이 모두 비정상일 때 쓰는 기본 일반 런 제한 시간(sec). */
-const DEFAULT_RUN_DURATION_SEC = 600;
+/** player.json roundDurationSec과 씬 직렬화 gameDuration이 모두 비정상일 때 쓰는 기본 일반 라운드 제한 시간(sec). */
+const DEFAULT_ROUND_DURATION_SEC = 600;
 
 /** 게임 전체 상태와 플레이어 HP를 관리하는 싱글톤 */
 @ccclass('GameManager')
@@ -32,7 +32,7 @@ export class GameManager extends Component {
   /** 씬 리로드 시 onDestroy가 null로 되돌리므로 정직하게 nullable이다 (싱글톤 컨벤션 참고). */
   static instance: GameManager | null = null;
 
-  /** 씬 직렬화 호환용 폴백 제한 시간 (sec). 런타임은 player.json의 runDurationSec을 우선 적용한다. */
+  /** 씬 직렬화 호환용 폴백 제한 시간 (sec). 런타임은 player.json의 roundDurationSec을 우선 적용한다. */
   @property gameDuration: number = 900;
 
   /** 사망 시 죽음 비트 연출(오버레이 페이드). 미배선이면 DEATH_BEAT_SEC 폴백. 연출 교체는 이 컴포넌트만 손댄다. */
@@ -41,8 +41,8 @@ export class GameManager extends Component {
   private _state: GameState = GameState.Playing;
   private _playerHp: number = 0;
   private _maxPlayerHp: number = 0;
-  /** 현재 런에 실제 적용된 제한 시간 (sec) — survivalSec 계산의 단일 출처. */
-  private _runDurationSec: number = DEFAULT_RUN_DURATION_SEC;
+  /** 현재 라운드에 실제 적용된 제한 시간 (sec) — survivalSec 계산의 단일 출처. */
+  private _roundDurationSec: number = DEFAULT_ROUND_DURATION_SEC;
   private _gameTimer: number = 0;
   private _started: boolean = false;
   private _enemies: EnemyController[] = [];
@@ -73,8 +73,8 @@ export class GameManager extends Component {
   get gameTimer() {
     return this._gameTimer;
   }
-  get runDurationSec() {
-    return this._runDurationSec;
+  get roundDurationSec() {
+    return this._roundDurationSec;
   }
   get enemies() {
     return this._enemies;
@@ -118,7 +118,7 @@ export class GameManager extends Component {
     if (this._gameTimer <= 0) {
       this._gameTimer = 0;
       // waveReached는 결과 화면에 찍히는 장식적 통계라 폴백(0)이 안전하다. 반면 아래 승리
-      // 전이는 폴백이 없다 — 여기서 조기 return하면 타이머가 0에 박힌 채 런이 영원히 끝나지
+      // 전이는 폴백이 없다 — 여기서 조기 return하면 타이머가 0에 박힌 채 라운드가 영원히 끝나지
       // 않으므로, 값이 없어도 전이는 반드시 실행한다.
       GameResult.waveReached = WaveManager.instance?.waveNumber ?? 0;
       GameResult.gameVictory = true;
@@ -155,18 +155,18 @@ export class GameManager extends Component {
     }
     this._maxPlayerHp = base.maxHp;
     this._playerHp = base.maxHp;
-    if (Number.isFinite(base.runDurationSec) && base.runDurationSec > 0) {
-      this._runDurationSec = base.runDurationSec;
+    if (Number.isFinite(base.roundDurationSec) && base.roundDurationSec > 0) {
+      this._roundDurationSec = base.roundDurationSec;
     } else {
       warn(
-        '[GameManager] player.json runDurationSec 누락 또는 비정상 — 씬 폴백 제한 시간을 사용합니다.',
+        '[GameManager] player.json roundDurationSec 누락 또는 비정상 — 씬 폴백 제한 시간을 사용합니다.',
       );
-      this._runDurationSec =
+      this._roundDurationSec =
         Number.isFinite(this.gameDuration) && this.gameDuration > 0
           ? this.gameDuration
-          : DEFAULT_RUN_DURATION_SEC;
+          : DEFAULT_ROUND_DURATION_SEC;
     }
-    this._gameTimer = this._runDurationSec;
+    this._gameTimer = this._roundDurationSec;
     this._started = true;
     wave.startWave();
   }
@@ -329,24 +329,24 @@ export class GameManager extends Component {
     this._state = GameState.Playing;
   }
 
-  /** result 씬으로 이동한다. 씬 파괴로 매니저가 사라지기 전에 런 통계를 GameResult로 스냅샷한다. */
+  /** result 씬으로 이동한다. 씬 파괴로 매니저가 사라지기 전에 라운드 통계를 GameResult로 스냅샷한다. */
   goToResult(): void {
     this._snapshotResult();
     director.loadScene('result');
   }
 
   /**
-   * 사망/승리 시점의 런 통계를 GameResult 전역으로 스냅샷한다 — 사망·승리 두 경로가 모두 goToResult를
+   * 사망/승리 시점의 라운드 통계를 GameResult 전역으로 스냅샷한다 — 사망·승리 두 경로가 모두 goToResult를
    * 지나므로 여기 한 곳에서 복사한다(DRY). 이 시점 매니저는 모두 살아 있고 이후 값이 얼어 있다(GameOver/Victory).
    * 매니저 null 가드로 방어한다.
    */
   private _snapshotResult(): void {
-    // 씬 전환 직전 공중에 남은 미흡수 SP 결정을 회수해 런 누적치 정합을 지킨다.
+    // 씬 전환 직전 공중에 남은 미흡수 SP 결정을 회수해 라운드 누적치 정합을 지킨다.
     ExperienceManager.instance?.collectRemainingSp();
     const clampedRemaining = Math.max(0, this._gameTimer);
     GameResult.survivalSec = Math.max(
       0,
-      Math.min(this._runDurationSec, this._runDurationSec - clampedRemaining),
+      Math.min(this._roundDurationSec, this._roundDurationSec - clampedRemaining),
     );
     // P-3d 정산 화면 개편 전까지 결과 화면 호환을 위해 레벨(1)과 패시브 6종(0)을 고정 기록한다.
     GameResult.level = 1;

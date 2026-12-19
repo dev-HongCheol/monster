@@ -10,20 +10,20 @@ import { DataManager } from './DataManager';
 
 const { ccclass } = _decorator;
 
-/** SP 결정 풀링, 활성 80개 상한 고액 병합, 기본 흡수 반경 캐시, 런 누적 SP를 관리하는 싱글톤 */
+/** SP 결정 풀링, 활성 80개 상한 고액 병합, 기본 흡수 반경 캐시, 라운드 누적 SP를 관리하는 싱글톤 */
 @ccclass('ExperienceManager')
 export class ExperienceManager extends Component {
   /** 씬 리로드 시 onDestroy가 null로 되돌리므로 정직하게 nullable이다 (싱글톤 컨벤션 참고). */
   static instance: ExperienceManager | null = null;
 
-  /** 이번 런 동안 흡수·회수한 SP 누적 수집량 */
+  /** 이번 라운드 동안 흡수·회수한 SP 누적 수집량 */
   private _collectedAmount = 0;
   /**
    * SP 결정 재사용 풀. 첫 드롭 시 lazy 생성한다. 씬마다 재생성되는 이 매니저가 소유하므로
    * 씬 리로드(재시작) 시 풀이 노드 트리와 함께 폐기돼 stale 노드 참조가 남지 않는다.
    */
   private _xpPool: PoolManager | null = null;
-  /** 현재 화면에 활성화된 SP 결정 목록 — 상한 80개 병합과 런 종료 일괄 회수에 사용한다. */
+  /** 현재 화면에 활성화된 SP 결정 목록 — 상한 80개 병합과 라운드 종료 일괄 회수에 사용한다. */
   private readonly _activeCrystals: XPItemController[] = [];
   /** 병합 대상 탐색용 재사용 후보 버퍼 — 상한 초과 드롭마다 임시 객체 배열 할당을 막는다. */
   private readonly _mergeCandidates: { x: number; y: number; value: number }[] = [];
@@ -45,7 +45,7 @@ export class ExperienceManager extends Component {
    */
   private readonly _pickupRadius = (): number => this._basePickupRadius;
 
-  /** 이번 런 동안 흡수·회수한 SP 누적 수집량 */
+  /** 이번 라운드 동안 흡수·회수한 SP 누적 수집량 */
   get collectedAmount(): number {
     return this._collectedAmount;
   }
@@ -94,8 +94,8 @@ export class ExperienceManager extends Component {
   }
 
   /**
-   * 흡수·회수한 SP 수량을 런 누적 수집량에 더한다.
-   * @param amount 수집량 (유한한 양수만 반영, 비유한·0 이하는 무시)
+   * 흡수·회수한 SP 수량을 라운드 누적 수집량에 더한다.
+   * @param amount 수집량 (유한한 양수만 반영, 0 이하·NaN·Infinity는 무시)
    */
   addCollected(amount: number): void {
     if (!Number.isFinite(amount) || amount <= 0) return;
@@ -149,7 +149,7 @@ export class ExperienceManager extends Component {
   }
 
   /**
-   * 런 종료 정산 직전 공중에 남은 모든 미흡수 SP 결정을 일괄 회수해 누적치에 합산한다.
+   * 라운드 종료 정산 직전 공중에 남은 모든 미흡수 SP 결정을 일괄 회수해 누적치에 합산한다.
    * 씬 전환 직전에만 호출하므로 죽음 연출 중 화면이 흔들리지 않으며, 결정별 멱등 잠금으로 이중 흡수를 막는다.
    * @returns 이번에 추가 회수한 총 SP 수량
    */

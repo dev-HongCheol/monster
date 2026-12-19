@@ -5,5 +5,5 @@
   "pickupRadius": 50,
   "hurtboxHalfWidth": 14,
   "hurtboxHalfHeight": 35,
-  "runDurationSec": 600
+  "roundDurationSec": 600
 }

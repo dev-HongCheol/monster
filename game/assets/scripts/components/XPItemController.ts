@@ -60,7 +60,7 @@ export class XPItemController extends Component {
   /** 이미 흡수 처리됐는지 — 이중 흡수 방어(멱등). */
   private _absorbed: boolean = false;
 
-  /** 이미 흡수 또는 런 종료 정산 처리된 결정인지 여부. */
+  /** 이미 흡수 또는 라운드 종료 정산 처리된 결정인지 여부. */
   get isAbsorbed(): boolean {
     return this._absorbed;
   }
@@ -71,7 +71,7 @@ export class XPItemController extends Component {
 
   /**
    * SP 결정을 초기화한다. 풀에서 꺼낸 직후(또는 instantiate 직후) 반드시 호출한다.
-   * 재사용 노드의 상태(추적 대상·SP 수량·비행 나이·병합 횟수·시각 스케일/색)를 매번 새로 설정한다.
+   * 재사용 노드의 상태(추적 대상·SP 수량·스폰 후 경과 시간·병합 횟수·시각 스케일/색)를 매번 새로 설정한다.
    * @param playerNode 자석 추적 및 흡수 판정 대상 플레이어 노드
    * @param spValue 흡수 시 가산할 SP 수량
    * @param getPickupRadius 현재 흡수 반경을 돌려주는 getter
@@ -107,7 +107,7 @@ export class XPItemController extends Component {
   }
 
   /**
-   * 런 종료 정산 시 공중에 남은 미흡수 SP를 멱등하게 1회 회수하고 흡수 완료로 잠근다.
+   * 라운드 종료 정산 시 공중에 남은 미흡수 SP를 멱등하게 1회 회수하고 흡수 완료로 잠근다.
    * @returns 회수한 SP 수량 (이미 흡수됐거나 비정상 수량이면 0)
    */
   consumeUnabsorbed(): number {

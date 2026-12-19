@@ -22,8 +22,8 @@ export interface IPlayerBaseData {
   hurtboxHalfWidth: number;
   /** 피해 히트박스 반높이 (px) — docs/development/spec/game-combat.md §1. */
   hurtboxHalfHeight: number;
-  /** 일반 런 제한 시간 (sec). main.scene 직렬화 gameDuration보다 우선 적용된다. */
-  runDurationSec: number;
+  /** 일반 라운드 제한 시간 (sec). main.scene 직렬화 gameDuration보다 우선 적용된다. */
+  roundDurationSec: number;
 }
 
 /** 마법 분류 (기획 § 1) — JSON 문자열과 일치 */
@@ -314,8 +314,8 @@ export interface ISpawnTableEntry {
 export const GameResult = {
   waveReached: 0,
   gameVictory: false,
-  // ── 런 통계 스냅샷 (사망/승리 시 GameManager.goToResult()에서 채움 — 씬 파괴를 넘어 전달) ──
-  /** 생존 시간(초) = 실제 적용 런 시간(runDurationSec) − gameTimer */
+  // ── 라운드 통계 스냅샷 (사망/승리 시 GameManager.goToResult()에서 채움 — 씬 파괴를 넘어 전달) ──
+  /** 생존 시간(초) = 실제 적용 라운드 시간(roundDurationSec) − gameTimer */
   survivalSec: 0,
   /** 도달 레벨 */
   level: 1,

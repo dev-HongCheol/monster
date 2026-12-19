@@ -74,7 +74,7 @@ export const SP_CRYSTAL_VISUALS: readonly [ISpCrystalVisual, ISpCrystalVisual, I
 
 /**
  * 드롭된 SP 수량이 결정을 생성·병합할 유효한 양수인지 판정한다.
- * 0·음수·비유한 입력을 조기 차단해 빈 노드 생성과 보스전 일반 요괴 SP 0 드롭을 방어한다.
+ * 0 이하·NaN·Infinity 입력을 조기 차단해 빈 노드 생성과 보스전 일반 요괴 SP 0 드롭을 방어한다.
  * @param value 드롭 SP 수량
  */
 export function shouldSpawnSpCrystal(value: number): boolean {
