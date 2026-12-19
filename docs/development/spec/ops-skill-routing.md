@@ -40,18 +40,18 @@ pnpm wf set-reviewer --clear
 ```
 
 1. **기획 단계 선택:** `planning` 말미에 변경 규모와 위험도를 바탕으로 권장 리뷰어(`gpt` 또는 `gemini`)를 안내하고, 사용자 선택을 계획 문서와 `pnpm wf set-reviewer`에 기록한다.
-2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `BASE_SHA`와 `HEAD_SHA`를 확정한다(계산 명령은 [`verification.md`](../workflow/verification.md#필수-게이트--코드-리뷰-pass-review) 참조). 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 계획 문서 경로와 [`code-reviewer.md`](../templates/code-reviewer.md) 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다.
+2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `BASE_SHA`와 `HEAD_SHA`를 확정한다(계산 명령은 [`verification.md`](../workflow/verification.md#필수-게이트--코드-리뷰-pass-review) 참조). 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 계획 문서 경로와 [`code-reviewer.md`](../templates/code-reviewer.md) 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다. 기본 설정은 `-m gpt-6.3-astra -c model_reasoning_effort=high`이며, 소규모 변경·문서 전용 슬라이스·2차 수정 확인 재리뷰에서는 `-c model_reasoning_effort=medium`을 허용한다.
 
 ```powershell
-"" | codex exec --ephemeral --sandbox read-only -m gpt-6.2-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 먼저 docs/development/templates/code-reviewer.md를 읽고 그 검토 기준·제외 대상·출력 형식을 그대로 따라 git diff <BASE_SHA> <HEAD_SHA> 전체를 검토하라. 파일은 수정하지 마라.'
+"" | codex exec --ephemeral --sandbox read-only -m gpt-6.3-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 먼저 docs/development/templates/code-reviewer.md를 읽고 그 검토 기준·제외 대상·출력 형식을 그대로 따라 git diff <BASE_SHA> <HEAD_SHA> 전체를 검토하라. 파일은 수정하지 마라.'
 ```
 
-3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 [`code-reviewer.md`](../templates/code-reviewer.md)의 검토 기준·제외 대상·출력 형식대로 변경 요약·계획 문서·`BASE..HEAD` diff를 검토한다. `verification` 단계의 최소 추론 수준(`high`)을 유지한다.
+3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 [`code-reviewer.md`](../templates/code-reviewer.md)의 검토 기준·제외 대상·출력 형식대로 변경 요약·계획 문서·`BASE..HEAD` diff를 검토한다. 1차 코드 리뷰는 메인 실행 세션(`Gemini Helium`)과 다른 상위 모델로 교차 검증하도록 `invoke_subagent` 호출 시 `Model: "Gemini Neon (High)"`을 명시 지정한다. 문서 전용 슬라이스와 2차 수정 확인 재리뷰에서는 `inherit` 유지를 허용하며, `verification` 단계의 최소 추론 수준(`high`)을 유지한다.
 4. **Claude Code(독립 서브에이전트) 실행:** 별도 읽기 전용 서브에이전트에 [`code-reviewer.md`](../templates/code-reviewer.md)의 변경 요약·계획 문서·`BASE..HEAD`를 채워 넘겨 검토한다.
 5. **GPT → Gemini 자동 폴백:** `codex exec`가 비정상 종료(`exitCode !== 0`)하거나, 할당량·토큰 소진 오류를 내거나, 결론 없이 중간에 잘린 것이 감지되면 아래 형식의 경고 배너를 먼저 출력하고 즉시 Gemini 독립 서브에이전트로 리뷰를 이어간다.
    - 경고 배너: `> [!WARNING]`과 `# 🔄` 제목으로 폴백 사유를 알린다.
    - 상태·문서 기록: `pnpm wf set-reviewer gemini --fallback "<사유>"`를 실행하고, `docs/qa/<feature>-review-issues.md`에도 폴백 사유를 남긴다.
-6. **2차 재리뷰 전환 옵션:** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 Gemini 전환 옵션을 안내할 수 있다.
+6. **2차 재리뷰 전환 옵션:** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 GPT `medium` 또는 Gemini(`inherit`) 전환 옵션을 안내할 수 있다.
 
 구현 세션에서 리뷰가 끝났는지와 대상 커밋을 확인하고 결과를 검증 절차의 리뷰 문서에 옮긴다. 중단되거나 diff를 읽지 못한 리뷰는 다시 실행한다.
 
@@ -70,3 +70,8 @@ pnpm wf set-reviewer --clear
 설치 방법은 [`ops-environment.md`](ops-environment.md) §2~§4에 있다. 설치 후에는 에이전트(Claude Code·Antigravity)를 재시작하거나 새 세션을 연다.
 
 웹 브라우징은 항상 gstack의 `/browse`(Antigravity에서는 `/gstack-browse`)를 쓴다. `mcp__claude-in-chrome__*` 도구는 쓰지 않는다.
+
+## 기각된 대안
+
+- **GPT 코드 리뷰어에 `gpt-6.2-astra` 유지** (2026-12-20 반전) — 동일 단가에서 응답 속도와 코딩 지표가 향상된 `gpt-6.3-astra`로 교체
+- **Gemini 1차 코드 리뷰 서브에이전트에 `inherit` 기본값 유지** (2026-12-20 반전) — `Gemini Helium` 메인 세션과 동일 모델로 자체 검증되는 한계 해소

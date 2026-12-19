@@ -4,17 +4,17 @@
 
 ## 계획에서 머지까지
 
-| 단계 (`phase`) | 문서 | 하는 일 | 최소 생각 레벨 (Antigravity) | 나가는 게이트 |
-|---|---|---|---|---|
-| `planning` | `planning.md` | 백로그 확인, 요구사항 정리, 계획 문서 작성 | `xhigh` (최소) | `approve-plan` (사용자 `계획 승인`) |
-| `qa-setup` | `qa-setup.md` | QA 문서 + 실패하는 테스트 | `high` (최소) | `ready-impl` |
-| `implementation` | `implementation.md` | 구현 (GREEN → REFACTOR) | `high` (최소) | `start-verification` |
-| `verification` | `verification.md` | (`/cso`는 요청 시 선택) · 커밋 · 코드 리뷰 | `high` (최소) | `pass review` (`pass cso` 선택) |
-| `user-verification` | `user-verification.md` | Draft PR, 사용자 에디터·인게임 테스트 | `medium` (최소) | `approve-pr` (사용자 `PR 승인`) 또는 `rework` |
-| `pr-ready` | `pr-ready.md` | 상태 표시 확정, Draft 해제, 스쿼시 머지 | `medium` (최소) | `pr-done` |
-| `done` | — | 절차 없음 | `medium` (권장, 비차단) | — |
+| 단계 (`phase`) | 문서 | 하는 일 | 권장 모델 (Antigravity) | 최소 생각 레벨 (Antigravity) | 나가는 게이트 |
+|---|---|---|---|---|---|
+| `planning` | `planning.md` | 백로그 확인, 요구사항 정리, 계획 문서 작성 | `Gemini 4 Neon (XHigh)` | `xhigh` (최소) | `approve-plan` (사용자 `계획 승인`) |
+| `qa-setup` | `qa-setup.md` | QA 문서 + 실패하는 테스트 | `Gemini Helium (High)` 기본 (복잡한 코어·다중 파일 리팩토링 시 `XHigh`) | `high` (최소) | `ready-impl` |
+| `implementation` | `implementation.md` | 구현 (GREEN → REFACTOR) | `Gemini Helium (High)` 기본 (복잡한 코어·다중 파일 리팩토링 시 `XHigh`) | `high` (최소) | `start-verification` |
+| `verification` | `verification.md` | (`/cso`는 요청 시 선택) · 커밋 · 코드 리뷰 | `Gemini Helium (High)` 기본 (`implementation`과 동일 유지) | `high` (최소) | `pass review` (`pass cso` 선택) |
+| `user-verification` | `user-verification.md` | Draft PR, 사용자 에디터·인게임 테스트 | `Gemini Helium (Medium)` | `medium` (최소) | `approve-pr` (사용자 `PR 승인`) 또는 `rework` |
+| `pr-ready` | `pr-ready.md` | 상태 표시 확정, Draft 해제, 스쿼시 머지 | `Gemini Helium (Medium)` | `medium` (최소) | `pr-done` |
+| `done` | — | 절차 없음 | `Gemini Helium (Medium)` | `medium` (권장, 비차단) | — |
 
-Antigravity 생각 레벨의 런타임 강제 수치는 `.agents/hooks/thinking-gate-agy.mjs`의 `PHASE_MIN_EFFORT`가 소유한다. 사람 개입 지점에 맞춰 4구간으로 전환한다 — `done`(`medium` 권장) → `XHigh` 전환 후 `기획시작`(`planning`) → `High` 전환 후 `계획 승인`(`qa-setup`~`verification`) → `user-verification` 진입 후 `Medium` 전환(`PR 승인`·`pr-ready`·`done`, 버그 복귀 시 `High` 전환 후 `리워크`).
+Antigravity 생각 레벨의 런타임 강제 수치는 `.agents/hooks/thinking-gate-agy.mjs`의 `PHASE_MIN_EFFORT`가 소유한다. 사람 개입 지점에 맞춰 4구간으로 모델과 생각 레벨을 전환한다 — `done`(`Gemini Helium (Medium)` 권장) → 설계 품질 확보를 위해 `Gemini 4 Neon (XHigh)` 전환 후 `기획시작`(`planning`) → 계획 문서 복잡도에 따라 단순·명확한 소형 PR은 `Gemini Helium (High)`, 복잡한 코어·다중 파일 리팩토링은 `Gemini Helium (XHigh)` 전환 후 `계획 승인`(`qa-setup`~`verification`) → 정형 마무리 절차를 위해 `user-verification` 진입 후 `Gemini Helium (Medium)` 전환(`PR 승인`·`pr-ready`·`done`). 버그 복귀(`리워크`) 시에는 `Gemini Helium (High)`을 기본으로 전환하고, 심층 결함이나 아키텍처 수정이 필요하면 `Gemini Helium (XHigh)` 또는 `Gemini 4 Neon (High)`을 선택한다.
 
 어느 검사를 언제 적용하는지는 `pnpm wf status`가 보여 주고, 규칙은 `.claude/lib/change-set.mjs` 상수 위 주석에 적혀 있다.
 
