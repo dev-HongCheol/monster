@@ -43,7 +43,7 @@
 
 ## 자동 테스트로 검증
 
-**통과 근거(2026-12-19 리워크 반영):** 피처 `P2cSpCrystalTimer` 17/17, `pnpm wf start-verification` 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 55파일 2030/2030, 실패 0, 스킵 1).
+**통과 근거(2026-12-19 리워크 검증, 커밋 `016e356`):** 피처 `P2cSpCrystalTimer` 17/17(핵심 3파일 41/41), 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 55파일 2030/2030, 실패 0, 스킵 1).
 
 - [x] `P2cSpCrystalTimer.test.ts` — `SpCrystalLogic`(`shouldSpawnSpCrystal`·`stepSpCrystal`·`selectSpMergeTarget`·`resolveSpCrystalVisual`·200드롭 보존 불변식) 및 `player.json` `roundDurationSec`·`ko.json`/`en.json` `hud.sp` 계약 검증.
 - [x] `P2bCardLevelupCut.test.ts` — `HudController`의 `ExperienceManager` 재연결 반영 후 나머지 절단 단언 전체 통과.
