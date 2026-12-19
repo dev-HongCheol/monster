@@ -462,6 +462,7 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     ['planning', 'pnpm wf approve-plan', 'Gemini Helium (High)'],
     ['user-verification', 'pnpm wf approve-pr', 'Gemini Helium (Medium)'],
     ['user-verification', 'pnpm wf rework', 'Gemini Helium (High)'],
+    ['verification', 'corepack pnpm wf invalidate', 'Gemini Helium (Medium)'],
   ] as const)('C1 회귀: ;; 질문 턴에서 %s 단계 %s (%s)는 두 PreToolUse 훅 모두 deny로 차단한다', (phase, cmd, modelName) => {
     const repo = makeRepo({ phase });
     const thinkingRes = runAgyThinkingGateHook(repo, {
@@ -488,6 +489,12 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     'git commit -m "chore: test"',
     'git push origin feat/demo',
     'git branch new-branch',
+    'git branch --set-upstream-to=origin/main',
+    'git update-index --add foo',
+    'git config user.name evil',
+    'git -c core.pager=sh log',
+    'gh pr create --fill',
+    'Set-Content notes.md foo',
     'node .claude/lib/gbrain-sync.mjs',
   ])('C2 회귀: pr-ready 단계 ;; 질문 턴에서 %s는 자동 승인되지 않고 deny로 차단된다', (cmd) => {
     const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
@@ -508,14 +515,39 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     expect(parsePreTool(thinkingRes.stdout)?.decision, `thinking:${cmd}`).toBe('deny');
   });
 
+  it('M3 회귀: ;; 기획시작 혼합 입력에서도 wf start는 두 훅 모두 deny로 차단된다', () => {
+    const repo = makeRepo({ phase: 'done' });
+    const thinkingRes = runAgyThinkingGateHook(repo, {
+      hookEventName: 'PreToolUse',
+      modelName: 'Gemini Neon (XHigh)',
+      commandLine: 'pnpm wf start next-slice',
+      lastUserInput: wrapUserRequest(';; 기획시작'),
+    });
+    expect(thinkingRes.status).toBe(0);
+    expect(parsePreTool(thinkingRes.stdout)?.decision).toBe('deny');
+
+    const humanRes = runAgyHumanGateHook(repo, 'pnpm wf start next-slice', {
+      modelName: 'Gemini Neon (XHigh)',
+      lastUserInput: wrapUserRequest(';; 기획시작'),
+    });
+    expect(humanRes.status).toBe(0);
+    expect(parsePreTool(humanRes.stdout)?.decision).toBe('deny');
+  });
+
   it(';; 질문 턴에서도 읽기 전용 wf·git 조회 명령은 차단 없이 통과한다', () => {
     const repo = makeRepo({ phase: 'qa-setup' });
     for (const cmd of [
       'pnpm wf status',
+      'corepack pnpm wf status',
       'node .claude/workflow.mjs steps planning',
       'pnpm wf check-docs',
       'git status',
       'git branch --show-current',
+      'git branch --list feat/*',
+      'git tag --list v*',
+      'git config --get user.name',
+      'git log -- .claude/lib/gbrain-sync.mjs',
+      'gh pr view',
     ]) {
       const humanRes = runAgyHumanGateHook(repo, cmd, {
         modelName: 'Gemini Helium (Medium)',

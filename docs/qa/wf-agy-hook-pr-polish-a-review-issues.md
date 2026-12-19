@@ -32,3 +32,21 @@
 
 - **[M2] 계획 §4.1에 명시한 질문 턴 회귀 테스트 일부 누락** (`tests/workflow/WfAgyHookPrPolishA.test.ts`)
   - **조치:** **수정됨** — `done` 문서 편집 차단, `.meta` 차단 사유 우선, `start-verification`, 나머지 사람 게이트 및 C1·C2·I1 재현 케이스 보강.
+
+---
+
+## 2차 재리뷰 (`38ef84e..d1272ac`, `gpt-6.3-astra`, `medium`)
+
+- **판정 (2차):** **No** (I1·M1 해소, C1·C2 부분 해소, 신규 I2·M3)
+
+- **[C1-R] Corepack 경유 워크플로 상태 변경(`corepack pnpm wf invalidate`) 통과** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `collectExecutableCommands`에 `corepack` 래퍼 언랩 추가 및 `;;` 질문 턴 명령 판별을 읽기 전용 허용 목록(allowlist) 기반으로 전환.
+
+- **[C2-R] Git 및 기타 쓰기 명령 차단 누락(`git update-index`, `git branch --set-upstream-to=...`, `gh pr create`, `Set-Content`)** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — 블랙리스트를 폐기하고 읽기 전용 allowlist(`wf` 조회·`git` 조회·`gh` 조회·읽기 셸 cmdlet) + 출력 리다이렉션(`>`) 차단 + `git` 전역 `-c`/`--config-env` 차단으로 전환.
+
+- **[I2] 정상 읽기 전용 `git` 조회 오차단(`git config --get`, `git branch --list feat/*`, `git tag --list v*`, `git log -- .claude/lib/gbrain-sync.mjs`)** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `git` 하위 명령별 조회 모드/패턴 인자 허용 및 파일 경로 인자(`gbrain-sync.mjs`) 오탐 제거.
+
+- **[M3] `;; 기획시작` 혼합 입력 테스트 누락** (`tests/workflow/WfAgyHookPrPolishA.test.ts`)
+  - **조치:** **수정됨** — `;; 기획시작` 혼합 입력에서 두 훅 모두 `deny` 검증 추가.

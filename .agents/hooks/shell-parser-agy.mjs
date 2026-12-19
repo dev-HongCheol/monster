@@ -47,70 +47,138 @@ const READ_ONLY_WF_SUBCOMMANDS = new Set([
   'check-docs',
 ]);
 
-/** 값 토큰을 하나 소비하는 `git` 전역 옵션(`-C <dir>`, `-c <k=v>` 등). */
-const GIT_VALUE_FLAGS = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
-
-/** `;;` 질문 턴에서 무조건 차단하는 쓰기·원격 변경 `git` 하위 명령 집합. */
-const MUTATING_GIT_SUBCOMMANDS = new Set([
-  'add',
-  'commit',
-  'push',
-  'pull',
-  'fetch',
-  'checkout',
-  'switch',
-  'merge',
-  'rebase',
-  'reset',
-  'revert',
-  'stash',
-  'cherry-pick',
-  'clean',
-  'restore',
-  'rm',
-  'mv',
-  'apply',
-  'am',
-  'init',
-  'clone',
-  'update-ref',
-  'worktree',
-  'submodule',
-  'config',
+/** `;;` 질문 턴에서 허용하는 일반 읽기 전용 셸·PowerShell 명령(소문자, 확장자 제거 기준). */
+const READ_ONLY_SHELL_COMMANDS = new Set([
+  'get-content',
+  'get-childitem',
+  'select-string',
+  'get-item',
+  'test-path',
+  'resolve-path',
+  'write-output',
+  'format-table',
+  'format-list',
+  'select-object',
+  'measure-object',
+  'sort-object',
+  'out-string',
+  'cat',
+  'ls',
+  'dir',
+  'pwd',
+  'head',
+  'tail',
+  'grep',
+  'rg',
+  'wc',
+  'echo',
 ]);
 
-/** `git branch`의 쓰기·삭제·이름변경 옵션 집합. */
-const GIT_BRANCH_WRITE_FLAGS = new Set([
-  '-d',
-  '-D',
-  '-m',
-  '-M',
-  '-c',
-  '-C',
-  '--delete',
-  '--move',
-  '--copy',
-  '--edit-description',
-  '--set-upstream-to',
-  '--unset-upstream',
+/** `;;` 질문 턴에서 무조건 허용하는 조회 전용 `git` 하위 명령. */
+const READ_ONLY_GIT_SUBCOMMANDS = new Set([
+  'status',
+  'diff',
+  'log',
+  'show',
+  'rev-parse',
+  'merge-base',
+  'ls-files',
+  'grep',
+  'blame',
+  'shortlog',
+  'describe',
+  'cat-file',
+  'ls-tree',
+  'diff-tree',
+  'check-ignore',
 ]);
 
-/** `git tag`의 생성·삭제·갱신 옵션 집합. */
-const GIT_TAG_WRITE_FLAGS = new Set([
-  '-d',
+/** `git` 조회 명령에서 파일 쓰기·외부 명령 실행을 유발하는 금지 옵션 접두사. */
+const UNSAFE_GIT_READ_FLAGS = [
+  '--output',
+  '--ext-diff',
+  '--textconv',
+  '--open-files-in-pager',
+  '--exec',
+];
+
+/** `git branch` 조회 전용 옵션 집합. */
+const GIT_BRANCH_READ_FLAGS = new Set([
+  '--show-current',
+  '-l',
+  '--list',
   '-a',
-  '-s',
-  '-u',
-  '-f',
-  '-m',
-  '-F',
-  '--delete',
-  '--annotate',
-  '--sign',
-  '--force',
-  '--message',
-  '--file',
+  '--all',
+  '-r',
+  '--remotes',
+  '-v',
+  '-vv',
+  '--verbose',
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--sort',
+  '--format',
+  '--color',
+  '--no-color',
+  '--points-at',
+  '--abbrev',
+  '--no-abbrev',
+  '--column',
+  '--no-column',
+  '--ignore-case',
+  '-i',
 ]);
+
+/** `git tag` 조회 전용 옵션 집합. */
+const GIT_TAG_READ_FLAGS = new Set([
+  '-l',
+  '--list',
+  '--sort',
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--points-at',
+  '--format',
+  '-n',
+  '--column',
+  '--no-column',
+  '--color',
+  '--no-color',
+  '-i',
+  '--ignore-case',
+]);
+
+/** `git config` 조회 모드 명시 옵션 집합. */
+const GIT_CONFIG_READ_MODES = new Set([
+  '--get',
+  '--get-all',
+  '--get-regexp',
+  '--get-urlmatch',
+  '--list',
+  '-l',
+]);
+
+/** `git config` 쓰기·편집 금지 옵션 집합. */
+const GIT_CONFIG_WRITE_FLAGS = new Set([
+  '--add',
+  '--replace-all',
+  '--unset',
+  '--unset-all',
+  '--rename-section',
+  '--remove-section',
+  '--edit',
+  '-e',
+]);
+
+/** `;;` 질문 턴에서 허용하는 `gh` 조회 하위 명령. */
+const READ_ONLY_GH_ACTIONS = Object.freeze({
+  pr: new Set(['view', 'list', 'status', 'diff', 'checks']),
+  issue: new Set(['view', 'list', 'status']),
+  repo: new Set(['view']),
+});
 
 /** Antigravity XML 래퍼 태그 힌트(닫는 `>` 누락·미완성 태그 포함). */
 const ENVELOPE_TAG_HINT =
@@ -558,6 +626,15 @@ function collectExecutableCommands(commandLine, depth = 0) {
       }
     }
 
+    if (exe === 'corepack') {
+      let idx = 1;
+      while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
+      const inner = stripLeadingModifiers(tokens.slice(idx));
+      if (inner.length > 0 && PACKAGE_MANAGERS.has(baseCommandName(inner[0]))) {
+        collected.push(inner);
+      }
+    }
+
     if (PACKAGE_MANAGERS.has(exe)) {
       let idx = 1;
       while (idx < tokens.length && tokens[idx].startsWith('-')) {
@@ -879,46 +956,205 @@ export function isQuestionBypassInput(lastUserInput) {
 }
 
 /**
- * `git` 명령 토큰에서 전역 옵션을 건너뛴 뒤 쓰기·생성·삭제 동작인지 판별해 요약을 반환한다.
+ * 명령 문자열에 따옴표 밖 출력 리다이렉션(`>`, `>>`, `2>`, `&>`)이 포함되어 있는지 검사한다.
  *
- * @param {string[]} tokens
- * @returns {string | null}
+ * @param {string} commandLine
+ * @returns {boolean}
  */
-function findMutatingGitCommand(tokens) {
-  if (baseCommandName(tokens[0]) !== 'git') return null;
-  let idx = 1;
-  while (idx < tokens.length && tokens[idx].startsWith('-')) {
-    const lower = tokens[idx].toLowerCase();
-    idx += GIT_VALUE_FLAGS.has(lower) ? 2 : 1;
-  }
-  const sub = tokens[idx]?.toLowerCase();
-  if (!sub) return null;
-  if (MUTATING_GIT_SUBCOMMANDS.has(sub)) return `git ${sub}`;
-
-  const args = tokens.slice(idx + 1);
-  if (sub === 'branch') {
-    if (args.some((a) => GIT_BRANCH_WRITE_FLAGS.has(a) || !a.startsWith('-'))) {
-      return 'git branch';
+function hasUnquotedOutputRedirection(commandLine) {
+  /** @type {'' | "'" | '"'} */
+  let quote = '';
+  for (let i = 0; i < commandLine.length; i++) {
+    const ch = commandLine[i];
+    const next = commandLine[i + 1] ?? '';
+    if (quote === "'") {
+      if (ch === "'") quote = '';
+      continue;
     }
-  }
-  if (sub === 'tag') {
-    if (args.some((a) => GIT_TAG_WRITE_FLAGS.has(a) || !a.startsWith('-'))) {
-      return 'git tag';
+    if (quote === '"') {
+      if (ch === '\\' && (next === '"' || next === '\\')) {
+        i++;
+        continue;
+      }
+      if (ch === '"') quote = '';
+      continue;
     }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '>') return true;
   }
-  return null;
+  return false;
 }
 
 /**
- * `;;` 질문 턴에서 실행하려는 `run_command` 명령줄에 상태 변경·커밋·푸시·PR 공개·색인 쓰기가
- * 포함되어 있는지 검사해 차단 사유를 반환한다.
- * 읽기 전용 `wf` 조회(`status`·`steps`·`check-*`)와 일반 조회 명령은 `null`을 반환한다.
+ * `;;` 질문 턴에서 허용하는 읽기 전용 `git` 명령인지 판별한다.
+ * 전역 옵션은 `-C <dir>`·`--no-pager`만 허용해 `-c core.pager=...` 같은 우회를 차단한다.
+ *
+ * @param {string[]} tokens
+ * @returns {boolean}
+ */
+function isReadOnlyGitCommand(tokens) {
+  let idx = 1;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const tok = tokens[idx];
+    if (tok === '--version' || tok === '-v') return idx === tokens.length - 1;
+    if (tok === '-C') {
+      idx += 2;
+      continue;
+    }
+    if (tok === '--no-pager') {
+      idx++;
+      continue;
+    }
+    return false;
+  }
+  const sub = tokens[idx]?.toLowerCase();
+  if (!sub) return false;
+  const args = tokens.slice(idx + 1);
+
+  if (READ_ONLY_GIT_SUBCOMMANDS.has(sub)) {
+    return !args.some((a) =>
+      UNSAFE_GIT_READ_FLAGS.some((flag) => a === flag || a.startsWith(`${flag}=`)),
+    );
+  }
+
+  if (sub === 'branch') {
+    const hasListMode = args.some((a) => a === '-l' || a === '--list');
+    for (const a of args) {
+      if (a.startsWith('-')) {
+        const flagName = a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
+        if (!GIT_BRANCH_READ_FLAGS.has(flagName)) return false;
+      } else if (!hasListMode) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (sub === 'tag') {
+    const hasListMode = args.some((a) => a === '-l' || a === '--list');
+    for (const a of args) {
+      if (a.startsWith('-')) {
+        const flagName = a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
+        if (!GIT_TAG_READ_FLAGS.has(flagName)) return false;
+      } else if (!hasListMode) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  if (sub === 'config') {
+    let hasReadMode = false;
+    for (const a of args) {
+      if (a.startsWith('-')) {
+        const flagName = a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
+        if (GIT_CONFIG_WRITE_FLAGS.has(flagName)) return false;
+        if (GIT_CONFIG_READ_MODES.has(flagName)) hasReadMode = true;
+      }
+    }
+    return hasReadMode;
+  }
+
+  return false;
+}
+
+/**
+ * `;;` 질문 턴에서 허용하는 읽기 전용 `gh` 명령인지 판별한다.
+ *
+ * @param {string[]} tokens
+ * @returns {boolean}
+ */
+function isReadOnlyGhCommand(tokens) {
+  let idx = 1;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const lower = tokens[idx].toLowerCase();
+    idx += GH_VALUE_FLAGS.has(lower) ? 2 : 1;
+  }
+  const group = tokens[idx]?.toLowerCase();
+  if (group !== 'pr' && group !== 'issue' && group !== 'repo') return false;
+  idx++;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const lower = tokens[idx].toLowerCase();
+    idx += GH_VALUE_FLAGS.has(lower) ? 2 : 1;
+  }
+  const action = tokens[idx]?.toLowerCase();
+  return action !== undefined && READ_ONLY_GH_ACTIONS[group].has(action);
+}
+
+/**
+ * 단일 명령 토큰 시퀀스가 `;;` 질문 턴의 읽기 전용 허용 목록에 속하는지 판별한다.
+ *
+ * @param {string[]} tokens
+ * @param {number} [depth]
+ * @returns {boolean}
+ */
+function isReadOnlyQuestionCommand(tokens, depth = 0) {
+  if (depth > MAX_WRAPPER_DEPTH || tokens.length === 0) return false;
+  const exe = baseCommandName(tokens[0]);
+
+  if (READ_ONLY_SHELL_COMMANDS.has(exe)) return true;
+  if (exe === 'git') return isReadOnlyGitCommand(tokens);
+  if (exe === 'gh') return isReadOnlyGhCommand(tokens);
+
+  if (exe === 'corepack') {
+    let idx = 1;
+    while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
+    const inner = stripLeadingModifiers(tokens.slice(idx));
+    return (
+      inner.length > 0 &&
+      PACKAGE_MANAGERS.has(baseCommandName(inner[0])) &&
+      isReadOnlyQuestionCommand(inner, depth + 1)
+    );
+  }
+
+  if (PACKAGE_MANAGERS.has(exe)) {
+    let idx = 1;
+    while (idx < tokens.length && tokens[idx].startsWith('-')) {
+      const tok = tokens[idx].toLowerCase();
+      if (tok === '--version' || tok === '-v') return idx === tokens.length - 1;
+      idx += PM_VALUE_FLAGS.has(tok) ? 2 : 1;
+    }
+    if (tokens[idx]?.toLowerCase() === 'run') {
+      idx++;
+      while (idx < tokens.length && tokens[idx].startsWith('-')) {
+        idx += PM_VALUE_FLAGS.has(tokens[idx].toLowerCase()) ? 2 : 1;
+      }
+    }
+    if (tokens[idx]?.toLowerCase() !== 'wf') return false;
+    idx++;
+    if (tokens[idx] === '--') idx++;
+    const sub = tokens[idx]?.toLowerCase();
+    return sub === undefined || READ_ONLY_WF_SUBCOMMANDS.has(sub);
+  }
+
+  if (exe === 'node') {
+    if (tokens.length === 2 && (tokens[1] === '--version' || tokens[1] === '-v')) return true;
+    if (!isWorkflowScript(tokens[1])) return false;
+    let subIdx = 2;
+    if (tokens[subIdx] === '--') subIdx++;
+    const sub = tokens[subIdx]?.toLowerCase();
+    return sub === undefined || READ_ONLY_WF_SUBCOMMANDS.has(sub);
+  }
+
+  return false;
+}
+
+/**
+ * `;;` 질문 턴에서 실행하려는 `run_command` 명령줄이 읽기 전용 허용 목록 안에만 있는지 검사한다.
+ * 비허용 명령·상태 변경·쓰기·원격 변경·출력 리다이렉션이 하나라도 있으면 차단 사유를 반환한다.
  *
  * @param {string} commandLine
  * @returns {string | null}
  */
 export function getQuestionBypassCommandDenial(commandLine) {
   if (typeof commandLine !== 'string' || commandLine.trim() === '') return null;
+
+  if (hasUnquotedOutputRedirection(commandLine)) {
+    return '⛔ [GATE] `;;` 질문 턴에서는 출력 리다이렉션(`>`)을 포함한 명령을 실행할 수 없습니다. 파일 변경은 `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
+  }
 
   for (const sub of extractWorkflowSubcommands(commandLine)) {
     if (!READ_ONLY_WF_SUBCOMMANDS.has(sub)) {
@@ -931,13 +1167,15 @@ export function getQuestionBypassCommandDenial(commandLine) {
     return `⛔ [GATE] \`;;\` 질문 턴에서는 \`gh ${prCommands[0]}\` 명령을 실행할 수 없습니다. PR 공개·머지는 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
   }
 
-  for (const tokens of collectExecutableCommands(commandLine)) {
-    const mutatingGit = findMutatingGitCommand(tokens);
-    if (mutatingGit !== null) {
-      return `⛔ [GATE] \`;;\` 질문 턴에서는 \`${mutatingGit}\` 명령을 실행할 수 없습니다. 커밋·푸시·작업트리 변경은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
-    }
-    if (tokens.some((tok) => /(?:^|[\\/])gbrain-sync\.mjs$/i.test(tok))) {
-      return '⛔ [GATE] `;;` 질문 턴에서는 `gbrain-sync.mjs` 색인 쓰기를 실행할 수 없습니다. `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
+  const commands = collectExecutableCommands(commandLine);
+  if (commands.length === 0) {
+    return '⛔ [GATE] `;;` 질문 턴에서는 읽기 전용 여부를 확인할 수 없는 명령을 실행할 수 없습니다. `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
+  }
+
+  for (const tokens of commands) {
+    if (!isReadOnlyQuestionCommand(tokens)) {
+      const label = tokens.slice(0, 2).join(' ');
+      return `⛔ [GATE] \`;;\` 질문 턴에서는 \`${label}\` 명령을 실행할 수 없습니다. 읽기 전용 조회 외 작업은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
     }
   }
 
