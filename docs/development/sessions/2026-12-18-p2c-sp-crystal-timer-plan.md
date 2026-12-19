@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-18
 - **브랜치:** `feat/p2c-sp-crystal-timer`
-- **상태:** 사용자 검증 중 (`user-verification`) — 2026-12-19 리워크로 용어(`런`→`라운드`, `runDurationSec`→`roundDurationSec`) 통일 및 설명 문구 정비 반영
+- **상태:** 사용자 검증 중 (`user-verification`) — 2026-12-19 리워크로 용어(`런`→`라운드`, `runDurationSec`→`roundDurationSec`) 통일·설명 문구 정비 및 SP 결정 시각 규격 단순화(누적 SP 단일 기준, 전 티어 `scale: 0.6` 통일) 반영
 - **대상 항목:** `P-2c`([`next-up.md`](../next-up.md) §1)
 - **정본:** [`spec/code-i18n.md`](../spec/code-i18n.md) — `main.scene` 코드 구동 표의 `HudController` 라벨 수를 `hud.sp` 재활용 반영에 맞춰 3에서 4로 갱신 · [`planning/pivot-roadmap.md`](../../planning/pivot-roadmap.md) — 일반 라운드 기본 타이머 기준을 60초에서 최소 10분(600초)으로 갱신하고 용어를 `라운드`(`roundDurationSec`)로 통일하며 기각된 대안에 60초 단축안 기록
 
@@ -23,7 +23,7 @@
 ### 1.2 성공 기준
 
 1. 순수 로직 `SpCrystalLogic.ts`가 자석 지연·가속 비행·오버슈트 방지 흡수 판정, 활성 상한 80개 초과 시 최근접·최저액 고액 병합 대상 선정, 고액 티어별 시각 규격을 Cocos 엔진(`cc`) 비의존으로 제공하고 단위 테스트가 정상·경계·비정상 입력을 모두 통과한다.
-2. `ExperienceManager`와 `XPItemController`가 기존 클래스명·`@property`·`XPItem.prefab` GUID를 유지한 채(`main.scene`·프리팹 편집 0건) 모든 드롭 SP 결정을 중앙 플레이어로 자석 비행시키며, 활성 결정이 80개에 도달하면 새 노드를 할당하지 않고 기존 결정에 SP를 병합해 크기와 색으로 고액 결정을 구분한다.
+2. `ExperienceManager`와 `XPItemController`가 기존 클래스명·`@property`·`XPItem.prefab` GUID를 유지한 채(`main.scene`·프리팹 편집 0건) 모든 드롭 SP 결정을 중앙 플레이어로 자석 비행시키며, 활성 결정이 80개에 도달하면 새 노드를 할당하지 않고 기존 결정에 SP를 병합해 전 티어 공통 크기(`scale: 0.6`, 12×12px)를 유지한 채 색으로 고액 결정을 구분한다.
 3. `player.json`에 데이터 상수 `roundDurationSec: 600`(10분)이 추가되고, `GameManager`가 별도 타이머 로직 모듈을 신설하지 않고 `main.scene`의 직렬화 값 `900` 대신 `player.json`의 유한 양수 `roundDurationSec`을 우선 적용(미설정·비정상 시 `gameDuration` 폴백)해 타이머 카운트다운과 결과 화면 `survivalSec`을 정확히 계산한다. 폰트 판정 화면(`?lab=font`)에서는 기존과 같이 `pausesGameTimer()`로 타이머가 정지한다.
 4. `HudController`가 `P-2b`에서 비워 둔 `levelLabel`에 현재 라운드 누적 SP(`hud.sp`)를 천단위 콤마로 표시하되, `VfxLab` UI 몫 측정(`LabRuntime.hudDriven`) 중에는 쓰기를 양보해 기존 4라벨 측정과 충돌하지 않는다.
 5. `ko.json`·`en.json`에 `hud.sp`가 추가되고, `I18nKeyGuard` 영구 게이트와 `P2bCardLevelupCut` 회귀 테스트를 포함한 전체 검증(`pnpm wf verify`)이 오류 없이 통과한다.
@@ -49,7 +49,7 @@
 ### 2.2 병합 대상 선정 기준 (최근접 · 최저액 결합)
 
 - **대안 A — 전체 활성 결정 중 무조건 최저액 1개에 병합:** 화면 왼쪽 끝에서 죽은 적의 SP가 화면 오른쪽 끝의 저액 결정에 합쳐져 시각적 인과가 끊어진다.
-- **대안 B — 전체 활성 결정 중 무조건 최근접 1개에 병합:** 같은 자리에서 여러 적이 죽을 때 이미 커진 고액 결정 1개에만 무한히 쏠리고 바로 옆의 작은 결정은 합쳐지지 않는다.
+- **대안 B — 전체 활성 결정 중 무조건 최근접 1개에 병합:** 같은 자리에서 여러 적이 죽을 때 이미 누적액이 큰 고액 결정 1개에만 무한히 쏠리고 바로 옆의 저액 결정은 합쳐지지 않는다.
 - **대안 C (채택) — 군집 반경(`96px`) 내 최저액 우선, 없으면 전체 최근접(동거리 시 최저액):** 신규 스폰 위치 반경 `96px` 안에 활성 결정이 있으면 그중 금액이 가장 작은 결정(동액 시 최근접, 동거리 시 낮은 인덱스)에 병합한다. 반경 안에 결정이 없으면 전체 활성 결정 중 가장 가까운 결정(동거리 시 최저액, 동액 시 낮은 인덱스)에 병합한다. 한 번의 선형 순회($O(N)$, $N \le 80$)로 객체 할당 없이 결정적 결과를 낸다.
 
 ### 2.3 일반 라운드 타이머(`roundDurationSec`) 적용 방식과 기본 시간 10분(`600`초) 전환
@@ -87,24 +87,24 @@
   - `selectSpMergeTarget(actives, spawnX, spawnY, maxActive = MAX_ACTIVE_SP_CRYSTALS, clusterRadius = SP_MERGE_CLUSTER_RADIUS): number | null`
     - `actives.length === 0`이거나 `actives.length < Math.floor(maxActive)`이면 `null`(신규 스폰 허용)을 반환한다.
     - 상한 도달·초과 시 단일 순회로 반경 `clusterRadius` 내 최저액 후보(동액 → 최근접 → 낮은 인덱스)와 전체 최근접 후보(동거리 → 최저액 → 낮은 인덱스)를 동시에 추적해 군집 내 후보가 있으면 우선 반환하고 없으면 전체 최근접 후보를 반환한다. 스폰 좌표에 `NaN`·`Infinity`가 들어오면 전체 최저액(동액 → 낮은 인덱스)으로 안전 폴백한다.
-  - `resolveSpCrystalVisual(value: number, mergedCount: number): ISpCrystalVisual`
-    - 고액 티어 3단계의 배율과 RGB 튜플을 모듈 상수에서 재할당 없이 돌려준다:
-      - 티어 0 (일반, 기본): `scale: 1.0`, `colorRgb: [96, 220, 255]` (시안)
-      - 티어 1 (중액, `mergedCount >= 1` 또는 `value >= 60`): `scale: 1.35`, `colorRgb: [255, 214, 79]` (골드)
-      - 티어 2 (대액, `mergedCount >= 4` 또는 `value >= 200`): `scale: 1.75`, `colorRgb: [255, 112, 214]` (마젠타)
+  - `resolveSpCrystalVisual(value: number): ISpCrystalVisual`
+    - 누적 SP 수량(`value`) 단일 기준으로 고액 티어 3단계의 공통 스케일과 RGB 튜플을 모듈 상수에서 재할당 없이 돌려준다. `XPItem.prefab`(20px) 기준 적 미사일(24px/스프라이트 40×36px)과 시각적으로 겹치지 않게 전 티어 크기를 `scale: 0.6`(12×12px)으로 축소 통일하고 색으로만 티어를 구분한다:
+      - 티어 0 (일반, `value < 60`): `scale: 0.6`, `colorRgb: [96, 220, 255]` (시안)
+      - 티어 1 (중액, `value >= 60`): `scale: 0.6`, `colorRgb: [255, 214, 79]` (골드)
+      - 티어 2 (대액, `value >= 200`): `scale: 0.6`, `colorRgb: [255, 112, 214]` (마젠타)
 
 ---
 
 ### 3.2 `XPItemController.ts` · `ExperienceManager.ts` SP 결정 전환
 
-> **쉬운 풀이:** 기존 XP 아이템 프리팹과 매니저 배선을 그대로 유지한 채, 떨어진 SP 결정이 중앙 플레이어로 날아가 흡수되고 80개가 넘으면 기존 결정이 커지고 빛나는 고액 결정으로 합쳐지게 바꾼다.
+> **쉬운 풀이:** 기존 XP 아이템 프리팹과 매니저 배선을 그대로 유지한 채, 떨어진 SP 결정이 중앙 플레이어로 날아가 흡수되고 80개가 넘으면 기존 결정이 고액 색(골드·마젠타)으로 바뀌며 합쳐지게 바꾼다.
 
 - **`game/assets/scripts/components/XPItemController.ts`**
   - `@ccclass('XPItemController')`와 기존 `@property`(`playerNode`, `xpValue`, `pickupRadius`) 이름을 유지해 `XPItem.prefab` 직렬화 참조를 깨뜨리지 않는다.
   - 모듈 상수 `TIER_COLORS: readonly [Color, Color, Color]`를 미리 생성해 매 프레임 `Color` 객체 할당을 없앤다.
   - `onLoad()`에서 `this._sprite = this.getComponent(Sprite);`를 1회 캐시한다.
-  - `init(playerNode, spValue, getAbsorbRadius, onAbsorb)`에서 `_ageSec = 0`, `_mergedCount = 0`, `_absorbed = false`를 초기화하고 `_applyVisual()`로 티어 0 스케일 `(1, 1, 1)`과 시안 색을 적용해 풀 재사용 시 이전 고액 결정의 크기·색이 남는 현상을 막는다. (Cocos 3.8 공식 `node.setScale(s, s, 1)`·`sprite.color = ...` API 사용 — Context7 확인 완료.)
-  - `get isAbsorbed(): boolean`과 `mergeSp(amount: number): boolean`을 추가한다. `mergeSp`는 미흡수 상태이고 `shouldSpawnSpCrystal(amount)`가 참일 때만 `this.xpValue += amount`, `this._mergedCount++`, `this._applyVisual()`을 수행한다.
+  - `init(playerNode, spValue, getAbsorbRadius, onAbsorb)`에서 `_ageSec = 0`, `_absorbed = false`를 초기화하고 `_applyVisual()`로 전 티어 공통 스케일 `(0.6, 0.6, 1)`과 현재 누적 SP에 맞는 티어 색(일반 결정은 시안)을 적용해 풀 재사용 시 이전 고액 결정의 색이 남는 현상을 막는다. (Cocos 3.8 공식 `node.setScale(s, s, 1)`·`sprite.color = ...` API 사용 — Context7 확인 완료.)
+  - `get isAbsorbed(): boolean`과 `mergeSp(amount: number): boolean`을 추가한다. `mergeSp`는 미흡수 상태이고 `shouldSpawnSpCrystal(amount)`가 참일 때만 `this.xpValue += amount`, `this._applyVisual()`을 수행한다.
   - `consumeUnabsorbed(): number`를 추가해 라운드 종료 정산 시 미흡수 결정의 `xpValue`를 멱등하게 1회 회수하고 `_absorbed = true`로 잠근다.
   - `update(dt: number)`는 진입부에서 `GameManager.instance`를 1회 호이스트해 `GameState.Playing`이 아니면 건너뛰고, `stepSpCrystal` 결과로 `this.node.setPosition(next.x, next.y, pos.z)`(3인자 오버로드, `Vec3` 할당 0건)를 갱신한 뒤 `next.absorbed`가 참이면 `_absorbed = true` 후 `_onAbsorb(this.xpValue, this.node, this)`를 호출한다.
 - **`game/assets/scripts/systems/ExperienceManager.ts`**
@@ -182,7 +182,7 @@
        - 군집 반경 내 결정이 없을 때 전체 최근접 선정 및 동거리→최저액→낮은 인덱스 동률 해소.
        - 200개 연속 드롭 시뮬레이션에서 활성 결정 수 `<= 80` 불변식과 SP 총량 100% 보존 불변식 검증.
        - 스폰 좌표에 `NaN`·`Infinity`가 들어오거나 음수 상한이 주어질 때의 안전 폴백.
-     - `resolveSpCrystalVisual`: 티어 0(일반) / 티어 1(병합 1회 또는 60 이상) / 티어 2(병합 4회 또는 200 이상) 스케일·RGB 및 비정상 입력 방어.
+     - `resolveSpCrystalVisual`: 누적 SP 단일 기준 티어 0(60 미만) / 티어 1(60 이상) / 티어 2(200 이상)의 공통 스케일(`0.6`)·티어별 RGB 및 비정상 입력 방어.
      - 데이터·i18n 계약: `player.json`의 유한 양수 `roundDurationSec` 존재(기본 `600`) 및 `ko.json`·`en.json`의 `hud.sp` 엔트리 존재 확인.
 
 ### 4.2 수동 인게임 검증 및 `.meta` 처리 (`user-verification`)
@@ -202,7 +202,7 @@
 |---|---|---|
 | `main.scene`의 `"gameDuration": 900`이 타이머를 덮어씀 | Cocos 인스펙터 직렬화 값이 스크립트 기본값보다 우선함 | `GameManager._onDataReady()`에서 `player.json`의 유한 양수 `roundDurationSec`(600)을 우선 적용하고 `_snapshotResult()`도 `_roundDurationSec` 기준으로 계산 |
 | 폰트 판정 화면 실행 중 결과 화면 전환 | `?lab=font`는 장시간 열어 두고 비교할 수 있음 | `GameManager.update()`의 기존 `if (pausesGameTimer()) return;` 가드를 그대로 유지해 `?lab=font` 타이머 정지 보존 |
-| 풀 재사용 SP 결정의 크기·색 오염 | 고액 결정(티어 1·2)이 풀에 반환됐다가 다음 일반 결정으로 재사용될 때 큰 스케일·금색이 남음 | `XPItemController.init()`에서 매번 `_mergedCount = 0`과 `_applyVisual()`로 기본 스케일·시안 색으로 초기화 |
+| 풀 재사용 SP 결정의 색 오염 | 고액 결정(티어 1·2)이 풀에 반환됐다가 다음 일반 결정으로 재사용될 때 골드·마젠타 색이 남음 | `XPItemController.init()`에서 매번 `_applyVisual()`로 현재 누적 SP에 맞는 공통 스케일(`0.6`)·티어 색(일반은 시안)으로 초기화 |
 | `VfxLab` UI 측정과 `HudController` SP 라벨 충돌 | 두 컴포넌트가 동시에 `levelLabel.string`을 덮어쓰면 프레임당 문자열 갱신 횟수가 흔들림 | `_updateSpInfo()` 진입부에서 `if (LabRuntime.hudDriven) return;` 가드 유지 |
 | `P2bCardLevelupCut.test.ts` 회귀 실패 | `HudController`가 `ExperienceManager`를 다시 import하면 기존 금지 import 단언이 실패함 | 247행 배열에서 `ExperienceManager`만 제거하고 나머지 절단 단언은 전부 유지 |
 

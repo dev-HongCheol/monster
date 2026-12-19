@@ -55,8 +55,6 @@ export class XPItemController extends Component {
   private _sprite: Sprite | null = null;
   /** 스폰 이후 경과 시간 (sec) — 자석 지연·가속 계산에 사용한다. */
   private _ageSec: number = 0;
-  /** 제자리 병합 누적 횟수 — 고액 티어 시각 단계 산출에 사용한다. */
-  private _mergedCount: number = 0;
   /** 이미 흡수 처리됐는지 — 이중 흡수 방어(멱등). */
   private _absorbed: boolean = false;
 
@@ -71,7 +69,7 @@ export class XPItemController extends Component {
 
   /**
    * SP 결정을 초기화한다. 풀에서 꺼낸 직후(또는 instantiate 직후) 반드시 호출한다.
-   * 재사용 노드의 상태(추적 대상·SP 수량·스폰 후 경과 시간·병합 횟수·시각 스케일/색)를 매번 새로 설정한다.
+   * 재사용 노드의 상태(추적 대상·SP 수량·스폰 후 경과 시간·시각 스케일/색)를 매번 새로 설정한다.
    * @param playerNode 자석 추적 및 흡수 판정 대상 플레이어 노드
    * @param spValue 흡수 시 가산할 SP 수량
    * @param getPickupRadius 현재 흡수 반경을 돌려주는 getter
@@ -88,7 +86,6 @@ export class XPItemController extends Component {
     this._getPickupRadius = getPickupRadius;
     this._onAbsorb = onAbsorb;
     this._ageSec = 0;
-    this._mergedCount = 0;
     this._absorbed = false;
     this._applyVisual();
   }
@@ -101,7 +98,6 @@ export class XPItemController extends Component {
   mergeSp(amount: number): boolean {
     if (this._absorbed || !shouldSpawnSpCrystal(amount)) return false;
     this.xpValue += amount;
-    this._mergedCount++;
     this._applyVisual();
     return true;
   }
@@ -137,9 +133,9 @@ export class XPItemController extends Component {
     }
   }
 
-  /** 현재 SP 수량과 병합 횟수에 맞춰 노드 스케일과 스프라이트 색을 갱신한다. */
+  /** 현재 누적 SP 수량에 맞춰 노드 스케일과 스프라이트 색을 갱신한다. */
   private _applyVisual(): void {
-    const visual = resolveSpCrystalVisual(this.xpValue, this._mergedCount);
+    const visual = resolveSpCrystalVisual(this.xpValue);
     this.node.setScale(visual.scale, visual.scale, 1);
     if (!this._sprite) this._sprite = this.getComponent(Sprite);
     if (this._sprite) this._sprite.color = TIER_COLORS[visual.tier];

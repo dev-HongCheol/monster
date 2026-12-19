@@ -43,32 +43,35 @@ export interface ISpCrystalCandidate {
   readonly value: number;
 }
 
-/** 고액 SP 결정 시각 규격 (스케일 + RGB 튜플). */
+/** SP 결정 시각 규격 (전 티어 공통 스케일 + 티어별 RGB 튜플). */
 export interface ISpCrystalVisual {
   readonly tier: 0 | 1 | 2;
   readonly scale: number;
   readonly colorRgb: readonly [number, number, number];
 }
 
+/** XPItem.prefab(20px) 기준 12×12px로 축소 통일해 적 미사일(24px/스프라이트 40×36px)과 겹치지 않게 한다. */
+const SP_CRYSTAL_VISUAL_SCALE = 0.6;
+
 const VISUAL_TIER_0: ISpCrystalVisual = Object.freeze({
   tier: 0,
-  scale: 1.0,
+  scale: SP_CRYSTAL_VISUAL_SCALE,
   colorRgb: Object.freeze([96, 220, 255] as const),
 });
 
 const VISUAL_TIER_1: ISpCrystalVisual = Object.freeze({
   tier: 1,
-  scale: 1.35,
+  scale: SP_CRYSTAL_VISUAL_SCALE,
   colorRgb: Object.freeze([255, 214, 79] as const),
 });
 
 const VISUAL_TIER_2: ISpCrystalVisual = Object.freeze({
   tier: 2,
-  scale: 1.75,
+  scale: SP_CRYSTAL_VISUAL_SCALE,
   colorRgb: Object.freeze([255, 112, 214] as const),
 });
 
-/** 티어 0·1·2 시각 규격 고정 목록 — 컴포넌트가 내부 병합 임계값에 결합하지 않고 색 캐시를 만들 수 있게 노출한다. */
+/** 티어 0·1·2 시각 규격 고정 목록 — 컴포넌트가 내부 금액 임계값에 결합하지 않고 색 캐시를 만들 수 있게 노출한다. */
 export const SP_CRYSTAL_VISUALS: readonly [ISpCrystalVisual, ISpCrystalVisual, ISpCrystalVisual] =
   Object.freeze([VISUAL_TIER_0, VISUAL_TIER_1, VISUAL_TIER_2] as const);
 
@@ -132,7 +135,8 @@ export function stepSpCrystal(
     return { x, y, ageSec: nextAge, absorbed: false };
   }
 
-  // 대기 경계를 넘기는 프레임은 초과분만 비행에 써서 프레임률 변화에 따른 드리프트를 줄인다.
+  // 대기 시간이 끝나는 프레임에서 전체 dt를 그대로 이동에 쓰면 남은 대기 시간만큼 더 날아가
+  // 30fps와 60fps의 이동 거리가 달라진다. 대기 종료를 넘긴 시간만 잘라 이동에 쓴다.
   const moveDt = safeAge < delay ? nextAge - delay : dt;
   const flySec = nextAge - delay;
   const baseSpeed =
@@ -235,16 +239,14 @@ export function selectSpMergeTarget(
 }
 
 /**
- * SP 결정의 누적 수량과 병합 횟수에 따라 3단계 시각 규격(스케일·RGB)을 반환한다.
+ * SP 결정의 누적 SP 수량에 따라 3단계 시각 규격(공통 스케일 0.6 + 티어별 RGB)을 반환한다.
  * 모듈 상수를 그대로 돌려주어 병합·초기화 시 객체 할당을 일으키지 않는다.
  * @param value 결정에 담긴 총 SP 수량
- * @param mergedCount 이 결정에 병합된 횟수
  */
-export function resolveSpCrystalVisual(value: number, mergedCount: number): ISpCrystalVisual {
+export function resolveSpCrystalVisual(value: number): ISpCrystalVisual {
   const safeVal = Number.isFinite(value) && value > 0 ? value : 0;
-  const safeMerged = Number.isFinite(mergedCount) && mergedCount > 0 ? mergedCount : 0;
 
-  if (safeMerged >= 4 || safeVal >= 200) return VISUAL_TIER_2;
-  if (safeMerged >= 1 || safeVal >= 60) return VISUAL_TIER_1;
+  if (safeVal >= 200) return VISUAL_TIER_2;
+  if (safeVal >= 60) return VISUAL_TIER_1;
   return VISUAL_TIER_0;
 }

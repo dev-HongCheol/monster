@@ -167,29 +167,29 @@ describe('SpCrystalLogic — selectSpMergeTarget (상한 80 제자리 병합)', 
   });
 });
 
-describe('SpCrystalLogic — resolveSpCrystalVisual (고액 3단계 시각 규격)', () => {
-  it('일반(티어 0)·중액(티어 1)·대액(티어 2)의 스케일과 RGB를 반환한다', () => {
-    const t0 = resolveSpCrystalVisual(10, 0);
+describe('SpCrystalLogic — resolveSpCrystalVisual (누적 SP 기준 3단계 시각 규격)', () => {
+  it('일반(60 미만)·중액(60 이상)·대액(200 이상)의 공통 스케일(0.6)과 티어별 RGB를 반환한다', () => {
+    const t0 = resolveSpCrystalVisual(10);
     expect(t0).toBe(SP_CRYSTAL_VISUALS[0]);
-    expect(t0).toEqual({ tier: 0, scale: 1.0, colorRgb: [96, 220, 255] });
+    expect(t0).toEqual({ tier: 0, scale: 0.6, colorRgb: [96, 220, 255] });
+    expect(resolveSpCrystalVisual(0)).toBe(t0);
+    expect(resolveSpCrystalVisual(59)).toBe(t0);
 
-    const t1ByMerge = resolveSpCrystalVisual(20, 1);
-    const t1ByValue = resolveSpCrystalVisual(60, 0);
-    expect(t1ByMerge).toBe(SP_CRYSTAL_VISUALS[1]);
-    expect(t1ByMerge).toEqual({ tier: 1, scale: 1.35, colorRgb: [255, 214, 79] });
-    expect(t1ByValue).toBe(t1ByMerge); // 동일 모듈 상수 재사용(할당 0건)
+    const t1 = resolveSpCrystalVisual(60);
+    expect(t1).toBe(SP_CRYSTAL_VISUALS[1]);
+    expect(t1).toEqual({ tier: 1, scale: 0.6, colorRgb: [255, 214, 79] });
+    expect(resolveSpCrystalVisual(199)).toBe(t1); // 동일 모듈 상수 재사용(할당 0건)
 
-    const t2ByMerge = resolveSpCrystalVisual(40, 4);
-    const t2ByValue = resolveSpCrystalVisual(200, 0);
-    expect(t2ByMerge).toBe(SP_CRYSTAL_VISUALS[2]);
-    expect(t2ByMerge).toEqual({ tier: 2, scale: 1.75, colorRgb: [255, 112, 214] });
-    expect(t2ByValue).toBe(t2ByMerge);
+    const t2 = resolveSpCrystalVisual(200);
+    expect(t2).toBe(SP_CRYSTAL_VISUALS[2]);
+    expect(t2).toEqual({ tier: 2, scale: 0.6, colorRgb: [255, 112, 214] });
+    expect(resolveSpCrystalVisual(500)).toBe(t2);
   });
 
   it('음수·NaN·Infinity 같은 비정상 입력은 안전하게 티어 0으로 폴백한다', () => {
-    expect(resolveSpCrystalVisual(Number.NaN, Number.NaN).tier).toBe(0);
-    expect(resolveSpCrystalVisual(-100, -2).tier).toBe(0);
-    expect(resolveSpCrystalVisual(Number.POSITIVE_INFINITY, 0).tier).toBe(0);
+    expect(resolveSpCrystalVisual(Number.NaN).tier).toBe(0);
+    expect(resolveSpCrystalVisual(-100).tier).toBe(0);
+    expect(resolveSpCrystalVisual(Number.POSITIVE_INFINITY).tier).toBe(0);
   });
 });
 

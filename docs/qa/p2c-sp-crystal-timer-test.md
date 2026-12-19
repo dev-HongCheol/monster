@@ -9,8 +9,8 @@
 
 | 변경 파일 | 확인 범위 (회귀 기준) |
 |---|---|
-| `logic/SpCrystalLogic.ts` (신설) | 자석 지연·가속 비행·오버슈트 방지 흡수, 활성 상한 80개 군집 최저액·전체 최근접 병합 대상 선정, 고액 티어 3단계 스케일·RGB, 비정상·경계 입력 안전 가드 |
-| `components/XPItemController.ts` | `@ccclass`·`@property`(`playerNode`·`xpValue`·`pickupRadius`) 유지, 자석 비행·고액 시각 적용(`node.setScale`·`sprite.color`), 풀 재사용 시 티어 0 초기화, `mergeSp`·`consumeUnabsorbed` 멱등성 |
+| `logic/SpCrystalLogic.ts` (신설) | 자석 지연·가속 비행·오버슈트 방지 흡수, 활성 상한 80개 군집 최저액·전체 최근접 병합 대상 선정, 누적 SP 단일 기준 고액 티어 3단계(전 티어 공통 `scale: 0.6`·티어별 RGB), 비정상·경계 입력 안전 가드 |
+| `components/XPItemController.ts` | `@ccclass`·`@property`(`playerNode`·`xpValue`·`pickupRadius`) 유지, 자석 비행·고액 시각 적용(`node.setScale`·`sprite.color`), 풀 재사용 시 누적 SP 기준 시각 초기화, `mergeSp`·`consumeUnabsorbed` 멱등성 |
 | `systems/ExperienceManager.ts` | 공개 계약(`collectedAmount`·`addCollected`·`spawnXpItem`) 유지, `value <= 0` 차단, 활성 상한 80개 초과 시 제자리 병합, 끝 요소 맞바꿈 제거, `collectRemainingSp()` 전액 회수 및 `onDestroy` 정리 |
 | `resources/data/player.json` · `data/GameTypes.ts` · `systems/GameManager.ts` | `roundDurationSec: 600` 추가 및 `main.scene` `"gameDuration": 900` 우선 대체, `_snapshotResult()` 미흡수 SP 회수 및 `_roundDurationSec` 기준 `survivalSec` 계산, 실험실 타이머 정지(`pausesGameTimer`) 보존 |
 | `ui/HudController.ts` · `resources/i18n/ko.json` · `en.json` | `hud.sp` 한·영 카탈로그 추가, `levelLabel`에 천단위 콤마 라운드 누적 SP 표시, `LabRuntime.hudDriven` 측정 중 쓰기 양보 |
@@ -43,7 +43,7 @@
 
 ## 자동 테스트로 검증
 
-**통과 근거(2026-12-19 리워크 검증, 커밋 `016e356`):** 피처 `P2cSpCrystalTimer` 17/17(핵심 3파일 41/41), 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 55파일 2030/2030, 실패 0, 스킵 1).
+**통과 근거(2026-12-19 2차 리워크 검증):** 피처 `P2cSpCrystalTimer` 17/17, 통합 검사 통과(`biome` · `typecheck` full · `vitest` 전체 55파일 2030/2030, 실패 0, 스킵 1).
 
 - [x] `P2cSpCrystalTimer.test.ts` — `SpCrystalLogic`(`shouldSpawnSpCrystal`·`stepSpCrystal`·`selectSpMergeTarget`·`resolveSpCrystalVisual`·200드롭 보존 불변식) 및 `player.json` `roundDurationSec`·`ko.json`/`en.json` `hud.sp` 계약 검증.
 - [x] `P2bCardLevelupCut.test.ts` — `HudController`의 `ExperienceManager` 재연결 반영 후 나머지 절단 단언 전체 통과.
@@ -62,7 +62,7 @@
 
 - [x] 일반 플레이 프리뷰 실행 시 좌하단 라벨이 `SP 0`으로 시작하고, 구 노란 XP 바가 표시되지 않는지 확인한다.
 - [x] 적 처치 시 떨어진 SP 결정이 잠시(약 0.15초) 머문 뒤 중앙 플레이어 쪽으로 가속 비행해 흡수되며, 흡수될 때마다 좌하단 SP 숫자가 천단위 콤마 형식으로 즉시 증가하는지 확인한다.
-- [x] 다수의 적이 연속 처치되어 결정이 많이 쌓이는 상황에서도 화면이 끊기지 않고, 고액으로 합쳐진 결정이 일반 시안 결정보다 크게(골드·마젠타 색) 구분 표시되는지 확인한다.
+- [ ] 다수의 적이 연속 처치되어 결정이 많이 쌓이는 상황에서도 화면이 끊기지 않고, 모든 SP 결정이 적 미사일과 겹치지 않는 축소 크기(12×12px, `scale: 0.6`)로 통일되며 누적 SP 60 이상(골드)·200 이상(마젠타) 고액 결정이 색으로 구분 표시되는지 확인한다. *(리워크에서 전 티어 `scale: 0.6` 통일 및 누적 SP 단일 기준으로 변경해 재확인 필요)*
 
 ### 3. 10분 라운드 타이머·생존 시간·실험실 호환 확인
 
