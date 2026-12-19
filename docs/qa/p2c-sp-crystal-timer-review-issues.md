@@ -3,7 +3,7 @@
 - **브랜치:** `feat/p2c-sp-crystal-timer`
 - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
 - **계획 문서:** [`../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md`](../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md)
-- **최신 리뷰 커밋:** `d5475ae` (누적 검토 범위 `c7bb28a..d5475ae`, 지적 2건 반영 후 재확인)
+- **최신 리뷰 커밋:** `016e356` (누적 검토 범위 `c7bb28a..016e356`)
 
 ---
 
@@ -70,3 +70,4 @@
 - **이슈 및 조치:**
   1. **[Important · 수정됨]** `docs/qa/p2c-sp-crystal-timer-test.md:38-42, 69-70` — 에디터 연결 체크리스트 표(`⬜`)와 1절 수동 체크박스(`[x]`)의 불일치 및 리워크에서 `roundDurationSec` 키가 변경된 3절 타이머·생존 시간 항목 선체크 문제. 표 38~42행을 `✅ (1차 확인)`으로 일치시키고, 키 변경으로 재확인이 필요한 69~70행은 `[ ]`로 되돌려 재확인 표시를 남겼다.
   2. **[Minor · 수정됨]** `tests/logic/P2bCardLevelupCut.test.ts:247` — 신규 주석의 잔여 `HUD 런 누적 SP`를 `HUD 라운드 누적 SP`로 통일했다.
+- **최종 확인 (`016e356`):** 지적 2건 해소 및 신규 이슈 없음 확인. **종합 판정: `Ready to merge: Yes`**.

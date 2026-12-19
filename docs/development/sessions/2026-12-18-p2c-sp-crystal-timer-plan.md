@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-18
 - **브랜치:** `feat/p2c-sp-crystal-timer`
-- **상태:** 리워크 중 (`implementation`) — 2026-12-19 용어(`런`→`라운드`, `runDurationSec`→`roundDurationSec`) 통일 및 설명 문구 정비
+- **상태:** 사용자 검증 중 (`user-verification`) — 2026-12-19 리워크로 용어(`런`→`라운드`, `runDurationSec`→`roundDurationSec`) 통일 및 설명 문구 정비 반영
 - **대상 항목:** `P-2c`([`next-up.md`](../next-up.md) §1)
 - **정본:** [`spec/code-i18n.md`](../spec/code-i18n.md) — `main.scene` 코드 구동 표의 `HudController` 라벨 수를 `hud.sp` 재활용 반영에 맞춰 3에서 4로 갱신 · [`planning/pivot-roadmap.md`](../../planning/pivot-roadmap.md) — 일반 라운드 기본 타이머 기준을 60초에서 최소 10분(600초)으로 갱신하고 용어를 `라운드`(`roundDurationSec`)로 통일하며 기각된 대안에 60초 단축안 기록
 
