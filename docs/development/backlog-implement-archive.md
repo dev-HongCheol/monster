@@ -10,6 +10,10 @@
 
 ---
 
+### SP 자석 결정·고액 병합·라운드 타이머 기초 (2026-12-20)
+
+- **P-2c** SP 자석 결정·고액 병합·라운드 타이머 기초 → **완료**(`feat/p2c-sp-crystal-timer`, PR #138, 2026-12-20). 순수 로직 `SpCrystalLogic.ts`를 신설해 중앙 플레이어 자석 비행·활성 상한 80개 제자리 고액 병합·누적 SP 단일 기준 시각 티어(전 티어 `scale: 0.6`)를 `XPItemController`·`ExperienceManager`에 연결하고, `player.json`에 `roundDurationSec: 600`(10분)을 추가해 `GameManager` 우선 적용 및 `HudController` `levelLabel`의 라운드 누적 SP(`hud.sp`) 표시를 구현했다. 출처: [`sessions/2026-12-18-p2c-sp-crystal-timer-plan.md`](sessions/2026-12-18-p2c-sp-crystal-timer-plan.md) · [`../qa/p2c-sp-crystal-timer-test.md`](../qa/p2c-sp-crystal-timer-test.md) · [`../qa/p2c-sp-crystal-timer-review-issues.md`](../qa/p2c-sp-crystal-timer-review-issues.md)
+
 ### 인게임 카드·레벨업 순수 절단 (2026-12-18)
 
 - **P-2b** 인게임 카드·레벨업 순수 절단 → **완료**(`feat/p2b-card-levelup-cut`, PR #137, 2026-12-18). 인게임 카드 선택과 경험치 레벨업 전용 자산 10개(`DeckLogic.ts`·`ExperienceLogic.ts`·`CardSelectPanel.ts`·`cards.json`·`experience.json`·단위 테스트 5개) 및 고아 i18n 12키·`main.scene` `CardSelectPanel` 노드를 영구 삭제하고, `DeckManager`·`ExperienceManager`를 `P-2c`·`P-3a` 직전 토대로 슬림화했다. 출처: [`sessions/2026-12-18-p2b-card-levelup-cut-plan.md`](sessions/2026-12-18-p2b-card-levelup-cut-plan.md) · [`../qa/p2b-card-levelup-cut-test.md`](../qa/p2b-card-levelup-cut-test.md) · [`../qa/p2b-card-levelup-cut-review-issues.md`](../qa/p2b-card-levelup-cut-review-issues.md)

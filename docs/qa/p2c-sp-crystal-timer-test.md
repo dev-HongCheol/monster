@@ -56,7 +56,7 @@
 
 - [x] `feat/p2c-sp-crystal-timer` 브랜치에서 Cocos Creator 3.8 에디터로 `game/` 프로젝트를 열어 `SpCrystalLogic.ts.meta`가 자동 생성되는지 확인한다.
 - [x] `main.scene`과 `XPItem.prefab`을 편집하지 않은 상태에서 콘솔 `Missing Script` 및 컴파일 경고가 0건인지 확인한다.
-- [ ] `PR 승인` 뒤 `approve-pr` 실행 전에 `game/assets/scripts/logic/SpCrystalLogic.ts.meta`를 커밋·푸시하고 `pnpm wf check-meta` 통과를 확인한다.
+- [x] `PR 승인` 뒤 `approve-pr` 실행 전에 `game/assets/scripts/logic/SpCrystalLogic.ts.meta`를 커밋·푸시하고 `pnpm wf check-meta` 통과를 확인한다.
 
 ### 2. 인게임 SP 자석 수확·고액 병합·HUD SP 표시 확인
 
