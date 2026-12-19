@@ -47,34 +47,7 @@ const READ_ONLY_WF_SUBCOMMANDS = new Set([
   'check-docs',
 ]);
 
-/** `;;` 질문 턴에서 허용하는 일반 읽기 전용 셸·PowerShell 명령(소문자, 확장자 제거 기준). */
-const READ_ONLY_SHELL_COMMANDS = new Set([
-  'get-content',
-  'get-childitem',
-  'select-string',
-  'get-item',
-  'test-path',
-  'resolve-path',
-  'write-output',
-  'format-table',
-  'format-list',
-  'select-object',
-  'measure-object',
-  'sort-object',
-  'out-string',
-  'cat',
-  'ls',
-  'dir',
-  'pwd',
-  'head',
-  'tail',
-  'grep',
-  'rg',
-  'wc',
-  'echo',
-]);
-
-/** `;;` 질문 턴에서 무조건 허용하는 조회 전용 `git` 하위 명령. */
+/** `;;` 질문 턴에서 허용하는 순수 조회 전용 `git` 하위 명령(`grep` 제외). */
 const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   'status',
   'diff',
@@ -83,7 +56,6 @@ const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   'rev-parse',
   'merge-base',
   'ls-files',
-  'grep',
   'blame',
   'shortlog',
   'describe',
@@ -93,17 +65,18 @@ const READ_ONLY_GIT_SUBCOMMANDS = new Set([
   'check-ignore',
 ]);
 
-/** `git` 조회 명령에서 파일 쓰기·외부 명령 실행을 유발하는 금지 옵션 접두사. */
+/** `git` 조회 명령에서 옵션 종료 구분자(`--`) 앞 금지 옵션 접두사. */
 const UNSAFE_GIT_READ_FLAGS = [
   '--output',
   '--ext-diff',
   '--textconv',
   '--open-files-in-pager',
   '--exec',
+  '-O',
 ];
 
-/** `git branch` 조회 전용 옵션 집합. */
-const GIT_BRANCH_READ_FLAGS = new Set([
+/** `git branch` 조회 전용 불리언 옵션 집합. */
+const GIT_BRANCH_READ_BOOL_FLAGS = new Set([
   '--show-current',
   '-l',
   '--list',
@@ -114,63 +87,61 @@ const GIT_BRANCH_READ_FLAGS = new Set([
   '-v',
   '-vv',
   '--verbose',
-  '--contains',
-  '--no-contains',
-  '--merged',
-  '--no-merged',
-  '--sort',
-  '--format',
-  '--color',
   '--no-color',
-  '--points-at',
   '--abbrev',
   '--no-abbrev',
-  '--column',
   '--no-column',
   '--ignore-case',
   '-i',
 ]);
 
-/** `git tag` 조회 전용 옵션 집합. */
-const GIT_TAG_READ_FLAGS = new Set([
-  '-l',
-  '--list',
-  '--sort',
+/** `git branch` 조회 전용 값 소비 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
+const GIT_BRANCH_READ_VALUE_FLAGS = new Set([
   '--contains',
   '--no-contains',
   '--merged',
   '--no-merged',
   '--points-at',
+  '--sort',
   '--format',
-  '-n',
-  '--column',
-  '--no-column',
   '--color',
-  '--no-color',
-  '-i',
-  '--ignore-case',
+  '--column',
 ]);
 
-/** `git config` 조회 모드 명시 옵션 집합. */
-const GIT_CONFIG_READ_MODES = new Set([
-  '--get',
-  '--get-all',
-  '--get-regexp',
-  '--get-urlmatch',
-  '--list',
+/** `git tag` 조회 전용 불리언 옵션 집합. */
+const GIT_TAG_READ_BOOL_FLAGS = new Set([
   '-l',
+  '--list',
+  '--no-color',
+  '--no-column',
+  '--ignore-case',
+  '-i',
 ]);
 
-/** `git config` 쓰기·편집 금지 옵션 집합. */
-const GIT_CONFIG_WRITE_FLAGS = new Set([
-  '--add',
-  '--replace-all',
-  '--unset',
-  '--unset-all',
-  '--rename-section',
-  '--remove-section',
-  '--edit',
-  '-e',
+/** `git tag` 조회 전용 값 소비 옵션 집합(`=` 결합 또는 다음 토큰 1개). */
+const GIT_TAG_READ_VALUE_FLAGS = new Set([
+  '--contains',
+  '--no-contains',
+  '--merged',
+  '--no-merged',
+  '--points-at',
+  '-n',
+  '--sort',
+  '--format',
+  '--color',
+  '--column',
+]);
+
+/** `git config`에서 동작 토큰 앞에 허용하는 범위·출력 옵션 집합. */
+const GIT_CONFIG_READ_PREFIX_FLAGS = new Set([
+  '--local',
+  '--global',
+  '--system',
+  '--worktree',
+  '--show-origin',
+  '--show-scope',
+  '--null',
+  '-z',
 ]);
 
 /** `;;` 질문 턴에서 허용하는 `gh` 조회 하위 명령. */
@@ -956,41 +927,75 @@ export function isQuestionBypassInput(lastUserInput) {
 }
 
 /**
- * 명령 문자열에 따옴표 밖 출력 리다이렉션(`>`, `>>`, `2>`, `&>`)이 포함되어 있는지 검사한다.
+ * `git branch` / `git tag`의 조회 전용 인자를 검사한다.
+ * 불리언 옵션과 값 소비 옵션(`--contains HEAD`, `--points-at=HEAD` 등)을 구분하고,
+ * 비옵션 위치 인자는 `-l`/`--list` 명시 시에만 패턴 인자로 허용한다.
  *
- * @param {string} commandLine
+ * @param {string[]} args
+ * @param {ReadonlySet<string>} boolFlags
+ * @param {ReadonlySet<string>} valueFlags
  * @returns {boolean}
  */
-function hasUnquotedOutputRedirection(commandLine) {
-  /** @type {'' | "'" | '"'} */
-  let quote = '';
-  for (let i = 0; i < commandLine.length; i++) {
-    const ch = commandLine[i];
-    const next = commandLine[i + 1] ?? '';
-    if (quote === "'") {
-      if (ch === "'") quote = '';
-      continue;
+function isReadOnlyRefListArgs(args, boolFlags, valueFlags) {
+  const hasListMode = args.some((a) => a === '-l' || a === '--list');
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') {
+      return hasListMode;
     }
-    if (quote === '"') {
-      if (ch === '\\' && (next === '"' || next === '\\')) {
-        i++;
+    if (a.startsWith('-')) {
+      const eqIdx = a.indexOf('=');
+      const flagName = eqIdx === -1 ? a : a.slice(0, eqIdx);
+      if (valueFlags.has(flagName)) {
+        if (eqIdx === -1) {
+          i++;
+          if (i >= args.length) return false;
+        }
         continue;
       }
-      if (ch === '"') quote = '';
-      continue;
+      if (eqIdx === -1 && boolFlags.has(flagName)) {
+        continue;
+      }
+      return false;
     }
-    if (ch === "'" || ch === '"') {
-      quote = ch;
-      continue;
-    }
-    if (ch === '>') return true;
+    if (!hasListMode) return false;
+  }
+  return true;
+}
+
+/**
+ * `git config`의 조회 전용 문법(`--get`/`get`/`--list`/`list`)을 위치 기반으로 검사한다.
+ * `git config set key --get`처럼 쓰기 동작 뒤에 조회 플래그 문자열이 값으로 오는 우회를 차단한다.
+ *
+ * @param {string[]} args
+ * @returns {boolean}
+ */
+function isReadOnlyGitConfigArgs(args) {
+  let idx = 0;
+  while (idx < args.length && GIT_CONFIG_READ_PREFIX_FLAGS.has(args[idx])) {
+    idx++;
+  }
+  const op = args[idx];
+  if (!op) return false;
+  const rest = args.slice(idx + 1);
+  if (op === 'list' || op === '--list' || op === '-l') {
+    return rest.length === 0;
+  }
+  if (
+    op === 'get' ||
+    op === '--get' ||
+    op === '--get-all' ||
+    op === '--get-regexp' ||
+    op === '--get-urlmatch'
+  ) {
+    return rest.length >= 1 && rest.length <= 2 && rest.every((a) => !a.startsWith('-'));
   }
   return false;
 }
 
 /**
- * `;;` 질문 턴에서 허용하는 읽기 전용 `git` 명령인지 판별한다.
- * 전역 옵션은 `-C <dir>`·`--no-pager`만 허용해 `-c core.pager=...` 같은 우회를 차단한다.
+ * `;;` 질문 턴에서 허용하는 단일 직접 실행 읽기 전용 `git` 명령인지 판별한다.
+ * 전역 옵션은 `--no-optional-locks`·`--no-pager`·`-C <dir>`만 허용해 `-c core.pager=...`를 차단한다.
  *
  * @param {string[]} tokens
  * @returns {boolean}
@@ -1002,9 +1007,10 @@ function isReadOnlyGitCommand(tokens) {
     if (tok === '--version' || tok === '-v') return idx === tokens.length - 1;
     if (tok === '-C') {
       idx += 2;
+      if (idx > tokens.length) return false;
       continue;
     }
-    if (tok === '--no-pager') {
+    if (tok === '--no-pager' || tok === '--no-optional-locks') {
       idx++;
       continue;
     }
@@ -1015,54 +1021,26 @@ function isReadOnlyGitCommand(tokens) {
   const args = tokens.slice(idx + 1);
 
   if (READ_ONLY_GIT_SUBCOMMANDS.has(sub)) {
-    return !args.some((a) =>
+    const stopIdx = args.indexOf('--');
+    const optionSlice = stopIdx === -1 ? args : args.slice(0, stopIdx);
+    return !optionSlice.some((a) =>
       UNSAFE_GIT_READ_FLAGS.some((flag) => a === flag || a.startsWith(`${flag}=`)),
     );
   }
-
   if (sub === 'branch') {
-    const hasListMode = args.some((a) => a === '-l' || a === '--list');
-    for (const a of args) {
-      if (a.startsWith('-')) {
-        const flagName = a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
-        if (!GIT_BRANCH_READ_FLAGS.has(flagName)) return false;
-      } else if (!hasListMode) {
-        return false;
-      }
-    }
-    return true;
+    return isReadOnlyRefListArgs(args, GIT_BRANCH_READ_BOOL_FLAGS, GIT_BRANCH_READ_VALUE_FLAGS);
   }
-
   if (sub === 'tag') {
-    const hasListMode = args.some((a) => a === '-l' || a === '--list');
-    for (const a of args) {
-      if (a.startsWith('-')) {
-        const flagName = a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
-        if (!GIT_TAG_READ_FLAGS.has(flagName)) return false;
-      } else if (!hasListMode) {
-        return false;
-      }
-    }
-    return true;
+    return isReadOnlyRefListArgs(args, GIT_TAG_READ_BOOL_FLAGS, GIT_TAG_READ_VALUE_FLAGS);
   }
-
   if (sub === 'config') {
-    let hasReadMode = false;
-    for (const a of args) {
-      if (a.startsWith('-')) {
-        const flagName = a.includes('=') ? a.slice(0, a.indexOf('=')) : a;
-        if (GIT_CONFIG_WRITE_FLAGS.has(flagName)) return false;
-        if (GIT_CONFIG_READ_MODES.has(flagName)) hasReadMode = true;
-      }
-    }
-    return hasReadMode;
+    return isReadOnlyGitConfigArgs(args);
   }
-
   return false;
 }
 
 /**
- * `;;` 질문 턴에서 허용하는 읽기 전용 `gh` 명령인지 판별한다.
+ * `;;` 질문 턴에서 허용하는 단일 직접 실행 읽기 전용 `gh` 명령인지 판별한다.
  *
  * @param {string[]} tokens
  * @returns {boolean}
@@ -1085,32 +1063,18 @@ function isReadOnlyGhCommand(tokens) {
 }
 
 /**
- * 단일 명령 토큰 시퀀스가 `;;` 질문 턴의 읽기 전용 허용 목록에 속하는지 판별한다.
+ * `parseSingleDirectCommand`가 반환한 단일 직접 실행 명령이 `;;` 질문 턴의 고정 읽기 전용
+ * 허용 목록(읽기 `wf` 조회 · 안전 `git` 조회 · 읽기 `gh` 조회)에 속하는지 판별한다.
  *
  * @param {string[]} tokens
- * @param {number} [depth]
  * @returns {boolean}
  */
-function isReadOnlyQuestionCommand(tokens, depth = 0) {
-  if (depth > MAX_WRAPPER_DEPTH || tokens.length === 0) return false;
-  const exe = baseCommandName(tokens[0]);
-
-  if (READ_ONLY_SHELL_COMMANDS.has(exe)) return true;
+function isStrictReadOnlyQuestionCommand(tokens) {
+  const exe = tokens[0];
   if (exe === 'git') return isReadOnlyGitCommand(tokens);
   if (exe === 'gh') return isReadOnlyGhCommand(tokens);
 
-  if (exe === 'corepack') {
-    let idx = 1;
-    while (idx < tokens.length && tokens[idx].startsWith('-')) idx++;
-    const inner = stripLeadingModifiers(tokens.slice(idx));
-    return (
-      inner.length > 0 &&
-      PACKAGE_MANAGERS.has(baseCommandName(inner[0])) &&
-      isReadOnlyQuestionCommand(inner, depth + 1)
-    );
-  }
-
-  if (PACKAGE_MANAGERS.has(exe)) {
+  if (exe === 'pnpm') {
     let idx = 1;
     while (idx < tokens.length && tokens[idx].startsWith('-')) {
       const tok = tokens[idx].toLowerCase();
@@ -1143,8 +1107,10 @@ function isReadOnlyQuestionCommand(tokens, depth = 0) {
 }
 
 /**
- * `;;` 질문 턴에서 실행하려는 `run_command` 명령줄이 읽기 전용 허용 목록 안에만 있는지 검사한다.
- * 비허용 명령·상태 변경·쓰기·원격 변경·출력 리다이렉션이 하나라도 있으면 차단 사유를 반환한다.
+ * `;;` 질문 턴에서 실행하려는 `run_command` 명령줄을 엄격 단일 직접 실행 파서(`parseSingleDirectCommand`)와
+ * 고정 읽기 전용 허용 목록(`wf` 조회 · 안전 `git` 조회 · `gh` 조회)으로 검증한다.
+ * 체이닝·파이프·서브셸(`$(...)`)·리다이렉션(`>`)·래퍼(`bash`/`pwsh`/`corepack`)·비허용 명령은
+ * 해석을 시도하지 않고 즉시 `deny` 사유를 반환해 구조적 우회를 차단한다.
  *
  * @param {string} commandLine
  * @returns {string | null}
@@ -1152,31 +1118,14 @@ function isReadOnlyQuestionCommand(tokens, depth = 0) {
 export function getQuestionBypassCommandDenial(commandLine) {
   if (typeof commandLine !== 'string' || commandLine.trim() === '') return null;
 
-  if (hasUnquotedOutputRedirection(commandLine)) {
-    return '⛔ [GATE] `;;` 질문 턴에서는 출력 리다이렉션(`>`)을 포함한 명령을 실행할 수 없습니다. 파일 변경은 `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
+  const tokens = parseSingleDirectCommand(commandLine);
+  if (tokens === null) {
+    return '⛔ [GATE] `;;` 질문 턴에서는 단일 직접 조회 명령만 허용합니다(체이닝·파이프·서브셸·리다이렉션·래퍼·비허용 실행파일 차단). 상태 변경이나 복합 명령은 `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
   }
 
-  for (const sub of extractWorkflowSubcommands(commandLine)) {
-    if (!READ_ONLY_WF_SUBCOMMANDS.has(sub)) {
-      return `⛔ [GATE] \`;;\` 질문 턴에서는 \`wf ${sub}\` 명령을 실행할 수 없습니다. 상태 변경은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
-    }
-  }
-
-  const prCommands = extractPrPublishCommands(commandLine);
-  if (prCommands.length > 0) {
-    return `⛔ [GATE] \`;;\` 질문 턴에서는 \`gh ${prCommands[0]}\` 명령을 실행할 수 없습니다. PR 공개·머지는 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
-  }
-
-  const commands = collectExecutableCommands(commandLine);
-  if (commands.length === 0) {
-    return '⛔ [GATE] `;;` 질문 턴에서는 읽기 전용 여부를 확인할 수 없는 명령을 실행할 수 없습니다. `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
-  }
-
-  for (const tokens of commands) {
-    if (!isReadOnlyQuestionCommand(tokens)) {
-      const label = tokens.slice(0, 2).join(' ');
-      return `⛔ [GATE] \`;;\` 질문 턴에서는 \`${label}\` 명령을 실행할 수 없습니다. 읽기 전용 조회 외 작업은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
-    }
+  if (!isStrictReadOnlyQuestionCommand(tokens)) {
+    const label = tokens.slice(0, 2).join(' ');
+    return `⛔ [GATE] \`;;\` 질문 턴에서는 \`${label}\` 명령을 실행할 수 없습니다. 읽기 전용 조회 외 작업은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
   }
 
   return null;

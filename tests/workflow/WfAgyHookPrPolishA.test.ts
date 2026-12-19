@@ -492,9 +492,15 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     'git branch --set-upstream-to=origin/main',
     'git update-index --add foo',
     'git config user.name evil',
+    'git config set core.test --get',
     'git -c core.pager=sh log',
+    'git grep -O sh foo',
     'gh pr create --fill',
     'Set-Content notes.md foo',
+    'rg --pre sh foo',
+    'echo "$(echo ok > notes.md)"',
+    'echo "$(echo "$(echo "$(echo "$(echo "$(pnpm wf invalidate)")")")")"',
+    'corepack pnpm wf status',
     'node .claude/lib/gbrain-sync.mjs',
   ])('C2 회귀: pr-ready 단계 ;; 질문 턴에서 %s는 자동 승인되지 않고 deny로 차단된다', (cmd) => {
     const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
@@ -538,14 +544,17 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     const repo = makeRepo({ phase: 'qa-setup' });
     for (const cmd of [
       'pnpm wf status',
-      'corepack pnpm wf status',
       'node .claude/workflow.mjs steps planning',
       'pnpm wf check-docs',
       'git status',
+      'git --no-optional-locks status',
       'git branch --show-current',
-      'git branch --list feat/*',
-      'git tag --list v*',
+      'git branch --contains HEAD',
+      'git branch --list "feat/*"',
+      'git tag --points-at HEAD',
+      'git tag --list "v*"',
       'git config --get user.name',
+      'git config get core.repositoryformatversion',
       'git log -- .claude/lib/gbrain-sync.mjs',
       'gh pr view',
     ]) {

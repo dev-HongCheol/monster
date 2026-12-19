@@ -50,3 +50,22 @@
 
 - **[M3] `;; 기획시작` 혼합 입력 테스트 누락** (`tests/workflow/WfAgyHookPrPolishA.test.ts`)
   - **조치:** **수정됨** — `;; 기획시작` 혼합 입력에서 두 훅 모두 `deny` 검증 추가.
+
+---
+
+## 3차 재리뷰 (`d1272ac..ac1131e`, `gpt-6.3-astra`, `medium`)
+
+- **판정 (3차):** **No** (I2·M3 해소, 자유 형식 셸 allowlist의 중첩·리다이렉션·옵션 한계로 C1-R2·C2-R2·C3·I3 발생)
+- **근본 조치 (안 A 채택):** 자유 형식 셸 파싱을 폐기하고 기존 검증된 `parseSingleDirectCommand` 기반 **고정 단일 직접 조회 명령 허용 목록**(`wf` 조회 · 안전 `git` 조회 · `gh` 조회)으로 단순화.
+
+- **[C1-R2] 5단계 중첩 `$(...)` 내 `wf invalidate` 통과** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `parseSingleDirectCommand`가 `$(...)`·래퍼·중첩을 전면 `null`로 거부해 즉시 `deny`.
+
+- **[C2-R2] `echo "$(echo ok > notes.md)"` 리다이렉션 우회** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `parseSingleDirectCommand`가 `echo`·`$(...)`·`>`를 모두 거부해 즉시 `deny`.
+
+- **[C3] `rg --pre`, `git grep -O`, `git config set ... --get` 우회** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `rg`·`git grep` 제외, `git` `--` 앞 금지 옵션(`-O` 포함) 차단, `git config` 위치 기반 문법 검사(`get`/`--get`/`list`/`--list`) 도입.
+
+- **[I3] 정상 `git` 조회 4종 오차단** (`shell-parser-agy.mjs`)
+  - **조치:** **수정됨** — `--no-optional-locks`, `branch --contains HEAD`, `tag --points-at HEAD`, `config get <key>` 정확히 허용.
