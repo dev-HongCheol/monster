@@ -6,7 +6,9 @@
 // - 한정 자동 승인(`auto_approve`) 경로: Windows PowerShell 5.1과 POSIX 셸 간 파서 불일치·
 //   명령 주입·제어문자·인접 따옴표 결합을 원천 차단하는 엄격 단일 직접 실행 파서(`parseSingleDirectCommand`).
 // - 채팅 승인 판별(`resolveExplicitApproval` · `isExplicitApproval`): 마지막 `<USER_REQUEST>` 블록의
-//   3~5자 순수 키워드 단독 완전 일치만 승인으로 인정한다.
+//   공백 없는 3~4자 순수 키워드 단독 완전 일치만 승인으로 인정한다.
+// - 질문 예외 판별(`isQuestionBypassInput`): 마지막 `<USER_REQUEST>` 블록 본문이 ASCII 공백·개행 제거 후
+//   `;;`로 시작하는지 확인해 낮은 생각 레벨 읽기 전용 질문 예외에 사용한다.
 
 /** @typedef {'start' | 'approve-plan' | 'approve-pr' | 'rework'} GateCommand */
 /** @typedef {'pr ready' | 'pr merge'} PrPublishCommand */
@@ -37,7 +39,7 @@ const GH_VALUE_FLAGS = new Set(['-r', '--repo', '--hostname']);
 
 /**
  * 워크플로우 사람 게이트 4종의 유일한 정본 정의.
- * 모든 승인 키워드는 ASCII 스페이스 포함 3~5글자 순수 키워드 단독 완전 일치만 허용한다.
+ * 모든 승인 키워드는 공백 없는 3~4글자 순수 키워드 단독 완전 일치만 허용한다.
  *
  * @type {Readonly<Record<GateCommand, { keyword: string; denyReason: string; pattern: RegExp }>>}
  */
@@ -46,25 +48,25 @@ export const GATE_RULES = Object.freeze({
     keyword: '기획시작',
     denyReason:
       "사용자 채팅 승인('기획시작') 없이 wf start를 실행할 수 없습니다. 먼저 진행 가능 여부·선행 작업·크기별 분할 여부를 분석·추천하고 최종 대상 1개를 확정한 뒤 사용자에게 '기획시작' 입력을 안내하세요.",
-    pattern: /^기획 ?시작$/,
+    pattern: /^기획시작$/,
   }),
   'approve-plan': Object.freeze({
-    keyword: '계획 승인',
+    keyword: '기획승인',
     denyReason:
-      "사용자 채팅 승인('계획 승인') 없이 wf approve-plan을 실행할 수 없습니다. 계획 문서를 요약하고 사용자에게 '계획 승인' 입력을 먼저 받으세요.",
-    pattern: /^계획 ?승인$/,
+      "사용자 채팅 승인('기획승인') 없이 wf approve-plan을 실행할 수 없습니다. 계획 문서를 요약하고 사용자에게 '기획승인' 입력을 먼저 받으세요.",
+    pattern: /^기획승인$/,
   }),
   'approve-pr': Object.freeze({
-    keyword: 'PR 승인',
+    keyword: 'PR승인',
     denyReason:
-      "사용자 채팅 승인('PR 승인') 없이 wf approve-pr을 실행할 수 없습니다. 사용자 검증 완료 후 'PR 승인' 입력을 먼저 받으세요.",
-    pattern: /^pr ?승인$/i,
+      "사용자 채팅 승인('PR승인') 없이 wf approve-pr을 실행할 수 없습니다. 사용자 검증 완료 후 'PR승인' 입력을 먼저 받으세요.",
+    pattern: /^pr승인$/i,
   }),
   rework: Object.freeze({
     keyword: '리워크',
     denyReason:
       "사용자 채팅 지시('리워크') 없이 wf rework를 실행할 수 없습니다. 사용자에게 '리워크' 입력을 먼저 받으세요.",
-    pattern: /^(?:리워크|구현 ?복귀)$/,
+    pattern: /^(?:리워크|구현복귀)$/,
   }),
 });
 
@@ -710,12 +712,12 @@ export function parseSingleDirectCommand(commandLine) {
 /**
  * `lastUserInput`이 Antigravity XML 래퍼(`<USER_REQUEST>`·`<ADDITIONAL_METADATA>`·`<USER_SETTINGS_CHANGE>`)로만
  * 구성된 입력일 때 맨 마지막(가장 최신) `<USER_REQUEST>` 블록 본문을 반환한다.
- * 닫히지 않은 태그·중첩 태그·바깥 평문이 섞여 있으면 원문 전체를 돌려줘 3~5자 완전 일치에서 거부되게 한다.
+ * 닫히지 않은 태그·중첩 태그·바깥 평문이 섞여 있으면 원문 전체를 돌려줘 승인 완전 일치와 `;;` 질문 판별에서 거부되게 한다.
  *
  * @param {string} rawInput
  * @returns {string}
  */
-function extractLatestUserRequest(rawInput) {
+export function extractLatestUserRequest(rawInput) {
   const envelopePattern =
     /<(USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>([\s\S]*?)<\/\1>/gi;
   const withoutEnvelopeTags = rawInput.replace(envelopePattern, '');
@@ -743,8 +745,8 @@ function extractLatestUserRequest(rawInput) {
 
 /**
  * 직전 사용자 입력(`lastUserInput`)이 사람 게이트 4종 중 어느 승인 키워드와 단독 완전 일치하는지 판별한다.
- * 앞뒤 ASCII 공백·탭·개행만 벗긴 뒤 3~5글자 순수 키워드만 허용하므로,
- * 문장 결합·복수 키워드·부정문·질문·비ASCII 공백은 모두 구조적으로 `null`이 된다.
+ * 앞뒤 ASCII 공백·탭·개행만 벗긴 뒤 공백 없는 3~4글자 순수 키워드만 허용하므로,
+ * 공백 포함 변형·문장 결합·복수 키워드·부정문·질문·비ASCII 공백은 모두 구조적으로 `null`이 된다.
  *
  * @param {unknown} lastUserInput
  * @returns {GateCommand | null}
@@ -755,7 +757,7 @@ export function resolveExplicitApproval(lastUserInput) {
   const latest = extractLatestUserRequest(lastUserInput);
   // XML 래퍼 줄바꿈과 앞뒤 ASCII 공백만 제거한다(NBSP·전각·제로폭 문자는 그대로 남겨 거부).
   const normalized = latest.replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-  if (normalized.length < 3 || normalized.length > 5) return null;
+  if (normalized.length < 3 || normalized.length > 4) return null;
 
   for (const [gateCmd, rule] of Object.entries(GATE_RULES)) {
     if (rule.pattern.test(normalized)) {
@@ -763,6 +765,22 @@ export function resolveExplicitApproval(lastUserInput) {
     }
   }
   return null;
+}
+
+/**
+ * 직전 사용자 입력(`lastUserInput`)의 최신 `<USER_REQUEST>` 블록 본문이
+ * 앞쪽 ASCII 공백·탭·개행을 벗긴 뒤 `;;`로 시작하는 질문 예외 입력인지 판별한다.
+ *
+ * 닫히지 않은·중첩·바깥 평문 혼입 XML 태그는 `extractLatestUserRequest`가 원문 전체를 돌려주므로
+ * 앞쪽 `<` 때문에 자연스럽게 `false`가 되며, 비-ASCII 공백 선행과 단일 `;`도 거부한다.
+ *
+ * @param {unknown} lastUserInput
+ * @returns {boolean}
+ */
+export function isQuestionBypassInput(lastUserInput) {
+  if (typeof lastUserInput !== 'string' || lastUserInput === '') return false;
+  const latest = extractLatestUserRequest(lastUserInput);
+  return latest.replace(/^[ \t\r\n]+/, '').startsWith(';;');
 }
 
 /**

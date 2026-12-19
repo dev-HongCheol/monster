@@ -553,6 +553,8 @@ export interface AgyGateHookOptions {
   payloadCwd?: string;
   /** true면 자식 프로세스 환경에서 `CLAUDE_PROJECT_DIR`을 제거한다 */
   clearClaudeProjectDir?: boolean;
+  /** `PreToolUse` stdin의 `lastUserInput` 값 (`;;` 질문 턴 편집 차단 검증용) */
+  lastUserInput?: unknown;
 }
 
 /**
@@ -604,6 +606,7 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
     workspacePaths: opts.workspacePaths ?? [repo],
   };
   if (opts.payloadCwd !== undefined) payload.cwd = opts.payloadCwd;
+  if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
 
   const r = spawnSync(process.execPath, [AGY_GATE_HOOK], {
     cwd: execCwd,

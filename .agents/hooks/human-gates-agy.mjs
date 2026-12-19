@@ -72,7 +72,7 @@ const PR_READY_BACKLOG_PATHS = new Set([
 /** `pr-ready` 단계 현재 슬라이스 세션 문서 경로 패턴. */
 const SESSION_DOC_PATH_RE = /^docs\/development\/sessions\/([A-Za-z0-9][A-Za-z0-9._-]*)\.md$/;
 
-/** `user-verification` `PR 승인` 턴의 신규 Cocos `.meta` 경로 패턴. */
+/** `user-verification` `PR승인` 턴의 신규 Cocos `.meta` 경로 패턴. */
 const ASSET_META_PATH_RE =
   /^game\/assets\/(?:[A-Za-z0-9][A-Za-z0-9._-]*\/)*[A-Za-z0-9][A-Za-z0-9._-]*\.meta$/;
 
@@ -287,7 +287,7 @@ function isAllowedPrReadyDocPath(relPath, feature) {
 }
 
 /**
- * `user-verification` `PR 승인` 턴의 `.meta` 추가 경로가 모두 Git 미추적(신규) 파일인지 확인한다.
+ * `user-verification` `PR승인` 턴의 `.meta` 추가 경로가 모두 Git 미추적(신규) 파일인지 확인한다.
  * 기존 추적 중인 `.meta`의 UUID 변경이 자동 승인되는 사고를 막기 위해 해당 분기에서만 1회 실행하며,
  * 실행 실패·타임아웃 시 fail-closed(`false`)로 기본 확인창에 위임한다.
  *
@@ -311,7 +311,7 @@ function areAllPathsUntrackedInGit(root, relPaths) {
 }
 
 /**
- * `PR 승인` 직후(`user-verification` 승인 턴 신규 `.meta` 또는 `pr-ready` 상태 확정 문서)의
+ * `PR승인` 직후(`user-verification` 승인 턴 신규 `.meta` 또는 `pr-ready` 상태 확정 문서)의
  * 한정된 `git add` · `git commit -m` · `git push origin feat/<feature>` 명령인지 판별한다.
  *
  * @param {readonly string[]} tokens
@@ -533,7 +533,7 @@ function matchAutoAllowCommand(tokens, root, state, payload) {
     return true;
   }
 
-  // 4. `PR 승인` 이후 한정 `git add`/`commit -m`/`push`
+  // 4. `PR승인` 이후 한정 `git add`/`commit -m`/`push`
   if (matchPostApprovalGitCommand(tokens, root, state, payload)) {
     return true;
   }
@@ -658,7 +658,7 @@ async function main() {
             ? '(알 수 없는 phase)'
             : '없음';
       deny(
-        `현재 phase="${phaseLabel}" — \`gh ${prCommands[0]}\`는 사용자 'PR 승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
+        `현재 phase="${phaseLabel}" — \`gh ${prCommands[0]}\`는 사용자 'PR승인' 후 phase="pr-ready"에서만 실행할 수 있습니다.`,
       );
     }
 

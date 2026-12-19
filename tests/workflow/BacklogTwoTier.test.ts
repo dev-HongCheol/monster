@@ -890,7 +890,7 @@ describe('human-gates-agy.mjs — next-up.md pr-ready 자동 승인 및 보안 �
     ['planning', undefined],
     ['implementation', undefined],
     ['user-verification', undefined],
-    ['user-verification', 'PR 승인'],
+    ['user-verification', 'PR승인'],
   ] as const)('비허용 단계(phase=%s, lastUserInput=%s)에서는 git add docs/development/next-up.md를 자동 승인하지 않는다', (phase, lastUserInput) => {
     const repo = makeRepo({ phase, feature: 'backlog-two-tier' });
     writeRepoFile(repo, 'docs/development/next-up.md', '# next-up\n');

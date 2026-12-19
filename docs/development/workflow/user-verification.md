@@ -1,6 +1,6 @@
 # user-verification — Draft PR과 사용자 검증
 
-에디터 설정과 인게임 테스트는 **사용자가 한다.** AI는 문서 정리, Draft PR 생성, `PR 승인` 뒤 마무리를 맡는다.
+에디터 설정과 인게임 테스트는 **사용자가 한다.** AI는 문서 정리, Draft PR 생성, `PR승인` 뒤 마무리를 맡는다.
 
 ## 진입하면 순서대로
 
@@ -18,7 +18,7 @@
 
 푸시 후 `gh pr create --draft`로 PR을 만들고(Merge 버튼 비활성화로 실수 머지 방지) 담당자(assignee)에 레포 소유자를 지정한다. 리워크 재진입으로 Draft PR이 이미 있으면 새로 만들지 않고 푸시로 변경 내역을 갱신하며, 설명·검증 결과가 바뀌었으면 `gh pr edit --body-file <파일>`로 본문을 갱신한다.
 
-**신규 `.meta`는 하나도 넣지 않는다.** AI는 `.meta`를 만들지 않으며 작업 중 생긴 것은 푸시 전에 뺀다. 모든 신규 `.meta`는 사용자 테스트에서 Cocos가 만들고 `PR 승인` 시점에 커밋한다([`../spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md)).
+**신규 `.meta`는 하나도 넣지 않는다.** AI는 `.meta`를 만들지 않으며 작업 중 생긴 것은 푸시 전에 뺀다. 모든 신규 `.meta`는 사용자 테스트에서 Cocos가 만들고 `PR승인` 시점에 커밋한다([`../spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md)).
 
 ### 3. 사용자에게 알린다
 
@@ -39,7 +39,7 @@
 
 ## 나가는 게이트: `approve-pr`
 
-사용자가 **`PR 승인`**을 입력하면 순서대로 실행한다.
+사용자가 **`PR승인`**을 입력하면 순서대로 실행한다.
 
 1. 사용자 테스트 중 Cocos가 만든 **모든 신규 `.meta`**(순수 로직 `.ts`·`resources/*.json` 포함)를 먼저 커밋·푸시한다.
 2. `pnpm wf approve-pr`을 실행한다.

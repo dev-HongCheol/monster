@@ -25,6 +25,7 @@ import {
   extractWorkflowSubcommands,
   GATE_COMMANDS,
   GATE_RULES,
+  isQuestionBypassInput,
   resolveExplicitApproval,
 } from './shell-parser-agy.mjs';
 
@@ -130,6 +131,8 @@ const EXPANDED_TAIL_BYTES = 1024 * 1024;
 const FALLBACK_BYTES_PER_TOKEN = 3.5;
 const CACHE_DIR_NAME = 'monster-agy-thinking-guard';
 const CACHE_SCHEMA_VERSION = 2;
+/** 하향 승인 턴(`planning` → `qa-setup` 등)에서 상태 조회 1회 후 전이할 수 있게 유예하는 최대 `invocationNum`. */
+const MAX_DOWNGRADE_APPROVAL_INVOCATION = 1;
 
 /**
  * @typedef {{
@@ -182,6 +185,14 @@ export function resolveContextWindowTokens(modelName) {
 /**
  * @typedef {{ status: 'unrestricted' }} ThinkingUnrestricted
  * @typedef {{
+ *   status: 'question_bypass';
+ *   sourcePhase: string | null;
+ *   phase: string | null;
+ *   actual: EffortLevel | null;
+ *   modelLabel: string;
+ *   deferBanner: true;
+ * }} ThinkingQuestionBypass
+ * @typedef {{
  *   status: 'advisory';
  *   sourcePhase: 'done';
  *   phase: 'done';
@@ -212,7 +223,7 @@ export function resolveContextWindowTokens(modelName) {
  *   targetPhase?: string;
  *   deferBanner: boolean;
  * }} ThinkingPass
- * @typedef {ThinkingUnrestricted | ThinkingAdvisory | ThinkingBlock | ThinkingPass} ThinkingVerdict
+ * @typedef {ThinkingUnrestricted | ThinkingQuestionBypass | ThinkingAdvisory | ThinkingBlock | ThinkingPass} ThinkingVerdict
  */
 
 /**
@@ -252,9 +263,12 @@ function normalizeInvocationNum(raw) {
  * 현재 워크플로우 `phaseOrState`와 `modelName`, 승인 턴 맥락(`lastUserInput`·`invocationNum`)으로
  * 생각 레벨 가드 판정을 수행한다.
  *
+ * - 최신 `<USER_REQUEST>` 본문이 `;;`로 시작하는 질문 입력이면 배너와 캐시를 건드리지 않는
+ *   `question_bypass`(`deferBanner: true`)를 즉시 반환해 낮은 모델에서도 읽기 전용 질문이 통과하게 한다.
  * - 사람 게이트 4종 승인 키워드가 현재 출발 상태(`done`·`missing` 포함)와 일치하면 목표 단계의 최소
- *   생각 레벨을 바로 적용한다. 하향 완화와 배너 보류는 첫 호출(`invocationNum === 0`) 1회로 한정하고,
- *   상향·비차단→차단 승인은 `invocationNum === 0 || null`에서 fail-closed로 차단한다.
+ *   생각 레벨을 바로 적용한다. 하향 완화는 1회 사전 조회 유예(`invocationNum <= 1`), 동일 레벨 보류는
+ *   첫 호출(`invocationNum === 0`) 1회로 한정하고, 상향·비차단→차단 승인은 `invocationNum === 0 || null`에서
+ *   fail-closed로 차단한다.
  * - `done` 비승인 턴은 차단 없는 `advisory`(권장 `medium`), `missing`·`unknown`·`error` 비승인 턴은
  *   `unrestricted`를 반환한다.
  *
@@ -270,6 +284,19 @@ export function evaluateThinkingGuard(phaseOrState, modelName, opts = {}) {
     typeof modelName === 'string' && modelName.trim() !== '' ? modelName.trim() : '(미확인)';
   const sourcePhase =
     state.kind === 'known' ? state.phase : state.kind === 'unknown' ? state.phase : null;
+
+  // 0. `;;` 질문 프리픽스 예외 — 배너·캐시를 건드리지 않고 PreInvocation 차단을 건너뛴다.
+  if (isQuestionBypassInput(opts.lastUserInput)) {
+    return {
+      status: 'question_bypass',
+      sourcePhase,
+      phase: sourcePhase,
+      actual,
+      modelLabel,
+      deferBanner: true,
+    };
+  }
+
   const invNum = normalizeInvocationNum(opts.invocationNum);
 
   // 1. 사람 게이트 4종 승인 턴 목표 단계 판정 (missing · known 출발 상태에서만 허용)
@@ -289,9 +316,9 @@ export function evaluateThinkingGuard(phaseOrState, modelName, opts = {}) {
       const isUpgradeOrUnrestricted =
         currentRequired === null || EFFORT_RANK[targetRequired] > EFFORT_RANK[currentRequired];
 
-      // 하향 완화·동일 레벨 보류는 첫 호출(0) 1회 한정, 상향 차단은 호출 번호 누락 시에도 fail-closed
+      // 하향 완화는 1회 사전 조회 유예(0·1), 동일 레벨 보류는 첫 호출(0) 1회 한정, 상향 차단은 누락 시에도 fail-closed
       const applyTarget = isDowngrade
-        ? invNum === 0
+        ? invNum !== null && invNum <= MAX_DOWNGRADE_APPROVAL_INVOCATION
         : isUpgradeOrUnrestricted
           ? invNum === 0 || invNum === null
           : invNum === 0;

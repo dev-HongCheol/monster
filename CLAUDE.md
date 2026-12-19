@@ -91,11 +91,11 @@ docs/
 | 사용자 입력 | AI 실행 |
 |------------|--------|
 | `기획시작` | `pnpm wf start <feature>` |
-| `계획 승인` | `pnpm wf approve-plan` |
-| `PR 승인` | `pnpm wf approve-pr` |
-| `리워크` (또는 `구현 복귀`) | `pnpm wf rework` |
+| `기획승인` | `pnpm wf approve-plan` |
+| `PR승인` | `pnpm wf approve-pr` |
+| `리워크` (또는 `구현복귀`) | `pnpm wf rework` |
 
-- **Draft PR과 머지:** `user-verification` 진입 시 검토용 Draft PR을 생성한다(GitHub Merge 버튼 비활성화로 실수 머지 차단). Draft 해제(`gh pr ready`)와 스쿼시 머지는 `PR 승인` 뒤 `pr-ready`에서만 진행한다.
+- **Draft PR과 머지:** `user-verification` 진입 시 검토용 Draft PR을 생성한다(GitHub Merge 버튼 비활성화로 실수 머지 차단). Draft 해제(`gh pr ready`)와 스쿼시 머지는 `PR승인` 뒤 `pr-ready`에서만 진행한다.
 
 ### 문서·설계 작업
 

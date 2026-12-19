@@ -261,8 +261,8 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
 
   it.each([
     ['done', 'pnpm wf start demo', '기획시작', 'gemini-4-neon-xhigh'],
-    ['planning', 'pnpm wf approve-plan', '계획 승인', 'gemini-4-neon-high'],
-    ['user-verification', 'pnpm wf approve-pr', 'PR 승인', 'gemini-4-neon-medium'],
+    ['planning', 'pnpm wf approve-plan', '기획승인', 'gemini-4-neon-high'],
+    ['user-verification', 'pnpm wf approve-pr', 'PR승인', 'gemini-4-neon-medium'],
     ['user-verification', 'pnpm wf rework', '리워크', 'gemini-4-neon-high'],
   ] as const)('올바른 출발 phase=%s, 단독 승인(%s → %s), 목표 레벨 충족 시 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false });

@@ -112,25 +112,27 @@ describe('extractWorkflowGateCommand', () => {
 describe('isExplicitApproval', () => {
   it.each([
     ['기획시작', 'start'],
-    ['기획 시작', 'start'],
     [
       '<USER_REQUEST>\n기획시작\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n2026-12-01\n</ADDITIONAL_METADATA>',
       'start',
     ],
-    ['계획 승인', 'approve-plan'],
-    ['계획승인', 'approve-plan'],
-    ['PR 승인', 'approve-pr'],
+    ['기획승인', 'approve-plan'],
     ['PR승인', 'approve-pr'],
     ['pr승인', 'approve-pr'],
     ['리워크', 'rework'],
     ['구현복귀', 'rework'],
-    ['구현 복귀', 'rework'],
-  ] as const)('단독 3~5자 순수 키워드 승인 입력(%s)은 %s에 대해 통과한다', (input, cmd) => {
+  ] as const)('단독 공백 없는 3~4자 순수 키워드 승인 입력(%s)은 %s에 대해 통과한다', (input, cmd) => {
     expect(isExplicitApproval(input, cmd)).toBe(true);
   });
 
   it.each([
     ['', 'start'],
+    ['기획 시작', 'start'],
+    ['기획 승인', 'approve-plan'],
+    ['계획 승인', 'approve-plan'],
+    ['계획승인', 'approve-plan'],
+    ['PR 승인', 'approve-pr'],
+    ['구현 복귀', 'rework'],
     ['다음 작업 체크해줘', 'start'],
     ['진행해줘', 'start'],
     // 의도적 계약 변경: 문장 결합·어미 결합·다중 블록 앞 승인은 모두 거부한다
@@ -140,12 +142,12 @@ describe('isExplicitApproval', () => {
     ['1번안으로 진행해줘, 기획시작!', 'start'],
     ['기획시작 해줘', 'start'],
     ['기획시작, 4종 통일로 진행해줘', 'start'],
-    ['확인했어 계획 승인합니다', 'approve-plan'],
-    ['확인 완료, PR 승인!', 'approve-pr'],
+    ['확인했어 기획승인합니다', 'approve-plan'],
+    ['확인 완료, PR승인!', 'approve-pr'],
     ['버그 발견, 리워크 해줘', 'rework'],
-    ['버그, 구현 복귀', 'rework'],
+    ['버그, 구현복귀', 'rework'],
     [
-      '<USER_REQUEST>\n계획 승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
+      '<USER_REQUEST>\n기획승인\n</USER_REQUEST>\n<USER_REQUEST>\n지금 생각 레벨 맞아?\n</USER_REQUEST>',
       'approve-plan',
     ],
     ['기획시작이 안 나와', 'start'],
@@ -155,18 +157,18 @@ describe('isExplicitApproval', () => {
     ['기획시작 없이 바로 해줘', 'start'],
     ['아직 기획시작', 'start'],
     ['아직 기획시작 해줘', 'start'],
-    ['안 계획 승인합니다', 'approve-plan'],
+    ['안 기획승인합니다', 'approve-plan'],
     ['없이 리워크 해줘', 'rework'],
-    ['아직 PR 승인 할게', 'approve-pr'],
-    ['계획 승인 전에 다시 보자', 'approve-plan'],
-    ['계획 승인 게이트가 이상해?', 'approve-plan'],
-    ['PR 승인은 내일 할게', 'approve-pr'],
+    ['아직 PR승인 할게', 'approve-pr'],
+    ['기획승인 전에 다시 보자', 'approve-plan'],
+    ['기획승인 게이트가 이상해?', 'approve-plan'],
+    ['PR승인은 내일 할게', 'approve-pr'],
     ['리워크 없이 머지할까?', 'rework'],
     ['<USER_REQUEST>기획시작</USER_REQUEST> 이거 왜 안 걸려?', 'start'],
     ['기획시작', 'approve-plan'],
     ['기획시작', 'approve-pr'],
-    ['계획 승인', 'approve-pr'],
-    ['PR 승인', 'start'],
+    ['기획승인', 'approve-pr'],
+    ['PR승인', 'start'],
     [
       '<USER_REQUEST>\n진행해줘\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\n기획시작\n</ADDITIONAL_METADATA>',
       'start',
@@ -221,8 +223,8 @@ describe('extractPrPublishCommand', () => {
 describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () => {
   it.each([
     ['pnpm wf start demo', '기획시작'],
-    ['node .claude/workflow.mjs approve-plan', '계획 승인'],
-    ['pnpm wf approve-pr', 'PR 승인'],
+    ['node .claude/workflow.mjs approve-plan', '기획승인'],
+    ['pnpm wf approve-pr', 'PR승인'],
     ['node .claude/workflow.mjs rework', '리워크'],
   ])('승인 키워드 없이 %s 호출 시 deny와 안내 사유(%s)를 반환한다', (cmd, keyword) => {
     const repo = makeRepo({ phase: 'planning', git: false });
@@ -236,8 +238,8 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
 
   it.each([
     ['done', 'pnpm wf start new-demo', '기획시작', 'gemini-4-neon-xhigh'],
-    ['planning', 'node .claude/workflow.mjs approve-plan', '계획 승인', 'gemini-4-neon-high'],
-    ['user-verification', 'pnpm wf approve-pr', 'PR 승인', 'gemini-4-neon-medium'],
+    ['planning', 'node .claude/workflow.mjs approve-plan', '기획승인', 'gemini-4-neon-high'],
+    ['user-verification', 'pnpm wf approve-pr', 'PR승인', 'gemini-4-neon-medium'],
     ['user-verification', 'node .claude/workflow.mjs rework', '리워크', 'gemini-4-neon-high'],
   ] as const)('올바른 출발 phase=%s, 단독 승인(%s → %s), 목표 레벨 충족 시 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
@@ -264,7 +266,7 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
     expect(res.status).toBe(0);
     const decision = parseDecision(res.stdout);
     expect(decision?.decision).toBe('deny');
-    expect(decision?.reason).toContain('PR 승인');
+    expect(decision?.reason).toContain('PR승인');
   });
 
   it('승인된 wf 명령 뒤에 조기 gh pr merge가 체이닝되면 deny로 차단한다', () => {

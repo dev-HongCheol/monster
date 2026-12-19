@@ -14,6 +14,7 @@ import {
   assertSafeWindowsPathChain,
   editDenialReasonForFile,
 } from '../../.claude/hooks/gate-scripts.mjs';
+import { isQuestionBypassInput } from './shell-parser-agy.mjs';
 
 /**
  * Antigravity PreToolUse 페이로드에서 저장소 루트를 구한다.
@@ -147,6 +148,11 @@ async function main() {
   for (const targetPath of targetPaths) {
     const reason = editDenialReasonForFile(root, targetPath, getPhase);
     if (reason !== null) deny(reason);
+  }
+  if (isQuestionBypassInput(payload.lastUserInput)) {
+    deny(
+      '⛔ [GATE] `;;` 질문 턴에서는 파일을 생성하거나 수정할 수 없습니다. 파일을 수정하려면 `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.',
+    );
   }
   allow();
 }
