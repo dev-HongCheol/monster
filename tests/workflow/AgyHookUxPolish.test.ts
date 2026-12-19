@@ -2,10 +2,10 @@
  * Antigravity 훅 UX 보정 회귀 테스트 (설계 개정 5차).
  *
  * 1. `shell-parser-agy.mjs`: 엄격 단일 직접 실행 파서(`parseSingleDirectCommand`),
- *    실제 PowerShell 5.1 / POSIX `sh` argv 일치, 3~5자 순수 키워드 단독 승인 판별(`resolveExplicitApproval`),
+ *    실제 PowerShell 5.1 / POSIX `sh` argv 일치, 공백 없는 3~4자 순수 키워드 단독 승인 판별(`resolveExplicitApproval`),
  *    복수 PR 동작 파서(`extractPrPublishCommands`).
  * 2. `thinking-gate-agy.mjs`: 공용 상태 판독기(`readPhaseState`), 정본 키 집합 단일화,
- *    `qa-setup: high`, 사람 게이트 4종 승인 턴 목표 단계 판정(`invocationNum === 0` 한정),
+ *    `qa-setup: high`, 사람 게이트 4종 승인 턴 목표 단계 판정(하향 승인 `invocationNum` `0`·`1` 유예, 동일 레벨 `0`),
  *    `done` 비차단 안내(`advisory`), `v: 2` 캐시 초기화 및 무출력 하락 커밋,
  *    `metadata`·`terminationBehavior` 제거 및 `<hook-banner>`/`[hook-action]` 경계.
  * 3. `human-gates-agy.mjs`: 한정 `auto_approve` 3종(`wf` 게이트 4종 · `gh pr ready` · `gbrain-sync`),
@@ -1290,7 +1290,7 @@ describe('실물 정합성 — 설정·문서·코드 정본 일치', () => {
     expect(raw.indexOf('"thinking-context-guard"')).toBeLessThan(raw.indexOf('"human-gates"'));
   });
 
-  it('GEMINI.md와 CLAUDE.md가 단독 실행·단독 3~5자 키워드·첫 도구 호출·지연 배너 규칙을 반영한다', () => {
+  it('GEMINI.md와 CLAUDE.md가 단독 실행·단독 3~4자 키워드·첫 도구 호출·지연 배너 규칙을 반영한다', () => {
     const gemini = fs.readFileSync(path.join(REPO_ROOT, 'GEMINI.md'), 'utf8');
     const claude = fs.readFileSync(path.join(REPO_ROOT, 'CLAUDE.md'), 'utf8');
 

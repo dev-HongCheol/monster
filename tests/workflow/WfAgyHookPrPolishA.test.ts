@@ -291,6 +291,10 @@ describe('F176a — ;; 질문 프리픽스 예외 및 캐시 보존', () => {
     expect(isBypass('<USER_REQUEST><USER_REQUEST>;; 중첩</USER_REQUEST></USER_REQUEST>')).toBe(
       false,
     );
+    // I1 회귀: 바깥 평문이 `;;`로 시작해도 XML 래퍼 태그가 섞였거나 미완성이면 거부한다.
+    expect(isBypass(';; 이전 질문 <USER_REQUEST>일반 작업 요청</USER_REQUEST>')).toBe(false);
+    expect(isBypass(';; 이전 질문 <USER_REQUEST>미완성')).toBe(false);
+    expect(isBypass(';; 이전 질문 <USER_REQUEST')).toBe(false);
   });
 
   it('planning·implementation의 낮은·미확인 모델에서도 ;; 질문은 통과하고 배너·캐시를 건드리지 않는다', () => {
@@ -414,7 +418,18 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     expect(docOut?.decision).toBe('deny');
     expect(docOut?.reason).toContain(';;');
 
-    // 상시 금지 파일은 기존 차단 사유가 우선한다.
+    const doneRepo = makeRepo({ phase: 'done' });
+    const doneDocBlocked = runAgyGateHook(doneRepo, {
+      toolName: 'edit_file',
+      filePath: 'docs/development/sessions/done-notes.md',
+      lastUserInput: wrapUserRequest(';; 정리해줘'),
+    });
+    expect(doneDocBlocked.status).toBe(0);
+    const doneDocOut = parsePreTool(doneDocBlocked.stdout);
+    expect(doneDocOut?.decision).toBe('deny');
+    expect(doneDocOut?.reason).toContain(';;');
+
+    // 상시 금지 파일(`.claude/workflow-state.json`, `.meta`)은 기존 차단 사유가 우선한다.
     const stateBlocked = runAgyGateHook(implRepo, {
       toolName: 'edit_file',
       filePath: '.claude/workflow-state.json',
@@ -424,33 +439,100 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     expect(stateOut?.decision).toBe('deny');
     expect(stateOut?.reason).toContain('workflow-state.json');
     expect(stateOut?.reason).not.toContain('질문 턴');
+
+    const metaBlocked = runAgyGateHook(implRepo, {
+      toolName: 'write_file',
+      filePath: 'game/assets/scripts/logic/Foo.ts.meta',
+      lastUserInput: wrapUserRequest(';; meta 확인'),
+    });
+    const metaOut = parsePreTool(metaBlocked.stdout);
+    expect(metaOut?.decision).toBe('deny');
+    expect(metaOut?.reason).toContain('.meta');
+    expect(metaOut?.reason).not.toContain('질문 턴');
   });
 
-  it(';; 질문 턴에서도 낮은 모델의 전이 명령과 사람 게이트 실행은 차단되고 읽기 명령은 통과한다', () => {
-    const repo = makeRepo({ phase: 'qa-setup' });
-
-    const transitionBlocked = runAgyThinkingGateHook(repo, {
+  it.each([
+    ['qa-setup', 'pnpm wf ready-impl', 'Gemini Helium (Medium)'],
+    ['qa-setup', 'pnpm wf ready-impl', 'Gemini Helium (High)'],
+    ['implementation', 'pnpm wf start-verification', 'Gemini Helium (High)'],
+    ['verification', 'pnpm wf pass review', 'Gemini Helium (Medium)'],
+    ['verification', 'pnpm wf invalidate', 'Gemini Helium (Medium)'],
+    ['pr-ready', 'pnpm wf pr-done', 'Gemini Helium (Low)'],
+    ['done', 'pnpm wf start next-slice', 'Gemini Neon (XHigh)'],
+    ['planning', 'pnpm wf approve-plan', 'Gemini Helium (High)'],
+    ['user-verification', 'pnpm wf approve-pr', 'Gemini Helium (Medium)'],
+    ['user-verification', 'pnpm wf rework', 'Gemini Helium (High)'],
+  ] as const)('C1 회귀: ;; 질문 턴에서 %s 단계 %s (%s)는 두 PreToolUse 훅 모두 deny로 차단한다', (phase, cmd, modelName) => {
+    const repo = makeRepo({ phase });
+    const thinkingRes = runAgyThinkingGateHook(repo, {
       hookEventName: 'PreToolUse',
-      modelName: 'Gemini Helium (Medium)',
-      commandLine: 'pnpm wf ready-impl',
+      modelName,
+      commandLine: cmd,
       lastUserInput: wrapUserRequest(';; 상태 궁금해'),
     });
-    expect(transitionBlocked.status).toBe(0);
-    expect(parsePreTool(transitionBlocked.stdout)?.decision).toBe('deny');
+    expect(thinkingRes.status).toBe(0);
+    expect(parsePreTool(thinkingRes.stdout)?.decision, `thinking:${cmd}`).toBe('deny');
 
-    const gateBlocked = runAgyHumanGateHook(repo, 'pnpm wf start next-slice', {
-      modelName: 'Gemini Helium (Medium)',
-      lastUserInput: wrapUserRequest(';; 기획시작'),
+    const humanRes = runAgyHumanGateHook(repo, cmd, {
+      modelName,
+      lastUserInput: wrapUserRequest(';; 상태 궁금해'),
     });
-    expect(gateBlocked.status).toBe(0);
-    expect(parsePreTool(gateBlocked.stdout)?.decision).toBe('deny');
+    expect(humanRes.status).toBe(0);
+    expect(parsePreTool(humanRes.stdout)?.decision, `human:${cmd}`).toBe('deny');
+  });
 
-    const statusAllowed = runAgyHumanGateHook(repo, 'pnpm wf status', {
+  it.each([
+    'gh pr ready',
+    'gh pr merge --squash',
+    'git add docs/development/next-up.md',
+    'git commit -m "chore: test"',
+    'git push origin feat/demo',
+    'git branch new-branch',
+    'node .claude/lib/gbrain-sync.mjs',
+  ])('C2 회귀: pr-ready 단계 ;; 질문 턴에서 %s는 자동 승인되지 않고 deny로 차단된다', (cmd) => {
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
+    const humanRes = runAgyHumanGateHook(repo, cmd, {
       modelName: 'Gemini Helium (Medium)',
-      lastUserInput: wrapUserRequest(';; 지금 단계 뭐야?'),
+      lastUserInput: wrapUserRequest(';; 지금 머지 상태가 어때?'),
     });
-    expect(statusAllowed.status).toBe(0);
-    expect(statusAllowed.stdout).toBe('');
+    expect(humanRes.status).toBe(0);
+    expect(parsePreTool(humanRes.stdout)?.decision, `human:${cmd}`).toBe('deny');
+
+    const thinkingRes = runAgyThinkingGateHook(repo, {
+      hookEventName: 'PreToolUse',
+      modelName: 'Gemini Helium (Medium)',
+      commandLine: cmd,
+      lastUserInput: wrapUserRequest(';; 지금 머지 상태가 어때?'),
+    });
+    expect(thinkingRes.status).toBe(0);
+    expect(parsePreTool(thinkingRes.stdout)?.decision, `thinking:${cmd}`).toBe('deny');
+  });
+
+  it(';; 질문 턴에서도 읽기 전용 wf·git 조회 명령은 차단 없이 통과한다', () => {
+    const repo = makeRepo({ phase: 'qa-setup' });
+    for (const cmd of [
+      'pnpm wf status',
+      'node .claude/workflow.mjs steps planning',
+      'pnpm wf check-docs',
+      'git status',
+      'git branch --show-current',
+    ]) {
+      const humanRes = runAgyHumanGateHook(repo, cmd, {
+        modelName: 'Gemini Helium (Medium)',
+        lastUserInput: wrapUserRequest(';; 지금 단계 뭐야?'),
+      });
+      expect(humanRes.status).toBe(0);
+      expect(humanRes.stdout, `human:${cmd}`).toBe('');
+
+      const thinkingRes = runAgyThinkingGateHook(repo, {
+        hookEventName: 'PreToolUse',
+        modelName: 'Gemini Helium (Medium)',
+        commandLine: cmd,
+        lastUserInput: wrapUserRequest(';; 지금 단계 뭐야?'),
+      });
+      expect(thinkingRes.status).toBe(0);
+      expect(thinkingRes.stdout, `thinking:${cmd}`).toBe('');
+    }
   });
 });
 

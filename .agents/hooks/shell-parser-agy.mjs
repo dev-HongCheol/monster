@@ -37,6 +37,85 @@ const PM_VALUE_FLAGS = new Set(['-c', '--dir', '--prefix', '-f', '--filter', '--
 /** 값 토큰을 하나 소비하는 `gh` CLI 옵션(`-R <repo>`, `--repo <repo>` 등). */
 const GH_VALUE_FLAGS = new Set(['-r', '--repo', '--hostname']);
 
+/** `;;` 질문 턴에서 허용하는 읽기 전용 `wf` 서브커맨드 집합. */
+const READ_ONLY_WF_SUBCOMMANDS = new Set([
+  'status',
+  'steps',
+  'check-meta',
+  'check-qa',
+  'check-links',
+  'check-docs',
+]);
+
+/** 값 토큰을 하나 소비하는 `git` 전역 옵션(`-C <dir>`, `-c <k=v>` 등). */
+const GIT_VALUE_FLAGS = new Set(['-c', '--git-dir', '--work-tree', '--namespace', '--config-env']);
+
+/** `;;` 질문 턴에서 무조건 차단하는 쓰기·원격 변경 `git` 하위 명령 집합. */
+const MUTATING_GIT_SUBCOMMANDS = new Set([
+  'add',
+  'commit',
+  'push',
+  'pull',
+  'fetch',
+  'checkout',
+  'switch',
+  'merge',
+  'rebase',
+  'reset',
+  'revert',
+  'stash',
+  'cherry-pick',
+  'clean',
+  'restore',
+  'rm',
+  'mv',
+  'apply',
+  'am',
+  'init',
+  'clone',
+  'update-ref',
+  'worktree',
+  'submodule',
+  'config',
+]);
+
+/** `git branch`의 쓰기·삭제·이름변경 옵션 집합. */
+const GIT_BRANCH_WRITE_FLAGS = new Set([
+  '-d',
+  '-D',
+  '-m',
+  '-M',
+  '-c',
+  '-C',
+  '--delete',
+  '--move',
+  '--copy',
+  '--edit-description',
+  '--set-upstream-to',
+  '--unset-upstream',
+]);
+
+/** `git tag`의 생성·삭제·갱신 옵션 집합. */
+const GIT_TAG_WRITE_FLAGS = new Set([
+  '-d',
+  '-a',
+  '-s',
+  '-u',
+  '-f',
+  '-m',
+  '-F',
+  '--delete',
+  '--annotate',
+  '--sign',
+  '--force',
+  '--message',
+  '--file',
+]);
+
+/** Antigravity XML 래퍼 태그 힌트(닫는 `>` 누락·미완성 태그 포함). */
+const ENVELOPE_TAG_HINT =
+  /<\/?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)(?:[\s>/]|$)/i;
+
 /**
  * 워크플로우 사람 게이트 4종의 유일한 정본 정의.
  * 모든 승인 키워드는 공백 없는 3~4글자 순수 키워드 단독 완전 일치만 허용한다.
@@ -710,19 +789,20 @@ export function parseSingleDirectCommand(commandLine) {
 }
 
 /**
- * `lastUserInput`이 Antigravity XML 래퍼(`<USER_REQUEST>`·`<ADDITIONAL_METADATA>`·`<USER_SETTINGS_CHANGE>`)로만
- * 구성된 입력일 때 맨 마지막(가장 최신) `<USER_REQUEST>` 블록 본문을 반환한다.
- * 닫히지 않은 태그·중첩 태그·바깥 평문이 섞여 있으면 원문 전체를 돌려줘 승인 완전 일치와 `;;` 질문 판별에서 거부되게 한다.
+ * `lastUserInput`을 순수 평문과 Antigravity XML 래퍼 입력으로 구분해 최신 `<USER_REQUEST>` 본문과
+ * 해석 성공 여부(`ok`)를 반환한다.
+ * 래퍼 태그 힌트가 존재하는데 닫히지 않았거나 중첩·교차·바깥 평문 혼입이 있거나 `<USER_REQUEST>` 블록이
+ * 비어 있으면 `ok: false`와 원문을 반환한다.
  *
  * @param {string} rawInput
- * @returns {string}
+ * @returns {{ text: string; ok: boolean }}
  */
-export function extractLatestUserRequest(rawInput) {
+function unwrapLatestUserRequest(rawInput) {
   const envelopePattern =
     /<(USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>([\s\S]*?)<\/\1>/gi;
   const withoutEnvelopeTags = rawInput.replace(envelopePattern, '');
   if (withoutEnvelopeTags.trim() !== '') {
-    return rawInput;
+    return { text: rawInput, ok: !ENVELOPE_TAG_HINT.test(rawInput) };
   }
 
   /** @type {string[]} */
@@ -732,15 +812,29 @@ export function extractLatestUserRequest(rawInput) {
   while (match !== null) {
     const tag = match[1].toUpperCase();
     const body = match[2];
-    if (/<\/?(?:USER_REQUEST|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE)>/i.test(body)) {
-      return rawInput;
+    if (ENVELOPE_TAG_HINT.test(body)) {
+      return { text: rawInput, ok: false };
     }
     if (tag === 'USER_REQUEST') {
       blocks.push(body);
     }
     match = envelopePattern.exec(rawInput);
   }
-  return blocks.length > 0 ? blocks[blocks.length - 1] : rawInput;
+  return blocks.length > 0
+    ? { text: blocks[blocks.length - 1], ok: true }
+    : { text: rawInput, ok: false };
+}
+
+/**
+ * `lastUserInput`이 Antigravity XML 래퍼(`<USER_REQUEST>`·`<ADDITIONAL_METADATA>`·`<USER_SETTINGS_CHANGE>`)로만
+ * 구성된 입력일 때 맨 마지막(가장 최신) `<USER_REQUEST>` 블록 본문을 반환한다.
+ * 닫히지 않은 태그·중첩 태그·바깥 평문이 섞여 있으면 원문 전체를 돌려줘 승인 완전 일치에서 거부되게 한다.
+ *
+ * @param {string} rawInput
+ * @returns {string}
+ */
+export function extractLatestUserRequest(rawInput) {
+  return unwrapLatestUserRequest(rawInput).text;
 }
 
 /**
@@ -771,16 +865,83 @@ export function resolveExplicitApproval(lastUserInput) {
  * 직전 사용자 입력(`lastUserInput`)의 최신 `<USER_REQUEST>` 블록 본문이
  * 앞쪽 ASCII 공백·탭·개행을 벗긴 뒤 `;;`로 시작하는 질문 예외 입력인지 판별한다.
  *
- * 닫히지 않은·중첩·바깥 평문 혼입 XML 태그는 `extractLatestUserRequest`가 원문 전체를 돌려주므로
- * 앞쪽 `<` 때문에 자연스럽게 `false`가 되며, 비-ASCII 공백 선행과 단일 `;`도 거부한다.
+ * 닫히지 않은·중첩·바깥 평문 혼입 XML 태그는 `unwrapLatestUserRequest`가 `ok: false`를 반환하므로
+ * 바깥 평문이 `;;`로 시작해도 거부되며, 비-ASCII 공백 선행과 단일 `;`도 거부한다.
  *
  * @param {unknown} lastUserInput
  * @returns {boolean}
  */
 export function isQuestionBypassInput(lastUserInput) {
   if (typeof lastUserInput !== 'string' || lastUserInput === '') return false;
-  const latest = extractLatestUserRequest(lastUserInput);
-  return latest.replace(/^[ \t\r\n]+/, '').startsWith(';;');
+  const unwrapped = unwrapLatestUserRequest(lastUserInput);
+  if (!unwrapped.ok) return false;
+  return unwrapped.text.replace(/^[ \t\r\n]+/, '').startsWith(';;');
+}
+
+/**
+ * `git` 명령 토큰에서 전역 옵션을 건너뛴 뒤 쓰기·생성·삭제 동작인지 판별해 요약을 반환한다.
+ *
+ * @param {string[]} tokens
+ * @returns {string | null}
+ */
+function findMutatingGitCommand(tokens) {
+  if (baseCommandName(tokens[0]) !== 'git') return null;
+  let idx = 1;
+  while (idx < tokens.length && tokens[idx].startsWith('-')) {
+    const lower = tokens[idx].toLowerCase();
+    idx += GIT_VALUE_FLAGS.has(lower) ? 2 : 1;
+  }
+  const sub = tokens[idx]?.toLowerCase();
+  if (!sub) return null;
+  if (MUTATING_GIT_SUBCOMMANDS.has(sub)) return `git ${sub}`;
+
+  const args = tokens.slice(idx + 1);
+  if (sub === 'branch') {
+    if (args.some((a) => GIT_BRANCH_WRITE_FLAGS.has(a) || !a.startsWith('-'))) {
+      return 'git branch';
+    }
+  }
+  if (sub === 'tag') {
+    if (args.some((a) => GIT_TAG_WRITE_FLAGS.has(a) || !a.startsWith('-'))) {
+      return 'git tag';
+    }
+  }
+  return null;
+}
+
+/**
+ * `;;` 질문 턴에서 실행하려는 `run_command` 명령줄에 상태 변경·커밋·푸시·PR 공개·색인 쓰기가
+ * 포함되어 있는지 검사해 차단 사유를 반환한다.
+ * 읽기 전용 `wf` 조회(`status`·`steps`·`check-*`)와 일반 조회 명령은 `null`을 반환한다.
+ *
+ * @param {string} commandLine
+ * @returns {string | null}
+ */
+export function getQuestionBypassCommandDenial(commandLine) {
+  if (typeof commandLine !== 'string' || commandLine.trim() === '') return null;
+
+  for (const sub of extractWorkflowSubcommands(commandLine)) {
+    if (!READ_ONLY_WF_SUBCOMMANDS.has(sub)) {
+      return `⛔ [GATE] \`;;\` 질문 턴에서는 \`wf ${sub}\` 명령을 실행할 수 없습니다. 상태 변경은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
+    }
+  }
+
+  const prCommands = extractPrPublishCommands(commandLine);
+  if (prCommands.length > 0) {
+    return `⛔ [GATE] \`;;\` 질문 턴에서는 \`gh ${prCommands[0]}\` 명령을 실행할 수 없습니다. PR 공개·머지는 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
+  }
+
+  for (const tokens of collectExecutableCommands(commandLine)) {
+    const mutatingGit = findMutatingGitCommand(tokens);
+    if (mutatingGit !== null) {
+      return `⛔ [GATE] \`;;\` 질문 턴에서는 \`${mutatingGit}\` 명령을 실행할 수 없습니다. 커밋·푸시·작업트리 변경은 \`;;\` 없이 현재 단계 권장 생각 레벨에서 요청하세요.`;
+    }
+    if (tokens.some((tok) => /(?:^|[\\/])gbrain-sync\.mjs$/i.test(tok))) {
+      return '⛔ [GATE] `;;` 질문 턴에서는 `gbrain-sync.mjs` 색인 쓰기를 실행할 수 없습니다. `;;` 없이 현재 단계 권장 생각 레벨에서 요청하세요.';
+    }
+  }
+
+  return null;
 }
 
 /**

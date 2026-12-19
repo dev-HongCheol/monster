@@ -1,0 +1,34 @@
+# 독립 코드 리뷰 이슈 기록 (`wf-agy-hook-pr-polish-a`)
+
+- **리뷰어:** `gpt` (`gpt-6.3-astra`, `high`, `codex exec`)
+- **검토 커밋:** `291cb01c8a019d2ce0d9857ca2cc871df016fd3d..38ef84eda3afdc58128f385353b93c2d42f93c17`
+- **요구사항:** [`2026-12-20-wf-agy-hook-pr-polish-a-plan.md`](../development/sessions/2026-12-20-wf-agy-hook-pr-polish-a-plan.md)
+- **판정 (1차):** **No** (Critical 2건 · Important 1건 · Minor 2건)
+
+---
+
+## 1차 리뷰 이슈
+
+### Critical
+
+- **[C1] `;;` 질문 턴에서 워크플로 전이와 상태 변경 명령이 통과함** (`.agents/hooks/thinking-gate-agy.mjs`, `.agents/hooks/human-gates-agy.mjs`)
+  - `PreToolUse` 두 훅이 `isQuestionBypassInput(payload.lastUserInput)`을 검사하지 않아 `pnpm wf pass review`·`pnpm wf invalidate`·`pnpm wf pr-done` 및 높은 모델의 `ready-impl`·`start-verification`이 빈 stdout으로 통과함.
+  - **조치:** **수정됨** — `shell-parser-agy.mjs`에 공용 읽기 전용 판별 `getQuestionBypassCommandDenial`을 추가하고 `thinking-gate-agy.mjs`·`human-gates-agy.mjs`의 `PreToolUse` 선두에서 즉시 `deny` 처리.
+
+- **[C2] `;;` 질문 턴에서도 Draft 해제와 Git 쓰기가 자동 승인됨** (`.agents/hooks/human-gates-agy.mjs`)
+  - `pr-ready` 단계에서 `;;` 질문 턴이라도 `gh pr ready`·`git add`·`git push` 등이 `auto_approve`로 통과함.
+  - **조치:** **수정됨** — `human-gates-agy.mjs` 선두에서 `getQuestionBypassCommandDenial`로 `deny`하고 `;;` 질문 턴의 모든 `auto_approve` 진입을 차단(`!questionBypass`).
+
+### Important
+
+- **[I1] XML 바깥 평문이 `;;`로 시작하면 잘못된 입력도 질문 예외로 인정됨** (`.agents/hooks/shell-parser-agy.mjs`)
+  - `;; 이전 질문 <USER_REQUEST>일반 작업 요청</USER_REQUEST>` 및 `;; 이전 질문 <USER_REQUEST>미완성`이 원문 폴백 후 `true`를 반환함.
+  - **조치:** **수정됨** — 내부 헬퍼 `unwrapLatestUserRequest`가 `{ text, ok }`를 반환해 래퍼 태그 힌트(`ENVELOPE_TAG_HINT`)가 존재하나 정상 추출되지 않은 입력을 명시적으로 `false` 처리.
+
+### Minor
+
+- **[M1] 기존 테스트의 머리말과 테스트명이 이전 계약을 설명함** (`tests/workflow/AgyHookUxPolish.test.ts:5, 8, 1293`)
+  - **조치:** **수정됨** — 공백 없는 3~4자 및 하향 승인 `0`·`1` 유예 설명으로 동기화.
+
+- **[M2] 계획 §4.1에 명시한 질문 턴 회귀 테스트 일부 누락** (`tests/workflow/WfAgyHookPrPolishA.test.ts`)
+  - **조치:** **수정됨** — `done` 문서 편집 차단, `.meta` 차단 사유 우선, `start-verification`, 나머지 사람 게이트 및 C1·C2·I1 재현 케이스 보강.

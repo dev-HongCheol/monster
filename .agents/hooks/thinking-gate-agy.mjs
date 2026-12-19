@@ -25,6 +25,7 @@ import {
   extractWorkflowSubcommands,
   GATE_COMMANDS,
   GATE_RULES,
+  getQuestionBypassCommandDenial,
   isQuestionBypassInput,
   resolveExplicitApproval,
 } from './shell-parser-agy.mjs';
@@ -940,6 +941,14 @@ function handlePreToolUse(payload) {
     typeof (/** @type {Record<string, unknown>} */ (args).CommandLine) === 'string'
       ? /** @type {string} */ (/** @type {Record<string, unknown>} */ (args).CommandLine)
       : '';
+
+  if (isQuestionBypassInput(payload.lastUserInput)) {
+    const questionDenyReason = getQuestionBypassCommandDenial(commandLine);
+    if (questionDenyReason !== null) {
+      fs.writeSync(1, JSON.stringify({ decision: 'deny', reason: questionDenyReason }));
+      process.exit(0);
+    }
+  }
 
   const blocked = evaluateTransitionGuard(commandLine, payload.modelName);
   if (blocked !== null) {

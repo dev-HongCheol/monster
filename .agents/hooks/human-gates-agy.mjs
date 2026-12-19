@@ -3,6 +3,7 @@
 // Antigravity PreToolUse 사람 게이트 · 조기 머지 차단 · 한정 자동 승인 훅 (`matcher: "run_command"`).
 //
 // 평가 우선순위:
+// 0. `;;` 질문 턴의 상태 변경·커밋·푸시·PR 공개·색인 쓰기 명령 → `deny` (자동 승인도 금지)
 // 1. 미승인 워크플로우 사람 게이트 4종(`start`·`approve-plan`·`approve-pr`·`rework`) → `deny`
 // 2. `pr-ready` 외 단계의 `gh pr ready` · `gh pr merge` → `deny`
 // 3. `wf` 목표 생각 레벨 미달·미확인(`evaluateTransitionGuard`) → `deny` (훅 순서 독립)
@@ -23,7 +24,9 @@ import {
   extractWorkflowGateCommands,
   extractWorkflowSubcommands,
   GATE_RULES,
+  getQuestionBypassCommandDenial,
   isExplicitApproval,
+  isQuestionBypassInput,
   parseSingleDirectCommand,
   resolveExplicitApproval,
 } from './shell-parser-agy.mjs';
@@ -637,6 +640,14 @@ async function main() {
     const commandLine = extractCommandLine(payload);
     if (commandLine === '') process.exit(0);
 
+    const questionBypass = isQuestionBypassInput(payload.lastUserInput);
+    if (questionBypass) {
+      const questionDenyReason = getQuestionBypassCommandDenial(commandLine);
+      if (questionDenyReason !== null) {
+        deny(questionDenyReason);
+      }
+    }
+
     const root = resolveRoot(payload);
     const state = readPhaseState(root);
 
@@ -703,8 +714,9 @@ async function main() {
       }
     }
 
-    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 4종 통과 → 실측 통과 응답
+    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 4종 통과 → 실측 통과 응답 (`;;` 질문 턴은 자동 승인 금지)
     if (
+      !questionBypass &&
       strictTokens !== null &&
       hasMatchingEffectiveCwd(payload, root) &&
       matchAutoAllowCommand(strictTokens, root, state, payload)
