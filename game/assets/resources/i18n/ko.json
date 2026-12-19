@@ -30,7 +30,7 @@
 
   "pause.title": { "message": "일시정지", "desc": "일시정지 메뉴 제목" },
   "pause.resume": { "message": "계속하기", "desc": "일시정지 메뉴 — 게임 재개 버튼" },
-  "pause.restart": { "message": "재시작", "desc": "일시정지 메뉴 — 현재 런 재시작 버튼" },
+  "pause.restart": { "message": "재시작", "desc": "일시정지 메뉴 — 현재 라운드 재시작 버튼" },
   "pause.menu": { "message": "메인 메뉴", "desc": "일시정지 메뉴 — 메인 메뉴로 나가기 버튼" },
 
   "hud.hp": {
@@ -43,6 +43,11 @@
     "message": "{time}",
     "desc": "HUD 전체 게임 잔여 시간. time은 formatTimer가 산출한 mm:ss 문자열(언어 중립)",
     "params": ["time"]
+  },
+  "hud.sp": {
+    "message": "SP {amount}",
+    "desc": "HUD 이번 라운드 누적 SP 표시. amount는 formatNumber가 산출한 천단위 콤마 숫자 문자열",
+    "params": ["amount"]
   },
 
   "card.spell_upgrade.name": { "message": "마법 강화", "desc": "개별(선택 마법) 강화 카드 이름" },
