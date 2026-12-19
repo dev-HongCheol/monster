@@ -3,7 +3,7 @@
 - **브랜치:** `feat/p2c-sp-crystal-timer`
 - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
 - **계획 문서:** [`../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md`](../development/sessions/2026-12-18-p2c-sp-crystal-timer-plan.md)
-- **최신 리뷰 커밋:** `016e356` (누적 검토 범위 `c7bb28a..016e356`)
+- **최신 리뷰 커밋:** `f1611b8` (누적 검토 범위 `c7bb28a..f1611b8`)
 
 ---
 
@@ -71,3 +71,12 @@
   1. **[Important · 수정됨]** `docs/qa/p2c-sp-crystal-timer-test.md:38-42, 69-70` — 에디터 연결 체크리스트 표(`⬜`)와 1절 수동 체크박스(`[x]`)의 불일치 및 리워크에서 `roundDurationSec` 키가 변경된 3절 타이머·생존 시간 항목 선체크 문제. 표 38~42행을 `✅ (1차 확인)`으로 일치시키고, 키 변경으로 재확인이 필요한 69~70행은 `[ ]`로 되돌려 재확인 표시를 남겼다.
   2. **[Minor · 수정됨]** `tests/logic/P2bCardLevelupCut.test.ts:247` — 신규 주석의 잔여 `HUD 런 누적 SP`를 `HUD 라운드 누적 SP`로 통일했다.
 - **최종 확인 (`016e356`):** 지적 2건 해소 및 신규 이슈 없음 확인. **종합 판정: `Ready to merge: Yes`**.
+
+---
+
+## 재리뷰 (4차 — SP 결정 시각 단일화·축소 통일, `f1611b8`)
+
+- **검토 범위:** 2차 리워크 `7b991ee..f1611b8` (5개 파일: `SpCrystalLogic.ts` · `XPItemController.ts` · `P2cSpCrystalTimer.test.ts` · 계획 문서 · QA 체크리스트) 및 누적 `c7bb28a..f1611b8` (16개 파일), 연관 프리팹 2종(`XPItem.prefab` · `EnemyBullet.prefab`) 및 정본 2종 교차 확인. `.meta` 커밋 변경 0건 (`SpCrystalLogic.ts.meta` 미추적 유지 확인).
+- **강점:** `SP_CRYSTAL_VISUAL_SCALE = 0.6`으로 전 티어 크기를 12×12px로 통일하고 `resolveSpCrystalVisual(value)`를 누적 SP 단일 기준(`>= 60` 골드 / `>= 200` 마젠타)으로 정리하며 `XPItemController._mergedCount`와 잔여 문구(`mergedCount`·`1.35`·`1.75`·`병합 횟수`)를 전역에서 0건으로 제거했다. `SpCrystalLogic.ts:138-139` 대기 경계 주석이 프레임률별 이동 거리 차이의 인과를 명확히 설명하고, 단위 테스트가 티어 경계(`0`·`59`·`60`·`199`·`200`)와 동결 상수 재사용·비정상 입력 폴백을 모두 검증하며, QA 체크리스트의 시각 규격 수동 항목이 재확인 대기(`[ ]`)로 동기화됐다.
+- **이슈:** Critical · Important · Minor 모두 이슈 없음.
+- **종합 판정:** `Ready to merge: Yes` (`pnpm wf start-verification` 기준 Biome · TypeScript `full` · Vitest 55파일 2,030/2,030 통과, 실패 0, 스킵 1).
