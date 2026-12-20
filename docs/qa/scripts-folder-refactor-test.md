@@ -1,7 +1,7 @@
 # scripts-folder-refactor — 테스트 체크리스트
 
 - **브랜치:** `feat/scripts-folder-refactor`
-- **정본:** [`../development/spec/code-conventions.md`](../development/spec/code-conventions.md), [`../development/spec/ops-cocos-assets.md`](../development/spec/ops-cocos-assets.md), [`../development/spec/code-i18n.md`](../development/spec/code-i18n.md), [`../design/spec/art-asset-spec.md`](../../design/spec/art-asset-spec.md), [`../design/spec/art-direction.md`](../../design/spec/art-direction.md), [`../planning/design-roadmap.md`](../planning/design-roadmap.md)
+- **정본:** [`../development/spec/code-conventions.md`](../development/spec/code-conventions.md), [`../development/spec/ops-cocos-assets.md`](../development/spec/ops-cocos-assets.md), [`../development/spec/code-i18n.md`](../development/spec/code-i18n.md), [`../design/spec/art-asset-spec.md`](../design/spec/art-asset-spec.md), [`../design/spec/art-direction.md`](../design/spec/art-direction.md), [`../planning/design-roadmap.md`](../planning/design-roadmap.md)
 - **계획:** [`../development/sessions/2026-12-20-scripts-folder-refactor-plan.md`](../development/sessions/2026-12-20-scripts-folder-refactor-plan.md)
 - **범위:** `game/assets/scripts/` 아래 비대한 `logic/`(31개)·`components/`(16개)를 도메인별 1단계 하위 폴더(`logic/` 7개 · `components/` 6개)로 세분화하고, `components/NodeFactoryPool.ts`를 `logic/lab/`으로 승격하며, `P-2a` 잔여 고아 `.meta` 9개를 제거한다. 이동하는 47개 파일의 `.ts.meta`는 1바이트도 수정하지 않고 짝 이동하며, 런타임 동작·데이터 스키마·씬·프리팹은 변경하지 않는다.
 
