@@ -10,7 +10,7 @@ import {
   selectSpMergeTarget,
   shouldSpawnSpCrystal,
   stepSpCrystal,
-} from '../../game/assets/scripts/logic/SpCrystalLogic';
+} from '../../game/assets/scripts/logic/combat/SpCrystalLogic';
 
 const ROOT = path.resolve(__dirname, '../..');
 

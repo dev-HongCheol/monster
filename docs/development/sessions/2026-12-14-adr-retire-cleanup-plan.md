@@ -146,14 +146,14 @@
 > **쉬운 풀이:** 게임 코드와 테스트 주석에 남아 있던 `ADR 002` · `ADR 006` 표기를 실제 규칙이 있는 정본 문서 경로와 절 번호로 바꿔, 주석만 읽고도 바로 정본을 찾을 수 있게 한다.
 
 - `ADR 006` → `docs/development/spec/game-combat.md §1`:
-  - [`EnemyController.ts`](../../../game/assets/scripts/components/EnemyController.ts) L104 · L828
-  - [`EnemyProjectile.ts`](../../../game/assets/scripts/components/EnemyProjectile.ts) L29 · L108
+  - [`EnemyController.ts`](../../../game/assets/scripts/components/enemy/EnemyController.ts) L104 · L828
+  - [`EnemyProjectile.ts`](../../../game/assets/scripts/components/enemy/EnemyProjectile.ts) L29 · L108
   - [`GameTypes.ts`](../../../game/assets/scripts/data/GameTypes.ts) L23 · L25
-  - [`HitboxLogic.ts`](../../../game/assets/scripts/logic/HitboxLogic.ts) L1
+  - [`HitboxLogic.ts`](../../../game/assets/scripts/logic/combat/HitboxLogic.ts) L1
   - [`PlayerHitbox.test.ts`](../../../tests/logic/PlayerHitbox.test.ts) L5
 - `ADR 002` → `docs/development/spec/code-conventions.md 폴더 구조`:
-  - [`HudFormatLogic.ts`](../../../game/assets/scripts/logic/HudFormatLogic.ts) L2
-  - [`ResultStatsLogic.ts`](../../../game/assets/scripts/logic/ResultStatsLogic.ts) L6
+  - [`HudFormatLogic.ts`](../../../game/assets/scripts/logic/ui/HudFormatLogic.ts) L2
+  - [`ResultStatsLogic.ts`](../../../game/assets/scripts/logic/ui/ResultStatsLogic.ts) L6
 
 ### 4-4. `docs/decisions/` 삭제 및 회귀 테스트 강화
 

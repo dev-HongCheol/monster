@@ -1,5 +1,10 @@
 import { _decorator, Component, JsonAsset, resources } from 'cc';
-import { type I18nCatalog, I18nLogic, type I18nParams, SOURCE_LANG } from '../logic/I18nLogic';
+import {
+  type I18nCatalog,
+  I18nLogic,
+  type I18nParams,
+  SOURCE_LANG,
+} from '../logic/shared/I18nLogic';
 
 const { ccclass, executionOrder } = _decorator;
 

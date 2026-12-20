@@ -9,10 +9,10 @@ import {
   ProgressBar,
   Sprite,
 } from 'cc';
-import { SpellCaster } from '../components/SpellCaster';
-import { barRatio, formatNumber, formatTimer } from '../logic/HudFormatLogic';
-import { MAX_SLOTS } from '../logic/LoadoutLogic';
-import { buildSpellIconRow, type SpellIconSlot } from '../logic/SpellIconRowLogic';
+import { SpellCaster } from '../components/spell/SpellCaster';
+import { MAX_SLOTS } from '../logic/spell/LoadoutLogic';
+import { barRatio, formatNumber, formatTimer } from '../logic/ui/HudFormatLogic';
+import { buildSpellIconRow, type SpellIconSlot } from '../logic/ui/SpellIconRowLogic';
 import { DataManager } from '../systems/DataManager';
 import { ExperienceManager } from '../systems/ExperienceManager';
 import { GameManager } from '../systems/GameManager';

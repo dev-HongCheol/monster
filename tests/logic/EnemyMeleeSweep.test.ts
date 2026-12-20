@@ -7,8 +7,8 @@ import type { IEnemyData } from '../../game/assets/scripts/data/GameTypes';
 import {
   coneHitsTarget,
   meleeConeMarkerArc,
-} from '../../game/assets/scripts/logic/EnemyAttackLogic';
-import type { Vec2 } from '../../game/assets/scripts/logic/MovementLogic';
+} from '../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
+import type { Vec2 } from '../../game/assets/scripts/logic/enemy/MovementLogic';
 
 const DEG = Math.PI / 180;
 

@@ -8,7 +8,7 @@ import {
   maxSpawnDistance,
   offViewSpawnPoint,
   type SpawnField,
-} from '../../game/assets/scripts/logic/SpawnGeometry';
+} from '../../game/assets/scripts/logic/enemy/SpawnGeometry';
 
 /**
  * 중앙 고정형 디펜스 전환(P-2a) 이후의 순수 스폰 기하 명세.

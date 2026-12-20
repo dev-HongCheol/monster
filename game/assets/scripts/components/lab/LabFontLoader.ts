@@ -6,7 +6,7 @@ import {
   type IFontFileInput,
   type IResourceTimingLike,
   matchFontTiming,
-} from '../logic/UiFontProbeLogic';
+} from '../../logic/lab/UiFontProbeLogic';
 
 /** 불러올 폰트 파일 하나 — `resources/fonts/<stem>-<weight>.ttf`. */
 export interface ILabFontRequest {

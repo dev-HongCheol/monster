@@ -1,4 +1,4 @@
-import { GameState } from '../data/GameTypes';
+import { GameState } from '../../data/GameTypes';
 
 /** ESC 키가 현재 게임 상태에서 해야 할 동작. */
 export type PauseAction = 'pause' | 'resume' | 'ignore';

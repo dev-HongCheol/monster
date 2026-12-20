@@ -4,7 +4,7 @@ import {
   SpellCategory,
   UpgradeOption,
   UpgradeTrack,
-} from '../data/GameTypes';
+} from '../../data/GameTypes';
 
 /** 강화 레벨 상한 (기획 § 7.2) — 옵션별 0~4레벨 */
 export const UPGRADE_CAP = 4;

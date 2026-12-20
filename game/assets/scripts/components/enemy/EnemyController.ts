@@ -1,15 +1,31 @@
 import { _decorator, Color, Component, Graphics, Node, Prefab, Sprite, Vec3 } from 'cc';
-import { GameState, type IEnemyAttackData, type IEnemyData } from '../data/GameTypes';
+import { GameState, type IEnemyAttackData, type IEnemyData } from '../../data/GameTypes';
+import { fanDirections, radialDirections } from '../../logic/combat/FireGeometry';
+import { circleIntersectsBox } from '../../logic/combat/HitboxLogic';
+import {
+  appliedStrength,
+  ControlStrength,
+  type ControlTimers,
+  dealsContactDamage,
+  emptyControl,
+  hasActiveControl,
+  applyControl as mergeControl,
+  moveSpeedFactor,
+  tickControl,
+} from '../../logic/combat/StatusEffectLogic';
 import {
   type AttackParams,
   AttackState,
   coneHitsTarget,
   meleeConeMarkerArc,
   tickAttack,
-} from '../logic/EnemyAttackLogic';
-import { deathAlpha, deathScale, hitFlashBlend, isDeathDone } from '../logic/EnemyVisualLogic';
-import { fanDirections, radialDirections } from '../logic/FireGeometry';
-import { circleIntersectsBox } from '../logic/HitboxLogic';
+} from '../../logic/enemy/EnemyAttackLogic';
+import {
+  deathAlpha,
+  deathScale,
+  hitFlashBlend,
+  isDeathDone,
+} from '../../logic/enemy/EnemyVisualLogic';
 import {
   kiteDirection,
   type LungeParams,
@@ -21,22 +37,11 @@ import {
   vectorToAngle,
   windupBlend,
   zigzagDirection,
-} from '../logic/MovementLogic';
-import {
-  appliedStrength,
-  ControlStrength,
-  type ControlTimers,
-  dealsContactDamage,
-  emptyControl,
-  hasActiveControl,
-  applyControl as mergeControl,
-  moveSpeedFactor,
-  tickControl,
-} from '../logic/StatusEffectLogic';
-import { DataManager } from '../systems/DataManager';
-import { ExperienceManager } from '../systems/ExperienceManager';
-import { GameManager } from '../systems/GameManager';
-import { isLabStage } from '../systems/LabRuntime';
+} from '../../logic/enemy/MovementLogic';
+import { DataManager } from '../../systems/DataManager';
+import { ExperienceManager } from '../../systems/ExperienceManager';
+import { GameManager } from '../../systems/GameManager';
+import { isLabStage } from '../../systems/LabRuntime';
 
 const { ccclass, property } = _decorator;
 

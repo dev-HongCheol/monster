@@ -1,4 +1,4 @@
-import { type SpellCategory, UpgradeOption } from '../data/GameTypes';
+import { type SpellCategory, UpgradeOption } from '../../data/GameTypes';
 import { formatTimer } from './HudFormatLogic';
 import { categoryInitial } from './SpellIconRowLogic';
 

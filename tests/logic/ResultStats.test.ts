@@ -4,7 +4,7 @@ import {
   buildResultStats,
   type ResultSpellSnapshot,
   type ResultStatsInput,
-} from '../../game/assets/scripts/logic/ResultStatsLogic';
+} from '../../game/assets/scripts/logic/ui/ResultStatsLogic';
 
 /** 한 옵션의 3티어 레벨(전역 g / 분류 c / 개별 i) + 최종 배율 factor. */
 function lv(g: number, c: number, i: number, factor: number) {

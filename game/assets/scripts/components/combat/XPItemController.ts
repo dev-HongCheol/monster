@@ -1,12 +1,12 @@
 import { _decorator, Color, Component, Node, Sprite } from 'cc';
-import { GameState } from '../data/GameTypes';
+import { GameState } from '../../data/GameTypes';
 import {
   resolveSpCrystalVisual,
   SP_CRYSTAL_VISUALS,
   shouldSpawnSpCrystal,
   stepSpCrystal,
-} from '../logic/SpCrystalLogic';
-import { GameManager } from '../systems/GameManager';
+} from '../../logic/combat/SpCrystalLogic';
+import { GameManager } from '../../systems/GameManager';
 
 const { ccclass, property } = _decorator;
 

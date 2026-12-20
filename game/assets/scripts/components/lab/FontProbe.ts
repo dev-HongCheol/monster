@@ -15,7 +15,6 @@ import {
   UITransform,
   Vec2,
 } from 'cc';
-import { type I18nCatalog, I18nLogic, type I18nParams } from '../logic/I18nLogic';
 import {
   buildVerdictRecord,
   type ColumnLabel,
@@ -40,9 +39,10 @@ import {
   stackHeight,
   timerText,
   typeScale,
-} from '../logic/UiFontProbeLogic';
-import { FONT_PROBE_COUNT } from '../logic/VfxRecipeLogic';
-import { LabRuntime } from '../systems/LabRuntime';
+} from '../../logic/lab/UiFontProbeLogic';
+import { FONT_PROBE_COUNT } from '../../logic/lab/VfxRecipeLogic';
+import { type I18nCatalog, I18nLogic, type I18nParams } from '../../logic/shared/I18nLogic';
+import { LabRuntime } from '../../systems/LabRuntime';
 import { type ILabFontRequest, LabFontLoader } from './LabFontLoader';
 import { downloadBlob } from './VfxLab';
 

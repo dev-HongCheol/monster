@@ -1,11 +1,11 @@
 import { _decorator, Component, type Node, type Prefab, type Vec3 } from 'cc';
-import { PoolManager } from '../components/PoolManager';
-import { XPItemController } from '../components/XPItemController';
+import { XPItemController } from '../components/combat/XPItemController';
+import { PoolManager } from '../components/shared/PoolManager';
 import {
   MAX_ACTIVE_SP_CRYSTALS,
   selectSpMergeTarget,
   shouldSpawnSpCrystal,
-} from '../logic/SpCrystalLogic';
+} from '../logic/combat/SpCrystalLogic';
 import { DataManager } from './DataManager';
 
 const { ccclass } = _decorator;

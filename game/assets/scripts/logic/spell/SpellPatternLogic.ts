@@ -1,5 +1,5 @@
-import { type ISpellData, SpellPattern } from '../data/GameTypes';
-import { fanDirections } from './FireGeometry';
+import { type ISpellData, SpellPattern } from '../../data/GameTypes';
+import { fanDirections } from '../combat/FireGeometry';
 
 /** count>=2일 때 적용하는 기본 총 부채꼴 각도(deg). 마법별 spreadAngleDeg로 덮어쓸 수 있다. */
 export const DEFAULT_SPREAD_ANGLE_DEG = 10;

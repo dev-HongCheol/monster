@@ -21,7 +21,7 @@ import {
   pickFixedRingLine,
   VFX_SHAPE_PX,
   type VfxShape,
-} from '../logic/VfxRecipeLogic';
+} from '../../logic/lab/VfxRecipeLogic';
 
 /** 캔버스 한 장에 그리는 순서. 칸 하나가 64×64px이다. `frost`는 따로 그린다(`buildFrostRings`) */
 const SHAPE_ORDER: readonly VfxShape[] = ['glow', 'ring', 'shard', 'bolt'];

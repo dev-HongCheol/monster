@@ -1,16 +1,16 @@
 import { _decorator, CCString, Color, Component, Node, Prefab, Sprite, Vec3 } from 'cc';
-import { GameState, type ISpellData, SpellPattern } from '../data/GameTypes';
-import { selectExplosionHits } from '../logic/ExplosionLogic';
-import { FireSchedulerLogic } from '../logic/FireSchedulerLogic';
-import { LoadoutLogic } from '../logic/LoadoutLogic';
-import { OrbitLogic } from '../logic/OrbitLogic';
-import { buildFirePlan, type ShotSpec } from '../logic/SpellPatternLogic';
-import { spellCategoryColor } from '../logic/SpellVisual';
-import { ControlStrength } from '../logic/StatusEffectLogic';
-import { compareSpellIds, maxLoadSeed, pickedRecipeMap } from '../logic/VfxRecipeLogic';
-import { DataManager } from '../systems/DataManager';
-import { DeckManager } from '../systems/DeckManager';
-import { GameManager } from '../systems/GameManager';
+import { GameState, type ISpellData, SpellPattern } from '../../data/GameTypes';
+import { ControlStrength } from '../../logic/combat/StatusEffectLogic';
+import { compareSpellIds, maxLoadSeed, pickedRecipeMap } from '../../logic/lab/VfxRecipeLogic';
+import { selectExplosionHits } from '../../logic/spell/ExplosionLogic';
+import { FireSchedulerLogic } from '../../logic/spell/FireSchedulerLogic';
+import { LoadoutLogic } from '../../logic/spell/LoadoutLogic';
+import { OrbitLogic } from '../../logic/spell/OrbitLogic';
+import { buildFirePlan, type ShotSpec } from '../../logic/spell/SpellPatternLogic';
+import { spellCategoryColor } from '../../logic/spell/SpellVisual';
+import { DataManager } from '../../systems/DataManager';
+import { DeckManager } from '../../systems/DeckManager';
+import { GameManager } from '../../systems/GameManager';
 import {
   isCompareMode,
   isFontProbeMode,
@@ -18,14 +18,14 @@ import {
   isMeasureMode,
   LabRuntime,
   labVfxEnabled,
-} from '../systems/LabRuntime';
-import { FontProbe } from './FontProbe';
-import { LabVfxSink } from './LabVfxSink';
-import { PoolManager } from './PoolManager';
+} from '../../systems/LabRuntime';
+import { FontProbe } from '../lab/FontProbe';
+import { LabVfxSink } from '../lab/LabVfxSink';
+import { StatusVfxOverlay } from '../lab/StatusVfxOverlay';
+import { VfxFactory } from '../lab/VfxFactory';
+import { VfxLab } from '../lab/VfxLab';
+import { PoolManager } from '../shared/PoolManager';
 import { Projectile, type ProjectileExplosion, type ProjectileStatus } from './Projectile';
-import { StatusVfxOverlay } from './StatusVfxOverlay';
-import { VfxFactory } from './VfxFactory';
-import { VfxLab } from './VfxLab';
 
 const { ccclass, property } = _decorator;
 

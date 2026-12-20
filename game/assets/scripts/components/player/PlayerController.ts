@@ -1,8 +1,8 @@
 import { _decorator, Component } from 'cc';
-import { GameState } from '../data/GameTypes';
-import type { Facing } from '../logic/PlayerLayerLogic';
-import { DataManager } from '../systems/DataManager';
-import { GameManager } from '../systems/GameManager';
+import { GameState } from '../../data/GameTypes';
+import type { Facing } from '../../logic/player/PlayerLayerLogic';
+import { DataManager } from '../../systems/DataManager';
+import { GameManager } from '../../systems/GameManager';
 
 const { ccclass } = _decorator;
 

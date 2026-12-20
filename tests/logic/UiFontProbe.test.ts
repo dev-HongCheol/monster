@@ -4,8 +4,8 @@ import {
   judgeUiShare,
   summarize,
   UI_THRESHOLD_MS,
-} from '../../game/assets/scripts/logic/FrameStatsLogic';
-import { MeasureSchedule } from '../../game/assets/scripts/logic/MeasureScheduleLogic';
+} from '../../game/assets/scripts/logic/lab/FrameStatsLogic';
+import { MeasureSchedule } from '../../game/assets/scripts/logic/lab/MeasureScheduleLogic';
 import {
   buildFontAbortRecord,
   buildVerdictRecord,
@@ -28,14 +28,14 @@ import {
   timerText,
   typeScale,
   uiBlockFlags,
-} from '../../game/assets/scripts/logic/UiFontProbeLogic';
+} from '../../game/assets/scripts/logic/lab/UiFontProbeLogic';
 import {
   type IVfxRecipe,
   labOffMode,
   parseLabUrl,
   resultFileName,
   uiResultFileName,
-} from '../../game/assets/scripts/logic/VfxRecipeLogic';
+} from '../../game/assets/scripts/logic/lab/VfxRecipeLogic';
 import {
   isFontProbeMode,
   isLabStage,

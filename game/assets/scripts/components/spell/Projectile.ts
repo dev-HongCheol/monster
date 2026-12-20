@@ -1,10 +1,10 @@
 import { _decorator, Component, type Node, Vec3 } from 'cc';
-import { GameState } from '../data/GameTypes';
-import { selectExplosionHits } from '../logic/ExplosionLogic';
-import { type ControlStrength, shouldApplyControl } from '../logic/StatusEffectLogic';
-import { GameManager } from '../systems/GameManager';
-import { CameraController } from './CameraController';
-import type { EnemyController } from './EnemyController';
+import { GameState } from '../../data/GameTypes';
+import { type ControlStrength, shouldApplyControl } from '../../logic/combat/StatusEffectLogic';
+import { selectExplosionHits } from '../../logic/spell/ExplosionLogic';
+import { GameManager } from '../../systems/GameManager';
+import type { EnemyController } from '../enemy/EnemyController';
+import { CameraController } from '../shared/CameraController';
 
 const { ccclass } = _decorator;
 

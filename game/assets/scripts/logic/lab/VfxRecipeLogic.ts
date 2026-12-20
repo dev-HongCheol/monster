@@ -1,6 +1,6 @@
-import { type ISpellData, UpgradeOption } from '../data/GameTypes';
-import type { IDebugEnhancementSeed } from './DebugEnhancementSeed';
-import { UPGRADE_CAP } from './EnhancementLogic';
+import { type ISpellData, UpgradeOption } from '../../data/GameTypes';
+import type { IDebugEnhancementSeed } from '../spell/DebugEnhancementSeed';
+import { UPGRADE_CAP } from '../spell/EnhancementLogic';
 import type { IFontProbeFont, IFontProbeParse } from './UiFontProbeLogic';
 
 /**

@@ -1,4 +1,4 @@
-import { UpgradeOption, UpgradeTrack } from '../data/GameTypes';
+import { UpgradeOption, UpgradeTrack } from '../../data/GameTypes';
 import { UPGRADE_CAP } from './EnhancementLogic';
 
 /**

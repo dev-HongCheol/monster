@@ -323,16 +323,31 @@ private _shoot(): void {
 
 ```
 scripts/
-  logic/        # cc import 없는 순수 TypeScript 클래스 (Vitest 테스트 대상)
-  components/   # Node에 붙는 컴포넌트 (logic을 감싸는 껍데기)
-  systems/      # 글로벌 매니저 (GameManager, SpawnSystem 등)
+  logic/        # cc import 없는 순수 TypeScript (Vitest 테스트 대상, 도메인별 1단계 하위 폴더)
+    spell/      # 마법 발사 패턴·로드아웃·스케줄·폭발·오브·강화·분류색
+    enemy/      # 적 이동·공격·연출·스폰 디렉터·스폰 기하
+    combat/     # 마법·적 공용 탄막 기하·충돌 판정·공간 분할·상태이상·SP 결정
+    player/     # 플레이어 피격·무적·방어력·층별 스프라이트 애니메이션
+    ui/         # HUD·일시정지·결과 화면 포매팅과 상태 전이
+    shared/     # 다국어·객체 풀 등 도메인 비종속 공용 기반
+    lab/        # 이펙트·폰트 실험실 순수 로직 및 비-cc 제네릭 팩토리 풀
+  components/   # Node에 붙는 컴포넌트 및 cc 의존 노드·렌더러 헬퍼 (도메인별 1단계 하위 폴더)
+    spell/      # 마법 시전·플레이어 발사체
+    enemy/      # 적 개체·적 투사체
+    combat/     # 전투 중 드랍·오브젝트 컴포넌트 (logic/combat/과 대칭)
+    player/     # 플레이어 앵커·층별 스프라이트 동기화
+    shared/     # 전 도메인 공용 카메라·프리팹 풀
+    lab/        # 이펙트·폰트 실험실 전용 컴포넌트·엔진 팩토리·로더
+  systems/      # 글로벌 매니저 (GameManager, EnemySpawner, LabRuntime 등)
   data/         # 타입/인터페이스 정의
   ui/           # UI 컴포넌트
 ```
 
-게임 규칙 로직은 `logic/`에 구현하고 Component는 라이프사이클 + wiring만 담당한다. 이렇게 가르는 이유는 `logic/`이 `cc`를 import하지 않아야 vitest가 엔진 없이 그 규칙을 돌려 볼 수 있기 때문이다 — Component에 규칙이 섞이면 그 부분은 테스트에서 통째로 사라진다.
+게임 규칙 로직은 `logic/`에 구현하고, `components/`는 `cc`에 의존하는 라이프사이클 + wiring 컴포넌트와 노드·렌더러 헬퍼를 담당한다. 이렇게 가르는 이유는 `logic/`이 `cc`를 import하지 않아야 Vitest와 `tsconfig.tests.json`이 엔진 없이 그 규칙을 검증할 수 있기 때문이다 — Component에 규칙이 섞이면 그 부분은 자동 테스트에서 빠진다.
 
-| `logic/`에 넣는 것 | `Component`에 남기는 것 |
+**하위 도메인 폴더 운영 기준:** `logic/`과 `components/` 루트 직계에는 `.ts` 파일을 두지 않는다. 새 도메인 폴더가 필요할 때는 소문자 영숫자와 하이픈(`/^[a-z][a-z0-9-]*$/`) 이름을 사용하고 깊이 1단계를 유지하며, 양 계층에 대응하는 도메인이 있을 때는 같은 폴더 이름을 써서 1:1 대칭을 맞춘다. `data/`·`systems/`·`ui/`는 파일 수가 늘기 전까지 평면 구조를 유지한다.
+
+| `logic/`에 넣는 것 | `components/`에 남기는 것 |
 |---|---|
 | 게임 규칙 계산 (데미지·카드 효과·웨이브·판정) | `onLoad` · `update` · `onDestroy` 등 라이프사이클 |
 | 데이터 파싱 · 변환 | `@property` 인스펙터 연결 |
@@ -397,3 +412,4 @@ Cocos Creator 컴포넌트는 엔진 런타임 없이 실행할 수 없고, `cc`
 ## 기각된 대안
 
 - **`cc` 모듈 모의 객체(mock) 기반 컴포넌트 유닛 테스트** (2026-05-23) — 설정 복잡도와 엔진 API 변경 시 유지보수 부담
+- **최상위 기능별(Feature-first) 전면 전환** (2026-12-20) — `tsconfig.tests.json`의 `logic/`·`data/` 비-Cocos 경계가 해체되고 예외 관리와 `/cso` 점검 범위가 커져, 5계층을 유지한 채 `logic/`·`components/` 하위 도메인 세분화를 채택

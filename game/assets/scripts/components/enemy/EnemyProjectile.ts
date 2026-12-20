@@ -1,9 +1,9 @@
 import { _decorator, Component, type Node, Vec3 } from 'cc';
-import { GameState } from '../data/GameTypes';
-import { circleIntersectsBox } from '../logic/HitboxLogic';
-import { DataManager } from '../systems/DataManager';
-import { GameManager } from '../systems/GameManager';
-import { CameraController } from './CameraController';
+import { GameState } from '../../data/GameTypes';
+import { circleIntersectsBox } from '../../logic/combat/HitboxLogic';
+import { DataManager } from '../../systems/DataManager';
+import { GameManager } from '../../systems/GameManager';
+import { CameraController } from '../shared/CameraController';
 
 const { ccclass } = _decorator;
 

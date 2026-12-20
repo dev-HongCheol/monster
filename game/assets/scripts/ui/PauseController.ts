@@ -10,7 +10,7 @@ import {
   Node,
 } from 'cc';
 import { GameState } from '../data/GameTypes';
-import { pauseToggleAction } from '../logic/PauseMenuLogic';
+import { pauseToggleAction } from '../logic/ui/PauseMenuLogic';
 import { GameManager } from '../systems/GameManager';
 import { I18n } from '../systems/I18n';
 

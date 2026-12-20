@@ -1,10 +1,14 @@
 import { _decorator, Component, director, warn } from 'cc';
-import type { EnemyController } from '../components/EnemyController';
-import { SpellCaster } from '../components/SpellCaster';
+import type { EnemyController } from '../components/enemy/EnemyController';
+import { SpellCaster } from '../components/spell/SpellCaster';
 import { GameResult, GameState } from '../data/GameTypes';
-import type { ExplosionTarget } from '../logic/ExplosionLogic';
-import { accumulateDamage, contactDamagePerTick, tickDamage } from '../logic/PlayerDamageLogic';
-import { enemyQueryRadius, SpatialGrid } from '../logic/SpatialGrid';
+import { enemyQueryRadius, SpatialGrid } from '../logic/combat/SpatialGrid';
+import {
+  accumulateDamage,
+  contactDamagePerTick,
+  tickDamage,
+} from '../logic/player/PlayerDamageLogic';
+import type { ExplosionTarget } from '../logic/spell/ExplosionLogic';
 import { DeathSequence } from '../ui/DeathSequence';
 import { DataManager } from './DataManager';
 import { DeckManager } from './DeckManager';

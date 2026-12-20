@@ -1,5 +1,5 @@
-import type { IFontProbeConfig } from '../logic/UiFontProbeLogic';
-import { type ILabError, type IVfxRecipe, labOffMode } from '../logic/VfxRecipeLogic';
+import type { IFontProbeConfig } from '../logic/lab/UiFontProbeLogic';
+import { type ILabError, type IVfxRecipe, labOffMode } from '../logic/lab/VfxRecipeLogic';
 
 /**
  * 실험실의 실행 중 상태 하나. cc를 import하지 않는 모듈 상태라 어느 컴포넌트에서나 같은 값을 읽는다.

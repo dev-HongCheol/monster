@@ -11,7 +11,7 @@ import {
   PROJECTILE_DAMAGE_PENALTY_R,
   penaltyFor,
   UPGRADE_CAP,
-} from '../../game/assets/scripts/logic/EnhancementLogic';
+} from '../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 const makeSpell = (
   id: string,

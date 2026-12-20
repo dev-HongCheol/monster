@@ -21,19 +21,19 @@ import {
   STRESS_THRESHOLDS,
   skipRate,
   summarize,
-} from '../logic/FrameStatsLogic';
+} from '../../logic/lab/FrameStatsLogic';
 import {
   type IBlockRecord,
   type IScheduleState,
   MeasureSchedule,
-} from '../logic/MeasureScheduleLogic';
+} from '../../logic/lab/MeasureScheduleLogic';
 import {
   buildFontAbortRecord,
   driverValue,
   fontFileRecord,
   type IFirstShow,
   uiBlockFlags,
-} from '../logic/UiFontProbeLogic';
+} from '../../logic/lab/UiFontProbeLogic';
 import {
   applyOverrides,
   buildCompareUrl,
@@ -54,11 +54,11 @@ import {
   type TuneMap,
   tuneKeyAction,
   uiResultFileName,
-} from '../logic/VfxRecipeLogic';
-import { DataManager } from '../systems/DataManager';
-import { GameManager } from '../systems/GameManager';
-import { isCompareMode, isMeasureMode, LabRuntime } from '../systems/LabRuntime';
-import { CameraController } from './CameraController';
+} from '../../logic/lab/VfxRecipeLogic';
+import { DataManager } from '../../systems/DataManager';
+import { GameManager } from '../../systems/GameManager';
+import { isCompareMode, isMeasureMode, LabRuntime } from '../../systems/LabRuntime';
+import { CameraController } from '../shared/CameraController';
 import { LabFontLoader } from './LabFontLoader';
 import { LabVfxSink } from './LabVfxSink';
 import { StatusVfxOverlay } from './StatusVfxOverlay';

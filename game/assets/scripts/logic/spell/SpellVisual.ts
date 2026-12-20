@@ -1,4 +1,4 @@
-import { SpellCategory } from '../data/GameTypes';
+import { SpellCategory } from '../../data/GameTypes';
 
 /**
  * 마법 분류별 발사체 틴트 색 (RGB, 0~255) — cc import 없음.

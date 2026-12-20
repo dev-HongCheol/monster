@@ -13,7 +13,7 @@ import {
   INDIVIDUAL_CURVE,
   MIN_COOLDOWN_SEC,
   UPGRADE_CAP,
-} from '../../game/assets/scripts/logic/EnhancementLogic';
+} from '../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 const makeSpell = (id: string, category = SpellCategory.Fire): ISpellData => ({
   id,

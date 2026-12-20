@@ -1,5 +1,5 @@
 import { instantiate, type Node, type Prefab } from 'cc';
-import { ObjectPoolLogic } from '../logic/ObjectPoolLogic';
+import { ObjectPoolLogic } from '../../logic/shared/ObjectPoolLogic';
 
 /**
  * 프리팹 노드 재사용 풀. 순수 장부 `ObjectPoolLogic` 위에 cc.Node 생성(instantiate)·

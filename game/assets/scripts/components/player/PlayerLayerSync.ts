@@ -23,7 +23,7 @@ import {
   type StackSlot,
   stackOrder,
   validateLayers,
-} from '../logic/PlayerLayerLogic';
+} from '../../logic/player/PlayerLayerLogic';
 import { PlayerController } from './PlayerController';
 
 const { ccclass, property } = _decorator;

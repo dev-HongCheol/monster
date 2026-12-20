@@ -1,4 +1,4 @@
-import { ObjectPoolLogic } from '../logic/ObjectPoolLogic';
+import { ObjectPoolLogic } from '../shared/ObjectPoolLogic';
 
 /** `NodeFactoryPool`에 주입하는 함수들. */
 export interface INodeFactoryHooks<T> {

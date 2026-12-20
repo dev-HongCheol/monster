@@ -13,8 +13,8 @@ import {
   AttackState,
   MIN_ATTACK_COOLDOWN_SEC,
   tickAttack,
-} from '../../game/assets/scripts/logic/EnemyAttackLogic';
-import { kiteDirection, type Vec2 } from '../../game/assets/scripts/logic/MovementLogic';
+} from '../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
+import { kiteDirection, type Vec2 } from '../../game/assets/scripts/logic/enemy/MovementLogic';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');

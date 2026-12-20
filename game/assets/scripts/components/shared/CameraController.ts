@@ -1,5 +1,5 @@
 import { _decorator, Camera, Component, screen, view } from 'cc';
-import { isOutsideViewBounds } from '../logic/SpawnGeometry';
+import { isOutsideViewBounds } from '../../logic/enemy/SpawnGeometry';
 
 const { ccclass, property } = _decorator;
 

@@ -6,8 +6,8 @@ import {
   UpgradeOption,
   UpgradeTrack,
 } from '../../game/assets/scripts/data/GameTypes';
-import { EnhancementLogic } from '../../game/assets/scripts/logic/EnhancementLogic';
-import { buildFirePlan } from '../../game/assets/scripts/logic/SpellPatternLogic';
+import { EnhancementLogic } from '../../game/assets/scripts/logic/spell/EnhancementLogic';
+import { buildFirePlan } from '../../game/assets/scripts/logic/spell/SpellPatternLogic';
 
 /** aim 위쪽(0,1) 단위벡터 — 궤도는 조준이 필요 없지만 buildFirePlan 시그니처상 전달 */
 const AIM = { aimX: 0, aimY: 1 } as const;

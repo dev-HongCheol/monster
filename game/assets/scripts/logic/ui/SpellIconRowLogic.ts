@@ -1,5 +1,5 @@
-import { type ISpellData, SpellCategory } from '../data/GameTypes';
-import { spellCategoryColor } from './SpellVisual';
+import { type ISpellData, SpellCategory } from '../../data/GameTypes';
+import { spellCategoryColor } from '../spell/SpellVisual';
 
 /**
  * HUD 마법 아이콘 행의 한 칸 표시 데이터 (채워진 슬롯). 빈 슬롯은 `null`로 표현한다.

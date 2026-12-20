@@ -1,4 +1,4 @@
-import type { I18nParams } from '../logic/I18nLogic';
+import type { I18nParams } from '../logic/shared/I18nLogic';
 
 /** 게임 전체 상태 */
 export enum GameState {

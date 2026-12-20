@@ -14,7 +14,7 @@ import {
   vectorToAngle,
   windupBlend,
   zigzagDirection,
-} from '../../game/assets/scripts/logic/MovementLogic';
+} from '../../game/assets/scripts/logic/enemy/MovementLogic';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');

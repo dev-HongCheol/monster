@@ -1,4 +1,4 @@
-import type { ISpawnTableEntry } from '../data/GameTypes';
+import type { ISpawnTableEntry } from '../../data/GameTypes';
 
 /**
  * 웨이브에 따라 스폰할 적 종류(enemyId)를 결정하는 순수 로직 (cc 비의존).

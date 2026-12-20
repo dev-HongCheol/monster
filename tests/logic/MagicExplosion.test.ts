@@ -6,9 +6,12 @@ import {
   UpgradeOption,
   UpgradeTrack,
 } from '../../game/assets/scripts/data/GameTypes';
-import { EnhancementLogic, UPGRADE_CAP } from '../../game/assets/scripts/logic/EnhancementLogic';
+import {
+  EnhancementLogic,
+  UPGRADE_CAP,
+} from '../../game/assets/scripts/logic/spell/EnhancementLogic';
 // 아직 구현되지 않은 신규 순수 모듈 — import 실패로 RED. 구현 단계(implementation)에서 생성한다.
-import { selectExplosionHits } from '../../game/assets/scripts/logic/ExplosionLogic';
+import { selectExplosionHits } from '../../game/assets/scripts/logic/spell/ExplosionLogic';
 
 /**
  * 폭발 판정에 넘기는 적 후보 한 마리. 호출부(발사체)가 후보 목록을 만들어 넘긴다.

@@ -26,7 +26,7 @@ import {
   nextClassColor,
   ringPose,
   VFX_SHAPE_PX,
-} from '../logic/VfxRecipeLogic';
+} from '../../logic/lab/VfxRecipeLogic';
 import { setRingFrame, setSpriteAlpha } from './LabVfxSink';
 import { GUIDE_RING_RATIO, type VfxFactory } from './VfxFactory';
 
