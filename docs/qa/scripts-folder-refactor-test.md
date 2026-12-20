@@ -39,19 +39,19 @@
 | 1 | `game/assets/scripts/logic/{spell,enemy,combat,player,ui,shared,lab}.meta` | 에디터 자동 생성 | 7개 폴더 `.meta`가 untracked로 생성되고 기존 `.ts.meta` 수정(`M`)이 0건 | ❌ |
 | 2 | `game/assets/scripts/components/{spell,enemy,combat,player,shared,lab}.meta` | 에디터 자동 생성 | 6개 폴더 `.meta`가 untracked로 생성되고 기존 `.ts.meta` 수정(`M`)이 0건 | ❌ |
 | 3 | `game/assets/scenes/menu.scene` | 스크립트 연결 유지 | `MainMenuController` 등 `Missing Script` 0건 | ❌ |
-| 4 | `game/assets/scenes/main.scene` | 스크립트 연결 유지 | `GameManager`·`PlayerController`·`SpellCaster`·`EnemySpawner`·`HudController`·`PauseController`·`VfxLab` 등 `Missing Script` 0건 | ❌ |
+| 4 | `game/assets/scenes/main.scene` | 스크립트 연결 유지 | `GameManager`·`PlayerController`·`SpellCaster`·`EnemySpawner`·`HudController`·`PauseController` 등 `Missing Script` 0건 (`VfxLab`은 런타임 동적 추가 컴포넌트이므로 에디터 씬 목록에 없고 수동 테스트 3절에서 확인) | ❌ |
 | 5 | `game/assets/scenes/result.scene` | 스크립트 연결 유지 | `ResultController` 등 `Missing Script` 0건 | ❌ |
 | 6 | `game/assets/prefabs/*.prefab` (9개) | 스크립트 연결 유지 | `Bullet`·`Enemy`·`EnemyBullet`·`ExplosionVfx`·`NovaVfx`·`OrbVfx`·`SpellRow`·`SpellSlot`·`XPItem` 모두 `Missing Script` 0건 | ❌ |
 
 ## 자동 테스트로 검증
 
-**통과 근거(2026-12-21):** 피처 `ScriptsFolderRefactor` 5/5, 통합 검사 통과(`biome` 통과 · `typecheck` full 통과 · `vitest` 전체 57파일 2090/2090, 실패 0, 스킵 1), `git diff --summary -M 085084b HEAD` 순수 rename 94건 + 고아 `.meta` 삭제 9건 확인.
+**통과 근거(2026-12-21):** 피처 `ScriptsFolderRefactor` 5/5, 통합 검사 통과(`biome` 통과 · `typecheck` full 통과 · `vitest` 전체 57파일 2090/2090, 실패 0, 스킵 1), 순수 이동 커밋 `085084b..27de731`에서 `R100` 94건 + 고아 `.meta` 삭제 9건 확인(최종 범위 `085084b..cb50366`는 `R100` 68건 + 내용 변경 동반 `R<100` 26건).
 
 - [x] `ScriptsFolderRefactor.test.ts` — `logic/`·`components/` 루트 직계 `.ts` 0건, 도메인 하위 폴더 명명·깊이·필수 집합, `logic/` AST `cc` import 0건, `game/assets/scripts/` 고아 `.meta` 0건 검증.
 - [x] `P2aArenaCut.test.ts` · `P2bCardLevelupCut.test.ts` — 이동된 경로의 AST 검사 및 basename 기반 삭제 파일 부재 검사 통과.
 - [x] `pnpm wf verify` — `game/tsconfig.json` 및 `tsconfig.tests.json` 타입 검사, Vitest 전체, Biome 린트·포맷 통과.
 - [x] `pnpm wf check-links` — 정본 6종·세션·QA 문서 링크 및 앵커 깨짐 0건 확인.
-- [x] `git diff --summary -M <merge-base> HEAD` — `.ts` 47개와 `.ts.meta` 47개 rename 보존 및 고아 `.meta` 9개 삭제 확인.
+- [x] `git diff --name-status -M 085084b..27de731` — 순수 이동 커밋에서 `.ts` 47개와 `.ts.meta` 47개 `R100` 94건 및 고아 `.meta` 9개 삭제 확인(최종 범위 `085084b..cb50366`는 `import` 갱신 반영으로 `R100` 68건·`R<100` 26건).
 
 ## 수동 테스트 체크리스트
 
