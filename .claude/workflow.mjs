@@ -296,7 +296,7 @@ function emitStepDoc(phase, { cmd = null, summary = false, transitioned = true }
 
 // vitest를 항상 run + `--reporter=dot` 모드로 실행해 출력을 압축한다(bare vitest = watch 모드 → hang 방지).
 // 통과 시 요약 1줄, 실패 시 핵심 오류 최대 40줄과 요약 줄을 출력하며, 실행기 미실행이나 위험 인자는 `null`로
-// 반환해 `ready-impl`·`check-links`가 테스트 실패로 오인하지 않게 한다.
+// 반환해 `ready-impl`이 테스트 실패로 오인하지 않게 한다.
 // 반환: 0 = 통과, null = 실행하지 못함/인자 거부, 그 외 정수 = 테스트 실패.
 function runVitest(extraArgs = [], env = {}) {
   const result = runCompactVitest({ root: ROOT, extraArgs, env });
@@ -417,25 +417,82 @@ function qaDocPath(state) {
   return path.join(ROOT, "docs", "qa", `${state.feature}-test.md`);
 }
 
+function isRelativeEscape(rel) {
+  return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+}
+
+// 대상 경로가 기준 디렉터리 안쪽에 있는지 논리 경로와 실제 경로(realpath)로 검증한다.
+// 심볼릭 링크·Windows 정션으로 경계를 벗어나는 접근을 차단하고, `..notes.md` 같은 정상 파일명은 허용한다.
+function resolveWithinDir(baseDir, targetPath) {
+  const baseLogical = path.resolve(baseDir);
+  const targetLogical = path.resolve(targetPath);
+  const relLogical = path.relative(baseLogical, targetLogical);
+  if (relLogical === "" || isRelativeEscape(relLogical)) {
+    return { ok: false, reason: "escape", resolved: targetLogical };
+  }
+  let baseReal = baseLogical;
+  if (fs.existsSync(baseLogical)) {
+    baseReal = fs.realpathSync(baseLogical);
+  }
+  let stat;
+  try {
+    stat = fs.lstatSync(targetLogical);
+  } catch (e) {
+    if (e && e.code === "ENOENT") {
+      // 대상이 없더라도 부모 경로가 외부 디렉터리를 가리키는 심볼릭 링크/정션이면 차단한다.
+      const parentLogical = path.dirname(targetLogical);
+      if (fs.existsSync(parentLogical) && fs.existsSync(baseLogical)) {
+        const parentReal = fs.realpathSync(parentLogical);
+        const relParent = path.relative(baseReal, parentReal);
+        if (isRelativeEscape(relParent)) {
+          return { ok: false, reason: "escape", resolved: parentReal };
+        }
+      }
+      return { ok: true, exists: false, resolved: targetLogical };
+    }
+    return { ok: false, reason: e instanceof Error ? e.message : String(e), resolved: targetLogical };
+  }
+  if (!fs.existsSync(targetLogical)) {
+    // 대상이 깨진 심볼릭 링크 등 실재하지 않는 링크이면 안전하게 차단한다.
+    if (stat.isSymbolicLink()) {
+      return { ok: false, reason: "symlink", resolved: targetLogical };
+    }
+    return { ok: true, exists: false, resolved: targetLogical };
+  }
+  const targetReal = fs.realpathSync(targetLogical);
+  const relReal = path.relative(baseReal, targetReal);
+  if (relReal === "" || isRelativeEscape(relReal)) {
+    return { ok: false, reason: "escape", resolved: targetReal };
+  }
+  return { ok: true, exists: true, resolved: targetReal };
+}
+
+// QA 문서는 docs/qa/ 디렉터리 자체와 대상 파일 모두가 저장소 ROOT·docs/qa/ 경계 안에 있어야 한다.
+function resolveQaDoc(state) {
+  const qaDir = path.join(ROOT, "docs", "qa");
+  const dirCheck = resolveWithinDir(ROOT, qaDir);
+  if (!dirCheck.ok) {
+    return { ok: false, reason: dirCheck.reason, resolved: dirCheck.resolved };
+  }
+  return resolveWithinDir(qaDir, qaDocPath(state));
+}
+
 // 현재 슬라이스 QA 문서를 검사한다. 통과하면 true.
 //
 // 묻는 것은 셋이다. ① 미확정(잠정) 표시가 남았는가 ② 자동 검증 절이 있고 미체크가 없는가
 // ③ 통과 근거가 적혔는가. 판정 로직은 `.claude/lib/qa-doc.mjs` 한 벌을 Tests와 공유한다.
 function qaDocClean(state) {
-  const p = qaDocPath(state);
-  const qaRoot = path.resolve(ROOT, "docs", "qa");
-  const resolved = path.resolve(p);
-  const relFromQa = path.relative(qaRoot, resolved);
-  if (relFromQa === "" || relFromQa.startsWith("..") || path.isAbsolute(relFromQa)) {
-    process.stderr.write(`✗ QA 문서 경로가 docs/qa/ 밖을 가리킵니다: ${toRel(resolved)}\n`);
+  const check = resolveQaDoc(state);
+  if (!check.ok) {
+    process.stderr.write(`✗ QA 문서 경로가 docs/qa/ 밖을 가리킵니다: ${toRel(check.resolved)}\n`);
     return false;
   }
   // 파일이 없을 때 통과로 보는 것은 `check-qa`를 위한 것이다. `pass`는 QA 문서가 필요하면 이 함수를
   // 부르기 전에 파일이 있는지부터 본다(lib/transition.mjs의 qaRequired).
-  if (!fs.existsSync(resolved)) return true;
+  if (!check.exists) return true;
 
-  const rel = path.relative(ROOT, resolved).split(path.sep).join("/");
-  const md = fs.readFileSync(resolved, "utf8");
+  const rel = path.relative(ROOT, check.resolved).split(path.sep).join("/");
+  const md = fs.readFileSync(check.resolved, "utf8");
   const problems = checkSliceQaDoc(md);
   if (problems.length > 0) {
     process.stderr.write(`✗ ${rel} QA 문서 미확정:\n`);
@@ -458,9 +515,9 @@ function qaDocClean(state) {
 // 복사해야 하고(F78이 막은 형태다), 그 대가가 여기서 얻는 정밀도보다 크다. 문서의 다른 곳만
 // 고쳐도 지문이 바뀌므로 이 검사는 "손댔는가"까지만 보장하고 "근거를 갱신했는가"는 사람이 진다.
 function qaDocFingerprint(state) {
-  const p = qaDocPath(state);
-  if (!fs.existsSync(p)) return null;
-  return createHash("sha256").update(fs.readFileSync(p)).digest("hex").slice(0, 16);
+  const check = resolveQaDoc(state);
+  if (!check.ok || !check.exists) return null;
+  return createHash("sha256").update(fs.readFileSync(check.resolved)).digest("hex").slice(0, 16);
 }
 
 // 실패 안내 끝에 절차 문서를 찾아갈 한 줄을 붙여 죽는다. 실패한 전이에는 절차 문서가 배달되지 않으므로
@@ -982,16 +1039,22 @@ const commands = {
       fail(`git ls-files -z 실행에 실패해 링크 검사를 수행할 수 없습니다: ${listed.error}`);
     }
     const tracked = listed.files;
+    const scanRoot = listed.root;
     const docs = [];
     for (const rel of tracked) {
       if (!rel.endsWith(".md")) continue;
-      const full = path.resolve(ROOT, rel);
-      const fromRoot = path.relative(ROOT, full);
-      if (fromRoot.startsWith("..") || path.isAbsolute(fromRoot)) {
+      const check = resolveWithinDir(scanRoot, path.join(scanRoot, rel));
+      if (!check.ok) {
         fail(`저장소 루트 밖 경로는 검사할 수 없습니다: ${rel}`);
       }
+      if (!check.exists) {
+        fail(
+          `추적된 문서를 읽지 못했습니다: ${rel} (ENOENT)\n` +
+            `  파일을 삭제했다면 \`git rm -- ${rel}\`로 인덱스에 반영하세요.`
+        );
+      }
       try {
-        docs.push({ path: rel, content: fs.readFileSync(full, "utf8") });
+        docs.push({ path: rel, content: fs.readFileSync(check.resolved, "utf8") });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
         fail(

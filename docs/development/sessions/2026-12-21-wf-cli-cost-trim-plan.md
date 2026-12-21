@@ -188,3 +188,13 @@ Windows 샌드박스 안에서 `node`가 `spawnSync('git', ['ls-files', '-z'])`�
 2. **`implementation`:** `.claude/lib/` 3개 모듈 신설 및 `git.mjs`·`workflow.mjs` 수정 → 구 헬퍼 2종 제거 및 기존 테스트 동기화 → `ops-skill-routing.md`·`GEMINI.md`·백로그 4종 동기화 → `pnpm wf canon-done docs/development/spec/ops-skill-routing.md` 기록 → 피처 테스트와 관련 스위트 GREEN 확인.
 3. **`verification`:** `pnpm wf start-verification`으로 전체 검증(`tsc`·`biome`·전체 `vitest`) 통과 확인 → 선택된 독립 코드 리뷰어 실행(`pass review`) → `.claude/workflow.mjs`·`.claude/lib/**` 변경(`CSO_PATHS`)이므로 사용자 보안 점검 요청 여부 확인 → Draft PR 생성.
 4. **`user-verification` · `pr-ready`:** 사용자 확인 및 `PR승인` 뒤 `F126`을 `backlog-implement.md`에서 `backlog-implement-archive.md`로 완료 이관하고 머지한다.
+
+---
+
+## 5. 승격 항목 상세 보존 (`F130`)
+
+`next-up.md` `§1` 1순위로 승격하며 `backlog-implement.md`에서 이관한 `F130` 원문(출처: `74027d5:docs/development/backlog-implement.md`):
+
+- **배경:** `feat/workflow-diet` 뒤 통합 검사가 약 7초에서 약 13초로 늘었다. 늘어난 시간은 대부분 테스트가 `node .claude/workflow.mjs`와 편집 잠금 훅을 별도 프로세스로 약 100번 띄우는 데서 나온다(2026-10-11 실측: 전체 테스트 약 10.2초, `WorkflowDiet.test.ts` 9.8초, `ClaudeMdSplit.test.ts` 5.2초). 프로세스를 띄워야 하는 까닭은 `workflow.mjs`가 실패하면 `fail()`에서 `process.exit(1)`로 끝나고, 절차 문서 배달도 이 종료에 기대기 때문이다.
+- **작업 순서:** 가. 프로세스 하나를 띄우는 시간을 Windows와 맥에서 잰다. 나. 배달 로직(`deliverAfterDispatch`)을 `.claude/lib/`로 옮긴다 — 이것을 하지 않으면 `ClaudeMdSplit.test.ts`가 가장 느린 파일로 남는다. 다. 실패를 `process.exit` 대신 결과값이나 예외로 돌려주고, 배달 여부를 그 결과로 정한다. 라. 명령 처리 부분을 함수로 내보내고 git·통합 검사·vitest 실행 함수를 함수 인자로 받게 한다(환경변수로 바꾸는 입구는 만들지 않는다). 마. 실제 프로세스를 띄우는 테스트는 몇 개만 남긴다. 바. 시간을 다시 잰다. 실제 git 동작을 확인하는 테스트의 임시 저장소는 그대로 둔다.
+- **함께 할 것:** `sharedRepo`가 테스트 실행 순서에 기대므로 그 `describe`에 `{ shuffle: false }`를 준다. `DocsHygiene.test.ts`의 `invalidate` 테스트는 git이 필요 없으니 `makeRepo({ git: false })`로 바꾼다. 이 일을 하고도 느리면 도구 파일이 바뀐 작업에서만 도구 테스트를 돌리는 방법을 검토한다. `F125`(명령 처리 코드를 `.claude/lib/`로)와 겹치므로 함께 본다. (출처: 저장소 밖 외부 검토, 2026-10-11)

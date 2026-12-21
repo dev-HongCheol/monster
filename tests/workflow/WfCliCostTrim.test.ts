@@ -8,11 +8,12 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ROOT } from '../docs/helpers/DocFs';
-import { cleanupSandboxes, git, makeRepo, runWf } from './helpers/WfSandbox';
+import { cleanupSandboxes, git, makeRepo, runWf, runWfFromSubdir } from './helpers/WfSandbox';
 
 const STATUS_MOD = path.join(ROOT, '.claude', 'lib', 'status.mjs');
 const LINK_CHECK_MOD = path.join(ROOT, '.claude', 'lib', 'link-check.mjs');
@@ -180,17 +181,54 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
     expect(res.stderr).toContain('대상=./real.md');
   });
 
-  it('정본에서 sessions/·decisions/로 나가는 역참조를 종료 코드 1로 차단한다', () => {
+  it('정본에서 sessions/·decisions/로 나가는 역참조를 독립적으로 종료 코드 1로 차단한다', () => {
     const repo = makeRepo({ phase: 'verification' });
     writeTracked(repo, 'docs/development/sessions/2026-01-01-note.md', '# Note\n');
     writeTracked(
       repo,
       'docs/development/spec/code-demo.md',
-      '# Spec\n\n[note.md](../sessions/2026-01-01-note.md)\n',
+      '# Spec\n\n[2026-01-01-note.md](../sessions/2026-01-01-note.md)\n',
     );
     const res = runWf(repo, ['check-links']);
     expect(res.status).toBe(1);
+    expect(res.stderr).toContain('정본→sessions/·decisions/ 역참조');
+    expect(res.stderr).not.toContain('표시 텍스트(.md 파일명) 불일치');
     expect(res.stderr).toContain('docs/development/spec/code-demo.md:3');
+    expect(res.stderr).toContain('../sessions/2026-01-01-note.md');
+  });
+
+  it('저장소 하위 디렉터리에서 실행해도 최상위 기준으로 전체 문서를 검사한다', () => {
+    const repo = makeRepo({ phase: 'verification' });
+    writeTracked(repo, 'docs/a.md', '# A\n\n[깨진](./missing.md)\n');
+    const res = runWfFromSubdir(repo, 'docs/development/workflow', ['check-links']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('docs/a.md:3');
+  });
+
+  it('루트 내부의 정상 .. 접두사 파일명(..notes.md)은 오탐 차단하지 않는다', () => {
+    const repo = makeRepo({ phase: 'verification' });
+    writeTracked(repo, '..notes.md', '# Dotdot\n');
+    const res = runWf(repo, ['check-links']);
+    expect(res.status, res.stderr).toBe(0);
+  });
+
+  it('심볼릭 링크·정션으로 저장소 밖을 가리키는 문서 경로를 차단한다', () => {
+    const repo = makeRepo({ phase: 'verification' });
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-outside-links-'));
+    try {
+      fs.writeFileSync(path.join(outside, 'escape.md'), '# Outside\n');
+      fs.symlinkSync(
+        outside,
+        path.join(repo, 'docs', 'escape'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      git(repo, 'add', 'docs/escape/escape.md');
+      const res = runWf(repo, ['check-links']);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('저장소 루트 밖 경로는 검사할 수 없습니다');
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('폐지된 docs/decisions/ 추적 파일을 종료 코드 1로 차단한다', () => {
@@ -257,6 +295,26 @@ describe('wf check-qa 및 pass review — vitest 없는 직접 실행', () => {
     const r3 = runWf(repoNoEvidence, ['check-qa']);
     expect(r3.status).toBe(1);
     expect(r3.stderr).toContain('통과 근거가 없다');
+  });
+
+  it('docs/qa/가 정션·심볼릭 링크로 외부를 가리키면 check-qa가 차단한다', () => {
+    const repo = makeRepo({ phase: 'verification', qaDoc: false });
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-outside-qa-'));
+    try {
+      fs.writeFileSync(
+        path.join(outside, 'demo-test.md'),
+        '# QA\n\n## 프리팹 (확정)\n\n## 4. 자동 검증\n- [x] 완료\n**통과 근거:** 1/1\n',
+      );
+      const qaDir = path.join(repo, 'docs', 'qa');
+      fs.rmSync(qaDir, { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(qaDir), { recursive: true });
+      fs.symlinkSync(outside, qaDir, process.platform === 'win32' ? 'junction' : 'dir');
+      const res = runWf(repo, ['check-qa']);
+      expect(res.status).toBe(1);
+      expect(res.stderr).toContain('docs/qa/ 밖을 가리킵니다');
+    } finally {
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
   });
 
   it('invalidate 이후 QA 문서 지문이 바뀌지 않으면 pass review가 차단한다', () => {

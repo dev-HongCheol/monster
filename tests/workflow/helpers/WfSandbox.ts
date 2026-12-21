@@ -433,6 +433,23 @@ export function runWf(
 }
 
 /**
+ * `CLAUDE_PROJECT_DIR`을 비운 채 저장소 하위 디렉터리에서 실제 `workflow.mjs` 프로세스를 띄운다.
+ * 하위 경로 실행 시 저장소 최상위 기준으로 동작하는지 검증하는 회귀 테스트 전용이다.
+ */
+export function runWfFromSubdir(repo: string, subdir: string, args: string[]): RunResult {
+  const cwd = path.join(repo, subdir);
+  fs.mkdirSync(cwd, { recursive: true });
+  const env: NodeJS.ProcessEnv = { ...envFor(repo), ...pathWithFakePnpm(repo) };
+  delete env.CLAUDE_PROJECT_DIR;
+  const r = spawnSync(process.execPath, [WORKFLOW_MJS, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env,
+  });
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/**
  * 가짜 `pnpm`을 직접 실행한다. 도우미의 규칙(결과 파일 유무, `WF_SHIM_FAIL`)을 테스트할 때 쓴다.
  *
  * @param repo `makeRepo`가 돌려준 경로
