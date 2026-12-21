@@ -22,6 +22,6 @@
 
 ## 나가는 게이트: `start-verification`
 
-컨텍스트가 35%에 닿으면 새 작업을 멈추고 커밋 뒤 `/compact`나 새 세션으로 전환한다.
+컨텍스트가 35%에 닿으면 새 작업을 멈추고 커밋 뒤 새 세션으로 전환한다(`/compact` 지양).
 
 `pnpm wf start-verification`이 통합 검사(biome·타입·전체 테스트)를 실행해 모두 통과할 때만 검증으로 넘어간다. 따로 `pnpm test`를 돌릴 필요는 없으며, 통과 직후 새 세션으로 `verification` 진입을 권장한다.
