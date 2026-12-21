@@ -10,6 +10,10 @@
 
 ---
 
+### 테스트 폴더 영역별 세분화 및 워크플로 재귀 탐색 동기화 (2026-12-21)
+
+- **F172b** 테스트 폴더 영역별 세분화·워크플로 재귀 탐색 동기화(`F127` 흡수) → **완료**(`feat/tests-folder-refactor`, PR #143, 2026-12-21). `tests/`를 `game/`·`docs/`·`tools/`·`workflow/` 4영역으로 정리해 기존 `tests/logic/`과 최상위 `tests/helpers/`를 제거하고, 게임 테스트 36개를 `logic/` 7개 도메인에 1:1 대칭 배치했으며, `.claude/lib/test-discovery.mjs`와 `.claude/workflow.mjs` 재귀 탐색·중복/심볼릭 링크 차단·`check-links` 경로·`tools/` 10개 모듈 import·정본 7종을 동기화했다. 출처: [`sessions/2026-12-21-tests-folder-refactor-plan.md`](sessions/2026-12-21-tests-folder-refactor-plan.md) · [`../qa/tests-folder-refactor-review-issues.md`](../qa/tests-folder-refactor-review-issues.md) · [`../qa/tests-folder-refactor-security-issues.md`](../qa/tests-folder-refactor-security-issues.md)
+
 ### 게임 스크립트 도메인별 하위 폴더 세분화 및 고아 메타 정리 (2026-12-21)
 
 - **F172a** 게임 스크립트 도메인별 하위 폴더 세분화·고아 `.meta` 정리 → **완료**(`feat/scripts-folder-refactor`, PR #142, 2026-12-21). `game/assets/scripts/logic/`(31개)과 `components/`(16개) 평면 파일을 도메인별 1단계 하위 폴더로 짝 `.ts.meta`와 함께 이동하고(`NodeFactoryPool.ts`는 `logic/lab/` 승격), `P-2a` 잔여 고아 `.meta` 9개를 제거했으며, 신규 폴더 `.meta` 13개 커밋과 정본 6종·import 경로·구조 가드 테스트 동기화를 마쳤다. 후속 `F172b`(`tests-folder-refactor`)는 [`next-up.md`](next-up.md) `§0`로 분리. 출처: [`sessions/2026-12-20-scripts-folder-refactor-plan.md`](sessions/2026-12-20-scripts-folder-refactor-plan.md) · [`../qa/scripts-folder-refactor-test.md`](../qa/scripts-folder-refactor-test.md) · [`../qa/scripts-folder-refactor-review-issues.md`](../qa/scripts-folder-refactor-review-issues.md)

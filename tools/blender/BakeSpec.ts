@@ -19,8 +19,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { PLAYER_FRAME_SPEC } from '../../tests/helpers/FrameSet.ts';
-import type { IRgbaImage } from '../../tests/helpers/SpriteMetrics.ts';
+import { PLAYER_FRAME_SPEC } from '../../tests/tools/helpers/FrameSet.ts';
+import type { IRgbaImage } from '../../tests/tools/helpers/SpriteMetrics.ts';
 
 /** 부품 하나 — 파이썬이 그대로 세우는 프리미티브다. */
 export interface IWeaponPart {

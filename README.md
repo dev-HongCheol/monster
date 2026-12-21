@@ -43,7 +43,7 @@
 |---|---|---|
 | **Game Engine** | Cocos Creator `3.8.8` | 2D/3D 크로스 플랫폼 게임 엔진 |
 | **Language** | TypeScript `5.8.2` | 정적 타입 기반 개발 |
-| **Testing** | Vitest `^3.2.3` | 순수 로직·워크플로·문서 단위 테스트 프레임워크 (62개 테스트 파일, 2,160+ 테스트) |
+| **Testing** | Vitest `^3.2.3` | 게임·문서·제작 도구·워크플로 단위 테스트 프레임워크 (58개 테스트 파일) |
 | **Linter / Formatter** | Biome `^2.4.15` | 고속 코드 린팅 및 포맷팅 |
 | **Package Manager** | pnpm `10.15.1` | 효율적인 의존성 관리 |
 | **Art Pipeline** | VRoid Studio + Blender / ChatGPT 웹 | 플레이어는 3D 마스터에서 층별 프레임으로 굽고, 잡몹은 2D 기준 그림 1장(근접 3종은 몸+부위) + 코드 움직임(4종 변별 게이트 통과, 본편 미반영), 이펙트는 AI 정지 텍스처 + `ParticleSystem2D`(본편 프리팹 3종은 임시 `Sprite` 유지) |
@@ -107,7 +107,7 @@
            HitboxLogic, EnhancementLogic, ObjectPoolLogic ...)
                              ▲
                              │ (100% 독립 테스트)
-                 [ tests/logic/ (Vitest Suite) ]
+                 [ tests/game/ (Vitest Suite) ]
 ```
 
 ### 1) 순수 로직 분리 패턴 (`scripts/logic/`)
@@ -140,7 +140,7 @@
 - **CLI 상태 머신:** 상태의 단일 진실은 `.claude/workflow-state.json`이며, `pnpm wf` 명령어로만 단계 전이가 가능합니다.
 - **코드 수정 통제 (PreToolUse Hook):** `gate-scripts.mjs` 훅이 AI의 임의 코드 수정을 차단하며, 오직 `implementation` 및 `verification` 단계에서만 스크립트 수정을 허용합니다.
 - **테스트 주도 개발 (TDD):**
-  - `qa-setup` 단계에서 기획 명세를 바탕으로 실패하는 테스트(`tests/logic/*.test.ts`, **RED**)를 먼저 작성해야만 구현 단계(`ready-impl`)로 전이됩니다.
+  - `qa-setup` 단계에서 기획 명세를 바탕으로 실패하는 테스트(`tests/<영역>/`, **RED**)를 먼저 작성해야만 구현 단계(`ready-impl`)로 전이됩니다.
   - `implementation` 단계에서 테스트를 모두 통과(**GREEN**)시킨 후 리팩터링을 거쳐 검증 단계(`start-verification`)로 진입합니다.
 
 ### 🛡️ 2) 인간-AI 협업 경계 (Human-in-the-Loop & Safety)
@@ -191,11 +191,11 @@ monster/
 │           ├── logic/         # 순수 비즈니스/수학/판정 로직 (엔진 독립적)
 │           ├── systems/       # 게임 관리자 및 매니저 싱글톤/서비스
 │           └── ui/            # HUD, 카드 선택, 결과 화면, 일시정지 UI 컨트롤러
-├── tests/                     # 단위 테스트 스위트 (Vitest, 총 62개 파일)
-│   ├── docs/                  # 문서 링크·참조·정합성 검사 테스트
-│   ├── helpers/               # 테스트 하네스 및 유틸리티
-│   ├── logic/                 # 순수 게임 로직 단위 테스트 (47개 파일)
-│   └── workflow/              # 워크플로우 CLI·게이트 단위 테스트
+├── tests/                     # 단위 테스트 스위트 (Vitest, 총 58개 테스트 파일)
+│   ├── docs/                  # 문서 링크·참조·정합성 검사 테스트 (3개) + helpers/
+│   ├── game/                  # 순수 게임 로직 도메인별 테스트 (7개 도메인, 36개) + helpers/
+│   ├── tools/                 # 아트 후처리·Blender 굽기 도구 테스트 (2개) + helpers/
+│   └── workflow/              # 워크플로우 CLI·게이트 단위 테스트 (17개) + helpers/ + fixtures/
 ├── tools/                     # 3D 굽기(blender/), 2D 후처리·보드(art/), 폰트 서브셋(ui/), 로컬 서버(web/) 도구
 ├── CLAUDE.md                  # 프로젝트 통합 가이드 및 워크플로우 규칙
 ├── hitbox-viewer.html         # 피격/충돌 히트박스 시각화 검증 도구

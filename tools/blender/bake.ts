@@ -44,8 +44,8 @@ import {
   type IFrameMeasurement,
   PLAYER_FRAME_SPEC,
   unionRowCheck,
-} from '../../tests/helpers/FrameSet.ts';
-import { type IRgbaImage, visibleBox } from '../../tests/helpers/SpriteMetrics.ts';
+} from '../../tests/tools/helpers/FrameSet.ts';
+import { type IRgbaImage, visibleBox } from '../../tests/tools/helpers/SpriteMetrics.ts';
 import { decodePng, encodePng } from '../art/PngCodec.ts';
 import { normalizeAlpha } from '../art/Postprocess.ts';
 import {

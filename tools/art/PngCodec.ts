@@ -1,13 +1,13 @@
 /**
  * PNG 바이트와 RGBA 배열 사이를 오가는 한 자리.
  *
- * 판정(`tests/helpers/SpriteMetrics.ts`)이 포맷을 모르게 두려면 포맷을 아는 코드가 어딘가
+ * 판정(`tests/tools/helpers/SpriteMetrics.ts`)이 포맷을 모르게 두려면 포맷을 아는 코드가 어딘가
  * 한 곳에 모여 있어야 한다. 그 자리가 여기다. 판정 함수가 늘어나도 디코딩은 이 파일에서만
  * 바뀌고, 반대로 디코더를 갈아 끼워도 판정 단언은 한 줄도 안 바뀐다.
  */
 
 import { PNG } from 'pngjs';
-import type { IRgbaImage } from '../../tests/helpers/SpriteMetrics.ts';
+import type { IRgbaImage } from '../../tests/tools/helpers/SpriteMetrics.ts';
 
 /**
  * PNG 바이트를 8비트 RGBA 배열로 푼다.

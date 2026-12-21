@@ -23,8 +23,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { type GateLine, parseGateLine } from '../../tests/helpers/GateLine.ts';
-import { alphaHistogram, footLineY, trimBox } from '../../tests/helpers/SpriteMetrics.ts';
+import { type GateLine, parseGateLine } from '../../tests/tools/helpers/GateLine.ts';
+import { alphaHistogram, footLineY, trimBox } from '../../tests/tools/helpers/SpriteMetrics.ts';
 import { decodePng } from '../art/PngCodec.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');

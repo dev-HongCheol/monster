@@ -343,7 +343,7 @@ GPT가 반대하면 **최종 결정은 사용자가 한다.** 의견이 갈린 �
 |---|---|---|
 | 승리 · 패배 문자열 | 바로 할 수 있다 | `resources/i18n/ko.json` · `en.json`, 키 정합 가드 |
 | 적 이름을 카탈로그 키로 | J3 도감 전 | `resources/data/enemies.json`, 카탈로그 둘 |
-| 적 그림 · 움직임을 게임에 — 이름 · 색 데이터, 좌우 뒤집기, 부위 돌리기, 적별 움직임, 맞을 때 흰색 덮기, 배경 제거 뒤 초록 정리 · 윤곽 띠 판정 | 적 로스터 변별 게이트 뒤 — 백로그 F148 | `resources/data/enemies.json` · 카탈로그 · `EnemyController` · `EnemyVisualLogic` · `tools/art/` · `tests/helpers/SpriteMetrics.ts` |
+| 적 그림 · 움직임을 게임에 — 이름 · 색 데이터, 좌우 뒤집기, 부위 돌리기, 적별 움직임, 맞을 때 흰색 덮기, 배경 제거 뒤 초록 정리 · 윤곽 띠 판정 | 적 로스터 변별 게이트 뒤 — 백로그 F148 | `resources/data/enemies.json` · 카탈로그 · `EnemyController` · `EnemyVisualLogic` · `tools/art/` · `tests/tools/helpers/SpriteMetrics.ts` |
 | 2층 값의 코드 반영 — 의미색 토큰 · support를 포함한 분류색 넷 · 폰트 | Cocos 실행 탐침(F145)이 끝나 바로 할 수 있다 — 백로그 F146. 출시 전 글자 검사는 F147 | `ui/Theme.ts` · `ui/ResultController.ts` · `logic/spell/SpellVisual.ts`, 씬 라벨의 폰트 연결(폰트 파일은 이미 `resources/fonts/`에 있다), 아트 정본 §4.2 · 사양서 §7.2 |
 | 가짜 언어 카탈로그 + 대표 요소 셋 탐침 | 1층 길이 확장 원칙의 통과 조건 — 백로그 F132, 1층 문서 PR 뒤 바로 | i18n 지원 언어 배열 · 카탈로그 · 키 정합 가드, 일시정지 버튼 · 레벨업 카드 · 웨이브 라벨 씬 |
 | 포커스 이동 | 「예」로 정해졌다(2026-10-12) — 백로그 F133, 2층 의미색 표(포커스 · 선택 행) 뒤 | UI 컴포넌트, 3층 상태 표 |

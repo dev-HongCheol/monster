@@ -53,7 +53,7 @@ docs/
 | 질문 | 정본 |
 |------|------|
 | 구현이 무엇을 하나, 왜 그렇게 짰나 | `game/assets/scripts/**/*.ts` + JSDoc (좌표계·불변식은 해당 순수 함수 JSDoc) |
-| 이 동작이 맞나 | `tests/logic/*.test.ts` — 실행 가능한 명세 |
+| 이 동작이 맞나 | `tests/game/**/*.test.ts` — 실행 가능한 명세 |
 | 코드를 어떻게 쓰나 | `docs/development/spec/code-conventions.md` — **코드 작성 전 항상 읽는다** |
 | 문서를 어떻게 쓰나 | `docs/development/spec/docs-writing-style.md` — **문서 작성 전 항상 읽는다** |
 | 문서끼리 어떻게 참조하나 | `docs/development/spec/docs-references.md` — 층·링크·절 번호·과거 기록·기각. **문서 작성 전 항상 읽는다** |

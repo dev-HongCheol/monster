@@ -3,7 +3,7 @@
 이 단계의 산출물은 둘이다.
 
 - `docs/qa/<feature>-test.md` — 에디터 설정·인게임 테스트 문서
-- `tests/<영역>/<Feature>.test.ts` — 실패하는(RED) 테스트. 영역은 `logic`·`workflow`·`docs` 중 고르고 파일명은 슬러그의 PascalCase로 맞춰야 아래 게이트가 찾는다.
+- `tests/<영역>/` — 실패하는(RED) 테스트. 영역은 `game/<도메인>`·`workflow`·`docs`·`tools` 중 고르고 파일명은 슬러그의 PascalCase로 맞춰야 아래 게이트가 찾는다.
 
 **RED 품질 규율:** 테스트는 요구사항 동작을 검증하고, RED는 미구현 등 의도한 원인으로 실패해야 한다(경로·문법·모듈 불러오기 오류 제외). 과도한 모의 객체(mock)·구현 복사 단언을 피하며 단일 실행은 `--reporter=dot`을 쓴다.
 

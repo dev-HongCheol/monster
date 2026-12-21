@@ -316,7 +316,7 @@ describe('W1 — applicableGates: 대표 변경 집합', () => {
     ['문서만(docs/**)', 'docs/x.md', false, false, false, false],
     ['도구만(tools/blender/**)', 'tools/blender/bake.py', false, false, true, false],
     ['도구만(.claude/workflow.mjs)', '.claude/workflow.mjs', false, false, true, false],
-    ['순수 로직 테스트만(tests/logic/**)', 'tests/logic/X.test.ts', false, false, false, false],
+    ['게임 로직 테스트만(tests/game/**)', 'tests/game/spell/X.test.ts', false, false, false, false],
     [
       '워크플로우 테스트 파일만(tests/workflow/*.test.ts)',
       'tests/workflow/X.test.ts',
@@ -509,10 +509,14 @@ describe('W4 — 판정 코드는 .claude/lib/ 한 곳에만 있다', () => {
     }
   });
 
-  it('테스트용 복사본이 없다 — tests/helpers/CanonDoc.ts · WorkflowSteps.ts', () => {
+  it('테스트용 복사본이 없다 — CanonDoc.ts · WorkflowSteps.ts', () => {
     // 복사본이 남아 있으면 「규칙을 바꾸면 두 곳을 함께 고친다」는 주석이 다시 필요해진다(F78).
     expect(fs.existsSync(path.join(ROOT, 'tests/helpers/CanonDoc.ts'))).toBe(false);
     expect(fs.existsSync(path.join(ROOT, 'tests/helpers/WorkflowSteps.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/CanonDoc.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/WorkflowSteps.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, 'tests/workflow/helpers/CanonDoc.ts'))).toBe(false);
+    expect(fs.existsSync(path.join(ROOT, 'tests/workflow/helpers/WorkflowSteps.ts'))).toBe(false);
   });
 
   it.each([
@@ -569,7 +573,7 @@ function vitestJson(over: Record<string, unknown> = {}): Record<string, unknown>
     numPendingTests: 1,
     numTodoTests: 0,
     success: true,
-    testResults: [passed('tests/logic/A.test.ts'), passed('tests/logic/B.test.ts')],
+    testResults: [passed('tests/game/shared/A.test.ts'), passed('tests/game/shared/B.test.ts')],
     ...over,
   };
 }
@@ -732,7 +736,7 @@ describe('W2 — runVerify: 통합 검사', SANDBOX, () => {
       success: false,
       testResults: [
         {
-          name: 'tests/logic/A.test.ts',
+          name: 'tests/game/shared/A.test.ts',
           status: 'failed',
           message: '불러오기 오류',
           assertionResults: [],
@@ -744,7 +748,7 @@ describe('W2 — runVerify: 통합 검사', SANDBOX, () => {
     const out = formatVerifyReport(r).join('\n');
     expect(out).toMatch(/^vitest: 실패 · .*실패 0 · 파일 실패 1/m);
     expect(out).toContain('불러오기 오류');
-    expect(out).toContain('다시 돌려 보기: pnpm exec vitest run tests/logic/A.test.ts');
+    expect(out).toContain('다시 돌려 보기: pnpm exec vitest run tests/game/shared/A.test.ts');
   });
 
   it('종료 코드가 0이어도 결과 파일의 success가 거짓이면 실패다', () => {
@@ -761,7 +765,7 @@ describe('W2 — runVerify: 통합 검사', SANDBOX, () => {
           numFailedTestSuites: 1,
           testResults: [
             {
-              name: 'tests/logic/B.test.ts',
+              name: 'tests/game/shared/B.test.ts',
               status: 'failed',
               message: 'Cannot find tsconfig.cocos.json',
               assertionResults: [],

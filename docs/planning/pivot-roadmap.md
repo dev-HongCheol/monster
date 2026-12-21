@@ -165,7 +165,7 @@ export interface SaveDataV1 {
 | **JSON (10개)** | **5개:** `debug-enhancements.json`, `font-probe.json`, `player.json`, `vfx-lab.json`, `enemies.json`(12종 10+1+예비 1 배치·수치 튜닝) | **2개:** `spells.json`(1~4서클 16종 + `requiredSpellBookId`), `spawn-table.json`(`P-3c` 트랙·보스 테이블 교체) | **3개:** **`P-2a`** `maps/seoul.json` / **`P-2b`** `cards.json`, `experience.json` |
 | **Scene (3개)** | — | **3개:** `main.scene`(노드 정리 절차 §4.2), `menu.scene`(`P-3b` 로비 3탭), `result.scene`(`P-3d` 정산) | — |
 | **Prefab (9개)** | **8개:** `Bullet`, `Enemy`, `EnemyBullet`, `ExplosionVfx`, `NovaVfx`, `OrbVfx`, `SpellRow`, `SpellSlot` | **1개:** `XPItem.prefab`(`P-2c` SP 결정 재활용, 프리팹명·GUID 유지로 씬 참조 보호) | — |
-| **Test (63개)** | **38개:** `tests/logic` 22개 + `tests/workflow` 15개 + `tests/docs` 1개 무변경 회귀 보존 | **14개:** `P-2a` 2개(`SpawnGeometry`, `Blender3dGate`) · `P-2b` 1개(`I18nKeyGuard`) · `P-3a~3d` 11개(`HudLayout`, `ResultStats`, `SpawnDirector`, `SpellEnhancementFramework` + `EnhancementLogic` 연동 7개: `DebugEnhancementSeed`, `FrostNova`, `Inferno`, `MagicCc`, `MagicExplosion`, `MagicSlow`, `ProjectileCount`) | **11개:** **`P-2a` 6개**(`BuildingCollision`, `CircleObstacle`, `HanRiverHazard`, `InputFocusReset`, `MapArena`, `Player4dir`) / **`P-2b` 5개**(`DeckLogic`, `ExperienceLogic`, `MagicAddCard`, `PassiveEffects`, `XpBarFill`) |
+| **Test (63개)** | **38개:** `tests/game/` 19개 + `tests/docs/` 3개(`DocLinks`·`DocsReferences`·`EolPolicy`) + `tests/tools/` 1개(`SpriteMetrics`) + `tests/workflow/` 15개 무변경 회귀 보존 | **14개:** `P-2a` 2개(`SpawnGeometry`, `Blender3dGate`) · `P-2b` 1개(`I18nKeyGuard`) · `P-3a~3d` 11개(`HudLayout`, `ResultStats`, `SpawnDirector`, `SpellEnhancementFramework` + `EnhancementLogic` 연동 7개: `DebugEnhancementSeed`, `FrostNova`, `Inferno`, `MagicCc`, `MagicExplosion`, `MagicSlow`, `ProjectileCount`) | **11개:** **`P-2a` 6개**(`BuildingCollision`, `CircleObstacle`, `HanRiverHazard`, `InputFocusReset`, `MapArena`, `Player4dir`) / **`P-2b` 5개**(`DeckLogic`, `ExperienceLogic`, `MagicAddCard`, `PassiveEffects`, `XpBarFill`) |
 
 **절단 연동 경계 메모:**
 
@@ -187,7 +187,7 @@ export interface SaveDataV1 {
 ### 4.3 신규 테스트 계약과 60fps 웹 성능 가드 (`D23`)
 
 - **신규 순수 코어 7종 단위 테스트 (경계·예외 포함):** `SpCrystalLogic`, `SaveLogic`+`StorageAdapter`(모의 `SecurityError`·`QuotaExceededError`·손상 JSON·Export/Import), `GrowthStatLogic`, `BossEncounterLogic`(30초 타이머·약점 오브젝트 파괴·그로기·우선 점사 타겟팅), `BossRewardLogic`+`RelicInventoryLogic`, `CalendarSpawnLogic`, `PlayerDamageLogic.applyDefense`.
-- **헤드리스 통합 시뮬레이션 테스트:** `tests/logic/PivotRoundLoop.integration.test.ts`를 `P-3a`에 추가해 `1-1→1-10 처치 관문 → 이무기 보스(잡몹 SP 0 · 약점 파괴/그로기 · 30초 분기) → 여의주·비늘·마법책 드랍 → StorageAdapter 정산 커밋 → 마법책 소비 영구 해금 → 재출격` 종단간 루프를 Cocos 진입 전 Vitest로 검증한다.
+- **헤드리스 통합 시뮬레이션 테스트:** `tests/game/shared/PivotRoundLoop.integration.test.ts`를 `P-3a`에 추가해 `1-1→1-10 처치 관문 → 이무기 보스(잡몹 SP 0 · 약점 파괴/그로기 · 30초 분기) → 여의주·비늘·마법책 드랍 → StorageAdapter 정산 커밋 → 마법책 소비 영구 해금 → 재출격` 종단간 루프를 Cocos 진입 전 Vitest로 검증한다.
 - **신규 데이터 JSON:** `bosses.json`, `relics.json`, `zone-tracks.json`.
 - **60fps 웹 성능 가드 (16.6ms/frame, itch.io WebGL 기준):**
   - 활성 SP 결정 상한 **80개** 초과 시 고액 결정 병합 + 기존 `PoolManager` 재사용(`P-2c`).

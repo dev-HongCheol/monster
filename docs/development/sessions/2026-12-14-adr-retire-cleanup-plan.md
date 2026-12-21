@@ -15,14 +15,14 @@
 
 1. **`docs/decisions/` 폴더 잔존 (9개 파일):** `001-cocos-version.md` ~ `007-skin-hitbox-independence.md`, `README.md`, `assets/004-feature-dev-workflow-state-machine.svg`가 저장소에 그대로 남아 있어, 이미 정본으로 흡수된 내용이 낡은 스냅샷과 함께 이중으로 존재한다.
 2. **지침·인덱스·정본의 "폐지 예정" 문구와 링크 잔존:** [`CLAUDE.md`](../../../CLAUDE.md)(`GEMINI.md`가 인라인 포함), [`README.md`](../../../README.md), [`docs-references.md`](../spec/docs-references.md), [`docs-writing-style.md`](../spec/docs-writing-style.md), [`docs/development/spec/README.md`](../spec/README.md), [`docs/design/spec/README.md`](../../design/spec/README.md), [`workflow-state-cross-machine.md`](../troubleshooting/workflow-state-cross-machine.md), [`backlog.md`](../backlog.md)에 `docs/decisions/`와 ADR 링크가 남아 있다.
-3. **과거 세션·QA 문서의 깨질 링크 19개 파일:** `docs/decisions/`를 삭제하면 [`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)가 추적 중인 과거 세션 문서 16개(코드 펜스 밖 37건)와 과거 QA 문서 3개(4건)의 `decisions/` 링크가 `missing-file`로 깨진다.
-4. **코드·테스트 주석 7개 파일과 구형 회귀 단언:** 게임 스크립트 6개 파일과 [`PlayerHitbox.test.ts`](../../../tests/logic/PlayerHitbox.test.ts)에 삭제될 `ADR 002`·`ADR 006` 평문 주석이 남아 있고, [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)에는 `docs/decisions/` 존재를 전제한 `.html` 부재 단언이 남아 있다.
+3. **과거 세션·QA 문서의 깨질 링크 19개 파일:** `docs/decisions/`를 삭제하면 [`tests/logic/DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)가 추적 중인 과거 세션 문서 16개(코드 펜스 밖 37건)와 과거 QA 문서 3개(4건)의 `decisions/` 링크가 `missing-file`로 깨진다.
+4. **코드·테스트 주석 7개 파일과 구형 회귀 단언:** 게임 스크립트 6개 파일과 [`PlayerHitbox.test.ts`](../../../tests/game/combat/PlayerHitbox.test.ts)에 삭제될 `ADR 002`·`ADR 006` 평문 주석이 남아 있고, [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)에는 `docs/decisions/` 존재를 전제한 `.html` 부재 단언이 남아 있다.
 
 ### 성공 기준
-- `docs/decisions/` 폴더의 추적 파일 9개가 `git rm -r`로 완전히 제거되고, [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)가 `docs/decisions/` 아래 추적 파일 0건을 영구 회귀 단언으로 잠근다.
+- `docs/decisions/` 폴더의 추적 파일 9개가 `git rm -r`로 완전히 제거되고, [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)가 `docs/decisions/` 아래 추적 파일 0건을 영구 회귀 단언으로 잠근다.
 - [`CLAUDE.md`](../../../CLAUDE.md) · [`README.md`](../../../README.md) · 정본 4종 · [`workflow-state-cross-machine.md`](../troubleshooting/workflow-state-cross-machine.md) · [`backlog.md`](../backlog.md)에서 폐지된 ADR 층 설명과 링크가 제거되거나 소유 정본 링크로 교체된다.
-- 과거 세션 문서 16개와 QA 문서 3개의 코드 펜스 밖 `decisions/` 링크가 [`docs-references.md`](../spec/docs-references.md) §9·§10 규칙과 [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts) 표시 텍스트 규칙에 맞게 소유 정본 링크 또는 평문 코드 스팬으로 정리된다.
-- 게임 스크립트 6개와 [`PlayerHitbox.test.ts`](../../../tests/logic/PlayerHitbox.test.ts)의 `ADR 002` · `ADR 006` 주석이 각 소유 정본 경로·절 표기로 치환되며, 런타임 동작 코드 변경은 0줄이다.
+- 과거 세션 문서 16개와 QA 문서 3개의 코드 펜스 밖 `decisions/` 링크가 [`docs-references.md`](../spec/docs-references.md) §9·§10 규칙과 [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts) 표시 텍스트 규칙에 맞게 소유 정본 링크 또는 평문 코드 스팬으로 정리된다.
+- 게임 스크립트 6개와 [`PlayerHitbox.test.ts`](../../../tests/game/combat/PlayerHitbox.test.ts)의 `ADR 002` · `ADR 006` 주석이 각 소유 정본 경로·절 표기로 치환되며, 런타임 동작 코드 변경은 0줄이다.
 - [`backlog-docs.md`](../backlog-docs.md)의 `F75`가 진행 표시를 거쳐 `pr-ready`에서 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 완료 이관된다.
 - `pnpm wf verify`(전체 테스트 · biome · `fullTypecheck` 포함), `pnpm wf check-links`, `pnpm wf check-qa`, `pnpm wf check-docs`, `pnpm wf check-meta`가 모두 오류 없이 통과한다.
 
@@ -45,7 +45,7 @@
 
 ### 2.2 과거 세션·QA 문서의 `decisions/` 링크 처리 방식
 
-[`docs-references.md`](../spec/docs-references.md) §9·§10은 정본이 삭제·통합돼 가리킬 파일이 사라졌을 때 그 규칙을 이어받은 정본으로 링크를 다시 거는 경로 치환을 과거 기록 불수정 원칙의 명시적 예외로 허용한다. 이때 [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts) L323이 「링크 표시 텍스트가 `.md`로 끝나면 가리키는 파일명과 같아야 한다」고 검사하므로, 문맥을 둘로 나눠 처리한다.
+[`docs-references.md`](../spec/docs-references.md) §9·§10은 정본이 삭제·통합돼 가리킬 파일이 사라졌을 때 그 규칙을 이어받은 정본으로 링크를 다시 거는 경로 치환을 과거 기록 불수정 원칙의 명시적 예외로 허용한다. 이때 [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts) L323이 「링크 표시 텍스트가 `.md`로 끝나면 가리키는 파일명과 같아야 한다」고 검사하므로, 문맥을 둘로 나눠 처리한다.
 
 | 대안 | 처리 방식 | 장단점 | 판정 |
 |---|---|---|---|
@@ -57,8 +57,8 @@
 
 | 대안 | 방식 | 장단점 | 판정 |
 |---|---|---|---|
-| **A. 기존 영구 회귀망 [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)를 직접 확장하고 `wf skip-test` 기록** | 기존 `.html` 부재 단언(L375~385)을 `docs/decisions/` 아래 추적 파일 0건 단언으로 승격해 `qa-setup`에서 RED를 먼저 확인한다 | `F88`·`F94`에서 정리한 일회성 과거-사건 테스트 파일 누적을 막고, 직전 `canon-history-strip-b` 슬라이스와 같은 패턴으로 영구 가드를 유지한다 | **채택** |
-| B. `tests/docs/AdrRetireCleanup.test.ts` 신규 생성 | 슬라이스 전용 테스트 파일을 새로 만든다 | 폐지 완료 이후에도 일회성 슬라이스 이름 테스트 파일이 영구히 남아 [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)와 검사 역할이 분산된다 | 기각 |
+| **A. 기존 영구 회귀망 [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)를 직접 확장하고 `wf skip-test` 기록** | 기존 `.html` 부재 단언(L375~385)을 `docs/decisions/` 아래 추적 파일 0건 단언으로 승격해 `qa-setup`에서 RED를 먼저 확인한다 | `F88`·`F94`에서 정리한 일회성 과거-사건 테스트 파일 누적을 막고, 직전 `canon-history-strip-b` 슬라이스와 같은 패턴으로 영구 가드를 유지한다 | **채택** |
+| B. `tests/docs/AdrRetireCleanup.test.ts` 신규 생성 | 슬라이스 전용 테스트 파일을 새로 만든다 | 폐지 완료 이후에도 일회성 슬라이스 이름 테스트 파일이 영구히 남아 [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)와 검사 역할이 분산된다 | 기각 |
 
 ---
 
@@ -66,7 +66,7 @@
 
 - **브랜치 기준:** 로컬 `main`과 `origin/main`이 `cc682f7`로 일치한다.
 - **`GEMINI.md` 구조:** [`GEMINI.md`](../../../GEMINI.md)는 1행에서 `@[Project Guidelines](CLAUDE.md)`로 `CLAUDE.md`를 인라인 포함하므로 `CLAUDE.md`만 수정하면 `GEMINI.md`에도 자동 반영되며, 크기 감소로 의무 독서 예산(38,000자)과 `GEMINI.md` 확장 상한(24,000B) 모두 여유가 늘어난다.
-- **테스트 보호 문자열 확인:** [`DocsReferences.test.ts`](../../../tests/logic/DocsReferences.test.ts) L195~201이 검사하는 `docs-references.md` 절 제목 5개(`## 2. 참조 방향`, `## 4. 순환 참조를 만들지 않는다`, `## 5. 절 번호`, `## 9. 과거 결정 기록은 고치지 않는다`, `## 11. 기각·뒤집힌 안을 남기는 법`)와 `CLAUDE.md` Knowledge Base 표의 `| 문서끼리 어떻게 참조하나 |` 행은 그대로 유지한다.
+- **테스트 보호 문자열 확인:** [`DocsReferences.test.ts`](../../../tests/docs/DocsReferences.test.ts) L195~201이 검사하는 `docs-references.md` 절 제목 5개(`## 2. 참조 방향`, `## 4. 순환 참조를 만들지 않는다`, `## 5. 절 번호`, `## 9. 과거 결정 기록은 고치지 않는다`, `## 11. 기각·뒤집힌 안을 남기는 법`)와 `CLAUDE.md` Knowledge Base 표의 `| 문서끼리 어떻게 참조하나 |` 행은 그대로 유지한다.
 - **로컬 전체 타입 검사 준비:** `game/temp/tsconfig.cocos.json`이 존재하므로 `game/**` 주석 변경 시 활성화되는 `fullTypecheck`와 `check-meta`가 이 장비에서 정상 실행된다.
 - **소유 정본 매핑 기준 (1차 `adr-retire-absorb` 실물 절 제목 확인):**
 
@@ -150,7 +150,7 @@
   - [`EnemyProjectile.ts`](../../../game/assets/scripts/components/enemy/EnemyProjectile.ts) L29 · L108
   - [`GameTypes.ts`](../../../game/assets/scripts/data/GameTypes.ts) L23 · L25
   - [`HitboxLogic.ts`](../../../game/assets/scripts/logic/combat/HitboxLogic.ts) L1
-  - [`PlayerHitbox.test.ts`](../../../tests/logic/PlayerHitbox.test.ts) L5
+  - [`PlayerHitbox.test.ts`](../../../tests/game/combat/PlayerHitbox.test.ts) L5
 - `ADR 002` → `docs/development/spec/code-conventions.md 폴더 구조`:
   - [`HudFormatLogic.ts`](../../../game/assets/scripts/logic/ui/HudFormatLogic.ts) L2
   - [`ResultStatsLogic.ts`](../../../game/assets/scripts/logic/ui/ResultStatsLogic.ts) L6
@@ -160,7 +160,7 @@
 > **쉬운 풀이:** `docs/decisions/` 폴더 9개 파일을 완전히 삭제하고, 앞으로 누군가 폐지된 `docs/decisions/` 폴더에 파일을 다시 만들면 자동 테스트가 즉시 실패하도록 잠근다.
 
 - **`git rm -r docs/decisions`** 실행(9개 파일: `001`~`007`, `README.md`, `assets/004-feature-dev-workflow-state-machine.svg`). `DocLinks.test.ts`가 `git ls-files` 추적 목록을 읽으므로 작업 트리 삭제가 아니라 반드시 `git rm`으로 인덱스에서 제거한다.
-- **[`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts):**
+- **[`tests/logic/DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts):**
   - L143~151 상대 경로 단위 테스트의 가상 경로 예시(`../decisions/001.md`)를 현행 폴더 구조 예시(`../planning/roadmap.md` → `docs/development/planning/roadmap.md`)로 교체한다.
   - L367 정본 → `(?:sessions|decisions)\/` 링크 차단은 폐지 경로 재유입 방어선으로 유지한다.
   - L375~385 `docs/decisions/ 아래에 .html이 없다` 단언을 `폐지된 docs/decisions/ 아래에 추적 파일이 없다 (F75)`로 승격한다(`[...tracked].filter((p) => p.startsWith('docs/decisions/'))`가 `[]`임을 단언 — 파일 확장자 무관하게 모든 유입과 목업 오배치를 함께 차단).
@@ -177,7 +177,7 @@
 ## 5. 검증 계획
 
 - **워크플로 경로 (`qa-setup`):**
-  - 신규 슬라이스 테스트 파일을 만들지 않고 [`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)의 `docs/decisions/` 추적 파일 0건 단언을 먼저 추가해 RED를 확인한 뒤, `pnpm wf skip-test "신규 슬라이스 테스트 파일 대신 영구 회귀망 tests/logic/DocLinks.test.ts를 직접 확장해 docs/decisions/ 부재 RED 확인"`을 기록한다.
+  - 신규 슬라이스 테스트 파일을 만들지 않고 [`tests/logic/DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)의 `docs/decisions/` 추적 파일 0건 단언을 먼저 추가해 RED를 확인한 뒤, `pnpm wf skip-test "신규 슬라이스 테스트 파일 대신 영구 회귀망 tests/logic/DocLinks.test.ts를 직접 확장해 docs/decisions/ 부재 RED 확인"`을 기록한다.
   - `game/assets/scripts/**` 주석 6개 파일이 변경되므로 `skip-qa`를 쓰지 않고 `docs/qa/adr-retire-cleanup-test.md`를 작성한다(주석 전용 변경으로 씬/프리팹·에디터 연결 변경 없음 명시 + `## 4. 자동 검증` 절 포함).
 - **정본 등록 (`verification`):** 수정한 정본 4종을 모두 `pnpm wf canon-done`으로 등록한다.
   - `docs/development/spec/docs-references.md`

@@ -16,8 +16,8 @@
  * `docs/development/sessions/2026-09-15-blender-3d-gate-round2-g4-bake.md` §6이 든다.
  */
 
-import { FAINT_UP_TO } from '../../tests/helpers/FrameSet.ts';
-import { type IRgbaImage, trimBox } from '../../tests/helpers/SpriteMetrics.ts';
+import { FAINT_UP_TO } from '../../tests/tools/helpers/FrameSet.ts';
+import { type IRgbaImage, trimBox } from '../../tests/tools/helpers/SpriteMetrics.ts';
 import { normalizeAlpha } from '../art/Postprocess.ts';
 import type { IRect } from './ComparisonSheet.ts';
 

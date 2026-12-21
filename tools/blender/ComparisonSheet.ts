@@ -23,7 +23,7 @@
  * 블렌딩의 주인이 이 파일이라 따로 떼면 같은 식이 두 벌이 된다.
  */
 
-import type { IRgbaImage } from '../../tests/helpers/SpriteMetrics.ts';
+import type { IRgbaImage } from '../../tests/tools/helpers/SpriteMetrics.ts';
 
 /** 픽셀 단위 사각형. */
 export interface IRect {
