@@ -216,13 +216,12 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
     const repo = makeRepo({ phase: 'verification' });
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-outside-links-'));
     try {
+      // POSIX/macOS Git은 심볼릭 링크 경유 하위 경로의 git add를 거부하므로 정상 파일로 먼저 추적한 뒤 교체한다.
+      writeTracked(repo, 'docs/escape/escape.md', '# Tracked\n');
       fs.writeFileSync(path.join(outside, 'escape.md'), '# Outside\n');
-      fs.symlinkSync(
-        outside,
-        path.join(repo, 'docs', 'escape'),
-        process.platform === 'win32' ? 'junction' : 'dir',
-      );
-      git(repo, 'add', 'docs/escape/escape.md');
+      const escapeDir = path.join(repo, 'docs', 'escape');
+      fs.rmSync(escapeDir, { recursive: true, force: true });
+      fs.symlinkSync(outside, escapeDir, process.platform === 'win32' ? 'junction' : 'dir');
       const res = runWf(repo, ['check-links']);
       expect(res.status).toBe(1);
       expect(res.stderr).toContain('저장소 루트 밖 경로는 검사할 수 없습니다');

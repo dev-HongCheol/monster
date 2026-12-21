@@ -29,7 +29,7 @@
 #### I3. 정본 역참조 차단 테스트가 다른 위반만으로도 통과 가능 — 수정됨
 
 - **위치:** `tests/workflow/WfCliCostTrim.test.ts:183-194`
-- **내용:** `[note.md](../sessions/2026-01-01-note.md)`가 역참조와 표시 파일명 불일치를 동시에 유발해, `findCanonToHistoryLinks()`가 빠져도 테스트가 통과할 수 있다.
+- **내용:** 표시 파일명 `note.md`와 대상 파일명 `2026-01-01-note.md`가 다른 링크가 역참조와 표시 파일명 불일치를 동시에 유발해, `findCanonToHistoryLinks()`가 빠져도 테스트가 통과할 수 있다.
 - **조치:** 표시 텍스트를 `[2026-01-01-note.md]`로 맞추고 오류 제목(`정본→sessions/·decisions/ 역참조`), 대상 경로(`../sessions/2026-01-01-note.md`), 표시 불일치 부재를 함께 단언한다.
 
 ### Minor
@@ -51,3 +51,22 @@
 - **위치:** `.claude/workflow.mjs:297-299`, `.claude/lib/vitest-compact.mjs:3`
 - **내용:** 두 주석이 여전히 `check-links`·`qaDocClean`이 vitest 실행기를 사용한다고 설명한다.
 - **조치:** `.claude/workflow.mjs`는 I1 수정 시 함께 갱신하고, `.claude/lib/vitest-compact.mjs` 주석은 이번 변경 범위 밖 파일이므로 후속 정리 대상으로 보류한다.
+
+## 2차 재리뷰 (HEAD `ba164be`, 범위 `b751e26..ba164be`)
+
+- **종합 판정:** `With fixes` (Critical 0 · Important 2 · Minor 1 기존 보류)
+- **1차 지적 해소:** I1(구현 해소, 테스트 보완 필요)·I2(해소)·I3(해소)·M1(해소)·M2(해소)·M3(일부 해소, `.claude/lib/vitest-compact.mjs:3` 보류 유지)
+
+### Important (신규 회귀)
+
+#### I4. 신규 리뷰 문서가 링크 검사를 실패시킴 — 수정됨
+
+- **위치:** `docs/qa/wf-cli-cost-trim-review-issues.md:32`
+- **내용:** I3 설명용 인라인 예시가 표시 파일명 불일치 검사(`findMismatchedLinkLabels`)에 걸려 `check-links`가 종료 코드 1로 실패함.
+- **조치:** 잘못된 링크 구문 대신 표시 파일명 `note.md`와 대상 파일명 `2026-01-01-note.md`가 달랐다고 서술형으로 변경했다.
+
+#### I5. 외부 경로 차단 회귀 테스트가 macOS에서 검사 실행 전에 실패 가능 — 수정됨
+
+- **위치:** `tests/workflow/WfCliCostTrim.test.ts:220-225`
+- **내용:** 디렉터리 심볼릭 링크를 먼저 만든 뒤 `git add docs/escape/escape.md`로 등록하면 POSIX/macOS Git이 링크 경유 등록을 거부한다.
+- **조치:** 정상 디렉터리·파일을 먼저 생성해 Git 인덱스에 등록한 뒤, 작업 트리의 `docs/escape/` 디렉터리를 외부 디렉터리 링크(`junction` / `dir`)로 교체하고 `check-links`를 실행하도록 순서를 변경했다.
