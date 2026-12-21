@@ -10,6 +10,10 @@
 
 ---
 
+### 0단계·`planning`·`pr-ready` 컨텍스트 절감 지침 정리 (2026-12-22)
+
+- **F177** · **F165** 0단계·`planning` 경량 조회 원칙 및 단일 조사 서브에이전트 위임 기준 신설, `pr-ready` 부분 읽기·`gbrain-sync.mjs` 안전 완결 절차 현행화 → **완료**(`feat/context-trim-guidelines`, PR #145, 2026-12-22). `ops-skill-routing.md`에 탐색 부분 읽기 기준(`200줄`·`15,000 B`, 필수 독서 예외)·4단계 단일 위임 판정 순서·`기각된 대안`을 신설하고, `CLAUDE.md`·`planning.md` 정본 앵커 포인터, `GEMINI.md` 2번 `Explore` 대응, `planning.md`·`implementation.md` 35% 전환 문구(`/compact` 지양) 통일, `pr-ready.md` §1 삽입 위치/중복 검색 분리 및 §3 `gbrain-sync.mjs` 안전 절차 현행화, `tests/workflow/ContextTrimGuidelines.test.ts` 정적 계약 테스트 추가를 마쳤다. 출처: [`sessions/2026-12-21-context-trim-guidelines-plan.md`](sessions/2026-12-21-context-trim-guidelines-plan.md) · [`../qa/context-trim-guidelines-review-issues.md`](../qa/context-trim-guidelines-review-issues.md)
+
 ### 자주 호출하는 `wf` 명령 3종 비용 절감 및 대기열 동기화 (2026-12-21)
 
 - **F126** 자주 호출하는 `wf` 명령 3종 비용 절감(`status`·`check-links`·`check-qa`) 및 대기열 동기화 → **완료**(`feat/wf-cli-cost-trim`, PR #144, 2026-12-21). `wf status`의 raw JSON 출력 제거·요약 포맷(`.claude/lib/status.mjs`), `wf check-links`·`wf check-qa`(및 `pass review` 내부 `qaDocClean`)의 vitest 기동 제거·순수 판정 모듈 단일화(`.claude/lib/link-check.mjs`·`.claude/lib/qa-doc.mjs`), `WfSandbox` QA 검증 강화, 정본·`GEMINI.md` 5번 규칙 동기화, `F176b` 폐기 이관·`F130` 승격·`F177` 등재를 마쳤다. 출처: [`sessions/2026-12-21-wf-cli-cost-trim-plan.md`](sessions/2026-12-21-wf-cli-cost-trim-plan.md) · [`../qa/wf-cli-cost-trim-review-issues.md`](../qa/wf-cli-cost-trim-review-issues.md)

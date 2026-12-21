@@ -1,11 +1,14 @@
 {
-  "feature": "wf-cli-cost-trim",
+  "feature": "context-trim-guidelines",
   "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/development/spec/ops-skill-routing.md"
+    "docs/development/spec/ops-skill-routing.md",
+    "docs/development/workflow/implementation.md",
+    "docs/development/workflow/planning.md",
+    "docs/development/workflow/pr-ready.md"
   ],
   "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
@@ -19,5 +22,5 @@
     "pr-ready"
   ],
   "reviewer": "gpt",
-  "qa_skip_reason": "워크플로 CLI·테스트·문서 전용 슬라이스(game/** 변경 없음)"
+  "qa_skip_reason": "문서·절차 지침 및 정적 계약 테스트 전용 슬라이스(game/** 변경 없음)"
 }
