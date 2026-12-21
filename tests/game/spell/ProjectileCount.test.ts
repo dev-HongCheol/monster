@@ -5,13 +5,13 @@ import {
   SpellPattern,
   UpgradeOption,
   UpgradeTrack,
-} from '../../game/assets/scripts/data/GameTypes';
+} from '../../../game/assets/scripts/data/GameTypes';
 import {
   EnhancementLogic,
   PROJECTILE_DAMAGE_PENALTY_R,
   penaltyFor,
   UPGRADE_CAP,
-} from '../../game/assets/scripts/logic/spell/EnhancementLogic';
+} from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 const makeSpell = (
   id: string,

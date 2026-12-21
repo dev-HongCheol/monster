@@ -5,7 +5,7 @@ import {
   SpellPattern,
   UpgradeOption,
   UpgradeTrack,
-} from '../../game/assets/scripts/data/GameTypes';
+} from '../../../game/assets/scripts/data/GameTypes';
 import {
   CATEGORY_CURVE,
   EnhancementLogic,
@@ -13,7 +13,7 @@ import {
   INDIVIDUAL_CURVE,
   MIN_COOLDOWN_SEC,
   UPGRADE_CAP,
-} from '../../game/assets/scripts/logic/spell/EnhancementLogic';
+} from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 const makeSpell = (id: string, category = SpellCategory.Fire): ISpellData => ({
   id,

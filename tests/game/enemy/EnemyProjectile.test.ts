@@ -6,18 +6,18 @@ import type {
   IEnemyData,
   IEnemyMoveParams,
   ISpawnTableEntry,
-} from '../../game/assets/scripts/data/GameTypes';
+} from '../../../game/assets/scripts/data/GameTypes';
 // 아직 존재하지 않는 순수 모듈/export — 이 import들이 RED를 만든다(구현 단계에서 생성).
 import {
   type AttackParams,
   AttackState,
   MIN_ATTACK_COOLDOWN_SEC,
   tickAttack,
-} from '../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
-import { kiteDirection, type Vec2 } from '../../game/assets/scripts/logic/enemy/MovementLogic';
+} from '../../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
+import { kiteDirection, type Vec2 } from '../../../game/assets/scripts/logic/enemy/MovementLogic';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '../..');
+const ROOT = path.resolve(HERE, '../../..');
 
 /** repo 루트 기준 상대 경로의 JSON을 읽어 파싱한다. */
 function readJson<T>(rel: string): T {

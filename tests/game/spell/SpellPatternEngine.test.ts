@@ -3,12 +3,12 @@ import {
   type ISpellData,
   SpellCategory,
   SpellPattern,
-} from '../../game/assets/scripts/data/GameTypes';
+} from '../../../game/assets/scripts/data/GameTypes';
 import {
   buildFirePlan,
   DEFAULT_SPREAD_ANGLE_DEG,
   type ShotSpec,
-} from '../../game/assets/scripts/logic/spell/SpellPatternLogic';
+} from '../../../game/assets/scripts/logic/spell/SpellPatternLogic';
 
 /** aim 위쪽(0,1) 단위벡터 기준 테스트 픽스처 */
 const AIM = { aimX: 0, aimY: 1 } as const;

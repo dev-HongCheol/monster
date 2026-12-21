@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { UpgradeOption, UpgradeTrack } from '../../game/assets/scripts/data/GameTypes';
-import { parseDebugEnhancementSeed } from '../../game/assets/scripts/logic/spell/DebugEnhancementSeed';
-import { UPGRADE_CAP } from '../../game/assets/scripts/logic/spell/EnhancementLogic';
+import { UpgradeOption, UpgradeTrack } from '../../../game/assets/scripts/data/GameTypes';
+import { parseDebugEnhancementSeed } from '../../../game/assets/scripts/logic/spell/DebugEnhancementSeed';
+import { UPGRADE_CAP } from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 describe('parseDebugEnhancementSeed', () => {
   it('null/undefined/빈 객체는 빈 ops를 반환한다', () => {

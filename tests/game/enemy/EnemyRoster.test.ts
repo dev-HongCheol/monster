@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { IEnemyData, ISpawnTableEntry } from '../../game/assets/scripts/data/GameTypes';
+import type { IEnemyData, ISpawnTableEntry } from '../../../game/assets/scripts/data/GameTypes';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '../..');
+const ROOT = path.resolve(HERE, '../../..');
 
 /** repo 루트 기준 상대 경로의 JSON을 읽어 파싱한다. */
 function readJson<T>(rel: string): T {

@@ -6,8 +6,8 @@
  * 제자리에 선다. 그 두 가지가 여기 있다.
  */
 
-import type { IRgbaImage } from '../../tests/helpers/SpriteMetrics.ts';
-import { footLineY, trimBox } from '../../tests/helpers/SpriteMetrics.ts';
+import type { IRgbaImage } from '../../tests/tools/helpers/SpriteMetrics.ts';
+import { footLineY, trimBox } from '../../tests/tools/helpers/SpriteMetrics.ts';
 
 /** `normalizeAlpha`의 임계값. */
 export interface INormalizeOptions {

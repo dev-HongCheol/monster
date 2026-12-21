@@ -19,7 +19,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { listIndexEolLines, ROOT } from '../helpers/DocFs';
+import { listIndexEolLines, ROOT } from './helpers/DocFs';
 
 /**
  * `git ls-files --eol`의 한 줄에서 인덱스 줄 끝과 경로를 뽑는다.

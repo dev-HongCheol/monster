@@ -21,7 +21,7 @@
 
 ### 순수 TypeScript 모듈 (3파일)
 
-별도 CLI 진입점이 없는 순수 모듈이다. `tests/logic/SpriteMetrics.test.ts`와 외부 후처리 스크립트(`cloud-storage/art/evidence/enemies/2026-10-27-bg-removal/scripts/`)가 불러와 사용한다.
+별도 CLI 진입점이 없는 순수 모듈이다. `tests/tools/SpriteMetrics.test.ts`와 외부 후처리 스크립트(`cloud-storage/art/evidence/enemies/2026-10-27-bg-removal/scripts/`)가 불러와 사용한다.
 
 | 파일 | 역할 | 입출력 |
 |---|---|---|

@@ -4,8 +4,8 @@ import {
   judgeUiShare,
   summarize,
   UI_THRESHOLD_MS,
-} from '../../game/assets/scripts/logic/lab/FrameStatsLogic';
-import { MeasureSchedule } from '../../game/assets/scripts/logic/lab/MeasureScheduleLogic';
+} from '../../../game/assets/scripts/logic/lab/FrameStatsLogic';
+import { MeasureSchedule } from '../../../game/assets/scripts/logic/lab/MeasureScheduleLogic';
 import {
   buildFontAbortRecord,
   buildVerdictRecord,
@@ -28,21 +28,21 @@ import {
   timerText,
   typeScale,
   uiBlockFlags,
-} from '../../game/assets/scripts/logic/lab/UiFontProbeLogic';
+} from '../../../game/assets/scripts/logic/lab/UiFontProbeLogic';
 import {
   type IVfxRecipe,
   labOffMode,
   parseLabUrl,
   resultFileName,
   uiResultFileName,
-} from '../../game/assets/scripts/logic/lab/VfxRecipeLogic';
+} from '../../../game/assets/scripts/logic/lab/VfxRecipeLogic';
 import {
   isFontProbeMode,
   isLabStage,
   LabRuntime,
   labVfxEnabled,
   pausesGameTimer,
-} from '../../game/assets/scripts/systems/LabRuntime';
+} from '../../../game/assets/scripts/systems/LabRuntime';
 
 /**
  * UI 폰트 실행 탐침(폰트 판정 화면 `?lab=font`과 UI 몫 측정 `?lab=measure&off=ui`)의 순수 로직.

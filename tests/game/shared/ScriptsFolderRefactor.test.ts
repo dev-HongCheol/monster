@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { ROOT } from '../helpers/DocFs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
 const DOMAIN_NAME_RE = /^[a-z][a-z0-9-]*$/;

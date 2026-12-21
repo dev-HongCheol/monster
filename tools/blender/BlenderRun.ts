@@ -7,13 +7,13 @@
  *
  * **성공과 실패는 종료 코드가 아니라 판정 줄로 가른다.** `blender --background --python`은 스크립트가 예외를
  * 던져도 0을 낼 수 있고, EEVEE가 컨텍스트를 못 잡아 시그널로 죽으면 `--python-exit-code`도 발화하지 않는다.
- * 그래서 stdout에서 `GATE_OK` · `GATE_FAIL` 줄을 찾고(`tests/helpers/GateLine.ts`), 없으면 실패로 접는다.
+ * 그래서 stdout에서 `GATE_OK` · `GATE_FAIL` 줄을 찾고(`tests/tools/helpers/GateLine.ts`), 없으면 실패로 접는다.
  */
 
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseGateLine } from '../../tests/helpers/GateLine.ts';
+import { parseGateLine } from '../../tests/tools/helpers/GateLine.ts';
 
 /** 굽기 하나가 끝나기를 기다리는 한도. 한 프로세스가 여러 장을 구우므로 넉넉히 둔다. */
 const BLENDER_TIMEOUT_MS = 20 * 60 * 1000;

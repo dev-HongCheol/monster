@@ -1,15 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { GameState } from '../../game/assets/scripts/data/GameTypes';
+import { GameState } from '../../../game/assets/scripts/data/GameTypes';
 import {
   barRatio,
   formatNumber,
   formatTimer,
-} from '../../game/assets/scripts/logic/ui/HudFormatLogic';
-import { pauseToggleAction } from '../../game/assets/scripts/logic/ui/PauseMenuLogic';
-import { ROOT } from '../helpers/DocFs';
+} from '../../../game/assets/scripts/logic/ui/HudFormatLogic';
+import { pauseToggleAction } from '../../../game/assets/scripts/logic/ui/PauseMenuLogic';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
 

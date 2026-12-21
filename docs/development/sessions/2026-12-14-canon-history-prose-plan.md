@@ -135,7 +135,7 @@
 | `ops-gbrain.md` · `ops-environment.md` 절 번호 또는 핵심 문자열 변형 | [`WfReviewerAndOps.test.ts`](../../../tests/workflow/WfReviewerAndOps.test.ts) L661~702 단언 실패(`## 1.`·`## 3.`·`## 4.`·`## 5.`·`## 6.`·`## 8.`·`### 4.8`·`### 5.10`·`### 6.2`·`agy mcp add gbrain`·`[!CAUTION]` 등) | 빈 절 번호(§2·§7)를 포함해 모든 절 번호와 제목, CLI 명령·경고 문구를 그대로 유지한다 |
 | 외부 앵커가 걸린 제목 변경 | `pnpm wf check-links`가 `missing-anchor`로 실패한다(`code-conventions.md#폴더-구조` · `#테스트-전략`, `code-i18n.md#0-방식-선택--자체-경량-t`, `docs-writing-style.md#설명하는-글은-독자가-인과를-복원할-수-있게-쓴다` · `#정본이-정본을-인용할-때는-블록인용으로-쓴다`, `magic-system-mage.md#76-발사체-수-밸런스-룰--발사체당-데미지-페널티`) | 7개 정본의 모든 헤딩(`#`~`####`) 제목을 한 글자도 바꾸지 않는다 |
 | `docs-writing-style.md` · `code-conventions.md` 수정으로 의무 독서 예산 초과 | [`ClaudeMdSplit.test.ts`](../../../tests/workflow/ClaudeMdSplit.test.ts) 38,000자 상한 초과 | 두 파일 모두 1곳 축약·동일 길이 치환이라 총 글자 수가 유지되거나 줄어든다 |
-| `magic-system-mage.md` `## 기각된 대안`에 결정 기록 링크 혼입 | [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts) 정본 → `sessions/` 링크 금지 위반 | §11 규칙대로 링크 없이 `- **항목** (YYYY-MM-DD 반전) — 짧은 사유` 형식만 사용한다 |
+| `magic-system-mage.md` `## 기각된 대안`에 결정 기록 링크 혼입 | [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts) 정본 → `sessions/` 링크 금지 위반 | §11 규칙대로 링크 없이 `- **항목** (YYYY-MM-DD 반전) — 짧은 사유` 형식만 사용한다 |
 | 정본 정리 중 실측 기준일이나 현재 코드 대조 정보 과도 삭제 | 모델 실측 기준일 유실 또는 v1 미구현·열린 백로그 맥락 소실 | §2.2 경계에 따라 `ops-gbrain.md` L34 실측일과 v1 실체·열린 백로그 표기를 명시적으로 보존하고 §5.2에서 항목별 점검한다 |
 
 ---

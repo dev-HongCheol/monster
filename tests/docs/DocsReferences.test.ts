@@ -20,8 +20,8 @@ import {
   findMissingCanonLines,
   formatViolation,
   isEnforced,
-} from '../helpers/CanonRef';
-import { loadSessionDocs, ROOT } from '../helpers/DocFs';
+} from './helpers/CanonRef';
+import { loadSessionDocs, ROOT } from './helpers/DocFs';
 
 /** 머리말 뒤에 본문이 오는 최소 형태. 검사 대상은 첫 `---` 앞이다. */
 const frontmatter = (lines: string[]) =>

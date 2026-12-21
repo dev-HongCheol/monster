@@ -5,7 +5,7 @@ import {
   SpellPattern,
   UpgradeOption,
   UpgradeTrack,
-} from '../../game/assets/scripts/data/GameTypes';
+} from '../../../game/assets/scripts/data/GameTypes';
 import {
   appliedStrength,
   applyControl,
@@ -17,11 +17,11 @@ import {
   SLOW_SPEED_FACTOR,
   shouldApplyControl,
   tickControl,
-} from '../../game/assets/scripts/logic/combat/StatusEffectLogic';
+} from '../../../game/assets/scripts/logic/combat/StatusEffectLogic';
 import {
   EnhancementLogic,
   UPGRADE_CAP,
-} from '../../game/assets/scripts/logic/spell/EnhancementLogic';
+} from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 // magic-S3: CC 다중 타이머 해석기 (기획서 §9.4, 백로그 F14). 강도별(슬로우·정지·빙결)
 // 독립 타이머가 동시에 감소하고, 매 순간 살아 있는(남은 > 0) 강도 중 가장 센 것이 적용된다.

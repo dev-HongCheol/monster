@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { ORB_GAP, ORB_MARGIN, OrbitLogic } from '../../game/assets/scripts/logic/spell/OrbitLogic';
+import {
+  ORB_GAP,
+  ORB_MARGIN,
+  OrbitLogic,
+} from '../../../game/assets/scripts/logic/spell/OrbitLogic';
 
 /** 기본 spawn 인자 — 개별 테스트가 필요한 필드만 덮어쓴다. */
 function spawnArgs(overrides: Partial<Parameters<OrbitLogic['spawn']>[1]> = {}) {

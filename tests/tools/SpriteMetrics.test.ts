@@ -33,7 +33,7 @@ import {
   residualBackgroundRgb,
   trimBox,
   visibleBox,
-} from '../helpers/SpriteMetrics';
+} from './helpers/SpriteMetrics';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 

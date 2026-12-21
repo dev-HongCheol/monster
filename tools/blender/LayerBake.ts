@@ -3,7 +3,7 @@
  *
  * Blender를 부르는 일은 실행기(`bake.ts`)가 하고 이 파일은 계산만 한다. 굽는 쪽은 파이썬이라 타입체크 · 린트
  * · vitest 어디에도 안 걸리므로, 파이썬에 넘기는 값과 돌려받은 값을 재는 식은 전부 여기 두고
- * `tests/logic/Blender3dGate.test.ts`가 단언한다.
+ * `tests/tools/Blender3dGate.test.ts`가 단언한다.
  *
  * **카메라는 한 번만 잡고 모든 층 · 방향 · 동작이 나눠 쓴다.** 굽기마다 카메라를 다시 계산하면 층끼리 인물의
  * 크기와 위치가 조용히 어긋난다. 1라운드가 그랬고(`retarget_render.py`), 2라운드 탐침은 기준 자세의 몸 상자로
@@ -12,8 +12,8 @@
  */
 
 import { createHash } from 'node:crypto';
-import { FAINT_UP_TO, PLAYER_FRAME_SPEC } from '../../tests/helpers/FrameSet.ts';
-import { type IRgbaImage, visibleBox } from '../../tests/helpers/SpriteMetrics.ts';
+import { FAINT_UP_TO, PLAYER_FRAME_SPEC } from '../../tests/tools/helpers/FrameSet.ts';
+import { type IRgbaImage, visibleBox } from '../../tests/tools/helpers/SpriteMetrics.ts';
 import { frameName } from './Atlas.ts';
 import {
   CHOSEN_HULL,

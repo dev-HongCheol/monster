@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circleIntersectsBox } from '../../game/assets/scripts/logic/combat/HitboxLogic';
+import { circleIntersectsBox } from '../../../game/assets/scripts/logic/combat/HitboxLogic';
 
 /**
  * 플레이어 AABB 피해 히트박스 판정 순수 로직 (docs/development/spec/game-combat.md §1, 2026-07-23-player-hitbox-plan.md).

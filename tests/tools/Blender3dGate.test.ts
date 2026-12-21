@@ -120,9 +120,9 @@ import {
   frameSetIntegrity,
   PLAYER_FRAME_SPEC,
   unionRowCheck,
-} from '../helpers/FrameSet';
-import { BAD_GATE_PAYLOAD, NO_GATE_LINE, parseGateLine } from '../helpers/GateLine';
-import type { IRgbaImage } from '../helpers/SpriteMetrics';
+} from './helpers/FrameSet';
+import { BAD_GATE_PAYLOAD, NO_GATE_LINE, parseGateLine } from './helpers/GateLine';
+import type { IRgbaImage } from './helpers/SpriteMetrics';
 
 /** 테스트 캔버스 가로. 실제 출하 규격은 `PLAYER_FRAME_SPEC`이 든다. */
 const W = 8;

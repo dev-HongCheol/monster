@@ -17,7 +17,7 @@ import type { DocFile } from './LinkCheck';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 /** 레포 루트의 절대 경로. */
-export const ROOT = path.resolve(HERE, '../..');
+export const ROOT = path.resolve(HERE, '../../..');
 
 /**
  * git이 추적하는 파일 경로 전체(구분자는 `/`).

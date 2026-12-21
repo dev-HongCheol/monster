@@ -16,7 +16,7 @@
  * `PngCodec.ts` 하나가 맡고, 실행기와 벤치가 같은 판정을 나눠 쓴다.
  */
 
-import { normalizeAlpha } from '../../tools/art/Postprocess.ts';
+import { normalizeAlpha } from '../../../tools/art/Postprocess.ts';
 import { footLineY, type IRgbaImage, trimBox } from './SpriteMetrics.ts';
 
 /**

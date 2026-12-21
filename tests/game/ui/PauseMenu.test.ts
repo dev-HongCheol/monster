@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { GameState } from '../../game/assets/scripts/data/GameTypes';
-import { pauseToggleAction } from '../../game/assets/scripts/logic/ui/PauseMenuLogic';
+import { GameState } from '../../../game/assets/scripts/data/GameTypes';
+import { pauseToggleAction } from '../../../game/assets/scripts/logic/ui/PauseMenuLogic';
 
 /**
  * ESC 토글 결정 함수. 현재 게임 상태에 따라 ESC가 무엇을 해야 하는지 돌려준다.

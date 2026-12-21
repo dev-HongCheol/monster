@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
@@ -8,15 +9,16 @@ import {
   MIN_SPAWN_MARGIN,
   maxSpawnDistance,
   offViewSpawnPoint,
-} from '../../game/assets/scripts/logic/enemy/SpawnGeometry';
+} from '../../../game/assets/scripts/logic/enemy/SpawnGeometry';
 import {
   type Facing,
   frameName,
   stackOrder,
   validateLayers,
-} from '../../game/assets/scripts/logic/player/PlayerLayerLogic';
-import { FireSchedulerLogic } from '../../game/assets/scripts/logic/spell/FireSchedulerLogic';
-import { ROOT } from '../helpers/DocFs';
+} from '../../../game/assets/scripts/logic/player/PlayerLayerLogic';
+import { FireSchedulerLogic } from '../../../game/assets/scripts/logic/spell/FireSchedulerLogic';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
 

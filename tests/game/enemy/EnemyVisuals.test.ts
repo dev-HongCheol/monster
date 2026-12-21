@@ -4,7 +4,7 @@ import {
   deathScale,
   hitFlashBlend,
   isDeathDone,
-} from '../../game/assets/scripts/logic/enemy/EnemyVisualLogic';
+} from '../../../game/assets/scripts/logic/enemy/EnemyVisualLogic';
 
 /**
  * 계획 문서(2026-06-05-enemy-visuals-plan.md §4)의 순수 시각 로직.

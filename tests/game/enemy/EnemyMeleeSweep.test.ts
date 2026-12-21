@@ -2,13 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { IEnemyData } from '../../game/assets/scripts/data/GameTypes';
+import type { IEnemyData } from '../../../game/assets/scripts/data/GameTypes';
 // meleeConeMarkerArc는 리워크(Graphics 섹터)에서 신규 추가 — 미존재 시 import 실패로 파일 전체 RED.
 import {
   coneHitsTarget,
   meleeConeMarkerArc,
-} from '../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
-import type { Vec2 } from '../../game/assets/scripts/logic/enemy/MovementLogic';
+} from '../../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
+import type { Vec2 } from '../../../game/assets/scripts/logic/enemy/MovementLogic';
 
 const DEG = Math.PI / 180;
 
@@ -123,7 +123,7 @@ describe('meleeConeMarkerArc — 부채꼴 마커 호 파라미터', () => {
 // S3 데이터 — 두억시니·야차·그슨대 추가 + 이중 피해 방지 불변식(§5)
 // ─────────────────────────────────────────────────────────────────────────
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, '../..');
+const ROOT = path.resolve(HERE, '../../..');
 const ENEMIES = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'game/assets/resources/data/enemies.json'), 'utf8'),
 ) as IEnemyData[];

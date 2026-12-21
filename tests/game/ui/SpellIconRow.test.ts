@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type ISpellData, SpellCategory } from '../../game/assets/scripts/data/GameTypes';
-import { spellCategoryColor } from '../../game/assets/scripts/logic/spell/SpellVisual';
+import { type ISpellData, SpellCategory } from '../../../game/assets/scripts/data/GameTypes';
+import { spellCategoryColor } from '../../../game/assets/scripts/logic/spell/SpellVisual';
 import {
   buildSpellIconRow,
   categoryInitial,
-} from '../../game/assets/scripts/logic/ui/SpellIconRowLogic';
+} from '../../../game/assets/scripts/logic/ui/SpellIconRowLogic';
 
 /** 최소 마법 픽스처 — 아이콘 행 로직은 id·category·tier만 읽는다. */
 function spell(id: string, category: SpellCategory, tier: number): ISpellData {

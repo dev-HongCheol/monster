@@ -15,6 +15,7 @@ import {
   formatReviewerLine,
   parseSetReviewerArgs,
 } from "./lib/reviewer.mjs";
+import { resolveFeatureTest, toPascal } from "./lib/test-discovery.mjs";
 import { runCompactVitest } from "./lib/vitest-compact.mjs";
 import {
   applyPatch,
@@ -393,15 +394,6 @@ function ensureFeatureBranch(feature) {
   return branch;
 }
 
-// kebab-case feature → PascalCase (테스트 파일명 일관성)
-function toPascal(slug) {
-  return String(slug)
-    .split(/[-_]/)
-    .filter(Boolean)
-    .map((s) => s[0].toUpperCase() + s.slice(1))
-    .join("");
-}
-
 // 해당 기능 관련 계획 문서: docs/development/sessions/ 안에서 파일명에
 // feature 슬러그가 포함된 .md 를 찾는다(존재 여부만 검사 — 내용/형식은 무관).
 function planDocPath(state) {
@@ -416,21 +408,6 @@ function planDocPath(state) {
 function qaDocPath(state) {
   return path.join(ROOT, "docs", "qa", `${state.feature}-test.md`);
 }
-// 기능 테스트는 tests/ 바로 아래 영역 폴더(logic·workflow·docs …) 어디에나 둘 수 있다 — 영역은
-// 무엇을 검사하나로 나뉘고, 게이트가 보는 것은 파일명뿐이다. 어디에도 없으면 안내용으로
-// tests/logic 경로를 돌려준다(그 경로가 없다는 메시지가 나간다).
-function testFilePath(state) {
-  const name = `${toPascal(state.feature)}.test.ts`;
-  const testsDir = path.join(ROOT, "tests");
-  const fallback = path.join(testsDir, "logic", name);
-  if (!fs.existsSync(testsDir)) return fallback;
-  const hit = fs
-    .readdirSync(testsDir, { withFileTypes: true })
-    .filter((d) => d.isDirectory())
-    .map((d) => path.join(testsDir, d.name, name))
-    .find((p) => fs.existsSync(p));
-  return hit ?? fallback;
-}
 
 // 현재 슬라이스 QA 문서를 검사한다. 통과하면 true.
 //
@@ -439,7 +416,7 @@ function testFilePath(state) {
 // (코드가 정본이고 QA 문서가 그 거울이다). ② 자동 검증 절이 있고 그 안에 미체크가 없는가.
 // ③ 통과 근거가 적혔는가.
 //
-// **판정을 여기 베끼지 않고 vitest를 띄운다.** 로직은 tests/helpers/QaDoc.ts 한 벌이고, 이
+// **판정을 여기 베끼지 않고 vitest를 띄운다.** 로직은 tests/docs/helpers/QaDoc.ts 한 벌이고, 이
 // 커맨드는 문서 경로만 `WF_QA_DOC`으로 건넨다 — 상태 파일을 아는 쪽은 CLI뿐이고 판정을 아는 쪽은
 // 그 헬퍼뿐이라 경로 하나만 넘기면 사본이 안 생긴다. check-links가 세운 형태이고, CLI가 판정을
 // 복사하면 한쪽만 고쳤을 때 나머지가 낡은 채로 초록불을 유지한다. 정본·절차 문서 판정은 lib/로 옮겨
@@ -627,16 +604,32 @@ const commands = {
     if (qa.required && !fs.existsSync(qaDocPath(s))) {
       failWithSteps(qaMissingMessage(qa, toRel(qaDocPath(s))), "qa-setup");
     }
-    const testOk = s.test_skipped || fs.existsSync(testFilePath(s));
-    if (!testOk)
-      failWithSteps(`테스트 파일 없음(스킵도 아님): ${toRel(testFilePath(s))}`, "qa-setup");
-
-    // RED 게이트: 스킵이 아니면 피처 테스트가 실제로 실패(RED)하는지 검증.
+    // RED 게이트: 스킵이 아니면 피처 테스트를 재귀 탐색(1회)해 실제 실패(RED)를 검증한다.
     // 구현이 없어 실패하는 게 정상적인 TDD 시작점이므로, 통과하거나 실행기 자체가 못 뜨면 차단한다.
     if (!s.test_skipped) {
-      const rel = path.relative(ROOT, testFilePath(s)).split(path.sep).join("/");
-      console.log(`\n▶ RED 확인: vitest run ${rel}`);
-      const status = runVitest([rel]);
+      const found = resolveFeatureTest(ROOT, s.feature);
+      if (found.kind === "invalid") {
+        process.stderr.write(`✗ ${found.reason}\n`);
+        failWithSteps(
+          "vitest를 실행하지 못해 RED를 확인할 수 없습니다. 위 오류를 해결한 뒤 다시 시도하세요.",
+          "qa-setup"
+        );
+      }
+      if (found.kind === "ambiguous") {
+        failWithSteps(
+          `동일한 이름의 기능 테스트가 여러 경로에 있습니다:\n  - ${found.matches.join("\n  - ")}`,
+          "qa-setup"
+        );
+      }
+      if (found.kind === "missing") {
+        const name = `${toPascal(s.feature)}.test.ts`;
+        failWithSteps(
+          `테스트 파일 없음(스킵도 아님): ${found.expectedRel} (게임 로직은 tests/game/<도메인>/${name})`,
+          "qa-setup"
+        );
+      }
+      console.log(`\n▶ RED 확인: vitest run ${found.rel}`);
+      const status = runVitest([found.rel]);
       if (status === null) {
         failWithSteps(
           "vitest를 실행하지 못해 RED를 확인할 수 없습니다. 위 오류를 해결한 뒤 다시 시도하세요.",
@@ -972,16 +965,16 @@ const commands = {
 
   // 마크다운 링크·앵커 검사 (단독 실행 — 언제든 확인용). 깨진 링크가 있으면 종료코드 1.
   //
-  // 판정을 여기 베끼지 않고 vitest를 띄운다. 로직은 tests/helpers/LinkCheck.ts 한 벌뿐이고
-  // tests/logic/DocLinks.test.ts가 그것을 부르므로, 이 커맨드는 그 테스트를 실행하기만 한다.
+  // 판정을 여기 베끼지 않고 vitest를 띄운다. 로직은 tests/docs/helpers/LinkCheck.ts 한 벌뿐이고
+  // tests/docs/DocLinks.test.ts가 그것을 부르므로, 이 커맨드는 그 테스트를 실행하기만 한다.
   // CLI가 판정을 복사하면 한쪽만 고쳤을 때 나머지가 낡은 채로 초록불을 유지한다(F78이 있던 상태다.
   // check-docs·canon의 판정은 lib/로 옮겨 닫았다). 새로 만드는 검사에까지 그 함정을 파지 않는다.
   //
   // 회귀를 실제로 막는 것은 이 커맨드가 아니라 vitest 스위트다 — start-verification과 pass의
   // 통합 검사가 매 슬라이스 강제로 돌린다. 이 커맨드는 사람이 중간에 확인할 때 쓴다.
   "check-links"() {
-    console.log("\n▶ 마크다운 링크·앵커 검사: vitest run tests/logic/DocLinks.test.ts");
-    const status = runVitest(["tests/logic/DocLinks.test.ts"]);
+    console.log("\n▶ 마크다운 링크·앵커 검사: vitest run tests/docs/DocLinks.test.ts");
+    const status = runVitest(["tests/docs/DocLinks.test.ts"]);
     if (status === null) {
       fail("vitest를 실행하지 못해 링크 검사를 수행할 수 없습니다.");
     }

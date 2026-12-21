@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { enemyQueryRadius, SpatialGrid } from '../../game/assets/scripts/logic/combat/SpatialGrid';
+import {
+  enemyQueryRadius,
+  SpatialGrid,
+} from '../../../game/assets/scripts/logic/combat/SpatialGrid';
 
 /**
  * 계획 문서(2026-06-17-spatial-grid-plan.md)의 순수 공간 그리드.

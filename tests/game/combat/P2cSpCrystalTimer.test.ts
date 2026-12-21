@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SP_MAGNET_CONFIG,
@@ -10,9 +11,9 @@ import {
   selectSpMergeTarget,
   shouldSpawnSpCrystal,
   stepSpCrystal,
-} from '../../game/assets/scripts/logic/combat/SpCrystalLogic';
+} from '../../../game/assets/scripts/logic/combat/SpCrystalLogic';
 
-const ROOT = path.resolve(__dirname, '../..');
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 
 function readJson<T>(relPath: string): T {
   return JSON.parse(fs.readFileSync(path.join(ROOT, relPath), 'utf8')) as T;

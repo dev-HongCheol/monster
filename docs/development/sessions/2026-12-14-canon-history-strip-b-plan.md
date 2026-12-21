@@ -13,7 +13,7 @@
 
 앞선 두 슬라이스(`canon-history-policy` 1차, `canon-history-strip-a` 2a)에서 [`docs-references.md`](../spec/docs-references.md) §11의 정본 이력 폐지·기각 최하단 배치 규칙을 확정하고, `docs/development/spec/`과 `docs/design/spec/` 정본 15종 전체의 머리말을 표준 4요소로 통일해 [`tests/workflow/CanonDoc.test.ts`](../../../tests/workflow/CanonDoc.test.ts)로 잠갔다.
 
-그러나 `docs-references.md` §1이 정본 층으로 분류하고 [`tests/logic/DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts)도 정본 범위(`CANON_SCOPE`)에 포함하는 `docs/planning/` 5종은 작은 PR 분할 원칙에 따라 아직 미정리 상태다. 실측 결과 아래 네 가지 문제가 남아 있다.
+그러나 `docs-references.md` §1이 정본 층으로 분류하고 [`tests/logic/DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts)도 정본 범위(`CANON_SCOPE`)에 포함하는 `docs/planning/` 5종은 작은 PR 분할 원칙에 따라 아직 미정리 상태다. 실측 결과 아래 네 가지 문제가 남아 있다.
 
 1. **머리말 이력·개정과 하단 `## 변경 이력` 잔존 (총 6,598자):**
    - 머리말 `- **이력:**` · `> **개정:**` 합계 **2,315자**(`design-roadmap.md` 1,186자 · `roadmap.md` 583자 · `enemy-roster-art.md` 199자 · `enemy-system.md` 196자 · `magic-system-mage.md` 151자)

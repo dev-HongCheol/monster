@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type I18nCatalog, I18nLogic } from '../../game/assets/scripts/logic/shared/I18nLogic';
+import { type I18nCatalog, I18nLogic } from '../../../game/assets/scripts/logic/shared/I18nLogic';
 
 /**
  * 소스(ko) 카탈로그는 키당 객체 `{ message, desc?, params? }`,

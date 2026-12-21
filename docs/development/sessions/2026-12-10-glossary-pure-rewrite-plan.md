@@ -63,7 +63,7 @@ v0.1 아카이브 박제 전 정본 싱크 시리즈(PR 1 · PR 2a · PR 2b)에�
    - 따라서 기존 절 번호(1, 2, 3, 3.5, 4, 5, 6, 7, 8, 9)와 `## 8. 전투 · 마법 시스템`, `## 9. 적 시스템 (Enemy System)` 제목을 그대로 유지한다([`docs-references.md`](../spec/docs-references.md) §5).
 2. **테스트 제약 확인:**
    - [`CanonDoc.test.ts`](../../../tests/workflow/CanonDoc.test.ts) L261~272: `docs/development/spec/` 및 `docs/design/spec/`의 모든 `.md` 파일 머리말(`---` 앞)에 `# `, `> `, `**최초 작성:**`, `**상태:**`, `**이력:**` 다섯 요소를 요구한다. `docs-glossary.md`의 이력 줄을 지우면 L271이 즉시 실패한다.
-   - [`DocLinks.test.ts`](../../../tests/logic/DocLinks.test.ts) L330~373: 정본 층 링크의 파일 · 앵커 실재, 표시 파일명 일치, `sessions/` · `decisions/` 링크 0건을 검사한다.
+   - [`DocLinks.test.ts`](../../../tests/docs/DocLinks.test.ts) L330~373: 정본 층 링크의 파일 · 앵커 실재, 표시 파일명 일치, `sessions/` · `decisions/` 링크 0건을 검사한다.
    - `CLAUDE.md` 「항상 읽는다」 목록에 `docs-glossary.md`가 포함되지 않으므로 [`ClaudeMdSplit.test.ts`](../../../tests/workflow/ClaudeMdSplit.test.ts) 글자 수 예산에는 영향이 없다.
 3. **현재 `docs-glossary.md`의 규칙 위반 분포:**
    - 머리말 L7: `- **이력:** ... ADR 007 ...` (규칙 ① · ④ 위반).

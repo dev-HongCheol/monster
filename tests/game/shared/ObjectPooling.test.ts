@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ObjectPoolLogic } from '../../game/assets/scripts/logic/shared/ObjectPoolLogic';
+import { ObjectPoolLogic } from '../../../game/assets/scripts/logic/shared/ObjectPoolLogic';
 
 /**
  * 계획 문서(2026-06-06-object-pooling-plan.md §2.2)의 순수 풀 장부.

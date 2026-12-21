@@ -3,7 +3,7 @@ import {
   type ISpellData,
   SpellCategory,
   SpellPattern,
-} from '../../game/assets/scripts/data/GameTypes';
+} from '../../../game/assets/scripts/data/GameTypes';
 import {
   appliedStrength,
   applyControl,
@@ -11,8 +11,8 @@ import {
   emptyControl,
   hasActiveControl,
   tickControl,
-} from '../../game/assets/scripts/logic/combat/StatusEffectLogic';
-import { EnhancementLogic } from '../../game/assets/scripts/logic/spell/EnhancementLogic';
+} from '../../../game/assets/scripts/logic/combat/StatusEffectLogic';
+import { EnhancementLogic } from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 // magic-S3: 슬로우(아이스 미사일) + CC 다중 타이머 모델(F14, 기획서 §9.4).
 // 강도별(슬로우·정지·빙결) 독립 타이머가 동시에 감소하고, 매 순간 살아 있는 것 중

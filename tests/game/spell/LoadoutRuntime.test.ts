@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { SpellCategory } from '../../game/assets/scripts/data/GameTypes';
-import { FireSchedulerLogic } from '../../game/assets/scripts/logic/spell/FireSchedulerLogic';
-import { spellCategoryColor } from '../../game/assets/scripts/logic/spell/SpellVisual';
+import { SpellCategory } from '../../../game/assets/scripts/data/GameTypes';
+import { FireSchedulerLogic } from '../../../game/assets/scripts/logic/spell/FireSchedulerLogic';
+import { spellCategoryColor } from '../../../game/assets/scripts/logic/spell/SpellVisual';
 
 describe('FireSchedulerLogic', () => {
   let scheduler: FireSchedulerLogic;

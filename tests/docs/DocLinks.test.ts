@@ -12,15 +12,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { findTrackedFiles, loadDocs, ROOT } from '../helpers/DocFs';
+import { cleanupSandboxes, git, makeRepo } from '../workflow/helpers/WfSandbox';
+import { findTrackedFiles, loadDocs, ROOT } from './helpers/DocFs';
 import {
   collectAnchors,
   extractLinks,
   findBrokenLinks,
   resolveTarget,
   slugifyHeading,
-} from '../helpers/LinkCheck';
-import { cleanupSandboxes, git, makeRepo } from '../workflow/helpers/WfSandbox';
+} from './helpers/LinkCheck';
 
 afterAll(cleanupSandboxes);
 

@@ -1,7 +1,7 @@
 /**
  * 문서 규칙을 기계가 잡게 하는 게이트 셋의 회귀망.
  *
- * 판정 로직은 `tests/helpers/QaDoc.ts` 한 벌이고 이 파일과 `.claude/workflow.mjs`의
+ * 판정 로직은 `tests/docs/helpers/QaDoc.ts` 한 벌이고 이 파일과 `.claude/workflow.mjs`의
  * `check-qa`가 그것을 쓴다. **CLI는 로직을 베끼지 않고 vitest를 띄운다** — Node는 `.ts`를 그대로
  * 불러오지 못하기 때문이다. 정본·절차 문서 판정은 `.claude/lib/*.mjs`로 옮겨 CLI와 테스트가 함께
  * import하게 했지만(F78), QA 문서 판정은 `wf check-links`가 세운 이 형태를 둔다.
@@ -21,7 +21,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadDocs, ROOT } from '../helpers/DocFs';
+import { loadDocs, ROOT } from '../docs/helpers/DocFs';
 import {
   BLAME_IGNORE_FILE,
   checkSliceQaDoc,
@@ -30,7 +30,7 @@ import {
   hasEvidenceLine,
   listProvisionalMarkers,
   RENORMALIZE_COMMIT,
-} from '../helpers/QaDoc';
+} from '../docs/helpers/QaDoc';
 import { cleanupSandboxes, git, makeRepo, runWf } from './helpers/WfSandbox';
 
 /** QA 슬라이스 문서만 고른다. `*-review-issues.md`·`*-security-issues.md`는 대상이 아니다. */
