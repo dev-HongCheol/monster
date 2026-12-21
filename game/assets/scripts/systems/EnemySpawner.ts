@@ -1,10 +1,10 @@
 import { _decorator, Component, Node, Prefab, Vec3 } from 'cc';
-import { CameraController } from '../components/CameraController';
-import { EnemyController, type FireProjectileFn } from '../components/EnemyController';
-import { EnemyProjectile } from '../components/EnemyProjectile';
-import { PoolManager } from '../components/PoolManager';
+import { EnemyController, type FireProjectileFn } from '../components/enemy/EnemyController';
+import { EnemyProjectile } from '../components/enemy/EnemyProjectile';
+import { CameraController } from '../components/shared/CameraController';
+import { PoolManager } from '../components/shared/PoolManager';
 import { GameState } from '../data/GameTypes';
-import { SpawnDirectorLogic } from '../logic/SpawnDirectorLogic';
+import { SpawnDirectorLogic } from '../logic/enemy/SpawnDirectorLogic';
 import {
   canSpawn,
   clampRecycleDistance,
@@ -12,8 +12,8 @@ import {
   engagementRadius,
   offViewSpawnPoint,
   type SpawnField,
-} from '../logic/SpawnGeometry';
-import { COMPARE_LIVE_HALF, measureSpawnPoint } from '../logic/VfxRecipeLogic';
+} from '../logic/enemy/SpawnGeometry';
+import { COMPARE_LIVE_HALF, measureSpawnPoint } from '../logic/lab/VfxRecipeLogic';
 import { DataManager } from './DataManager';
 import { GameManager } from './GameManager';
 import { isCompareMode, isLabStage, LabRuntime } from './LabRuntime';

@@ -10,6 +10,10 @@
 
 ---
 
+### 게임 스크립트 도메인별 하위 폴더 세분화 및 고아 메타 정리 (2026-12-21)
+
+- **F172a** 게임 스크립트 도메인별 하위 폴더 세분화·고아 `.meta` 정리 → **완료**(`feat/scripts-folder-refactor`, PR #142, 2026-12-21). `game/assets/scripts/logic/`(31개)과 `components/`(16개) 평면 파일을 도메인별 1단계 하위 폴더로 짝 `.ts.meta`와 함께 이동하고(`NodeFactoryPool.ts`는 `logic/lab/` 승격), `P-2a` 잔여 고아 `.meta` 9개를 제거했으며, 신규 폴더 `.meta` 13개 커밋과 정본 6종·import 경로·구조 가드 테스트 동기화를 마쳤다. 후속 `F172b`(`tests-folder-refactor`)는 [`next-up.md`](next-up.md) `§0`로 분리. 출처: [`sessions/2026-12-20-scripts-folder-refactor-plan.md`](sessions/2026-12-20-scripts-folder-refactor-plan.md) · [`../qa/scripts-folder-refactor-test.md`](../qa/scripts-folder-refactor-test.md) · [`../qa/scripts-folder-refactor-review-issues.md`](../qa/scripts-folder-refactor-review-issues.md)
+
 ### Antigravity 훅 승인 키워드 통일·`;;` 질문 예외·하향 승인 턴 유예 (2026-12-20)
 
 - **F176a** Antigravity 훅 승인 키워드 통일·`;;` 질문 예외·하향 유예 → **완료**(`feat/wf-agy-hook-pr-polish-a`, PR #141, 2026-12-20). `shell-parser-agy.mjs`에서 승인 키워드를 공백 없는 3~4자 단독 일치(`기획시작`·`기획승인`·`PR승인`·`리워크`·`구현복귀`)로 엄격화하고, `thinking-gate-agy.mjs`에 하향 승인 턴 1회 조회 유예(`invocationNum` `0`·`1`) 및 `;;` 질문 예외(`deferBanner: true`, 캐시 보존)를 도입했으며, `gate-scripts-agy.mjs`·`human-gates-agy.mjs`와 `parseSingleDirectCommand` 기반 고정 읽기 전용 허용 목록으로 질문 턴 읽기 전용 계약을 강제했다. 출처: [`sessions/2026-12-20-wf-agy-hook-pr-polish-a-plan.md`](sessions/2026-12-20-wf-agy-hook-pr-polish-a-plan.md) · [`../qa/wf-agy-hook-pr-polish-a-review-issues.md`](../qa/wf-agy-hook-pr-polish-a-review-issues.md)

@@ -2,20 +2,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
-import { FireSchedulerLogic } from '../../game/assets/scripts/logic/FireSchedulerLogic';
-import {
-  type Facing,
-  frameName,
-  stackOrder,
-  validateLayers,
-} from '../../game/assets/scripts/logic/PlayerLayerLogic';
 import {
   engagementRadius,
   isOutsideViewBounds,
   MIN_SPAWN_MARGIN,
   maxSpawnDistance,
   offViewSpawnPoint,
-} from '../../game/assets/scripts/logic/SpawnGeometry';
+} from '../../game/assets/scripts/logic/enemy/SpawnGeometry';
+import {
+  type Facing,
+  frameName,
+  stackOrder,
+  validateLayers,
+} from '../../game/assets/scripts/logic/player/PlayerLayerLogic';
+import { FireSchedulerLogic } from '../../game/assets/scripts/logic/spell/FireSchedulerLogic';
 import { ROOT } from '../helpers/DocFs';
 
 const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
@@ -322,8 +322,8 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
     // 두 발사체 컴포넌트가 경계 캐시로 되돌아가지 않고 update() → _checkOutOfBounds() →
     // CameraController.isOutOfBounds() 호출 사슬을 유지함을 AST로 고정한다.
     const targets = [
-      path.join(SCRIPTS_ROOT, 'components', 'Projectile.ts'),
-      path.join(SCRIPTS_ROOT, 'components', 'EnemyProjectile.ts'),
+      path.join(SCRIPTS_ROOT, 'components', 'spell', 'Projectile.ts'),
+      path.join(SCRIPTS_ROOT, 'components', 'enemy', 'EnemyProjectile.ts'),
     ];
     for (const file of targets) {
       const src = fs.readFileSync(file, 'utf8');

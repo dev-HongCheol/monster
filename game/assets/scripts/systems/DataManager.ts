@@ -1,7 +1,7 @@
 import { _decorator, Component, JsonAsset, resources } from 'cc';
 import type { IEnemyData, IPlayerBaseData, ISpawnTableEntry, ISpellData } from '../data/GameTypes';
-import { type IFontProbeParse, parseFontProbeConfig } from '../logic/UiFontProbeLogic';
-import { hasLabParam, type IVfxRecipe, parseLabUrl, textHash } from '../logic/VfxRecipeLogic';
+import { type IFontProbeParse, parseFontProbeConfig } from '../logic/lab/UiFontProbeLogic';
+import { hasLabParam, type IVfxRecipe, parseLabUrl, textHash } from '../logic/lab/VfxRecipeLogic';
 import { LabRuntime } from './LabRuntime';
 
 const { ccclass } = _decorator;

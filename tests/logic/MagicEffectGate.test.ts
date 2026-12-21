@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { NodeFactoryPool } from '../../game/assets/scripts/components/NodeFactoryPool';
 import type { ISpellData } from '../../game/assets/scripts/data/GameTypes';
 import {
   attributionOrder,
@@ -10,8 +9,9 @@ import {
   PASS_THRESHOLDS,
   skipRate,
   summarize,
-} from '../../game/assets/scripts/logic/FrameStatsLogic';
-import { MeasureSchedule } from '../../game/assets/scripts/logic/MeasureScheduleLogic';
+} from '../../game/assets/scripts/logic/lab/FrameStatsLogic';
+import { MeasureSchedule } from '../../game/assets/scripts/logic/lab/MeasureScheduleLogic';
+import { NodeFactoryPool } from '../../game/assets/scripts/logic/lab/NodeFactoryPool';
 import {
   applyOverrides,
   buildCompareUrl,
@@ -48,7 +48,7 @@ import {
   textHash,
   tuneKeyAction,
   validateRecipe,
-} from '../../game/assets/scripts/logic/VfxRecipeLogic';
+} from '../../game/assets/scripts/logic/lab/VfxRecipeLogic';
 
 /**
  * 마법 이펙트 게이트(계획 sessions/2026-10-12-magic-effect-gate-plan.md)의 순수 로직 셋.

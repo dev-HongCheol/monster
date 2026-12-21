@@ -4,9 +4,9 @@ import { type ISpellData, UpgradeOption, UpgradeTrack } from '../data/GameTypes'
 import {
   type IDebugEnhancementSeed,
   parseDebugEnhancementSeed,
-} from '../logic/DebugEnhancementSeed';
-import { EnhancementLogic } from '../logic/EnhancementLogic';
-import type { ResultSpellSnapshot } from '../logic/ResultStatsLogic';
+} from '../logic/spell/DebugEnhancementSeed';
+import { EnhancementLogic } from '../logic/spell/EnhancementLogic';
+import type { ResultSpellSnapshot } from '../logic/ui/ResultStatsLogic';
 import { DataManager } from './DataManager';
 
 /** DEV 강화 시드 파일 경로 (resources 기준, 확장자 제외). 없으면 시드 미적용. */

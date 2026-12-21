@@ -4,7 +4,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { IEnemyData } from '../../game/assets/scripts/data/GameTypes';
 // 아직 존재하지 않는 모듈(구현 단계에서 생성) — 이 import 실패로 파일 전체가 RED.
-import { fanDirections, radialDirections } from '../../game/assets/scripts/logic/FireGeometry';
+import {
+  fanDirections,
+  radialDirections,
+} from '../../game/assets/scripts/logic/combat/FireGeometry';
 
 /** aim 위쪽(0,1) 단위벡터 기준 픽스처. SpellPatternEngine.test.ts와 동일 관례. */
 const AIM_X = 0;

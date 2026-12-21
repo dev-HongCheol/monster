@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LoadoutLogic, MAX_SLOTS } from '../../game/assets/scripts/logic/LoadoutLogic';
+import { LoadoutLogic, MAX_SLOTS } from '../../game/assets/scripts/logic/spell/LoadoutLogic';
 
 describe('LoadoutLogic', () => {
   let loadout: LoadoutLogic;

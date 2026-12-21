@@ -3,7 +3,7 @@ import {
   barRatio,
   formatNumber,
   formatTimer,
-} from '../../game/assets/scripts/logic/HudFormatLogic';
+} from '../../game/assets/scripts/logic/ui/HudFormatLogic';
 
 describe('formatTimer — mm:ss 포맷', () => {
   it('0초는 "00:00"이다', () => {

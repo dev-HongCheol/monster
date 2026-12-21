@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SpellCategory } from '../../game/assets/scripts/data/GameTypes';
-import { CARD_LABEL_OPTIONS } from '../../game/assets/scripts/logic/EnhancementLogic';
+import { CARD_LABEL_OPTIONS } from '../../game/assets/scripts/logic/spell/EnhancementLogic';
 import {
   findCatalogIssues,
   type I18nKeyGuardInput,

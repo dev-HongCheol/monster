@@ -13,9 +13,9 @@
 
 ## 0. 방식 선택 — 자체 경량 `t()`
 
-외부 의존성 없는 **자체 경량 `t()` 방식**을 사용한다. 평문 JSON 카탈로그(`game/assets/resources/i18n/<lang>.json`) + 순수 로직(`logic/I18nLogic.ts`) + 싱글톤 매니저(`systems/I18n.ts`) + UI 래퍼(`ui/LocalizedLabel.ts`) 구조다.
+외부 의존성 없는 **자체 경량 `t()` 방식**을 사용한다. 평문 JSON 카탈로그(`game/assets/resources/i18n/<lang>.json`) + 순수 로직(`logic/shared/I18nLogic.ts`) + 싱글톤 매니저(`systems/I18n.ts`) + UI 래퍼(`ui/LocalizedLabel.ts`) 구조다.
 
-- **채택 근거:** 카탈로그가 평문 JSON이라 git diff와 텍스트 리뷰가 가능하고, `logic/I18nLogic.ts`가 `cc`에 의존하지 않아 Vitest로 조회 · 치환 · 폴백을 자동 검증할 수 있다. 또한 게임 재시작 없이 런타임 언어 전환이 가능하며, 에디터 가상 모듈이나 외부 라이브러리 어댑터에 묶이지 않는다.
+- **채택 근거:** 카탈로그가 평문 JSON이라 git diff와 텍스트 리뷰가 가능하고, `logic/shared/I18nLogic.ts`가 `cc`에 의존하지 않아 Vitest로 조회 · 치환 · 폴백을 자동 검증할 수 있다. 또한 게임 재시작 없이 런타임 언어 전환이 가능하며, 에디터 가상 모듈이나 외부 라이브러리 어댑터에 묶이지 않는다.
 - **카탈로그 스키마:** 소스 언어(`ko.json`)는 키마다 `{ message, desc?, params? }` 객체를, 대상 언어(`en.json` 등)는 평문 문자열 `{ key: message }`을 사용한다. 런타임 `I18nLogic`은 키마다 객체와 문자열을 모두 처리하며 `desc`(번역 맥락 노트)와 `params`는 런타임에 무시한다.
 - **폴백 계약:** 조회 순서는 **활성 언어 → `ko` → 키 자체**다. 대상 언어의 빈 문자열은 미번역으로 보고 `ko`로 내리며, 치환 인자가 빠진 `{param}` 토큰은 지우지 않고 그대로 노출해 개발 중 누락을 드러낸다. 카탈로그 로드 실패나 지연 시에도 `t()`는 키 폴백으로 크래시 없이 동작한다.
 - **코드 · 데이터 작성 규율:** `logic/` 표시 문자열 금지, 데이터 파일의 언어 중립 구조, `ko.json`의 `desc` 작성 의무는 [`code-conventions.md`](code-conventions.md) 다국어 절이 소유한다.
@@ -62,7 +62,7 @@
 
 ## 4. 아키텍처 원칙: Logic과 UI의 철저한 분리
 
-- **Pure Logic (`logic/I18nLogic.ts`)**
+- **Pure Logic (`logic/shared/I18nLogic.ts`)**
   - Cocos 엔진(`cc`)을 import하지 않는다.
   - 문자열 매칭, `{param}` 치환, 폴백(ko → 키)만 맡는다.
   - 그래서 vitest가 엔진 없이 빠르게 돌릴 수 있다.

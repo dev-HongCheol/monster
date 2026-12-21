@@ -10,12 +10,12 @@ import {
   RichText,
 } from 'cc';
 import { GameResult, UpgradeOption } from '../data/GameTypes';
-import type { I18nParams } from '../logic/I18nLogic';
+import type { I18nParams } from '../logic/shared/I18nLogic';
 import {
   buildResultStats,
   type ResultStatsView,
   type ResultUpgradeView,
-} from '../logic/ResultStatsLogic';
+} from '../logic/ui/ResultStatsLogic';
 import { I18n } from '../systems/I18n';
 
 const { ccclass, property } = _decorator;

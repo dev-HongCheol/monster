@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ISpawnTableEntry } from '../../game/assets/scripts/data/GameTypes';
-import { SpawnDirectorLogic } from '../../game/assets/scripts/logic/SpawnDirectorLogic';
+import { SpawnDirectorLogic } from '../../game/assets/scripts/logic/enemy/SpawnDirectorLogic';
 
 /**
  * 스폰 테이블 픽스처 — 가중치 구조는 spawn-director 플랜(2026-06-04 §3) 그대로 두고,

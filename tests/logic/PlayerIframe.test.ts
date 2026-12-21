@@ -5,7 +5,7 @@ import {
   contactDamagePerTick,
   type DamageTickResult,
   tickDamage,
-} from '../../game/assets/scripts/logic/PlayerDamageLogic';
+} from '../../game/assets/scripts/logic/player/PlayerDamageLogic';
 
 // 플레이어 피격 무적(i-frame) + 틱당 max 피해 게이트의 순수 로직.
 // 플레이어는 고정 주기 T(피격 틱=무적 창)마다 피해를 1회 받고, 그 값은 그 틱에

@@ -14,6 +14,11 @@ Git 커밋과 PR이 기록하고, 그렇게 정한 경위는 그 슬라이스의
 
 `.meta`는 Cocos 에디터만 만들고, AI는 직접 만들지 않는다. 구현하는 동안 새 파일의 `.meta`를 만들지 않는다는 것은 [`../workflow/implementation.md`](../workflow/implementation.md)에, `.meta`가 언제 생기고 언제 커밋되는지는 [`../workflow/user-verification.md`](../workflow/user-verification.md)에 적혀 있다. 아트 파일의 경로 · 파일명 · 원본 자리는 [`../../design/spec/art-asset-spec.md`](../../design/spec/art-asset-spec.md) §9가 맡는다. AI의 직접 생성·수정은 편집 잠금 훅이 단계와 무관하게 차단한다(§5).
 
+### 기존 에셋 이동과 삭제
+
+- **이동:** Cocos Creator 에디터를 종료한 상태에서 원본 파일과 짝인 `.meta` 파일을 내용 변경 없이 함께 옮긴다(`git mv`). 에디터를 연 채 외부에서 옮기면 파일 감시자가 삭제·신규 임포트로 오인해 새 UUID를 발급하고, 씬과 프리팹 참조가 끊길 수 있다. 새 하위 폴더의 폴더 `.meta`는 AI가 만들지 않고 다음 에디터 오픈 시 자동 생성된 파일을 커밋한다.
+- **삭제:** 씬·프리팹·다른 에셋에서 대상의 전체 UUID와 압축 UUID 참조가 모두 0건인지 확인한 뒤 원본 파일과 `.meta` 파일을 함께 삭제한다(`git rm`). `.meta`만 남기면 고아 메타가 누적되므로 자동 가드 테스트가 차단한다.
+
 ## 2. `.meta`가 하는 일
 
 Cocos는 `game/assets/` 아래의 파일과 폴더마다 같은 이름의 `.meta`를 만든다(`body_idle.png`라면 `body_idle.png.meta`). `.meta`에는 그 자산의 UUID와 설정이 들어 있고, 씬과 프리팹은 다른 자산을 경로가 아니라 이 UUID로 가리킨다.

@@ -7,8 +7,8 @@ import {
   barRatio,
   formatNumber,
   formatTimer,
-} from '../../game/assets/scripts/logic/HudFormatLogic';
-import { pauseToggleAction } from '../../game/assets/scripts/logic/PauseMenuLogic';
+} from '../../game/assets/scripts/logic/ui/HudFormatLogic';
+import { pauseToggleAction } from '../../game/assets/scripts/logic/ui/PauseMenuLogic';
 import { ROOT } from '../helpers/DocFs';
 
 const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
@@ -108,17 +108,17 @@ function collectStringLiterals(root: ts.Node): Set<string> {
 }
 
 describe('P-2b 영구 절단 파일 부재', () => {
-  const DELETED_ASSETS = [
-    'game/assets/scripts/logic/DeckLogic.ts',
-    'game/assets/scripts/logic/ExperienceLogic.ts',
-    'game/assets/scripts/ui/CardSelectPanel.ts',
+  const DELETED_SCRIPTS = ['DeckLogic.ts', 'ExperienceLogic.ts', 'CardSelectPanel.ts'] as const;
+  const DELETED_DATA_FILES = [
     'game/assets/resources/data/cards.json',
     'game/assets/resources/data/experience.json',
   ] as const;
 
   it('삭제 대상 스크립트 3개와 데이터 JSON 2개가 저장소에 존재하지 않는다', () => {
-    const remaining = DELETED_ASSETS.filter((rel) => fs.existsSync(path.join(ROOT, rel)));
-    expect(remaining).toEqual([]);
+    const scriptBasenames = new Set(collectTsFiles(SCRIPTS_ROOT).map((f) => path.basename(f)));
+    const remainingScripts = DELETED_SCRIPTS.filter((name) => scriptBasenames.has(name));
+    const remainingData = DELETED_DATA_FILES.filter((rel) => fs.existsSync(path.join(ROOT, rel)));
+    expect([...remainingScripts, ...remainingData]).toEqual([]);
   });
 });
 
@@ -251,7 +251,7 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
     // VfxLab UI 몫 측정 호환과 P-2c SP 라벨 재활용을 위해 levelLabel 프로퍼티는 유지한다.
     expect(hudMembers.has('levelLabel')).toBe(true);
 
-    const fmtSf = parseTsFile('game/assets/scripts/logic/HudFormatLogic.ts');
+    const fmtSf = parseTsFile('game/assets/scripts/logic/ui/HudFormatLogic.ts');
     const exportedFns = new Set<string>();
     for (const stmt of fmtSf.statements) {
       if (ts.isFunctionDeclaration(stmt) && stmt.name) exportedFns.add(stmt.name.text);
@@ -306,7 +306,7 @@ describe('P-2b i18n 카탈로그·실험실 정합', () => {
   });
 
   it('FontProbe._tallestCard()가 삭제된 정적 카드 5종을 참조하지 않는다', () => {
-    const sf = parseTsFile('game/assets/scripts/components/FontProbe.ts');
+    const sf = parseTsFile('game/assets/scripts/components/lab/FontProbe.ts');
     let tallestCardMethod: ts.MethodDeclaration | null = null;
     function visit(node: ts.Node): void {
       if (
