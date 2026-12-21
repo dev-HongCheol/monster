@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-21
 - **브랜치:** `feat/context-trim-guidelines`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **대상 항목:** `F177` (0단계·`planning` 컨텍스트 절감 — 경량 조회 원칙 및 횡단 조사 서브에이전트 분리), `F165` (`pr-ready` 컨텍스트 절감 및 부분 읽기 지침 정리)
 - **정본:** [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`workflow/planning.md`](../workflow/planning.md) · [`workflow/implementation.md`](../workflow/implementation.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) — 탐색·조사 단계의 부분 읽기 기준과 단일 조사 서브에이전트 위임 규칙을 신설하고, `planning`·`implementation`·`pr-ready` 절차 문서에 반영한다
 - **독립 코드 리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, 문서·소규모 슬라이스 `medium` 허용) — 사용자 확정 (`node .claude/workflow.mjs set-reviewer gpt` 기록 완료)

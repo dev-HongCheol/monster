@@ -1,6 +1,6 @@
 {
   "feature": "context-trim-guidelines",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -19,7 +19,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "문서·절차 지침 및 정적 계약 테스트 전용 슬라이스(game/** 변경 없음)"
