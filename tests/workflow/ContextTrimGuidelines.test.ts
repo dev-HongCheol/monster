@@ -44,26 +44,48 @@ function normalizeText(text: string): string {
   return text.replace(/`/g, '').replace(/\s+/g, ' ').trim();
 }
 
+/** 절 본문에서 번호 매긴 최상위 항목(`1. ...`, `2. ...`)을 번호별 맵으로 추출한다. */
+function extractNumberedItems(section: string): Map<number, string> {
+  const items = new Map<number, string>();
+  for (const line of section.replace(/\r\n/g, '\n').split('\n')) {
+    const match = /^(\d+)\.\s+(.*)$/.exec(line.trim());
+    if (match) {
+      items.set(Number(match[1]), normalizeText(match[2]));
+    }
+  }
+  return items;
+}
+
 describe('컨텍스트 절감 지침 정적 계약 (F177 · F165)', () => {
-  it('ops-skill-routing.md 신설 절이 크기 기준·필수 독서 예외·단일 위임 안전 조건을 담는다', () => {
+  it('ops-skill-routing.md 신설 절이 크기 기준·필수 독서 예외·4단계 단일 위임·아카이브 중복 확인을 담는다', () => {
     const section = extractSection(
       readDoc('docs/development/spec/ops-skill-routing.md'),
       ROUTING_HEADING,
     );
     const norm = normalizeText(section);
+    const delegationSteps = extractNumberedItems(
+      extractSection(section, '### 단일 조사 서브에이전트 위임 판정 순서'),
+    );
 
     expect(section).not.toBe('');
     expect(norm).toContain('200줄');
     expect(norm).toContain('15,000 B');
     expect(norm).toContain('필수 독서');
-    expect(norm).toContain('5개');
-    expect(norm).toContain('30 KB');
-    expect(norm).toContain('초기 운영 기준');
-    expect(norm).toContain('단일');
-    expect(norm).toContain('읽기 전용');
+
+    expect(delegationSteps.get(1) ?? '').toContain('직접 처리');
+    expect(delegationSteps.get(2) ?? '').toMatch(/범위.*좁힌다/);
+    const step3 = delegationSteps.get(3) ?? '';
+    expect(step3).toContain('5개');
+    expect(step3).toContain('30 KB');
+    expect(step3).toContain('초기 운영 기준');
+    expect(step3).toContain('단일');
+    expect(step3).toContain('읽기 전용');
+    expect(delegationSteps.get(4) ?? '').toMatch(/비용.*직접 처리/);
+
     expect(norm).toContain('쓰기 명령 금지');
     expect(norm).toContain('2,000토큰');
     expect(norm).toContain('직접 확인');
+    expect(norm).toMatch(/삽입 위치.*아카이브 전체에서 대상 ID의 실제 항목 시작 부분/);
   });
 
   it('CLAUDE.md 0단계 절이 부분 읽기·조사 분리 원칙과 유효한 정본 앵커 링크를 가리킨다', () => {
@@ -80,8 +102,9 @@ describe('컨텍스트 절감 지침 정적 계약 (F177 · F165)', () => {
     const rule2 = lines.find((line) => line.startsWith('2. '));
 
     expect(rule2).toBeDefined();
-    expect(rule2).toContain('Explore');
-    expect(rule2).toContain('invoke_subagent("research")');
+    expect(normalizeText(rule2 ?? '')).toMatch(
+      /subagent_type:"Explore"\s*→\s*invoke_subagent\("research"\)/,
+    );
   });
 
   it('planning.md 설계 점검 절이 정본 앵커를 참조하고 planning·implementation 35% 문구가 통일된다', () => {
@@ -112,17 +135,19 @@ describe('컨텍스트 절감 지침 정적 계약 (F177 · F165)', () => {
     const statusNorm = normalizeText(statusSection);
     expect(statusNorm).toContain('키워드 검색');
     expect(statusNorm).toContain('부분 읽기');
+    expect(statusNorm).toMatch(/삽입 위치.*아카이브 전체에서 대상 ID의 실제 항목 시작 부분/);
     expect(statusSection).toContain(`../spec/ops-skill-routing.md${ROUTING_ANCHOR}`);
 
     const syncNorm = normalizeText(syncSection);
-    expect(syncNorm).toContain('node .claude/lib/gbrain-sync.mjs');
-    expect(syncNorm).toContain('sync_brain');
-    expect(syncNorm).toContain('우회하지 않는다');
-    expect(syncNorm).toContain('삭제');
-    expect(syncNorm).toContain('/mcp');
-    expect(syncNorm).toContain('새 세션');
-    expect(syncNorm).toContain('last_sync_at');
-    expect(syncNorm).toContain('last_commit');
+    const syncSteps = [...extractNumberedItems(syncSection).values()];
+    const findStep = (pattern: RegExp) => syncSteps.find((step) => pattern.test(step)) ?? '';
+
+    expect(findStep(/node \.claude\/lib\/gbrain-sync\.mjs/)).toContain('미설치');
+    expect(findStep(/실패/)).toMatch(/갱신 완료로 처리하지 않고.*ops-gbrain\.md.*§6\.2/);
+    expect(findStep(/sync_brain/)).toContain('우회하지 않는다');
+    expect(findStep(/삭제/)).toMatch(/페이지.*확인.*정리/);
+    expect(findStep(/\/mcp/)).toMatch(/재연결.*새 세션/);
+    expect(findStep(/sources_status/)).toMatch(/last_sync_at.*last_commit/);
     expect(syncNorm).not.toContain('gbrain serve를 내렸다가');
   });
 });
