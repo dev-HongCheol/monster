@@ -338,12 +338,9 @@ export function makeRepo(opts: RepoOptions = {}): string {
   if (opts.qaDoc !== false) {
     c2[`docs/qa/${feature}-test.md`] =
       opts.qaProvisional === true
-        ? '# QA\n\n## 프리팹 (잠정 이름)\n'
-        : '# QA\n\n## 프리팹 (확정)\n';
+        ? '# QA\n\n## 프리팹 (잠정 이름)\n\n## 4. 자동 검증\n- [x] 기본 테스트\n**통과 근거:** 피처 1/1, 전체 1/1\n'
+        : '# QA\n\n## 프리팹 (확정)\n\n## 4. 자동 검증\n- [x] 기본 테스트\n**통과 근거:** 피처 1/1, 전체 1/1\n';
   }
-  // 가짜 vitest는 항상 성공으로 끝나므로 내용은 상관없다. `qaDocClean`이 「판정 파일이 있는가」를
-  // 확인할 때 통과하려고 둔다.
-  c2['tests/workflow/DocsHygiene.test.ts'] = '';
   c2[STATE_FILE] = stateJson({ ...state, phase: 'planning' });
 
   // c3 — 요청한 상태에서 c2와 달라지는 파일

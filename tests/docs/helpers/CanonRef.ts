@@ -1,19 +1,19 @@
 /**
  * 결정 기록이 현재 정본으로 가는 경로를 들고 있는가를 형태로 재는 순수 로직 — 디스크를 읽지 않는다.
  *
- * `LinkCheck.ts`와 층이 갈린다. 저쪽은 **정본이 무엇을 가리키면 안 되는가**를 보고, 여기는
+ * `.claude/lib/link-check.mjs`와 층이 갈린다. 저쪽은 **정본이 무엇을 가리키면 안 되는가**를 보고, 여기는
  * **결정 기록이 무엇을 가리켜야 하는가**를 본다. 두 검사가 한 규칙의 양면인데(정본 → 결정 기록
  * 링크를 막으면 결정 기록 쪽에서 정본으로 가는 길이 유일한 연결이 된다) 대상 문서 집합이 겹치지
  * 않아 파일을 나눴다.
  *
  * 파일을 읽어 오는 일은 부르는 쪽(`DocsReferences.test.ts`)이 `DocFs.ts`로 한다.
  *
- * 본문 전처리 둘(`normalizeEol`·`blankFences`)은 `LinkCheck.ts`에서 가져다 쓴다. 사본을 뜨면
+ * 본문 전처리 둘(`normalizeEol`·`blankFences`)은 `.claude/lib/link-check.mjs`에서 가져다 쓴다. 사본을 뜨면
  * 한쪽만 고쳤을 때 나머지가 낡은 채로 초록불을 유지하는데, 직전 슬라이스가 같은 종류의 사본
  * 셋을 접은 참이다.
  */
 
-import { blankFences, normalizeEol } from './LinkCheck';
+import { blankFences, normalizeEol } from '../../../.claude/lib/link-check.mjs';
 
 /** 검사 대상 세션 문서 하나. `name`은 경계 판정에 쓰는 파일명이라 경로와 따로 든다. */
 export interface SessionDoc {

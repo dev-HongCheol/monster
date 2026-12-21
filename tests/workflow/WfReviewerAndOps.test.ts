@@ -613,8 +613,8 @@ describe('workflow.mjs — set-reviewer · status · runVitest E2E', () => {
     expect(stateOf(repo).reviewer_fallback_reason).toBe('토큰 소진');
   });
 
-  it('check-links와 check-qa가 기존 fake-pnpm 환경에서 정상 동작한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: false });
+  it('check-links와 check-qa가 기본 샌드박스 저장소에서 정상 동작한다', () => {
+    const repo = makeRepo({ phase: 'verification' });
     const cl = runWf(repo, ['check-links']);
     expect(cl.status, cl.stderr).toBe(0);
     expect(cl.stdout).toContain('깨진 링크 없음');

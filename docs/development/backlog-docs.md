@@ -45,6 +45,7 @@
 |---|------|------|------|-----------|------|
 | F158 | 열림 | 중 | 📐 절차 규칙인데 장비별 AI 메모리에만 있는 것을 레포로 옮긴다 | 슬라이스를 시작하는 말(「다음 슬라이스 추천해줘」 · 「<ID> 진행해줘」)에 맞춰 AI가 하던 동작이 레포 문서가 아니라 한 장비의 AI 메모리에 있었다(2026-11-10 워크플로 분석). 지금 장비 메모리에도 「`/autoplan` 리뷰도 서브에이전트로 띄운다」 · 「문서 경로 PR도 머지 승인을 묻기 전에 `pnpm test`와 독립 리뷰를 돌린다」(F160과 겹친다) · 「승인 전 초안은 `docs/temp`에 둔다」 · 「QA 문서는 검증 단계에서 채운 뒤 커밋한다」처럼 절차 규칙인데 레포에 없는 것이 더 있다. 다른 장비의 AI는 이 규칙을 모르므로 같은 지적이 되풀이된다. 메모리 항목을 「레포 정본으로 옮길 것」과 「개인 설정으로 둘 것」으로 나누고, 옮길 것을 해당 정본에 넣는다. 시작하는 말 둘(다음 작업 추천·특정 ID 착수)은 7단계가 `CLAUDE.md`에 반영했고(문서 경로 PR 규칙도 7단계 `pnpm wf` 통일로 전제가 바뀌었다), 나머지 장비 메모리 항목 정리만 남았다. | [`sessions/2026-11-10-workflow-docs-refactor.md`](sessions/2026-11-10-workflow-docs-refactor.md) §4, [`sessions/2026-12-09-workflow-refactor-7-plan.md`](sessions/2026-12-09-workflow-refactor-7-plan.md) |
 | F165 | 열림 | 낮음 | 📐 `pr-ready` 컨텍스트 절감 및 부분 읽기 지침 정리 | `pr-ready` 단계에서 `ops-gbrain.md`를 매번 열지 않도록 `workflow/pr-ready.md` §3에 `node .claude/lib/gbrain-sync.mjs` 명령을 직접 명시하고 백로그·아카이브 갱신 시 부분 읽기 지침을 검토한다(`P-1a` 백로그 2계층 도입으로 `planning` 시 백로그 3종 전체 읽기 부담은 이미 해소됨). | [`sessions/2026-12-14-canon-history-strip-b-plan.md`](sessions/2026-12-14-canon-history-strip-b-plan.md) |
+| F177 | 열림 | 중 | 📐 0단계·`planning` 컨텍스트 절감 — 경량 조회 원칙 및 횡단 조사 서브에이전트 분리 | (1) 0단계 경량 조회·200줄 이상 파일 전문 읽기 금지, (2) 0단계·`planning` 횡단 조사를 `research` 서브에이전트에 위임해 메인 컨텍스트 오염을 줄인다(`F165`와 함께 처리 후보). | [`sessions/2026-12-21-wf-cli-cost-trim-plan.md`](sessions/2026-12-21-wf-cli-cost-trim-plan.md) §1-1 · §3-5 |
 
 ---
 

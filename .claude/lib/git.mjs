@@ -26,3 +26,17 @@ export function git(root, args, opts = {}) {
     spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: MAX_BUFFER, ...opts })
   );
 }
+
+/**
+ * git이 추적하는 파일 경로 전체를 NUL 구분(`-z`)으로 읽어 원문 UTF-8 집합으로 반환한다.
+ * 기본 `git ls-files`는 `core.quotepath=true`에서 한글 경로를 8진수 이스케이프해 접두사 검사를 우회한다.
+ *
+ * @param {string} root 저장소 경로
+ * @returns {{ ok: true, files: Set<string> } | { ok: false, error: string }}
+ */
+export function listTrackedFiles(root) {
+  const r = git(root, ['ls-files', '-z']);
+  if (r.error) return { ok: false, error: r.error.message };
+  if (r.status !== 0) return { ok: false, error: (r.stderr || 'git ls-files -z 실패').trim() };
+  return { ok: true, files: new Set(r.stdout.split('\0').filter(Boolean)) };
+}

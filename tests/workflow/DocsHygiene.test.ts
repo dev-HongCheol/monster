@@ -1,10 +1,8 @@
 /**
  * 문서 규칙을 기계가 잡게 하는 게이트 셋의 회귀망.
  *
- * 판정 로직은 `tests/docs/helpers/QaDoc.ts` 한 벌이고 이 파일과 `.claude/workflow.mjs`의
- * `check-qa`가 그것을 쓴다. **CLI는 로직을 베끼지 않고 vitest를 띄운다** — Node는 `.ts`를 그대로
- * 불러오지 못하기 때문이다. 정본·절차 문서 판정은 `.claude/lib/*.mjs`로 옮겨 CLI와 테스트가 함께
- * import하게 했지만(F78), QA 문서 판정은 `wf check-links`가 세운 이 형태를 둔다.
+ * 판정 로직은 `.claude/lib/qa-doc.mjs` 한 벌이고 이 파일과 `.claude/workflow.mjs`의
+ * `check-qa`·`pass review`가 같은 모듈을 직접 import한다.
  *
  * **레포 전체에 거는 것과 현재 슬라이스에만 거는 것을 갈랐다.** 스윕은 자동 검증 절 안의
  * 미체크만 본다 — 실측상 46개 문서 전부가 이미 0건이라 오늘부터 초록이고 되돌아가면 빨개지는,
@@ -21,17 +19,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { loadDocs, ROOT } from '../docs/helpers/DocFs';
 import {
-  BLAME_IGNORE_FILE,
-  checkSliceQaDoc,
   countUncheckedInAutoSection,
   findAutoSection,
   hasEvidenceLine,
   listProvisionalMarkers,
-  RENORMALIZE_COMMIT,
-} from '../docs/helpers/QaDoc';
+} from '../../.claude/lib/qa-doc.mjs';
+import { loadDocs, ROOT } from '../docs/helpers/DocFs';
 import { cleanupSandboxes, git, makeRepo, runWf } from './helpers/WfSandbox';
+
+/** blame 무시 목록 파일의 repo 상대 경로. */
+const BLAME_IGNORE_FILE = '.git-blame-ignore-revs';
+
+/**
+ * 줄 끝 정책 도입과 문서 8개 재정규화를 담은 머지 커밋.
+ * squash merge라 브랜치 SHA는 머지 뒤 조회되지 않는다.
+ */
+const RENORMALIZE_COMMIT = '9ee851997bfd1eee71cf4fa07d779d2bdb857aac';
 
 /** QA 슬라이스 문서만 고른다. `*-review-issues.md`·`*-security-issues.md`는 대상이 아니다. */
 function qaTestDocs(): { path: string; content: string }[] {
@@ -69,18 +73,12 @@ describe('QA 문서 자동 검증 절 — 레포 전체 스윕', () => {
   });
 });
 
-/**
- * 현재 슬라이스 문서 판정. `wf check-qa`가 문서 경로를 `WF_QA_DOC`으로 넘겨 이 블록만 켠다.
- *
- * **CLI가 판정을 베끼지 않게 하려고 이 통로를 뒀다.** 상태 파일을 아는 쪽은 CLI뿐이고 판정을 아는
- * 쪽은 여기뿐이라, 경로 하나만 건네면 사본이 안 생긴다. 변수가 없는 평소 실행에서는 통째로
- * 건너뛴다 — 그래야 테스트가 장비의 wf 상태에 의존하지 않는다.
- */
-describe.runIf(process.env.WF_QA_DOC)('현재 슬라이스 QA 문서', () => {
-  it('미확정 표시가 없고 자동 검증 절이 채워져 있다', () => {
-    const rel = process.env.WF_QA_DOC as string;
-    const md = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-    expect(checkSliceQaDoc(md), `${rel}:\n${checkSliceQaDoc(md).join('\n')}`).toEqual([]);
+describe('wf check-qa 단일 진실 가드', () => {
+  it('workflow.mjs가 .claude/lib/qa-doc.mjs를 직접 import하고 구 사본은 없다', () => {
+    const src = fs.readFileSync(path.join(ROOT, '.claude/workflow.mjs'), 'utf8');
+    expect(src).toContain('from "./lib/qa-doc.mjs"');
+    expect(src).toContain('checkSliceQaDoc(md)');
+    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/QaDoc.ts'))).toBe(false);
   });
 });
 
