@@ -14,7 +14,8 @@
  * - `exec vitest run … --outputFile=<경로>`: 「실패 0건」인 최소한의 결과 파일을 쓰고 성공.
  * - `--outputFile`이 없는 `exec vitest run …`(QA 문서 판정·RED 검증이 이 모양으로 부른다):
  *   기본은 성공. `WF_SHIM_FAIL=vitest-red`일 때는 `vitest-compact.mjs`가 인식하는 실제 실패 신호
- *   (`FAIL  <target>` + `Test Files  1 failed (1)`)와 종료 코드 1을 낸다.
+ *   (`FAIL  <target>` + `Test Files  1 failed (1)`)와 종료 코드 1을 낸다. `WF_SHIM_EXPECT_TEST`가
+ *   함께 설정되어 있으면 전달받은 경로가 일치하지 않을 때 종료 코드 2로 실패한다.
  * - 환경변수 `WF_SHIM_FAIL=vitest`: `--outputFile`이 있는 호출(통합 검사)에만 실패 결과와 실패 종료
  *   코드를 낸다. 그래야 「넘기기 직전 검사에서 실패하면 넘어가지 않는다」는 테스트가 QA 판정이 아니라
  *   통합 검사에서 막히는 것을 확인할 수 있다.
@@ -110,6 +111,11 @@ if (sub !== 'exec') {
     if (process.env.WF_SHIM_FAIL === 'vitest-red') {
       const target =
         rest.find((a) => a.endsWith('.test.ts')) ?? 'tests/game/shared/FakeShim.test.ts';
+      const expected = process.env.WF_SHIM_EXPECT_TEST;
+      if (expected && target !== expected) {
+        process.stderr.write(`fake pnpm: expected ${expected} but got ${target}\n`);
+        process.exit(2);
+      }
       process.stderr.write(`FAIL  ${target} > simulated RED failure\n`);
       process.stdout.write(' Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
       process.exit(1);

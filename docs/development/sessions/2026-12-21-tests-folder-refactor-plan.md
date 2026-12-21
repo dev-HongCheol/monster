@@ -23,7 +23,7 @@
 
 ### 1.2 성공 기준
 
-1. `tests/` 최상위 영역이 `game/`·`docs/`·`tools/`·`workflow/` 네 개로 정리되고, 기존 `tests/logic/`과 최상위 `tests/helpers/` 디렉터리가 완전히 제거된다(기존 67개 파일 100% 보존 + 신규 가드 테스트 1개 = 68개).
+1. `tests/` 최상위 영역이 `game/`·`docs/`·`tools/`·`workflow/` 네 개로 정리되고, 기존 `tests/logic/`과 최상위 `tests/helpers/` 디렉터리가 완전히 제거된다(기존 68개 파일 100% 보존 + 신규 가드 테스트 1개 = 69개).
 2. `tests/game/` 아래 36개 게임 테스트가 `F172a`의 `game/assets/scripts/logic/` 7개 도메인(`spell`·`enemy`·`combat`·`player`·`ui`·`shared`·`lab`)에 1:1 대칭으로 배치되고, `tests/game/` 테스트가 타 영역(`tests/docs/`·`tests/tools/`·`tests/workflow/`)에 의존하지 않는다.
 3. `.claude/lib/test-discovery.mjs`와 `.claude/workflow.mjs`가 `tests/<영역>/.../<Feature>.test.ts` 재귀 탐색·중복 파일 차단·경로 순회 및 심볼릭 링크 차단을 안전하게 수행하고, `wf check-links`가 `tests/docs/DocLinks.test.ts`를 실행한다.
 4. `tools/art/`·`tools/blender/` 10개 TypeScript 모듈이 `.ts` 확장자를 유지한 채 `tests/tools/helpers/`로 정상 해석되고(`node --experimental-strip-types` 실임포트 확인 포함), 전체 자동 검증(`pnpm wf verify` · `pnpm wf check-links` · `/cso`)과 정본 7종 동기화가 모두 통과한다.
@@ -75,7 +75,7 @@
 
 ## 3. 구현 상세 사양
 
-### 3.1 `tests/` 67개 기존 파일 최종 배치표 (이동 48개 + 유지 19개)
+### 3.1 `tests/` 68개 기존 파일 최종 배치표 (이동 48개 + 유지 20개)
 
 > **쉬운 풀이:** 테스트 파일의 검증 내용과 동작은 그대로 유지한 채, `tests/logic/`과 `tests/helpers/`에 뒤섞여 있던 48개 파일을 게임(7개 도메인)·문서·제작 도구·워크플로 4개 영역과 각 영역의 `helpers/`로 정리해 한눈에 찾고 안전하게 확장할 수 있게 한다.
 
@@ -109,9 +109,9 @@
 | `tests/game/lab/` (2) | `MagicEffectGate.test.ts`, `UiFontProbe.test.ts` | `../../game/...` → `../../../game/...` (`MagicEffectGate`의 CWD 상대 경로 `game/assets/resources/data/vfx-lab.json` 유지) |
 | `tests/game/helpers/` (1) | `tests/helpers/I18nKeyGuard.ts` → `tests/game/helpers/I18nKeyGuard.ts` | 외부 import 없음 (순수 함수) |
 
-#### `tests/workflow/` (유지 18개 + 신규 1개 = 19개)
+#### `tests/workflow/` (유지 19개 + 신규 1개 = 20개)
 
-- 기존 테스트 15개 + `helpers/WfSandbox.ts` + `fixtures/` 2개는 위치 유지.
+- 기존 테스트 16개 + `helpers/WfSandbox.ts` + `fixtures/` 2개는 위치 유지.
 - `tests/workflow/DocsHygiene.test.ts`: `../helpers/DocFs` → `../docs/helpers/DocFs`, `../helpers/QaDoc` → `../docs/helpers/QaDoc`, L4 주석 동기화.
 - `tests/workflow/WorkflowDiet.test.ts`: L319 가상 테스트 경로에 `tests/game/spell/X.test.ts` 반영(2단계 하위 경로 비-CSO 확인), L512 복사본 부재 검사는 기존 경로에 더해 `tests/docs/helpers/`·`tests/workflow/helpers/` 부재까지 보강, L572·735·747·764 가상 리포트 경로 갱신.
 - `tests/workflow/fixtures/fake-pnpm.mjs`: `FakeShim.test.ts` 경로를 `tests/game/shared/FakeShim.test.ts`로 맞추고, 단건 RED 시뮬레이션(`WF_SHIM_FAIL=vitest-red`) 분기 추가.
@@ -225,7 +225,7 @@
 - `pnpm wf verify`:
   - `biome check` (포맷·린트·import 정렬, 신설 `.claude/lib/test-discovery.mjs` 포함)
   - `tsc --project tsconfig.tests.json --noEmit` (`tests/**/*.ts` + `.claude/lib/**/*.mjs` + `tools/**/*.ts` + `logic/**/*.ts` + `data/**/*.ts` 정적 타입 검사)
-  - `vitest run` (57개 테스트 파일 전체 통과 — 기존 56개 + 신규 `TestsFolderRefactor.test.ts`, `ClaudeMdSplit.test.ts` 문서 예산·`WorkflowDiet.test.ts` 프로세스 금지 가드·`WfReviewerAndOps.test.ts` 보안 회귀 포함)
+  - `vitest run` (58개 테스트 파일 전체 통과 — 기존 57개 + 신규 `TestsFolderRefactor.test.ts`, `ClaudeMdSplit.test.ts` 문서 예산·`WorkflowDiet.test.ts` 프로세스 금지 가드·`WfReviewerAndOps.test.ts` 보안 회귀 포함)
 - `pnpm wf check-links`: 정본 7종과 세션·안내 문서의 마크다운 링크·앵커 깨짐 0건 및 새 `tests/docs/DocLinks.test.ts` 호출 확인.
 - `node --experimental-strip-types` 실임포트 확인: `tools/blender/` 및 `tools/art/` 모듈이 실제 Node ESM 스트립 타입 환경에서 `tests/tools/helpers/*.ts`를 오류 없이 로드하는지 실행 검증(`node --experimental-strip-types -e "import './tools/blender/Atlas.ts'; import './tools/art/Postprocess.ts'; console.log('ok')"`).
 - `git diff --summary -M <merge-base> HEAD`: 48개 파일의 rename 보존 확인.

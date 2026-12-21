@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
 import { cleanupSandboxes, makeRepo, runWf } from './helpers/WfSandbox';
 
@@ -47,6 +47,10 @@ interface TestDiscoveryModule {
 }
 
 const tempDirs: string[] = [];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 afterAll(() => {
   cleanupSandboxes();
@@ -264,6 +268,79 @@ describe('resolveFeatureTest 단위 테스트', () => {
     const res = resolveFeatureTest(root, 'link-target');
     expect(res.kind === 'invalid' || res.kind === 'missing').toBe(true);
   });
+
+  it('tests/ 자체가 외부 디렉터리를 가리키는 심볼릭 링크·정션이면 invalid로 차단한다', async () => {
+    const { resolveFeatureTest } = await loadTestDiscovery();
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-root-link-'));
+    tempDirs.push(root);
+    const outsideTests = path.join(root, 'outside-tests');
+    writeFile(outsideTests, 'game/spell/EscapeCase.test.ts');
+
+    const linkedTests = path.join(root, 'tests');
+    let linkCreated = false;
+    try {
+      fs.symlinkSync(outsideTests, linkedTests, process.platform === 'win32' ? 'junction' : 'dir');
+      linkCreated = true;
+    } catch {
+      linkCreated = false;
+    }
+
+    if (!linkCreated) {
+      return;
+    }
+
+    const res = resolveFeatureTest(root, 'escape-case');
+    expect(res.kind).toBe('invalid');
+  });
+
+  it('하위 디렉터리나 tests/ 조회가 EACCES로 실패하면 중복 차단을 우회하지 않고 invalid를 반환한다', async () => {
+    const { resolveFeatureTest } = await loadTestDiscovery();
+    const root = makeTempTestsRoot();
+    writeFile(root, 'tests/game/spell/PermCase.test.ts');
+    writeFile(root, 'tests/workflow/PermCase.test.ts');
+
+    const realReaddirSync = fs.readdirSync.bind(fs);
+    const targetBlockedDir = path.join(root, 'tests', 'workflow');
+    const spySub = vi.spyOn(fs, 'readdirSync').mockImplementation(((
+      p: fs.PathLike,
+      ...rest: unknown[]
+    ) => {
+      if (path.resolve(String(p)) === path.resolve(targetBlockedDir)) {
+        const err = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+        throw err;
+      }
+      return (realReaddirSync as (...args: unknown[]) => unknown)(p, ...rest);
+    }) as typeof fs.readdirSync);
+
+    const subRes = resolveFeatureTest(root, 'perm-case');
+    expect(subRes.kind).toBe('invalid');
+    spySub.mockRestore();
+
+    const testsRoot = path.join(root, 'tests');
+    const spyTop = vi.spyOn(fs, 'readdirSync').mockImplementation(((
+      p: fs.PathLike,
+      ...rest: unknown[]
+    ) => {
+      if (path.resolve(String(p)) === path.resolve(testsRoot)) {
+        const err = Object.assign(new Error('permission denied'), { code: 'EACCES' });
+        throw err;
+      }
+      return (realReaddirSync as (...args: unknown[]) => unknown)(p, ...rest);
+    }) as typeof fs.readdirSync);
+
+    const topRes = resolveFeatureTest(root, 'perm-case');
+    expect(topRes.kind).toBe('invalid');
+    spyTop.mockRestore();
+  });
+
+  it('tests/ 디렉터리가 ENOENT로 실제로 없으면 missing을 반환한다', async () => {
+    const { resolveFeatureTest } = await loadTestDiscovery();
+    const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-missing-'));
+    tempDirs.push(emptyRoot);
+
+    const res = resolveFeatureTest(emptyRoot, 'missing-case');
+    expect(res.kind).toBe('missing');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -280,9 +357,34 @@ describe('워크플로 CLI 샌드박스 E2E', SANDBOX, () => {
     });
     writeFile(repo, 'tests/game/spell/DemoFeature.test.ts', 'export {};\n');
 
-    const res = runWf(repo, ['ready-impl'], { WF_SHIM_FAIL: 'vitest-red' });
+    const res = runWf(repo, ['ready-impl'], {
+      WF_SHIM_FAIL: 'vitest-red',
+      WF_SHIM_EXPECT_TEST: 'tests/game/spell/DemoFeature.test.ts',
+    });
     expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain('tests/game/spell/DemoFeature.test.ts');
     expect(readState(repo).phase).toBe('implementation');
+  });
+
+  it('QA 문서가 필수여도 경로 순회 슬러그는 QA 경로 확인 전에 ready-impl에서 차단한다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: true,
+      qaDoc: false,
+    });
+    const statePath = path.join(repo, '.claude', 'workflow-state.json');
+    const state = JSON.parse(fs.readFileSync(statePath, 'utf8')) as Record<string, unknown>;
+    state.feature = '../../outside-evil';
+    state.qa_skip_reason = null;
+    fs.writeFileSync(statePath, JSON.stringify(state, null, 2));
+
+    const res = runWf(repo, ['ready-impl']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('허용되지 않는 테스트 경로');
+    expect(res.stderr).toContain('vitest를 실행하지 못해 RED를 확인할 수 없습니다');
+    expect(res.stderr).not.toContain('QA 문서');
+    expect(readState(repo).phase).toBe('qa-setup');
   });
 
   it('동일 이름 테스트가 두 폴더에 중복 배치되면 ready-impl이 ambiguous 오류로 차단한다', () => {

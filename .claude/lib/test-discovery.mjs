@@ -6,8 +6,10 @@
  * 함께 import해 판정 사본이 갈라지지 않게 한다.
  *
  * 보안 경계:
- * - 파일 시스템을 건드리기 전에 `feature` 슬러그 원문을 화이트리스트로 검사해 경로 구분자(`/`, `\`),
- *   상위 경로(`..`), 셸 메타문자, 공백·제어문자를 조기 차단한다.
+ * - 파일 시스템을 건드리기 전에 `validateFeatureSlug`로 `feature` 슬러그 원문을 화이트리스트 검사해
+ *   경로 구분자(`/`, `\`), 상위 경로(`..`), 셸 메타문자, 공백·제어문자를 조기 차단한다.
+ * - `tests/` 디렉터리 자체도 `lstatSync`와 `realpathSync.native`로 링크·정션 및 저장소 루트 탈출 여부를
+ *   검사하고, 하위 탐색에서 `readdirSync` 등 읽기 오류가 나면 건너뛰지 않고 `invalid`로 닫는다.
  * - 탐색 시 `Dirent.isFile()`·`Dirent.isDirectory()`로 심볼릭 링크를 건너뛰고, 매칭 파일은
  *   `realpathSync.native`로 `tests/` 실제 하위 경계 안에 있는지 재검증한다.
  * - 반환 직전 POSIX 상대 경로를 `validateVitestArgs`에 통과시켜 `shell: true` 실행 안전성을 확인한다.
@@ -72,6 +74,37 @@ function isInsideDir(realTestsDir, realCandidate) {
 }
 
 /**
+ * 예외 객체에서 Node.js 시스템 에러 코드(`ENOENT`, `EACCES` 등)를 꺼낸다.
+ * @param {unknown} err
+ * @returns {string}
+ */
+function errorCode(err) {
+  if (err && typeof err === 'object' && 'code' in err && typeof err.code === 'string') {
+    return err.code;
+  }
+  return 'UNKNOWN';
+}
+
+/**
+ * `feature` 슬러그 원문이 안전한 단일 식별자인지 파일 시스템 접근 전에 검사한다.
+ * `ready-impl`이 QA 문서 경로 등을 조립하기 전에도 같은 함수를 호출할 수 있게 분리했다.
+ *
+ * @param {unknown} feature
+ * @returns {{ ok: true; feature: string } | { ok: false; rel: string; reason: string }}
+ */
+export function validateFeatureSlug(feature) {
+  if (typeof feature !== 'string' || !SAFE_FEATURE_SLUG_RE.test(feature)) {
+    const label = typeof feature === 'string' ? feature : String(feature);
+    return {
+      ok: false,
+      rel: `tests/<영역>/${label}.test.ts`,
+      reason: `허용되지 않는 테스트 경로다(feature 슬러그는 영문·숫자·하이픈·밑줄만 가능): ${label}`,
+    };
+  }
+  return { ok: true, feature };
+}
+
+/**
  * `root/tests/` 아래 영역·도메인 폴더에서 `<PascalFeature>.test.ts`를 재귀 탐색한다.
  * 루트 직계 파일, 숨김 폴더(`.`), `SKIP_DIRS`, 대소문자 불일치는 무시한다.
  *
@@ -80,18 +113,53 @@ function isInsideDir(realTestsDir, realCandidate) {
  * @returns {FeatureTestResolution}
  */
 export function resolveFeatureTest(root, feature) {
-  if (typeof feature !== 'string' || !SAFE_FEATURE_SLUG_RE.test(feature)) {
-    const label = typeof feature === 'string' ? feature : String(feature);
+  const slugCheck = validateFeatureSlug(feature);
+  if (!slugCheck.ok) {
     return {
       kind: 'invalid',
-      rel: `tests/<영역>/${label}.test.ts`,
-      reason: `허용되지 않는 테스트 경로다(feature 슬러그는 영문·숫자·하이픈·밑줄만 가능): ${label}`,
+      rel: slugCheck.rel,
+      reason: slugCheck.reason,
     };
   }
 
-  const targetName = `${toPascal(feature)}.test.ts`;
+  const targetName = `${toPascal(slugCheck.feature)}.test.ts`;
   const expectedRel = `tests/<영역>/${targetName}`;
   const testsDir = path.join(root, 'tests');
+
+  /** @type {string} */
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync.native(root);
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === 'ENOENT') return { kind: 'missing', expectedRel };
+    return {
+      kind: 'invalid',
+      rel: 'tests',
+      reason: `허용되지 않는 테스트 경로다(저장소 루트 실제 경로 확인 실패: ${code})`,
+    };
+  }
+
+  /** @type {fs.Stats} */
+  let testsStat;
+  try {
+    testsStat = fs.lstatSync(testsDir);
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === 'ENOENT') return { kind: 'missing', expectedRel };
+    return {
+      kind: 'invalid',
+      rel: 'tests',
+      reason: `허용되지 않는 테스트 경로다(tests/ 상태 확인 실패: ${code})`,
+    };
+  }
+  if (testsStat.isSymbolicLink() || !testsStat.isDirectory()) {
+    return {
+      kind: 'invalid',
+      rel: 'tests',
+      reason: '허용되지 않는 테스트 경로다(tests/가 일반 디렉터리가 아니거나 링크다)',
+    };
+  }
 
   /** @type {string} */
   let realTestsDir;
@@ -99,9 +167,22 @@ export function resolveFeatureTest(root, feature) {
   let topEntries;
   try {
     realTestsDir = fs.realpathSync.native(testsDir);
+    if (!isInsideDir(realRoot, realTestsDir)) {
+      return {
+        kind: 'invalid',
+        rel: 'tests',
+        reason: '허용되지 않는 테스트 경로다(저장소 루트 외부 tests/ 참조)',
+      };
+    }
     topEntries = fs.readdirSync(testsDir, { withFileTypes: true });
-  } catch {
-    return { kind: 'missing', expectedRel };
+  } catch (err) {
+    const code = errorCode(err);
+    if (code === 'ENOENT') return { kind: 'missing', expectedRel };
+    return {
+      kind: 'invalid',
+      rel: 'tests',
+      reason: `허용되지 않는 테스트 경로다(tests/ 디렉터리를 읽을 수 없음: ${code})`,
+    };
   }
 
   /** @type {Array<{ path: string; rel: string }>} */
@@ -118,7 +199,13 @@ export function resolveFeatureTest(root, feature) {
     let entries;
     try {
       entries = fs.readdirSync(dirPath, { withFileTypes: true });
-    } catch {
+    } catch (err) {
+      const dirRel = path.relative(root, dirPath).split(path.sep).join('/');
+      invalidFound = {
+        kind: 'invalid',
+        rel: dirRel,
+        reason: `테스트 디렉터리를 읽을 수 없어 중복 여부를 확인할 수 없습니다(${errorCode(err)}): ${dirRel}`,
+      };
       return;
     }
     entries.sort((a, b) => compareCodePoints(a.name, b.name));

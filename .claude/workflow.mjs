@@ -15,7 +15,7 @@ import {
   formatReviewerLine,
   parseSetReviewerArgs,
 } from "./lib/reviewer.mjs";
-import { resolveFeatureTest, toPascal } from "./lib/test-discovery.mjs";
+import { resolveFeatureTest, toPascal, validateFeatureSlug } from "./lib/test-discovery.mjs";
 import { runCompactVitest } from "./lib/vitest-compact.mjs";
 import {
   applyPatch,
@@ -599,6 +599,15 @@ const commands = {
   "ready-impl"() {
     const s = load();
     requirePhase(s, "qa-setup");
+    // QA 문서 경로 조립·존재 확인보다 먼저 feature 슬러그를 검증해 경로 순회 프로빙을 차단한다.
+    const slugCheck = validateFeatureSlug(s.feature);
+    if (!slugCheck.ok) {
+      process.stderr.write(`✗ ${slugCheck.reason}\n`);
+      failWithSteps(
+        "vitest를 실행하지 못해 RED를 확인할 수 없습니다. 위 오류를 해결한 뒤 다시 시도하세요.",
+        "qa-setup"
+      );
+    }
     // QA 문서는 필요할 때만 확인한다(`skip-qa`로 생략했고 그 생략이 아직 유효하면 건너뛴다).
     const qa = qaRequired(s, changeContext({ quiet: true }).cs);
     if (qa.required && !fs.existsSync(qaDocPath(s))) {
