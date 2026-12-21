@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-20
 - **브랜치:** `feat/scripts-folder-refactor`
-- **상태:** 계획 검토 중
+- **상태:** 완료 (2026-12-21, PR #142)
 - **대상 항목:** `F172a` (`F172` 2분할 1차 — `game/assets/scripts/` 도메인별 하위 폴더 세분화, 실험실 1차 폴더 격리, `P-2a` 잔여 고아 `.meta` 9개 정리) · 후속 `F172b`(`tests-folder-refactor`, `F127` 흡수) 분리
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md) · [`spec/ops-cocos-assets.md`](../spec/ops-cocos-assets.md) · [`spec/code-i18n.md`](../spec/code-i18n.md) · [`design/spec/art-asset-spec.md`](../../design/spec/art-asset-spec.md) · [`design/spec/art-direction.md`](../../design/spec/art-direction.md) · [`planning/design-roadmap.md`](../../planning/design-roadmap.md) — `game/assets/scripts/` 하위 도메인 세분화 규칙, 기존 `.meta` 무수정 짝 이동 및 동반 삭제 절차, 이동 대상 스크립트 경로 참조를 갱신한다
 - **독립 코드 리뷰어:** 미정 (권장: `gpt` — 대규모 파일 이동·Cocos `.meta` 보존·정본 6종 동기화 교차 검증. 사용자 선택 후 `pnpm wf set-reviewer` 기록)
