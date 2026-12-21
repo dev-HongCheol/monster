@@ -1,7 +1,7 @@
 # 코드 리뷰 이슈 — `wf-cli-cost-trim` (F126)
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `reasoning=high`)
-- **검토 커밋:** `74027d581f756a44c110f5678f22278b516e2a82..b751e260176f11426f9fc63b7613a0a76d3bb12f`
+- **검토 커밋:** `74027d581f756a44c110f5678f22278b516e2a82..f2cdcaa` (최종 3차 확인 `ba164be..f2cdcaa`)
 - **계획 문서:** [`../development/sessions/2026-12-21-wf-cli-cost-trim-plan.md`](../development/sessions/2026-12-21-wf-cli-cost-trim-plan.md)
 
 ## 1차 리뷰 (HEAD `b751e26`)
@@ -70,3 +70,8 @@
 - **위치:** `tests/workflow/WfCliCostTrim.test.ts:220-225`
 - **내용:** 디렉터리 심볼릭 링크를 먼저 만든 뒤 `git add docs/escape/escape.md`로 등록하면 POSIX/macOS Git이 링크 경유 등록을 거부한다.
 - **조치:** 정상 디렉터리·파일을 먼저 생성해 Git 인덱스에 등록한 뒤, 작업 트리의 `docs/escape/` 디렉터리를 외부 디렉터리 링크(`junction` / `dir`)로 교체하고 `check-links`를 실행하도록 순서를 변경했다.
+
+## 3차 재리뷰 (HEAD `f2cdcaa`, 범위 `ba164be..f2cdcaa`)
+
+- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 0 · 기존 M3 보류 유지)
+- **결과:** I4(`check-links` 389개 문서 통과)와 I5(Git 등록 후 링크 교체 순서) 모두 해소 확인, 신규 회귀 없음. I5의 macOS 실환경 실행은 미실행(코드 검토 확인).
