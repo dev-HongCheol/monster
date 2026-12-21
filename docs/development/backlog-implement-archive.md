@@ -10,6 +10,10 @@
 
 ---
 
+### 자주 호출하는 `wf` 명령 3종 비용 절감 및 대기열 동기화 (2026-12-21)
+
+- **F126** 자주 호출하는 `wf` 명령 3종 비용 절감(`status`·`check-links`·`check-qa`) 및 대기열 동기화 → **완료**(`feat/wf-cli-cost-trim`, PR #144, 2026-12-21). `wf status`의 raw JSON 출력 제거·요약 포맷(`.claude/lib/status.mjs`), `wf check-links`·`wf check-qa`(및 `pass review` 내부 `qaDocClean`)의 vitest 기동 제거·순수 판정 모듈 단일화(`.claude/lib/link-check.mjs`·`.claude/lib/qa-doc.mjs`), `WfSandbox` QA 검증 강화, 정본·`GEMINI.md` 5번 규칙 동기화, `F176b` 폐기 이관·`F130` 승격·`F177` 등재를 마쳤다. 출처: [`sessions/2026-12-21-wf-cli-cost-trim-plan.md`](sessions/2026-12-21-wf-cli-cost-trim-plan.md) · [`../qa/wf-cli-cost-trim-review-issues.md`](../qa/wf-cli-cost-trim-review-issues.md)
+
 ### 폐기 — PR승인 상태 확정 단일 커밋·푸시 스크립트 통합 (2026-12-21)
 
 - **F176b** `PR승인` 상태 확정 단일 커밋·푸시 스크립트 통합 (`wf-agy-hook-pr-polish-b`) → **폐기**(`feat/wf-cli-cost-trim`, 2026-12-21 사용자 결정). 사전 검토에서 실익 대비 보안 경계·유지보수 복잡도가 크다고 판단하여 통합 스크립트 구현과 함께 제기된 `shell-parser-agy.mjs` 결함 3건도 백로그에 등재하지 않고 폐기 확정했다. 출처: [`sessions/2026-12-21-wf-cli-cost-trim-plan.md`](sessions/2026-12-21-wf-cli-cost-trim-plan.md) §1-3 · §3-5

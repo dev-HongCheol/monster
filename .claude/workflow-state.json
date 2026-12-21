@@ -1,12 +1,11 @@
 {
-  "feature": "canon-history-policy",
+  "feature": "wf-cli-cost-trim",
   "phase": "pr-ready",
-  "test_skipped": true,
-  "test_skip_reason": "기존 정본 테스트(tests/workflow/CanonDoc.test.ts)에 RED 테스트를 직접 갱신·추가하므로 별도 슬라이스 전용 테스트 파일을 신설하지 않는다",
+  "test_skipped": false,
+  "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/development/spec/docs-references.md",
-    "docs/development/templates/code-reviewer.md"
+    "docs/development/spec/ops-skill-routing.md"
   ],
   "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
@@ -19,6 +18,6 @@
   "docs_delivered": [
     "pr-ready"
   ],
-  "reviewer": "gemini",
-  "qa_skip_reason": "game/** 변경이 없는 문서·도구 정책 슬라이스이며 수동 확인 항목은 계획 문서에 기록했다"
+  "reviewer": "gpt",
+  "qa_skip_reason": "워크플로 CLI·테스트·문서 전용 슬라이스(game/** 변경 없음)"
 }

@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-21
 - **브랜치:** `feat/wf-cli-cost-trim`
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #144, 2026-12-21)
 - **대상 항목:** `F126` (닫는 항목), 백로그·대기열 동기화 (`F176b` 폐기 이관, `F130` 승격, `F177` 신규 등재)
 - **정본:** [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) — `check-links`·`check-qa`가 vitest 없이 `.claude/lib/` 판정 모듈을 직접 실행하도록 테스트 실행 경량화 절을 갱신한다
 - **독립 코드 리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`) — 사용자 확정 (`pnpm wf set-reviewer gpt` 기록 완료)
