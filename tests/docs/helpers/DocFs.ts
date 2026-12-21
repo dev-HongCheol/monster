@@ -1,7 +1,7 @@
 /**
  * 문서 검사들이 디스크에서 읽어 오는 부분 — 한 벌만 둔다.
  *
- * 판정 로직(`LinkCheck.ts`)이 디스크를 읽지 않기로 한 만큼, 읽는 쪽도 어딘가 한 곳에 있어야
+ * 판정 로직(`.claude/lib/link-check.mjs`)이 디스크를 읽지 않기로 한 만큼, 읽는 쪽도 어딘가 한 곳에 있어야
  * 한다. 접기 전에는 `findTrackedFiles`가 세 벌(`ArtCanonMove`·`CanonSpecMove`와 `DocLinks`의
  * 인라인 판)이었고 `loadDocs()`는 한 파일 안에서 네 번 불려 매번 `git ls-files`와 추적 마크다운
  * 전량을 다시 읽었다. 사본이 갈리면 한쪽만 고쳤을 때 나머지가 낡은 채로 초록불을 유지한다.
@@ -11,8 +11,9 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { listTrackedFiles } from '../../../.claude/lib/git.mjs';
+import type { DocFile } from '../../../.claude/lib/link-check.mjs';
 import type { SessionDoc } from './CanonRef';
-import type { DocFile } from './LinkCheck';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -36,9 +37,9 @@ export const ROOT = path.resolve(HERE, '../../..');
  * @param cwd 조회할 git 저장소 루트 (기본값은 이 레포 루트 `ROOT`)
  */
 export function findTrackedFiles(cwd: string = ROOT): Set<string> {
-  const r = spawnSync('git', ['ls-files', '-z'], { cwd, encoding: 'utf8' });
-  if (r.status !== 0) throw new Error(`git ls-files -z 실패: ${r.stderr}`);
-  return new Set(r.stdout.split('\0').filter(Boolean));
+  const res = listTrackedFiles(cwd);
+  if (!res.ok) throw new Error(`git ls-files -z 실패: ${res.error}`);
+  return res.files;
 }
 
 /**

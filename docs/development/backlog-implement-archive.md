@@ -10,6 +10,14 @@
 
 ---
 
+### 자주 호출하는 `wf` 명령 3종 비용 절감 및 대기열 동기화 (2026-12-21)
+
+- **F126** 자주 호출하는 `wf` 명령 3종 비용 절감(`status`·`check-links`·`check-qa`) 및 대기열 동기화 → **완료**(`feat/wf-cli-cost-trim`, PR #144, 2026-12-21). `wf status`의 raw JSON 출력 제거·요약 포맷(`.claude/lib/status.mjs`), `wf check-links`·`wf check-qa`(및 `pass review` 내부 `qaDocClean`)의 vitest 기동 제거·순수 판정 모듈 단일화(`.claude/lib/link-check.mjs`·`.claude/lib/qa-doc.mjs`), `WfSandbox` QA 검증 강화, 정본·`GEMINI.md` 5번 규칙 동기화, `F176b` 폐기 이관·`F130` 승격·`F177` 등재를 마쳤다. 출처: [`sessions/2026-12-21-wf-cli-cost-trim-plan.md`](sessions/2026-12-21-wf-cli-cost-trim-plan.md) · [`../qa/wf-cli-cost-trim-review-issues.md`](../qa/wf-cli-cost-trim-review-issues.md)
+
+### 폐기 — PR승인 상태 확정 단일 커밋·푸시 스크립트 통합 (2026-12-21)
+
+- **F176b** `PR승인` 상태 확정 단일 커밋·푸시 스크립트 통합 (`wf-agy-hook-pr-polish-b`) → **폐기**(`feat/wf-cli-cost-trim`, 2026-12-21 사용자 결정). 사전 검토에서 실익 대비 보안 경계·유지보수 복잡도가 크다고 판단하여 통합 스크립트 구현과 함께 제기된 `shell-parser-agy.mjs` 결함 3건도 백로그에 등재하지 않고 폐기 확정했다. 출처: [`sessions/2026-12-21-wf-cli-cost-trim-plan.md`](sessions/2026-12-21-wf-cli-cost-trim-plan.md) §1-3 · §3-5
+
 ### 테스트 폴더 영역별 세분화 및 워크플로 재귀 탐색 동기화 (2026-12-21)
 
 - **F172b** 테스트 폴더 영역별 세분화·워크플로 재귀 탐색 동기화(`F127` 흡수) → **완료**(`feat/tests-folder-refactor`, PR #143, 2026-12-21). `tests/`를 `game/`·`docs/`·`tools/`·`workflow/` 4영역으로 정리해 기존 `tests/logic/`과 최상위 `tests/helpers/`를 제거하고, 게임 테스트 36개를 `logic/` 7개 도메인에 1:1 대칭 배치했으며, `.claude/lib/test-discovery.mjs`와 `.claude/workflow.mjs` 재귀 탐색·중복/심볼릭 링크 차단·`check-links` 경로·`tools/` 10개 모듈 import·정본 7종을 동기화했다. 출처: [`sessions/2026-12-21-tests-folder-refactor-plan.md`](sessions/2026-12-21-tests-folder-refactor-plan.md) · [`../qa/tests-folder-refactor-review-issues.md`](../qa/tests-folder-refactor-review-issues.md) · [`../qa/tests-folder-refactor-security-issues.md`](../qa/tests-folder-refactor-security-issues.md)

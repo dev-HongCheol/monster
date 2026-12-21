@@ -5,22 +5,26 @@
  * 옮기거나 제목을 고칠 때마다 깨진 참조를 잡는 것이 이 그물의 일이다. 슬라이스 이름이 붙은
  * `CanonSpecMove.test.ts`에는 이번 이동이 끝났는지만 두고 여기와 섞지 않는다.
  *
- * `pnpm wf check-links`도 같은 함수를 부른다 — CLI에 판정을 복사하지 않고 vitest를 띄우는
- * 방식이라, 게이트와 테스트가 갈라질 여지가 없다.
+ * `pnpm wf check-links`도 `.claude/lib/link-check.mjs`의 같은 함수를 vitest 없이 직접 부른다 —
+ * CLI에 판정을 복사하지 않고 공용 모듈 한 벌을 공유한다.
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { cleanupSandboxes, git, makeRepo } from '../workflow/helpers/WfSandbox';
-import { findTrackedFiles, loadDocs, ROOT } from './helpers/DocFs';
 import {
+  CANON_SCOPE,
   collectAnchors,
   extractLinks,
   findBrokenLinks,
+  findCanonToHistoryLinks,
+  findDeprecatedDecisionFiles,
+  findMismatchedLinkLabels,
   resolveTarget,
   slugifyHeading,
-} from './helpers/LinkCheck';
+} from '../../.claude/lib/link-check.mjs';
+import { cleanupSandboxes, git, makeRepo } from '../workflow/helpers/WfSandbox';
+import { findTrackedFiles, loadDocs, ROOT } from './helpers/DocFs';
 
 afterAll(cleanupSandboxes);
 
@@ -260,16 +264,6 @@ describe('findBrokenLinks — 판정', () => {
   });
 });
 
-/**
- * 「정본은 결정 기록을 링크하지 않는다」가 적용되는 층.
- *
- * `docs-references.md` §2가 정한 대상은 **"지금 이렇다"를 말하는 문서 전부**라 두 `spec/`보다
- * 넓다. `docs/design/` **바로 아래**는 일부러 뺐다 — 그 층은 인덱스가 초안과 진행 중 계획의
- * 자리라고 선언한 곳이라 결정 기록 링크가 허용된다.
- */
-const CANON_SCOPE =
-  /^docs\/(?:(?:development|design)\/spec|planning|development\/(?:workflow|templates))\//;
-
 describe('CANON_SCOPE — 정본 층 판정', () => {
   it('정본 다섯 층(templates/ 포함)은 매칭한다', () => {
     const canonPaths = [
@@ -312,49 +306,22 @@ describe('레포 전체 회귀망', () => {
     expect(report).toBe('');
   });
 
-  it('wf check-links가 이 파일을 가리킨다', () => {
-    // 이 커맨드의 실질 내용은 테스트 파일 경로 문자열 하나뿐이라, 이미 통과하는 다른 파일로
-    // 바꿔 놓아도 `✓ 깨진 링크 없음`을 찍고 0으로 끝난다 — 아무것도 검사하지 않으면서.
-    // 샌드박스로는 못 잡는다(그 안엔 node_modules가 없어 vitest가 무조건 실패한다). 그래서
-    // 소스에서 인자를 뽑아 그 파일이 실제로 회귀망을 드는지 확인한다.
+  it('wf check-links가 .claude/lib/link-check.mjs를 직접 import하고 구 사본은 없다', () => {
     const src = fs.readFileSync(path.join(ROOT, '.claude/workflow.mjs'), 'utf8');
-    const m = /"check-links"\(\)[\s\S]{0,800}?runVitest\(\[\s*"([^"]+)"\s*\]\)/.exec(src);
-    expect(m?.[1]).toBeDefined();
-    const target = fs.readFileSync(path.join(ROOT, m?.[1] ?? ''), 'utf8');
-    expect(target).toContain('findBrokenLinks');
+    expect(src).toContain('from "./lib/link-check.mjs"');
+    expect(src).toContain('findBrokenLinks(docs, tracked)');
+    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/LinkCheck.ts'))).toBe(false);
   });
 
   it('표시 텍스트가 파일명이면 가리키는 파일과 같은 이름이다', () => {
-    // 대상만 고치고 표시 텍스트를 놔두면 화면에는 없는 경로가 보이는데 링크는 멀쩡히
-    // 동작해서, 존재 검사로는 영영 안 걸린다. 이번 이전에서 실제로 다섯 곳이 그렇게 됐다.
-    const offenders: string[] = [];
-    for (const doc of docs) {
-      for (const raw of doc.content.split('\n').entries()) {
-        const [i, line] = raw;
-        for (const m of line.matchAll(/\[`?([^\]`]*\.md)`?\]\(([^)\s#]+)/g)) {
-          const shown = m[1].split('/').pop();
-          const linked = m[2].split('/').pop();
-          if (shown !== linked) offenders.push(`${doc.path}:${i + 1} 표시=${m[1]} 대상=${m[2]}`);
-        }
-      }
-    }
+    const offenders = findMismatchedLinkLabels(docs);
     expect(offenders.join('\n')).toBe('');
   });
 
   it('정본은 결정 기록으로 나가는 링크를 걸지 않는다', () => {
-    // 두 `spec/README.md`가 선언만 하고 지키는 기계가 없던 규칙이다. 링크를 타고 들어간
-    // 사람이 폐기된 명세를 현재 명세로 읽은 사고가 2026-08-08에 실제로 났다. 범위는
-    // `CANON_SCOPE`가 들고, 예외 목록 없이 출발하려고 위반 0건인 상태에서 넓혔다.
     const inScope = docs.filter((d) => CANON_SCOPE.test(d.path));
 
-    // **범위가 조용히 좁아지는 것을 막는다.** `CANON_SCOPE`를 잘못 고쳐 한 층이 빠지면
-    // 그 층의 위반이 통째로 안 보이는데, `offenders`는 빈 채로 통과해 검사하지 않으면서
-    // 초록을 낸다. 같은 구멍을 CLI 쪽에서 막는 것이 아래 「wf check-links가 이 파일을
-    // 가리킨다」다.
-    //
-    // 총 개수 하한이 아니라 **층마다 하나씩**을 재는 이유는, 개수로 재면 문서가 하나
-    // 늘고 줄 때마다 하한이 낡아 진짜 회귀와 평범한 증감을 구분하지 못하기 때문이다.
-    // 여기서 잡고 싶은 것은 "몇 개인가"가 아니라 "다섯 층이 다 들어 있는가"다.
+    // 층마다 최소 한 파일씩 들어 있는지 확인해 범위가 조용히 좁아지는 회귀를 막는다.
     const layers = [
       'docs/design/spec/',
       'docs/development/spec/',
@@ -365,23 +332,11 @@ describe('레포 전체 회귀망', () => {
     const missing = layers.filter((l) => !inScope.some((d) => d.path.startsWith(l)));
     expect(missing).toEqual([]);
 
-    const offenders: string[] = [];
-    for (const doc of inScope) {
-      for (const link of extractLinks(doc.content)) {
-        if (/(?:^|\/)(?:sessions|decisions)\//.test(link.target)) {
-          offenders.push(`${doc.path}:${link.line} → ${link.target}`);
-        }
-      }
-    }
-    expect(offenders).toEqual([]);
+    expect(findCanonToHistoryLinks(docs)).toEqual([]);
   });
 
   it('폐지된 docs/decisions/ 아래에 추적 파일이 없다 (F75)', () => {
-    // ADR 층을 폐지하고 기존 001~007의 결정과 근거를 소유 정본으로 흡수한 뒤 폴더를 제거했다.
-    // 확장자와 무관하게 새 ADR이나 목업이 이 경로로 다시 들어오면 즉시 실패해 이중 관리와
-    // 목업 오배치를 함께 막는다.
-    const strays = [...tracked].filter((p) => p.startsWith('docs/decisions/'));
-    expect(strays).toEqual([]);
+    expect(findDeprecatedDecisionFiles(tracked)).toEqual([]);
   });
 
   it('한글 파일명이 docs/decisions/에 추적되어도 findTrackedFiles가 이스케이프 없이 잡아낸다', () => {

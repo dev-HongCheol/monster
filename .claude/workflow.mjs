@@ -7,7 +7,15 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "./lib/git.mjs";
+import { git, listTrackedFiles } from "./lib/git.mjs";
+import {
+  findBrokenLinks,
+  findCanonToHistoryLinks,
+  findDeprecatedDecisionFiles,
+  findMismatchedLinkLabels,
+} from "./lib/link-check.mjs";
+import { checkSliceQaDoc } from "./lib/qa-doc.mjs";
+import { formatStatusSummary } from "./lib/status.mjs";
 import { applicableGates, collectChangeSet, csoBaseUsable } from "./lib/change-set.mjs";
 import {
   SET_REVIEWER_PHASES,
@@ -288,7 +296,7 @@ function emitStepDoc(phase, { cmd = null, summary = false, transitioned = true }
 
 // vitest를 항상 run + `--reporter=dot` 모드로 실행해 출력을 압축한다(bare vitest = watch 모드 → hang 방지).
 // 통과 시 요약 1줄, 실패 시 핵심 오류 최대 40줄과 요약 줄을 출력하며, 실행기 미실행이나 위험 인자는 `null`로
-// 반환해 `ready-impl`·`check-links`가 테스트 실패로 오인하지 않게 한다.
+// 반환해 `ready-impl`이 테스트 실패로 오인하지 않게 한다.
 // 반환: 0 = 통과, null = 실행하지 못함/인자 거부, 그 외 정수 = 테스트 실패.
 function runVitest(extraArgs = [], env = {}) {
   const result = runCompactVitest({ root: ROOT, extraArgs, env });
@@ -409,38 +417,88 @@ function qaDocPath(state) {
   return path.join(ROOT, "docs", "qa", `${state.feature}-test.md`);
 }
 
+function isRelativeEscape(rel) {
+  return rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+}
+
+// 대상 경로가 기준 디렉터리 안쪽에 있는지 논리 경로와 실제 경로(realpath)로 검증한다.
+// 심볼릭 링크·Windows 정션으로 경계를 벗어나는 접근을 차단하고, `..notes.md` 같은 정상 파일명은 허용한다.
+function resolveWithinDir(baseDir, targetPath) {
+  const baseLogical = path.resolve(baseDir);
+  const targetLogical = path.resolve(targetPath);
+  const relLogical = path.relative(baseLogical, targetLogical);
+  if (relLogical === "" || isRelativeEscape(relLogical)) {
+    return { ok: false, reason: "escape", resolved: targetLogical };
+  }
+  let baseReal = baseLogical;
+  if (fs.existsSync(baseLogical)) {
+    baseReal = fs.realpathSync(baseLogical);
+  }
+  let stat;
+  try {
+    stat = fs.lstatSync(targetLogical);
+  } catch (e) {
+    if (e && e.code === "ENOENT") {
+      // 대상이 없더라도 부모 경로가 외부 디렉터리를 가리키는 심볼릭 링크/정션이면 차단한다.
+      const parentLogical = path.dirname(targetLogical);
+      if (fs.existsSync(parentLogical) && fs.existsSync(baseLogical)) {
+        const parentReal = fs.realpathSync(parentLogical);
+        const relParent = path.relative(baseReal, parentReal);
+        if (isRelativeEscape(relParent)) {
+          return { ok: false, reason: "escape", resolved: parentReal };
+        }
+      }
+      return { ok: true, exists: false, resolved: targetLogical };
+    }
+    return { ok: false, reason: e instanceof Error ? e.message : String(e), resolved: targetLogical };
+  }
+  if (!fs.existsSync(targetLogical)) {
+    // 대상이 깨진 심볼릭 링크 등 실재하지 않는 링크이면 안전하게 차단한다.
+    if (stat.isSymbolicLink()) {
+      return { ok: false, reason: "symlink", resolved: targetLogical };
+    }
+    return { ok: true, exists: false, resolved: targetLogical };
+  }
+  const targetReal = fs.realpathSync(targetLogical);
+  const relReal = path.relative(baseReal, targetReal);
+  if (relReal === "" || isRelativeEscape(relReal)) {
+    return { ok: false, reason: "escape", resolved: targetReal };
+  }
+  return { ok: true, exists: true, resolved: targetReal };
+}
+
+// QA 문서는 docs/qa/ 디렉터리 자체와 대상 파일 모두가 저장소 ROOT·docs/qa/ 경계 안에 있어야 한다.
+function resolveQaDoc(state) {
+  const qaDir = path.join(ROOT, "docs", "qa");
+  const dirCheck = resolveWithinDir(ROOT, qaDir);
+  if (!dirCheck.ok) {
+    return { ok: false, reason: dirCheck.reason, resolved: dirCheck.resolved };
+  }
+  return resolveWithinDir(qaDir, qaDocPath(state));
+}
+
 // 현재 슬라이스 QA 문서를 검사한다. 통과하면 true.
 //
-// 묻는 것은 셋이다. ① 미확정(잠정) 표시가 남았는가 — qa-setup에선 프리팹/씬·에디터 섹션을 계획
-// 기준 잠정안으로 쓰며 `(잠정 …)`·`(가칭 …)` 태그를 달고, 구현 후 실제 컴포넌트에 맞춰 확정한다
-// (코드가 정본이고 QA 문서가 그 거울이다). ② 자동 검증 절이 있고 그 안에 미체크가 없는가.
-// ③ 통과 근거가 적혔는가.
-//
-// **판정을 여기 베끼지 않고 vitest를 띄운다.** 로직은 tests/docs/helpers/QaDoc.ts 한 벌이고, 이
-// 커맨드는 문서 경로만 `WF_QA_DOC`으로 건넨다 — 상태 파일을 아는 쪽은 CLI뿐이고 판정을 아는 쪽은
-// 그 헬퍼뿐이라 경로 하나만 넘기면 사본이 안 생긴다. check-links가 세운 형태이고, CLI가 판정을
-// 복사하면 한쪽만 고쳤을 때 나머지가 낡은 채로 초록불을 유지한다. 정본·절차 문서 판정은 lib/로 옮겨
-// CLI와 테스트가 함께 import하지만(F78), 이 판정은 .ts 도우미에 있어 Node가 바로 불러올 수 없다.
-//
-// 옛 인라인 판정은 줄 전체에서 태그 문자열만 찾아 **코드 스팬 안팎을 못 갈랐다.** 그래서 "미확정
-// 항목이 없다"고 설명한 문장 자체가 위반으로 잡혀 게이트가 거짓으로 실패했다(2026-08-18, F92).
-const QA_JUDGE_TEST = "tests/workflow/DocsHygiene.test.ts";
-
+// 묻는 것은 셋이다. ① 미확정(잠정) 표시가 남았는가 ② 자동 검증 절이 있고 미체크가 없는가
+// ③ 통과 근거가 적혔는가. 판정 로직은 `.claude/lib/qa-doc.mjs` 한 벌을 Tests와 공유한다.
 function qaDocClean(state) {
-  const p = qaDocPath(state);
-  // 파일이 없을 때 통과로 보는 것은 `check-qa`를 위한 것이다. `pass`는 QA 문서가 필요하면 이 함수를
-  // 부르기 전에 파일이 있는지부터 본다(lib/transition.mjs의 qaRequired).
-  if (!fs.existsSync(p)) return true;
-  // **판정 파일이 없으면 건너뛰지 않고 막는다.** 그렇게 하지 않으면 그 파일을 지우는 것만으로
-  // 게이트가 꺼지는데, 지워도 스위트는 초록을 유지하므로(그 파일이 자기 존재를 단언할 수는 없다)
-  // 아무도 알아채지 못한다. 같은 까닭으로 「tests/ 폴더가 없으면 건너뛴다」 예외도 두지 않는다 —
-  // 개발 도구가 없는 임시 폴더는 가짜 pnpm(tests/workflow/fixtures/fake-pnpm.mjs)으로 돌린다.
-  if (!fs.existsSync(path.join(ROOT, QA_JUDGE_TEST))) {
-    process.stderr.write(`✗ ${QA_JUDGE_TEST}이 없습니다 — QA 문서 게이트의 판정 파일입니다.\n`);
+  const check = resolveQaDoc(state);
+  if (!check.ok) {
+    process.stderr.write(`✗ QA 문서 경로가 docs/qa/ 밖을 가리킵니다: ${toRel(check.resolved)}\n`);
     return false;
   }
-  const rel = path.relative(ROOT, p).split(path.sep).join("/");
-  if (runVitest([QA_JUDGE_TEST], { WF_QA_DOC: rel }) !== 0) return false;
+  // 파일이 없을 때 통과로 보는 것은 `check-qa`를 위한 것이다. `pass`는 QA 문서가 필요하면 이 함수를
+  // 부르기 전에 파일이 있는지부터 본다(lib/transition.mjs의 qaRequired).
+  if (!check.exists) return true;
+
+  const rel = path.relative(ROOT, check.resolved).split(path.sep).join("/");
+  const md = fs.readFileSync(check.resolved, "utf8");
+  const problems = checkSliceQaDoc(md);
+  if (problems.length > 0) {
+    process.stderr.write(`✗ ${rel} QA 문서 미확정:\n`);
+    for (const problem of problems) process.stderr.write(`  - ${problem}\n`);
+    return false;
+  }
 
   // 검증을 다시 시작한 뒤로 문서가 손대지지 않았으면 근거가 낡은 것이다(resetVerification 참조).
   if (state.qa_doc_fingerprint && state.qa_doc_fingerprint === qaDocFingerprint(state)) {
@@ -457,9 +515,9 @@ function qaDocClean(state) {
 // 복사해야 하고(F78이 막은 형태다), 그 대가가 여기서 얻는 정밀도보다 크다. 문서의 다른 곳만
 // 고쳐도 지문이 바뀌므로 이 검사는 "손댔는가"까지만 보장하고 "근거를 갱신했는가"는 사람이 진다.
 function qaDocFingerprint(state) {
-  const p = qaDocPath(state);
-  if (!fs.existsSync(p)) return null;
-  return createHash("sha256").update(fs.readFileSync(p)).digest("hex").slice(0, 16);
+  const check = resolveQaDoc(state);
+  if (!check.ok || !check.exists) return null;
+  return createHash("sha256").update(fs.readFileSync(check.resolved)).digest("hex").slice(0, 16);
 }
 
 // 실패 안내 끝에 절차 문서를 찾아갈 한 줄을 붙여 죽는다. 실패한 전이에는 절차 문서가 배달되지 않으므로
@@ -972,25 +1030,64 @@ const commands = {
     console.log("✓ QA 문서 확정됨 (미확정 표시 없음 · 자동 검증 절 채워짐)");
   },
 
-  // 마크다운 링크·앵커 검사 (단독 실행 — 언제든 확인용). 깨진 링크가 있으면 종료코드 1.
-  //
-  // 판정을 여기 베끼지 않고 vitest를 띄운다. 로직은 tests/docs/helpers/LinkCheck.ts 한 벌뿐이고
-  // tests/docs/DocLinks.test.ts가 그것을 부르므로, 이 커맨드는 그 테스트를 실행하기만 한다.
-  // CLI가 판정을 복사하면 한쪽만 고쳤을 때 나머지가 낡은 채로 초록불을 유지한다(F78이 있던 상태다.
-  // check-docs·canon의 판정은 lib/로 옮겨 닫았다). 새로 만드는 검사에까지 그 함정을 파지 않는다.
-  //
-  // 회귀를 실제로 막는 것은 이 커맨드가 아니라 vitest 스위트다 — start-verification과 pass의
-  // 통합 검사가 매 슬라이스 강제로 돌린다. 이 커맨드는 사람이 중간에 확인할 때 쓴다.
+  // 마크다운 링크·앵커 및 문서 회귀 규칙 4종 검사 (단독 실행 — 언제든 확인용).
+  // 판정은 `.claude/lib/link-check.mjs` 한 벌을 tests/docs/DocLinks.test.ts와 공유해 vitest 없이 직접 실행한다.
   "check-links"() {
-    console.log("\n▶ 마크다운 링크·앵커 검사: vitest run tests/docs/DocLinks.test.ts");
-    const status = runVitest(["tests/docs/DocLinks.test.ts"]);
-    if (status === null) {
-      fail("vitest를 실행하지 못해 링크 검사를 수행할 수 없습니다.");
+    console.log("\n▶ 마크다운 링크·앵커 검사 (직접 실행)");
+    const listed = listTrackedFiles(ROOT);
+    if (!listed.ok) {
+      fail(`git ls-files -z 실행에 실패해 링크 검사를 수행할 수 없습니다: ${listed.error}`);
     }
-    if (status !== 0) {
-      fail("깨진 링크가 있습니다 — 위 목록의 `파일:줄 → 대상`을 고치세요.");
+    const tracked = listed.files;
+    const scanRoot = listed.root;
+    const docs = [];
+    for (const rel of tracked) {
+      if (!rel.endsWith(".md")) continue;
+      const check = resolveWithinDir(scanRoot, path.join(scanRoot, rel));
+      if (!check.ok) {
+        fail(`저장소 루트 밖 경로는 검사할 수 없습니다: ${rel}`);
+      }
+      if (!check.exists) {
+        fail(
+          `추적된 문서를 읽지 못했습니다: ${rel} (ENOENT)\n` +
+            `  파일을 삭제했다면 \`git rm -- ${rel}\`로 인덱스에 반영하세요.`
+        );
+      }
+      try {
+        docs.push({ path: rel, content: fs.readFileSync(check.resolved, "utf8") });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        fail(
+          `추적된 문서를 읽지 못했습니다: ${rel} (${msg})\n` +
+            `  파일을 삭제했다면 \`git rm -- ${rel}\`로 인덱스에 반영하세요.`
+        );
+      }
     }
-    console.log("✓ 깨진 링크 없음");
+
+    const broken = findBrokenLinks(docs, tracked).map(
+      (b) => `${b.file}:${b.line} → ${b.target} (${b.reason})`
+    );
+    const mismatched = findMismatchedLinkLabels(docs);
+    const canonHistory = findCanonToHistoryLinks(docs);
+    const deprecated = findDeprecatedDecisionFiles(tracked);
+
+    const sections = [
+      ["깨진 링크·앵커", broken],
+      ["표시 텍스트(.md 파일명) 불일치", mismatched],
+      ["정본→sessions/·decisions/ 역참조", canonHistory],
+      ["폐지된 docs/decisions/ 추적 파일", deprecated],
+    ];
+    let hasViolation = false;
+    for (const [label, items] of sections) {
+      if (items.length === 0) continue;
+      hasViolation = true;
+      process.stderr.write(`✗ ${label} (${items.length}건):\n`);
+      for (const item of items) process.stderr.write(`  - ${item}\n`);
+    }
+    if (hasViolation) {
+      fail("링크 검사에 위반이 있습니다 — 위 목록을 고치세요.");
+    }
+    console.log(`✓ 깨진 링크 없음 (문서 ${docs.length}개 검사)`);
   },
 
   // PR 생성·머지 완료
@@ -1048,7 +1145,7 @@ const commands = {
       : TEST_EDITABLE_PHASES.has(s.phase)
         ? "tests only"
         : "no (locked)";
-    console.log(JSON.stringify(s, null, 2));
+    for (const line of formatStatusSummary(s)) console.log(line);
     console.log(`\ncode editable: ${editable}`);
     console.log(formatReviewerLine(s));
     // 이번 변경 집합으로 계산한 적용 판정. 상태 파일은 고치지 않는다. git 저장소가 아니어도 멈추지 않고

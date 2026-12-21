@@ -26,3 +26,24 @@ export function git(root, args, opts = {}) {
     spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: MAX_BUFFER, ...opts })
   );
 }
+
+/**
+ * git이 추적하는 파일 경로 전체를 저장소 최상위 기준으로 NUL 구분(`-z`)하여 원문 UTF-8 집합으로 반환한다.
+ * 하위 디렉터리에서 호출돼도 `--show-toplevel`로 최상위를 확정해 누락 검사를 막고,
+ * 기본 `git ls-files`의 한글 8진수 이스케이프 우회를 피하기 위해 `-z`를 쓴다.
+ *
+ * @param {string} root 저장소(또는 저장소 하위) 경로
+ * @returns {{ ok: true, files: Set<string>, root: string } | { ok: false, error: string }}
+ */
+export function listTrackedFiles(root) {
+  const top = git(root, ['rev-parse', '--show-toplevel']);
+  if (top.error) return { ok: false, error: top.error.message };
+  if (top.status !== 0) {
+    return { ok: false, error: (top.stderr || 'git rev-parse --show-toplevel 실패').trim() };
+  }
+  const repoRoot = top.stdout.trim();
+  const r = git(repoRoot, ['ls-files', '-z']);
+  if (r.error) return { ok: false, error: r.error.message };
+  if (r.status !== 0) return { ok: false, error: (r.stderr || 'git ls-files -z 실패').trim() };
+  return { ok: true, files: new Set(r.stdout.split('\0').filter(Boolean)), root: repoRoot };
+}

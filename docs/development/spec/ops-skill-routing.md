@@ -61,7 +61,7 @@ pnpm wf set-reviewer --clear
 
 - 전체 검증은 `pnpm wf verify`를 사용한다(검사별 1줄 요약 출력).
 - 단일 테스트 파일만 따로 실행할 때는 `pnpm exec vitest run <파일> --reporter=dot`으로 출력 토큰을 줄인다.
-- `pnpm wf ready-impl`·`check-qa`·`check-links`는 내부에서 `--reporter=dot` 기반 요약 실행기(`.claude/lib/vitest-compact.mjs`)를 사용한다.
+- `pnpm wf ready-impl`은 `--reporter=dot` 기반 요약 실행기(`.claude/lib/vitest-compact.mjs`)를 사용하고, `check-links`·`check-qa`는 vitest 없이 `.claude/lib/` 판정 모듈(`link-check.mjs`·`qa-doc.mjs`)을 직접 실행한다.
 
 ## 도구 스택과의 관계
 

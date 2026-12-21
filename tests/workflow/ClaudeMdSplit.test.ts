@@ -194,8 +194,8 @@ describe('배달 — 전이 시점', () => {
     // pass는 판단 검사 두 개를 다 기록한 뒤에도 게이트에서 죽는다. 배달을 그 시점에 붙이면 전이하지도
     // 않은 pass에서 user-verification 절차가 샌다.
     //
-    // 게이트 가운데 **정본 선언** 쪽으로 잰다. QA 확정 게이트는 판정을 vitest에 맡기는데(F92·F93),
-    // 샌드박스의 가짜 pnpm은 그 판정을 항상 통과시키므로 그 게이트로는 막히는 경우를 만들 수 없다.
+    // QA 확정 게이트가 이제 `.claude/lib/qa-doc.mjs`를 직접 호출하므로 `qaProvisional: true`로도
+    // 미확정 차단과 함께 정본 선언 미입력 상태의 전이 차단을 확인한다.
     const box = makeSandbox({
       phase: 'verification',
       allChecksClean: true,

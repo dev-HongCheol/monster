@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
-import { cleanupSandboxes, makeRepo, runWf } from './helpers/WfSandbox';
+import { cleanupSandboxes, git, makeRepo, runWf } from './helpers/WfSandbox';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -404,13 +404,16 @@ describe('워크플로 CLI 샌드박스 E2E', SANDBOX, () => {
     expect(readState(repo).phase).toBe('qa-setup');
   });
 
-  it('wf check-links가 tests/docs/DocLinks.test.ts를 가리키고 호출한다', () => {
+  it('wf check-links가 .claude/lib/link-check.mjs를 직접 호출해 깨진 링크를 차단한다', () => {
     const src = fs.readFileSync(WORKFLOW_MJS, 'utf8');
-    expect(src).toContain('runVitest(["tests/docs/DocLinks.test.ts"])');
+    expect(src).toContain('from "./lib/link-check.mjs"');
+    expect(src).not.toContain('runVitest(["tests/docs/DocLinks.test.ts"])');
 
-    const repo = makeRepo({ phase: 'verification', git: false });
+    const repo = makeRepo({ phase: 'verification' });
+    writeFile(repo, 'docs/broken.md', '# Broken\n\n[없음](./nope.md)\n');
+    git(repo, 'add', 'docs/broken.md');
     const res = runWf(repo, ['check-links']);
-    expect(res.status, res.stderr).toBe(0);
-    expect(res.stdout).toContain('tests/docs/DocLinks.test.ts');
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('docs/broken.md:3');
   });
 });
