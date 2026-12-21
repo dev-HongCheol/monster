@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-21
 - **브랜치:** `feat/tests-folder-refactor`
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #143, 2026-12-21)
 - **대상 항목:** `F172b` (`F172` 2분할 2차 — `tests/` 4영역 세분화, 최상위 `tests/logic/`·`tests/helpers/` 제거, `.claude/workflow.mjs` 재귀 탐색·`check-links` 경로 변경) · [`backlog-implement.md`](../backlog-implement.md) `F127` 흡수 완료
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md) · [`spec/code-i18n.md`](../spec/code-i18n.md) · [`workflow/qa-setup.md`](../workflow/qa-setup.md) · [`design/spec/art-asset-spec.md`](../../design/spec/art-asset-spec.md) · [`design/spec/art-direction.md`](../../design/spec/art-direction.md) · [`planning/design-roadmap.md`](../../planning/design-roadmap.md) · [`planning/pivot-roadmap.md`](../../planning/pivot-roadmap.md) — `tests/` 4영역·게임 도메인 하위 폴더 규칙, `qa-setup` 테스트 배치 경로 안내, 이동 대상 테스트·도우미 경로 참조를 갱신한다
 - **독립 코드 리뷰어:** `gpt` (`codex exec` — 사용자 확정, `pnpm wf set-reviewer gpt` 기록)
