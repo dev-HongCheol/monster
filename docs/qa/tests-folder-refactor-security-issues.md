@@ -23,3 +23,10 @@
 - **`I2` (QA 경로 사전 접근):** `ready-impl`이 `resolveFeatureTest` 호출 전에 `s.feature`로 QA 문서 경로를 조립해 `existsSync`를 실행한다.
 
 세 건 모두 코드·테스트에 반영해 `수정됨` 상태로 커밋한 뒤 `pnpm wf invalidate`와 차분 보안 재점검(`/cso --diff --base 0388a88`)으로 닫는다.
+
+## 차분 재점검 (`0388a88..06a549f`)
+
+- **도구:** `gstack-cso --diff --base 0388a88264c01a449a01573f2e8a4963c90d76dd --offline` (`runId: 1797821086425-8bb8441483ab90d7`, 오프라인 정적 점검)
+- **상태 / 완전성:** `finished` / `partial` (오프라인 정적 모드라 Docker 스캐너 미실행, `.claude/` 파일은 스냅샷 제외 대상이라 `history`로 정적 확인)
+- **대상:** `.claude/lib/test-discovery.mjs`, `.claude/workflow.mjs`, `tests/workflow/TestsFolderRefactor.test.ts`, `tests/workflow/fixtures/fake-pnpm.mjs`, `docs/planning/pivot-roadmap.md`, 계획·QA 문서
+- **결과:** **지원된 이슈 0건** — `C1`(`tests/` 자체 링크·정션 및 저장소 실제 루트 경계 검증), `I1`(`ENOENT` 외 조회 오류 시 `invalid` 반환), `I2`(`validateFeatureSlug`의 `qaDocPath` 이전 호출) 해소를 확인했다. `fake-pnpm.mjs`의 `WF_SHIM_EXPECT_TEST`는 단순 문자열 비교 후 종료 코드 2로 실패하며 새 명령 실행이나 비밀값 노출은 없다.

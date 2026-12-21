@@ -3,9 +3,9 @@
 - **리뷰 일시:** 2026-12-21
 - **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `reasoning effort: high`, 읽기 전용)
 - **계획 문서:** [`2026-12-21-tests-folder-refactor-plan.md`](../development/sessions/2026-12-21-tests-folder-refactor-plan.md)
-- **검토 커밋:** `BASE 0d0635ba584c18e825081d9c5e410a9d736c4846` .. `HEAD 0388a88264c01a449a01573f2e8a4963c90d76dd` (변경 85개 파일, 추가 988줄 · 삭제 219줄)
+- **검토 커밋:** `BASE 0d0635ba584c18e825081d9c5e410a9d736c4846` .. `HEAD 06a549f0cfbbbf72cc0b210f1a02614a5ad8ec89` (1차: `0d0635b..0388a88` 85개 파일, 2차: `0388a88..06a549f` 8개 파일)
 - **제외 대상 · `.meta` 확인:** `pnpm-lock.yaml` 및 생성된 바이너리·이미지·모델 에셋 변경 없음. `.meta` 변경 0건 및 `game/**` 변경 0건으로 UUID 대조 대상 없음.
-- **종합 판정:** `With fixes` (Critical 1 · Important 3 · Minor 2)
+- **종합 판정:** `Yes` (2차 재리뷰 기준 — 1차 `With fixes` 지적 6건 전부 해소, 신규 Minor 1건 보류)
 
 ## 강점
 
@@ -83,4 +83,14 @@
 - `git diff --check`: 통과
 - 정본 7종 `canon-done`: 기록 완료 (`HEAD 0388a88`)
 - `/gstack-cso` 오프라인 정적 점검: 1차 제출 0건(단 GPT 리뷰의 `C1`·`I1`·`I2` 반영 및 차분 재점검 대기 — `docs/qa/tests-folder-refactor-security-issues.md`)
-- 전체 Vitest · `pnpm wf verify`: 수정 뒤 재실행 예정
+- 전체 Vitest · `pnpm wf verify`: `06a549f` 기준 재실행 통과 (biome 684ms · full typecheck 4,294ms · vitest 파일 58개 2,108 통과 / 0 실패 / 1 스킵 · `check-links` 41/41)
+
+## 재리뷰 (2차, `0388a88..06a549f`)
+
+- **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `reasoning effort: medium`, 읽기 전용)
+- **검토 범위:** `0388a88264c01a449a01573f2e8a4963c90d76dd..06a549f0cfbbbf72cc0b210f1a02614a5ad8ec89` (변경 8개 파일, 추가 335줄 · 삭제 20줄, `.meta` 변경 0건)
+- **1차 지적 해소 확인:** `C1`·`I1`·`I2`·`I3`·`M1`·`M2` **6건 모두 해소**. 새로운 Critical·Important 회귀 없음.
+- **신규 이슈 (Minor 1건 · 보류):**
+  - **`M3` (`tests/workflow/TestsFolderRefactor.test.ts:280-290`):** `symlinkSync` 예외를 종류 구분 없이 잡아 반환하므로 권한 제한 이외의 픽스처 생성 오류도 정상 통과로 보일 수 있다. 병합 차단 사유가 아닌 저영향 테스트 개선 제안이므로 [`verification.md`](../development/workflow/verification.md) 기준에 따라 이번 PR에서는 보류한다(추후 해당 테스트 수정 시 권한·미지원 에러 코드만 명시적으로 건너뛰고 나머지는 다시 던지도록 보완).
+- **2차 종합 판정:** `Yes` (Ready to merge)
+- **잔여 한계·되돌리기:** Windows 비관리자 환경에서는 파일 심볼릭 링크 생성 권한 제약이 있을 수 있고(`tests/` 정션 테스트로 별도 보완), `gstack-cso`는 오프라인 정적 점검(`completeness: partial`)이다. 문제가 있으면 PR 병합 전 `feat/tests-folder-refactor`의 `06a549f` 또는 `0388a88`·`1b52f3d` 커밋을 되돌려 복구한다.
