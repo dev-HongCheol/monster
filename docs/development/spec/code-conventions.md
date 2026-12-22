@@ -330,7 +330,7 @@ scripts/
     player/     # 플레이어 피격·무적·방어력·층별 스프라이트 애니메이션
     ui/         # HUD·일시정지·결과 화면 포매팅과 상태 전이
     shared/     # 다국어·객체 풀·실험실 포트(LabPort) 등 도메인 비종속 공용 기반
-    lab/        # 이펙트·폰트 실험실 순수 로직 및 비-cc 제네릭 팩토리 풀
+    lab/        # 이펙트·폰트 실험실 순수 로직·런타임 상태(LabRuntime)·비-cc 제네릭 팩토리 풀
   components/   # Node에 붙는 컴포넌트 및 cc 의존 노드·렌더러 헬퍼 (도메인별 1단계 하위 폴더)
     spell/      # 마법 시전·플레이어 발사체
     enemy/      # 적 개체·적 투사체
@@ -338,7 +338,7 @@ scripts/
     player/     # 플레이어 앵커·층별 스프라이트 동기화
     shared/     # 전 도메인 공용 카메라·프리팹 풀
     lab/        # 이펙트·폰트 실험실 전용 컴포넌트·엔진 팩토리·로더
-  systems/      # 글로벌 매니저 (GameManager, EnemySpawner, LabRuntime 등)
+  systems/      # 글로벌 매니저 (GameManager, EnemySpawner 등)
   data/         # 타입/인터페이스 정의
   ui/           # UI 컴포넌트
 ```
@@ -347,7 +347,7 @@ scripts/
 
 **하위 도메인 폴더 운영 기준:** `logic/`과 `components/` 루트 직계에는 `.ts` 파일을 두지 않는다. 새 도메인 폴더가 필요할 때는 소문자 영숫자와 하이픈(`/^[a-z][a-z0-9-]*$/`) 이름을 사용하고 깊이 1단계를 유지하며, 양 계층에 대응하는 도메인이 있을 때는 같은 폴더 이름을 써서 1:1 대칭을 맞춘다. `data/`·`systems/`·`ui/`는 파일 수가 늘기 전까지 평면 구조를 유지한다.
 
-**실험실 경계 규칙:** 게임 본편 코드는 실험실 모듈(`logic/lab/`·`components/lab/`)을 직접 참조하지 않고 외부 의존성이 없는 순수 포트 `logic/shared/LabPort.ts`를 통해서만 연동한다. 실험실 구현은 `components/lab/LabBootstrap.ts`가 모듈 로드 시 포트에 스스로 등록하며, 미등록 상태에서는 기본 no-op 구현체(`NOOP_LAB_BRIDGE`)로 동작한다. 현재 본편 6개 파일(`DataManager`·`GameManager`·`WaveManager`·`EnemySpawner`·`EnemyController`·`HudController`)은 포트 전환을 마쳤고, `SpellCaster.ts`의 직접 참조와 `systems/LabRuntime.ts` 위치 분리가 남아 있어 아직 두 실험실 폴더를 빌드에서 통째로 제외하면 컴파일이 실패한다. 이 경계는 AST 가드 테스트가 검사한다.
+**실험실 경계 규칙:** 게임 본편 코드는 실험실 모듈(`logic/lab/`·`components/lab/`)을 직접 참조하지 않고 외부 의존성이 없는 순수 포트 `logic/shared/LabPort.ts`를 통해서만 연동한다. 실험실 런타임 상태와 브리지 구현(`LabRuntime.ts`)은 `logic/lab/`에 두고, `components/lab/LabBootstrap.ts`가 모듈 로드 시 Cocos 컴포넌트 부착 어댑터를 주입한 브리지를 포트에 등록한다. 실험실 두 폴더를 빌드에서 제외하면 본편 전체가 기본 no-op 구현체(`NOOP_LAB_BRIDGE`)로 동작하며, 이 경계는 AST 가드 테스트가 예외 없이 검사한다.
 
 | `logic/`에 넣는 것 | `components/`에 남기는 것 |
 |---|---|

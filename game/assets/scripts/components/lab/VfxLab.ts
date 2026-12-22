@@ -22,6 +22,7 @@ import {
   skipRate,
   summarize,
 } from '../../logic/lab/FrameStatsLogic';
+import { isCompareMode, isMeasureMode, LabRuntime } from '../../logic/lab/LabRuntime';
 import {
   type IBlockRecord,
   type IScheduleState,
@@ -57,7 +58,6 @@ import {
 } from '../../logic/lab/VfxRecipeLogic';
 import { DataManager } from '../../systems/DataManager';
 import { GameManager } from '../../systems/GameManager';
-import { isCompareMode, isMeasureMode, LabRuntime } from '../../systems/LabRuntime';
 import { CameraController } from '../shared/CameraController';
 import { LabFontLoader } from './LabFontLoader';
 import { LabVfxSink } from './LabVfxSink';
