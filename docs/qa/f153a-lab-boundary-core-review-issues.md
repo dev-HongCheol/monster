@@ -3,7 +3,7 @@
 - **브랜치:** `feat/f153a-lab-boundary-core`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
 - **1차 검토 범위:** `89a977ba331b805c5ef37d9572b5ba9a9e5ef1c7..f1b1929f72d09e1aa991e22284873a14fa01fd3c`
-- **최신 리뷰 커밋:** (2차 재리뷰 후 갱신)
+- **최신 리뷰 커밋:** `488bc83059ebf53b31b8337c6a8bfc6845fc5201`
 
 ---
 
@@ -59,3 +59,12 @@
    - **위치:** `tests/game/shared/F153aLabBoundaryCore.test.ts`
    - **문제:** `oldFontTask`를 시작한 직후 새 `resolveLab`을 호출해 첫 번째 `await` 복귀 시점에 이미 반환되므로 `rejectOldFont`가 실제 거부 함수로 교체되지 않았다.
    - **조치:** 이전 요청이 `data/font-probe` 로더에 진입해 거부 함수를 등록했다는 신호(`fontProbeEntered`)를 기다린 뒤 새 요청을 시작하도록 수정했다. `LabRuntime.ts` 187행의 두 번째 세대 검사를 일시 제거한 변이 검증에서 `expect(LabRuntime.mode.startBlocked).toBe(false)`가 실제로 실패(`true !== false`)함을 확인한 뒤 원복하고 테스트 11/11 통과를 확인했다.
+
+---
+
+## 3차 최종 확인 리뷰 (커밋 `488bc830`)
+
+- **검토 범위:** `14eb29254f8267d3ae7f22bc8c5fc7080b58f9f4..488bc83059ebf53b31b8337c6a8bfc6845fc5201`
+- **결과:** I-1-R 해소 확인. Critical 0건, Important 0건.
+- **Minor:** M-1 보류 유지, M-2(상단 최신 리뷰 커밋 SHA 갱신)는 본 커밋에서 즉시 반영.
+- **종합 판정:** `Yes` (병합 가능 — 사용자 인게임 검증 및 신규 `.meta` 2개 확인 진행).
