@@ -347,7 +347,7 @@ scripts/
 
 **하위 도메인 폴더 운영 기준:** `logic/`과 `components/` 루트 직계에는 `.ts` 파일을 두지 않는다. 새 도메인 폴더가 필요할 때는 소문자 영숫자와 하이픈(`/^[a-z][a-z0-9-]*$/`) 이름을 사용하고 깊이 1단계를 유지하며, 양 계층에 대응하는 도메인이 있을 때는 같은 폴더 이름을 써서 1:1 대칭을 맞춘다. `data/`·`systems/`·`ui/`는 파일 수가 늘기 전까지 평면 구조를 유지한다.
 
-**실험실 경계 규칙:** 게임 본편 코드는 실험실 모듈(`logic/lab/`·`components/lab/`)을 직접 참조하지 않고 외부 의존성이 없는 순수 포트 `logic/shared/LabPort.ts`를 통해서만 연동한다. 실험실 구현은 `components/lab/LabBootstrap.ts`가 모듈 로드 시 포트에 스스로 등록하므로, 공개 빌드에서 실험실 폴더를 빼더라도 본편은 기본 no-op 구현체(`NOOP_LAB_BRIDGE`)로 컴파일·동작한다. 이 경계는 AST 가드 테스트가 검사한다.
+**실험실 경계 규칙:** 게임 본편 코드는 실험실 모듈(`logic/lab/`·`components/lab/`)을 직접 참조하지 않고 외부 의존성이 없는 순수 포트 `logic/shared/LabPort.ts`를 통해서만 연동한다. 실험실 구현은 `components/lab/LabBootstrap.ts`가 모듈 로드 시 포트에 스스로 등록하며, 미등록 상태에서는 기본 no-op 구현체(`NOOP_LAB_BRIDGE`)로 동작한다. 현재 본편 6개 파일(`DataManager`·`GameManager`·`WaveManager`·`EnemySpawner`·`EnemyController`·`HudController`)은 포트 전환을 마쳤고, `SpellCaster.ts`의 직접 참조와 `systems/LabRuntime.ts` 위치 분리가 남아 있어 아직 두 실험실 폴더를 빌드에서 통째로 제외하면 컴파일이 실패한다. 이 경계는 AST 가드 테스트가 검사한다.
 
 | `logic/`에 넣는 것 | `components/`에 남기는 것 |
 |---|---|

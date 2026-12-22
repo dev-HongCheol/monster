@@ -88,7 +88,7 @@ function isLabModuleFile(relPath: string): boolean {
 }
 
 /**
- * TypeScript AST에서 모든 모듈 지정자(정적 import, re-export, 동적 import, require)를 추출한다.
+ * TypeScript AST에서 모든 모듈 지정자(정적 import, type import, re-export, 동적 import, require)를 추출한다.
  * 주석과 일반 문자열 리터럴은 구문 노드가 아니므로 무시한다.
  */
 function collectModuleSpecifiers(
@@ -112,6 +112,12 @@ function collectModuleSpecifiers(
       ts.isStringLiteralLike(node.moduleSpecifier)
     ) {
       record(node, node.moduleSpecifier.text);
+    } else if (
+      ts.isImportTypeNode(node) &&
+      ts.isLiteralTypeNode(node.argument) &&
+      ts.isStringLiteralLike(node.argument.literal)
+    ) {
+      record(node, node.argument.literal.text);
     } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
       const firstArg = node.arguments[0];
       const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
@@ -127,11 +133,16 @@ function collectModuleSpecifiers(
   return found;
 }
 
-/** 모듈 지정자를 프로젝트 루트 기준 정규화 경로로 해석한다(상대 경로 한정). */
-function resolveRelativeSpecifier(fromFile: string, specifier: string): string | null {
-  if (!specifier.startsWith('.')) return null;
-  const resolved = path.resolve(path.dirname(fromFile), specifier);
-  return toPosixRel(resolved).replace(/\.ts$/, '');
+/** 모듈 지정자(상대 경로 및 Cocos `db://assets/*` 별칭)를 프로젝트 루트 기준 확장자 없는 경로로 해석한다. */
+function resolveModuleSpecifier(fromFile: string, specifier: string): string | null {
+  let rawPath: string | null = null;
+  if (specifier.startsWith('db://assets/')) {
+    rawPath = path.join(ROOT, 'game', 'assets', specifier.slice('db://assets/'.length));
+  } else if (specifier.startsWith('.')) {
+    rawPath = path.resolve(path.dirname(fromFile), specifier);
+  }
+  if (!rawPath) return null;
+  return toPosixRel(rawPath).replace(/\.(?:[cm]?ts|[cm]?js)$/, '');
 }
 
 /** 비실험실 파일에서 실험실 모듈(logic/lab, components/lab, systems/LabRuntime) 참조를 찾는다. */
@@ -139,7 +150,7 @@ function findLabImports(source: string, filePath: string): string[] {
   const rel = toPosixRel(filePath);
   const violations: string[] = [];
   for (const { line, specifier } of collectModuleSpecifiers(source, rel)) {
-    const target = resolveRelativeSpecifier(filePath, specifier);
+    const target = resolveModuleSpecifier(filePath, specifier);
     if (!target) continue;
     if (
       target.startsWith('game/assets/scripts/logic/lab/') ||
@@ -315,6 +326,58 @@ describe('F153a createCoreLabBridge 실구현 계약', () => {
     expect(bridge.pickSpawnPoint(ctx, 0.9, 0.8)).toBeNull();
   });
 
+  it('resolveLab은 이전 비동기 로드가 늦게 끝나도 새 씬 상태를 덮어쓰지 않는다', async () => {
+    const bridge = createCoreLabBridge();
+
+    let resolveStaleRecipes: (v: IVfxRecipe[]) => void = () => {};
+    let resolveStaleFontProbe: (v: unknown) => void = () => {};
+    const staleLoader: LabJsonLoader = async <T>(p: string) => {
+      if (p === 'data/vfx-lab') {
+        return (await new Promise<IVfxRecipe[]>((resolve) => {
+          resolveStaleRecipes = resolve;
+        })) as T;
+      }
+      return (await new Promise<unknown>((resolve) => {
+        resolveStaleFontProbe = resolve;
+      })) as T;
+    };
+
+    // 시나리오 1: 이전 폰트 모드 로드 대기 중 일반 게임으로 초기화되면 늦은 완료를 무시한다
+    const staleFontTask = bridge.resolveLab(staleLoader, '?lab=font');
+    await bridge.resolveLab(async <T>() => ({}) as T, '');
+    expect(bridge.isLabStage()).toBe(false);
+    expect(bridge.pausesGameTimer()).toBe(false);
+
+    resolveStaleRecipes(VALID_RECIPES);
+    resolveStaleFontProbe(VALID_FONT_PROBE);
+    await staleFontTask;
+    expect(bridge.isLabStage()).toBe(false);
+    expect(bridge.pausesGameTimer()).toBe(false);
+    expect(LabRuntime.recipes).toBeNull();
+
+    // 시나리오 2: 같은 URL의 새 요청이 성공한 뒤 이전 요청의 font-probe가 실패해도 startBlocked를 켜지 않는다
+    let rejectOldFont: (reason: Error) => void = () => {};
+    const oldFontTask = bridge.resolveLab(async <T>(p: string) => {
+      if (p === 'data/vfx-lab') return VALID_RECIPES as T;
+      return (await new Promise<unknown>((_, reject) => {
+        rejectOldFont = reject;
+      })) as T;
+    }, '?lab=font');
+
+    await bridge.resolveLab(async <T>(p: string) => {
+      if (p === 'data/vfx-lab') return VALID_RECIPES as T;
+      return VALID_FONT_PROBE as T;
+    }, '?lab=font');
+    expect(LabRuntime.mode.startBlocked).toBe(false);
+    expect(bridge.isLabStage()).toBe(true);
+
+    rejectOldFont(new Error('old font-probe failed'));
+    await oldFontTask;
+    expect(LabRuntime.mode.startBlocked).toBe(false);
+    expect(LabRuntime.errors).toEqual([]);
+    expect(bridge.isLabStage()).toBe(true);
+  });
+
   it('getTargetAlive·isHudDriven 위임과 registerHudControl 소유권·중복 해제 멱등성을 지킨다', () => {
     const bridge = createCoreLabBridge();
 
@@ -380,14 +443,14 @@ describe('F153a 실험실 경계 AST 가드', () => {
       const source = fs.readFileSync(abs, 'utf8');
       const usesPort = collectModuleSpecifiers(source, rel).some(
         ({ specifier }) =>
-          resolveRelativeSpecifier(abs, specifier) === 'game/assets/scripts/logic/shared/LabPort',
+          resolveModuleSpecifier(abs, specifier) === 'game/assets/scripts/logic/shared/LabPort',
       );
       if (!usesPort) missing.push(rel);
     }
     expect(missing).toEqual([]);
   });
 
-  it('AST 검출기가 정적·타입·re-export·동적·require 참조를 잡고 주석·문자열·무관 경로는 무시한다', () => {
+  it('AST 검출기가 정적·타입·import type 노드·re-export·동적·require·db://assets·.js 참조를 잡고 주석·문자열·무관 경로는 무시한다', () => {
     const virtualFile = path.join(SCRIPTS_ROOT, 'systems', 'SampleSystem.ts');
     const sample = `
       // import { LabRuntime } from './LabRuntime';
@@ -398,15 +461,21 @@ describe('F153a 실험실 경계 AST 가드', () => {
       export { VfxLab } from '../components/lab/VfxLab';
       const dyn = () => import('../logic/lab/UiFontProbeLogic');
       const cjs = require('../components/lab/LabBootstrap');
+      import { LabRuntime as DbLab } from 'db://assets/scripts/systems/LabRuntime';
+      type Mode = typeof import('./LabRuntime').LabRuntime.mode;
+      import { LabRuntime as JsLab } from './LabRuntime.js';
       import { getLabBridge } from '../logic/shared/LabPort';
       import { GameManager } from './GameManager';
     `;
     const found = findLabImports(sample, virtualFile);
-    expect(found).toHaveLength(5);
+    expect(found).toHaveLength(8);
     expect(found[0]).toContain('"./LabRuntime"');
     expect(found[1]).toContain('"../logic/lab/VfxRecipeLogic"');
     expect(found[2]).toContain('"../components/lab/VfxLab"');
     expect(found[3]).toContain('"../logic/lab/UiFontProbeLogic"');
     expect(found[4]).toContain('"../components/lab/LabBootstrap"');
+    expect(found[5]).toContain('"db://assets/scripts/systems/LabRuntime"');
+    expect(found[6]).toContain('"./LabRuntime"');
+    expect(found[7]).toContain('"./LabRuntime.js"');
   });
 });

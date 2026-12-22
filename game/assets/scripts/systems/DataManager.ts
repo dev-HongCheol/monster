@@ -82,9 +82,12 @@ export class DataManager extends Component {
       this._spells = spells;
       this._enemies = enemies;
       this._spawnTable = spawnTable;
+      // 씬 리로드 등으로 이미 파괴된 옛 컴포넌트는 새 씬의 실험실 상태를 건드리지 않는다.
+      if (!this.isValid) return;
       // 실험실 상태는 onReady 콜백보다 먼저 정한다 — 스포너 · 마법이 첫 프레임부터 같은 값을 읽게
       const search = typeof location === 'undefined' ? '' : location.search;
       await getLabBridge().resolveLab(<T>(p: string) => this._load<T>(p), search);
+      if (!this.isValid) return;
       this._isReady = true;
       for (const cb of this._onReadyCallbacks) cb();
       this._onReadyCallbacks = [];

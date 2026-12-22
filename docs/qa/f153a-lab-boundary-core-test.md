@@ -41,11 +41,11 @@
 
 ## 자동 검증 체크리스트
 
-> 통과 근거: 2026-12-22 `pnpm wf start-verification` 통과 — `biome` 통과, `typecheck` full 통과, `vitest` 피처 10/10 · 전체 스위트 61개 파일 2,147/2,147 통과(실패 0 · 스킵 0).
+> 통과 근거: 2026-12-22 `pnpm wf verify` 통과 — `biome` 통과, `typecheck` full 통과, `vitest` 피처 11/11 · 전체 스위트 61개 파일 2,148/2,148 통과(실패 0 · 스킵 0).
 
-- [x] `tests/game/shared/F153aLabBoundaryCore.test.ts` 통과 (`LabPort` 기본값·`createCoreLabBridge` 실구현·HUD 핸들 소유권·AST 경계 가드)
+- [x] `tests/game/shared/F153aLabBoundaryCore.test.ts` 통과 (`LabPort` 기본값·`createCoreLabBridge` 실구현·HUD 핸들 소유권·비동기 재진입 세대 번호·AST 경계 가드)
 - [x] 기존 실험실 관련 회귀 테스트 통과 (`MagicEffectGate.test.ts`, `UiFontProbe.test.ts`, `ScriptsFolderRefactor.test.ts`)
-- [x] 통합 검사 통과 (`pnpm wf start-verification` — 전체 타입체크·Biome·전체 Vitest)
+- [x] 통합 검사 통과 (`pnpm wf verify` — 전체 타입체크·Biome·전체 Vitest)
 
 ---
 

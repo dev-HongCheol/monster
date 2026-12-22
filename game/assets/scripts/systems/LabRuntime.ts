@@ -146,6 +146,9 @@ export function isCompareMode(): boolean {
   );
 }
 
+/** `resolveLab` 비동기 요청의 세대 번호 — 늦게 끝난 이전 요청이 새 씬의 실험실 상태를 덮어쓰지 못하게 한다. */
+let _resolveGeneration = 0;
+
 /** `LabRuntime` URL 파생 필드 5개를 꺼진 기본값으로 되돌린다(`hudControl` 등 씬 소유 필드는 건드리지 않는다). */
 function resetLabUrlState(): void {
   LabRuntime.mode = labOffMode();
@@ -163,6 +166,7 @@ function resetLabUrlState(): void {
 export function createCoreLabBridge(): ILabBridge {
   return {
     async resolveLab(loadJson, search) {
+      const generation = ++_resolveGeneration;
       if (!hasLabParam(search)) {
         resetLabUrlState();
         return;
@@ -173,12 +177,14 @@ export function createCoreLabBridge(): ILabBridge {
       } catch {
         console.warn('[LabRuntime] data/vfx-lab 없음 — 이펙트 실험실을 켜지 않습니다.');
       }
+      if (generation !== _resolveGeneration) return;
       let fontProbe: IFontProbeParse = { config: null, errors: [] };
       try {
         fontProbe = parseFontProbeConfig(await loadJson<unknown>('data/font-probe'));
       } catch {
         // 없는 것은 오류가 아니다 — 폰트를 쓰는 URL에서만 parseLabUrl이 「설정 파일 없음」을 띄운다
       }
+      if (generation !== _resolveGeneration) return;
       const { mode, errors } = parseLabUrl(search, recipes, fontProbe);
       LabRuntime.mode = mode;
       LabRuntime.errors = errors;
