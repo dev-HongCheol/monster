@@ -356,13 +356,24 @@ describe('F153a createCoreLabBridge 실구현 계약', () => {
     expect(LabRuntime.recipes).toBeNull();
 
     // 시나리오 2: 같은 URL의 새 요청이 성공한 뒤 이전 요청의 font-probe가 실패해도 startBlocked를 켜지 않는다
+    let notifyFontProbeEntered: () => void = () => {};
+    const fontProbeEntered = new Promise<void>((resolve) => {
+      notifyFontProbeEntered = resolve;
+    });
+    let fontProbeEnteredFlag = false;
     let rejectOldFont: (reason: Error) => void = () => {};
     const oldFontTask = bridge.resolveLab(async <T>(p: string) => {
       if (p === 'data/vfx-lab') return VALID_RECIPES as T;
       return (await new Promise<unknown>((_, reject) => {
+        fontProbeEnteredFlag = true;
         rejectOldFont = reject;
+        notifyFontProbeEntered();
       })) as T;
     }, '?lab=font');
+
+    // 이전 요청이 data/font-probe 로더에 실제로 진입해 두 번째 await 대기 상태에 놓인 뒤 새 요청을 시작한다
+    await fontProbeEntered;
+    expect(fontProbeEnteredFlag).toBe(true);
 
     await bridge.resolveLab(async <T>(p: string) => {
       if (p === 'data/vfx-lab') return VALID_RECIPES as T;

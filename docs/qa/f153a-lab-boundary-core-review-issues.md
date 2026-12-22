@@ -44,3 +44,18 @@
 1. **M-1 (`보류`) — 자동 등록 진입점(`LabBootstrap.ts`)의 회귀 테스트 부재**
    - **위치:** `game/assets/scripts/components/lab/LabBootstrap.ts`, `tests/game/shared/F153aLabBoundaryCore.test.ts`
    - **사유:** 모듈 최상위 자동 등록 동작은 수동 인게임 QA에서 실험실 3종 진입으로 직접 확인하며, 본 슬라이스 범위에서 과도한 테스트 모듈 격리 비용을 들이지 않기 위해 보류한다.
+
+---
+
+## 2차 재리뷰 (커밋 `14eb2925`)
+
+- **검토 범위:** `f1b1929f72d09e1aa991e22284873a14fa01fd3c..14eb29254f8267d3ae7f22bc8c5fc7080b58f9f4`
+- **기존 이슈 판정:** I-2 해소, I-3 해소, I-1 런타임 해소(회귀 테스트 공백 발견), M-1 보류 유지.
+- **종합 판정:** `With fixes` (Critical 0건, Important 1건, 신규 Minor 0건).
+
+### 이슈 목록
+
+1. **I-1-R (`수정됨`) — 이전 `font-probe` 실패 회귀 테스트가 두 번째 세대 검사를 밟지 않음**
+   - **위치:** `tests/game/shared/F153aLabBoundaryCore.test.ts`
+   - **문제:** `oldFontTask`를 시작한 직후 새 `resolveLab`을 호출해 첫 번째 `await` 복귀 시점에 이미 반환되므로 `rejectOldFont`가 실제 거부 함수로 교체되지 않았다.
+   - **조치:** 이전 요청이 `data/font-probe` 로더에 진입해 거부 함수를 등록했다는 신호(`fontProbeEntered`)를 기다린 뒤 새 요청을 시작하도록 수정했다. `LabRuntime.ts` 187행의 두 번째 세대 검사를 일시 제거한 변이 검증에서 `expect(LabRuntime.mode.startBlocked).toBe(false)`가 실제로 실패(`true !== false`)함을 확인한 뒤 원복하고 테스트 11/11 통과를 확인했다.
