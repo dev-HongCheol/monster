@@ -4,7 +4,7 @@
 
 - **작성일:** 2026-12-22
 - **브랜치:** `feat/pre-p3-backlog-cleanup`
-- **상태:** 계획 검토 중 (`planning`)
+- **상태:** 완료 (2026-12-22)
 - **정본:** 없음 — 활성 대기열(`next-up.md`)과 보관 백로그 3종(`backlog.md`·`backlog-implement.md`·`backlog-docs.md`)만 갱신하며 정본 명세는 변경하지 않는다
 - **코드 리뷰어:** 미확정 (`gemini` 권장 — 문서 전용 소규모 슬라이스, `gpt` 선택 가능)
 
