@@ -8,12 +8,12 @@ import {
   contactDamagePerTick,
   tickDamage,
 } from '../logic/player/PlayerDamageLogic';
+import { getLabBridge } from '../logic/shared/LabPort';
 import type { ExplosionTarget } from '../logic/spell/ExplosionLogic';
 import { DeathSequence } from '../ui/DeathSequence';
 import { DataManager } from './DataManager';
 import { DeckManager } from './DeckManager';
 import { ExperienceManager } from './ExperienceManager';
-import { isLabStage, pausesGameTimer } from './LabRuntime';
 import { WaveManager } from './WaveManager';
 
 const { ccclass, property } = _decorator;
@@ -117,7 +117,7 @@ export class GameManager extends Component {
     this._tickPlayerDamage(dt);
     if (this._state !== GameState.Playing) return; // 피해로 GameOver 전이 시 이후 로직 중단
     // 폰트 판정 화면은 15분을 넘기기 쉬운데, 시계가 흐르면 승리로 바뀌어 판정 화면이 사라진다
-    if (pausesGameTimer()) return;
+    if (getLabBridge().pausesGameTimer()) return;
     this._gameTimer -= dt;
     if (this._gameTimer <= 0) {
       this._gameTimer = 0;
@@ -261,7 +261,7 @@ export class GameManager extends Component {
    */
   damagePlayer(amount: number): void {
     if (this._state !== GameState.Playing) return;
-    if (isLabStage()) return; // 실험 판은 플레이어가 죽지 않아야 회차 · 비교가 끝까지 돈다
+    if (getLabBridge().isLabStage()) return; // 실험 판은 플레이어가 죽지 않아야 회차 · 비교가 끝까지 돈다
     this._pendingDamageMax = accumulateDamage(this._pendingDamageMax, amount);
   }
 
@@ -273,7 +273,7 @@ export class GameManager extends Component {
    */
   damagePlayerContact(contactDamagePerSec: number): void {
     if (this._state !== GameState.Playing) return;
-    if (isLabStage()) return; // damagePlayer와 같은 이유
+    if (getLabBridge().isLabStage()) return; // damagePlayer와 같은 이유
     this._pendingDamageMax = accumulateDamage(
       this._pendingDamageMax,
       contactDamagePerTick(contactDamagePerSec, PLAYER_HIT_TICK_SEC),
