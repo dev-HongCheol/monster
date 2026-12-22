@@ -13,6 +13,9 @@
 
 | 순서 | ID | 상태 | 작업 | 범위 · 선행 |
 |---|---|---|---|---|
-| 1 | F130 | 열림 | 워크플로우 도구 테스트가 도구를 프로세스로 띄우지 않고 직접 부르게 한다 | `F126` 후속. [상세](sessions/2026-12-21-wf-cli-cost-trim-plan.md#5-승격-항목-상세-보존-f130) (`deliverAfterDispatch` 분리·`process.exit` 제거·실행 함수 주입·`F125` 연계) |
-| 2 | P-3a | 열림 | 세이브·성장·도감·보스·유물 순수 코어 | 즉시 착수 가능(`F172b` 완료). `SaveDataV1`·`StorageAdapter`·1구역 데이터·통합 테스트 |
-| 3 | P-3-gate | 열림 | Fun Gate 임시 오버레이 실플레이 검증 | `P-3a` 후. 코드 생성 `FunGateOverlay.ts` 1파일로 4개 관찰 신호 판정 |
+| 1 | F153 | 열림 | 실험실 코드 분리 | [상세](sessions/2026-12-22-pre-p3-backlog-cleanup-plan.md#5-1-f153) · 본편 8파일 결합 제거 |
+| 2 | F174 | 열림 | 구 XP·카드 명칭 정리 | `F153` 후 · [상세](sessions/2026-12-22-pre-p3-backlog-cleanup-plan.md#5-2-f174) (`XPItem`·`Experience`·`Deck`) |
+| 3 | F155 | 열림 | 주석 내 계획 참조 제거 | `F153`·`F174` 후 · [상세](sessions/2026-12-22-pre-p3-backlog-cleanup-plan.md#5-3-f155) (15파일 23곳) |
+| 4 | F130 | 열림 | 워크플로우 테스트 직접 호출 | `F126` 후속 · [상세](sessions/2026-12-21-wf-cli-cost-trim-plan.md#5-승격-항목-상세-보존-f130) |
+| 5 | P-3a | 열림 | 세이브·성장·도감·보스·유물 코어 | 1~3번 후 · `SaveDataV1`·1구역 데이터·통합 테스트 |
+| 6 | P-3-gate | 열림 | Fun Gate 임시 오버레이 검증 | `P-3a` 후 · `FunGateOverlay.ts` 1파일로 4신호 판정 |
