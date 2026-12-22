@@ -1,8 +1,6 @@
 import { _decorator, Component, JsonAsset, resources } from 'cc';
 import type { IEnemyData, IPlayerBaseData, ISpawnTableEntry, ISpellData } from '../data/GameTypes';
-import { type IFontProbeParse, parseFontProbeConfig } from '../logic/lab/UiFontProbeLogic';
-import { hasLabParam, type IVfxRecipe, parseLabUrl, textHash } from '../logic/lab/VfxRecipeLogic';
-import { LabRuntime } from './LabRuntime';
+import { getLabBridge } from '../logic/shared/LabPort';
 
 const { ccclass } = _decorator;
 
@@ -84,8 +82,12 @@ export class DataManager extends Component {
       this._spells = spells;
       this._enemies = enemies;
       this._spawnTable = spawnTable;
+      // 씬 리로드 등으로 이미 파괴된 옛 컴포넌트는 새 씬의 실험실 상태를 건드리지 않는다.
+      if (!this.isValid) return;
       // 실험실 상태는 onReady 콜백보다 먼저 정한다 — 스포너 · 마법이 첫 프레임부터 같은 값을 읽게
-      await this._resolveLab();
+      const search = typeof location === 'undefined' ? '' : location.search;
+      await getLabBridge().resolveLab(<T>(p: string) => this._load<T>(p), search);
+      if (!this.isValid) return;
       this._isReady = true;
       for (const cb of this._onReadyCallbacks) cb();
       this._onReadyCallbacks = [];
@@ -101,36 +103,6 @@ export class DataManager extends Component {
         err,
       );
     }
-  }
-
-  /**
-   * URL에 `lab`이 있을 때만 레시피 파일과 폰트 설정 파일을 읽어 실험실 상태를 정한다. 레시피 파일이
-   * 없으면(공개 빌드는 이 파일을 뺀다) 실험실은 꺼진 채로 남고 게임은 보통대로 돈다 — 그래서 읽기
-   * 실패는 게임 데이터 실패와 달리 삼킨다. 폰트 설정 파일도 같다. 없거나 틀린 것이 문제가 되는지는
-   * `parseLabUrl`이 URL을 보고 정한다(폰트를 쓰지 않는 URL이면 무시한다). `lab`이 없으면 두 파일을
-   * 건드리지도 않아 보통 게임의 로딩 경로가 그대로다.
-   */
-  private async _resolveLab(): Promise<void> {
-    const search = typeof location === 'undefined' ? '' : location.search;
-    if (!hasLabParam(search)) return;
-    let recipes: IVfxRecipe[] | null = null;
-    try {
-      recipes = await this._load<IVfxRecipe[]>('data/vfx-lab');
-    } catch {
-      console.warn('[DataManager] data/vfx-lab 없음 — 이펙트 실험실을 켜지 않습니다.');
-    }
-    let fontProbe: IFontProbeParse = { config: null, errors: [] };
-    try {
-      fontProbe = parseFontProbeConfig(await this._load<unknown>('data/font-probe'));
-    } catch {
-      // 없는 것은 오류가 아니다 — 폰트를 쓰는 URL에서만 parseLabUrl이 「설정 파일 없음」을 띄운다
-    }
-    const { mode, errors } = parseLabUrl(search, recipes, fontProbe);
-    LabRuntime.mode = mode;
-    LabRuntime.errors = errors;
-    LabRuntime.recipes = recipes;
-    LabRuntime.fontProbe = fontProbe.config;
-    LabRuntime.recipeHash = recipes ? textHash(JSON.stringify(recipes)) : '';
   }
 
   /**

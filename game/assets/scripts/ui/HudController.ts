@@ -10,6 +10,7 @@ import {
   Sprite,
 } from 'cc';
 import { SpellCaster } from '../components/spell/SpellCaster';
+import { getLabBridge } from '../logic/shared/LabPort';
 import { MAX_SLOTS } from '../logic/spell/LoadoutLogic';
 import { barRatio, formatNumber, formatTimer } from '../logic/ui/HudFormatLogic';
 import { buildSpellIconRow, type SpellIconSlot } from '../logic/ui/SpellIconRowLogic';
@@ -17,7 +18,6 @@ import { DataManager } from '../systems/DataManager';
 import { ExperienceManager } from '../systems/ExperienceManager';
 import { GameManager } from '../systems/GameManager';
 import { I18n } from '../systems/I18n';
-import { LabRuntime } from '../systems/LabRuntime';
 import { WaveManager } from '../systems/WaveManager';
 import { COLORS } from './Theme';
 
@@ -46,8 +46,8 @@ export class HudController extends Component {
   private _spellSlots: Node[] = [];
   /** 마지막으로 그린 보유 마법 서명(id join) — 바뀔 때만 슬롯을 재빌드한다. */
   private _spellRowKey: string | null = null;
-  /** 실험실에 넘긴 `LabRuntime.hudControl` 값. 거둘 때 다른 HUD가 넘긴 것을 지우지 않으려고 들고 있는다 */
-  private _labHandle: typeof LabRuntime.hudControl = null;
+  /** 실험실 포트에 등록한 HUD 제어 핸들 해제 함수. 자신의 핸들일 때만 해제한다. */
+  private _unregisterLabHud: (() => void) | null = null;
 
   // 필수 프로퍼티 검증 → 구 XP 바 숨김 및 레벨 플레이스홀더 초기화 → HP 바 색 적용 → 실험실 제어 핸들 등록
   onLoad() {
@@ -69,7 +69,8 @@ export class HudController extends Component {
   }
 
   onDestroy() {
-    if (LabRuntime.hudControl === this._labHandle) LabRuntime.hudControl = null;
+    this._unregisterLabHud?.();
+    this._unregisterLabHud = null;
   }
 
   // 매 프레임 HP·웨이브·타이머·라운드 누적 SP를 갱신하고, 보유 마법 변경 시 아이콘 행을 재빌드한다
@@ -86,14 +87,14 @@ export class HudController extends Component {
   }
 
   /**
-   * HUD 노드를 켜고 끄는 함수와 HUD 라벨을 `LabRuntime.hudControl`에 넘긴다. HUD 노드를 끄면 이 컴포넌트의
+   * HUD 노드를 켜고 끄는 함수와 HUD 라벨을 실험실 포트(`LabPort`)에 등록한다. HUD 노드를 끄면 이 컴포넌트의
    * `update`도 멈춰 스스로 다시 켤 수 없으므로, UI 몫 측정 · 폰트 판정 화면은 이 함수로 바깥에서 켜고 끈다.
    */
   private _registerLabHandle(): void {
     const slotLabels = this._spellSlots
       .map((n) => n.getComponentInChildren(Label))
       .filter((l): l is Label => l !== null);
-    this._labHandle = {
+    this._unregisterLabHud = getLabBridge().registerHudControl({
       setActive: (active: boolean) => {
         if (this.isValid) this.node.active = active;
       },
@@ -104,8 +105,7 @@ export class HudController extends Component {
         level: this.levelLabel,
         spellSlots: slotLabels,
       },
-    };
-    LabRuntime.hudControl = this._labHandle;
+    });
   }
 
   /** HP 레이블과 HP 바를 현재 값으로 갱신한다. 실험실(`VfxLab`)이 라벨 글자를 쓰는 동안은 바만 갱신한다. */
@@ -113,7 +113,7 @@ export class HudController extends Component {
     if (!this.hpLabel) return;
     const gm = GameManager.instance;
     if (!gm) return;
-    if (!LabRuntime.hudDriven) {
+    if (!getLabBridge().isHudDriven()) {
       this.hpLabel.string = this._t('hud.hp', {
         cur: formatNumber(Math.ceil(gm.playerHp)),
       });
@@ -126,7 +126,7 @@ export class HudController extends Component {
    * 둘이 같은 라벨에 매 프레임 쓰면 늦게 도는 쪽이 이겨 문자열이 바뀌는 횟수가 실행 순서에 달린다.
    */
   private _updateWaveInfo(): void {
-    if (LabRuntime.hudDriven) return;
+    if (getLabBridge().isHudDriven()) return;
     const wm = WaveManager.instance;
     const gm = GameManager.instance;
     if (wm && this.waveLabel) {
@@ -144,7 +144,7 @@ export class HudController extends Component {
    * 쓰는 동안은 쓰기를 양보하고, 일반 플레이에서는 표시 문자열이 바뀔 때만 대입한다.
    */
   private _updateSpInfo(): void {
-    if (LabRuntime.hudDriven || !this.levelLabel) return;
+    if (getLabBridge().isHudDriven() || !this.levelLabel) return;
     const xp = ExperienceManager.instance;
     if (!xp) return;
     const next = this._t('hud.sp', { amount: formatNumber(xp.collectedAmount) });

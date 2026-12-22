@@ -13,10 +13,9 @@ import {
   offViewSpawnPoint,
   type SpawnField,
 } from '../logic/enemy/SpawnGeometry';
-import { COMPARE_LIVE_HALF, measureSpawnPoint } from '../logic/lab/VfxRecipeLogic';
+import { getLabBridge, type ILabBridge } from '../logic/shared/LabPort';
 import { DataManager } from './DataManager';
 import { GameManager } from './GameManager';
-import { isCompareMode, isLabStage, LabRuntime } from './LabRuntime';
 import { WaveManager } from './WaveManager';
 
 const { ccclass, property } = _decorator;
@@ -148,8 +147,9 @@ export class EnemySpawner extends Component {
     this._sweepEnemies(gm, viewHalfW, viewHalfH);
 
     // 실험 판은 스폰 간격 없이 목표 수까지 채운다(비교판은 가운데 더미 적, 측정은 적 수 스윕)
-    if (isLabStage()) {
-      this._fillToTarget(gm, wm.waveNumber, viewHalfW, viewHalfH);
+    const lab = getLabBridge();
+    if (lab.isLabStage()) {
+      this._fillToTarget(gm, wm.waveNumber, viewHalfW, viewHalfH, lab);
       return;
     }
 
@@ -167,22 +167,29 @@ export class EnemySpawner extends Component {
       this.spawnInterval - (wave - 1) * this.intervalReductionPerWave,
     );
     this._spawnTimer = interval;
-    this._spawnEnemy(wave, viewHalfW, viewHalfH);
+    this._spawnEnemy(wave, viewHalfW, viewHalfH, lab);
   }
 
   /**
-   * 실험 판(측정 · 비교판): 스폰 간격 · 두 상한을 무시하고 살아 있는 적 수를 목표(`LabRuntime.targetAlive`)
+   * 실험 판: 스폰 간격 · 두 상한을 무시하고 살아 있는 적 수를 목표(`lab.getTargetAlive()`)
    * 까지 채운다. 목표가 줄어도 남은 적은 지우지 않는다 — 측정은 적 수를 늘리는 쪽으로만 스윕한다.
-   * 자리는 화면 안이다(`measureSpawnPoint`) — 적이 제자리에 서므로 화면 밖에 내면 보이지 않는다.
+   * 자리는 실험실 브리지가 화면 안으로 정한다(`lab.pickSpawnPoint`) — 적이 제자리에 서므로 화면 밖에 내면 보이지 않는다.
    * @param gm 활성 적 목록 소유자
    * @param wave 지금 웨이브(실험 판은 웨이브를 올리지 않아 늘 같다)
    * @param viewHalfW 카메라 뷰 가로 절반(px)
    * @param viewHalfH 카메라 뷰 세로 절반(px)
+   * @param lab 현재 활성 실험실 브리지
    */
-  private _fillToTarget(gm: GameManager, wave: number, viewHalfW: number, viewHalfH: number): void {
-    const missing = LabRuntime.targetAlive - gm.enemies.length;
+  private _fillToTarget(
+    gm: GameManager,
+    wave: number,
+    viewHalfW: number,
+    viewHalfH: number,
+    lab: ILabBridge,
+  ): void {
+    const missing = lab.getTargetAlive() - gm.enemies.length;
     const n = Math.min(MEASURE_FILL_PER_FRAME, missing);
-    for (let i = 0; i < n; i++) this._spawnEnemy(wave, viewHalfW, viewHalfH);
+    for (let i = 0; i < n; i++) this._spawnEnemy(wave, viewHalfW, viewHalfH, lab);
   }
 
   /** 디렉터를 보장한다. 데이터 미로드면 false(스폰 보류). 최초 1회만 생성. */
@@ -237,12 +244,14 @@ export class EnemySpawner extends Component {
 
   /**
    * 중앙 고정 카메라의 뷰 사각형 바깥 네 변에서 적을 균등 스폰하고, 디렉터가 고른 종류·추적 대상을 설정한다.
+   * 실험 판이 활성 상태면 브리지가 정한 화면 안 좌표를 우선 사용한다.
    *
    * @param wave 현재 웨이브 (스폰 디렉터의 종류 선택 게이팅에 사용)
    * @param viewHalfW 카메라 뷰 가로 절반(px)
    * @param viewHalfH 카메라 뷰 세로 절반(px)
+   * @param lab 현재 활성 실험실 브리지
    */
-  private _spawnEnemy(wave: number, viewHalfW: number, viewHalfH: number): void {
+  private _spawnEnemy(wave: number, viewHalfW: number, viewHalfH: number, lab: ILabBridge): void {
     if (!this.playerNode || !this.cameraController || !this._director || !this._enemyPool) return;
 
     const enemyId = this._director.selectEnemyId(wave, Math.random());
@@ -257,14 +266,14 @@ export class EnemySpawner extends Component {
       margin: this.spawnMargin,
     };
 
-    // 실험 판의 적은 죽지 않고 제자리에 서므로 화면 밖이 아니라 화면 안에 흩어 놓는다. 비교판은
-    // 오른쪽 격자를 가리지 않게 캐릭터 둘레의 가운데 자리 안에만 놓는다
-    const liveCenter = { x: playerPos.x, y: playerPos.y };
-    const live = isCompareMode()
-      ? { center: liveCenter, viewHalfW: COMPARE_LIVE_HALF, viewHalfH: COMPARE_LIVE_HALF }
-      : { center: liveCenter, viewHalfW, viewHalfH };
-    const spawn = isLabStage()
-      ? measureSpawnPoint(live, Math.random(), Math.random())
+    // 실험 판의 적은 죽지 않고 제자리에 서므로 화면 밖이 아니라 화면 안에 흩어 놓는다.
+    // 일반 게임에서는 컨텍스트 객체 할당과 추가 난수 호출을 피하려고 바로 화면 밖 스폰 좌표를 계산한다.
+    const spawn = lab.isLabStage()
+      ? (lab.pickSpawnPoint(
+          { playerPos: { x: playerPos.x, y: playerPos.y }, viewHalfW, viewHalfH },
+          Math.random(),
+          Math.random(),
+        ) ?? offViewSpawnPoint(field, Math.random()))
       : offViewSpawnPoint(field, Math.random());
 
     // 풀에서 적을 꺼낸다(가용분 재사용 또는 신규 instantiate). acquire가 Canvas 부착·active=true까지

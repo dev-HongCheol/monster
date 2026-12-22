@@ -1,5 +1,19 @@
-import type { IFontProbeConfig } from '../logic/lab/UiFontProbeLogic';
-import { type ILabError, type IVfxRecipe, labOffMode } from '../logic/lab/VfxRecipeLogic';
+import {
+  type IFontProbeConfig,
+  type IFontProbeParse,
+  parseFontProbeConfig,
+} from '../logic/lab/UiFontProbeLogic';
+import {
+  COMPARE_LIVE_HALF,
+  hasLabParam,
+  type ILabError,
+  type IVfxRecipe,
+  labOffMode,
+  measureSpawnPoint,
+  parseLabUrl,
+  textHash,
+} from '../logic/lab/VfxRecipeLogic';
+import type { ILabBridge, ILabHudControl } from '../logic/shared/LabPort';
 
 /**
  * 실험실의 실행 중 상태 하나. cc를 import하지 않는 모듈 상태라 어느 컴포넌트에서나 같은 값을 읽는다.
@@ -11,7 +25,7 @@ import { type ILabError, type IVfxRecipe, labOffMode } from '../logic/lab/VfxRec
  *
  * 1. `DataManager`가 게임 데이터를 읽을 때, 주소에 `lab`이 있으면 레시피 파일과 폰트 설정 파일
  *    (`font-probe.json`)도 읽는다. 순수 함수 `parseLabUrl`이 주소와 두 파일로 모드와 오류를 정하고,
- *    `DataManager._resolveLab`이 그 결과와 두 파일 내용을 여기(`mode` · `errors` · `recipes` · `fontProbe` ·
+ *    `createCoreLabBridge().resolveLab`이 그 결과와 두 파일 내용을 여기(`mode` · `errors` · `recipes` · `fontProbe` ·
  *    `recipeHash`)에 적는다.
  * 2. 게임 쪽 코드는 아래 함수로 모드를 묻고 실험 판에 맞게 동작을 바꾼다. `isLabStage`가 참이면 적은
  *    피해를 받지 않고 제자리에 서고(`EnemyController`), 웨이브와 플레이어 피해가 멈추고(`WaveManager` ·
@@ -74,10 +88,7 @@ export const LabRuntime = {
    * 바깥(실험실)이 이 함수로 켜고 끈다. 함수 칸으로 받는 이유는 `liveCounts`와 같다(cc 객체를 이
    * 모듈에 들이지 않으려고). 라벨은 `unknown`으로 두고 받는 쪽이 `Label`로 쓴다
    */
-  hudControl: null as {
-    setActive: (active: boolean) => void;
-    labels: { hp: unknown; wave: unknown; timer: unknown; level: unknown; spellSlots: unknown[] };
-  } | null,
+  hudControl: null as ILabHudControl | null,
   /**
    * HUD 라벨 문자열을 실험실(`VfxLab`)의 문자열 바꾸기만 쓴다. 참이면 `HudController.update`가 문자열
    * 쓰기를 건너뛴다 — 둘이 같은 라벨에 매 프레임 쓰면 늦게 도는 쪽이 이겨, 문자열이 바뀌는 횟수가
@@ -133,4 +144,79 @@ export function isCompareMode(): boolean {
   return (
     LabRuntime.mode.enabled && LabRuntime.mode.kind === 'compare' && !LabRuntime.mode.startBlocked
   );
+}
+
+/** `resolveLab` 비동기 요청의 세대 번호 — 늦게 끝난 이전 요청이 새 씬의 실험실 상태를 덮어쓰지 못하게 한다. */
+let _resolveGeneration = 0;
+
+/** `LabRuntime` URL 파생 필드 5개를 꺼진 기본값으로 되돌린다(`hudControl` 등 씬 소유 필드는 건드리지 않는다). */
+function resetLabUrlState(): void {
+  LabRuntime.mode = labOffMode();
+  LabRuntime.errors = [];
+  LabRuntime.recipes = null;
+  LabRuntime.fontProbe = null;
+  LabRuntime.recipeHash = '';
+}
+
+/**
+ * 게임 본편 포트(`LabPort`)에 등록하는 코어 실험실 브리지 구현체를 만든다.
+ * 기존 `LabRuntime` 단일 상태를 그대로 읽고 쓰므로, `F153b` 이전까지 `LabRuntime`을 직접
+ * 참조하는 `SpellCaster`·실험실 컴포넌트들과 상태 불일치가 생기지 않는다.
+ */
+export function createCoreLabBridge(): ILabBridge {
+  return {
+    async resolveLab(loadJson, search) {
+      const generation = ++_resolveGeneration;
+      if (!hasLabParam(search)) {
+        resetLabUrlState();
+        return;
+      }
+      let recipes: IVfxRecipe[] | null = null;
+      try {
+        recipes = await loadJson<IVfxRecipe[]>('data/vfx-lab');
+      } catch {
+        console.warn('[LabRuntime] data/vfx-lab 없음 — 이펙트 실험실을 켜지 않습니다.');
+      }
+      if (generation !== _resolveGeneration) return;
+      let fontProbe: IFontProbeParse = { config: null, errors: [] };
+      try {
+        fontProbe = parseFontProbeConfig(await loadJson<unknown>('data/font-probe'));
+      } catch {
+        // 없는 것은 오류가 아니다 — 폰트를 쓰는 URL에서만 parseLabUrl이 「설정 파일 없음」을 띄운다
+      }
+      if (generation !== _resolveGeneration) return;
+      const { mode, errors } = parseLabUrl(search, recipes, fontProbe);
+      LabRuntime.mode = mode;
+      LabRuntime.errors = errors;
+      LabRuntime.recipes = recipes;
+      LabRuntime.fontProbe = fontProbe.config;
+      LabRuntime.recipeHash = recipes ? textHash(JSON.stringify(recipes)) : '';
+    },
+    isLabStage,
+    pausesGameTimer,
+    getTargetAlive: () => LabRuntime.targetAlive,
+    pickSpawnPoint(ctx, u, v) {
+      if (!isLabStage()) return null;
+      const half = isCompareMode()
+        ? { viewHalfW: COMPARE_LIVE_HALF, viewHalfH: COMPARE_LIVE_HALF }
+        : { viewHalfW: ctx.viewHalfW, viewHalfH: ctx.viewHalfH };
+      return measureSpawnPoint(
+        {
+          center: { x: ctx.playerPos.x, y: ctx.playerPos.y },
+          viewHalfW: half.viewHalfW,
+          viewHalfH: half.viewHalfH,
+        },
+        u,
+        v,
+      );
+    },
+    isHudDriven: () => LabRuntime.hudDriven,
+    registerHudControl(handle) {
+      LabRuntime.hudControl = handle;
+      return () => {
+        // 씬 리로드 중 새 HUD가 먼저 등록된 뒤 옛 HUD의 해제가 늦게 와도 새 핸들을 지우지 않는다.
+        if (LabRuntime.hudControl === handle) LabRuntime.hudControl = null;
+      };
+    },
+  };
 }
