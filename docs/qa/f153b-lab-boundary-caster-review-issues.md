@@ -1,9 +1,9 @@
 # F153b 실험실 코드 분리 완결 — 코드 리뷰 이슈
 
 - **브랜치:** `feat/f153b-lab-boundary-caster`
-- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **검토 범위:** `c9d6e46a8069d8d6e783cd9ca9359e1b1ff2eda0..6e0e0b3548213d44ea98aa81c91518110ffa3428`
-- **최신 리뷰 커밋:** `6e0e0b3548213d44ea98aa81c91518110ffa3428`
+- **리뷰어:** `gemini` (2차 재리뷰, `inherit`) / `gpt` (1차 리뷰, `codex exec`, `gpt-6.3-astra`)
+- **검토 범위:** `c9d6e46a8069d8d6e783cd9ca9359e1b1ff2eda0..b465e0fa2e7f73c4a2f1243f2b4ef4e5841d5a8b`
+- **최신 리뷰 커밋:** `b465e0fa2e7f73c4a2f1243f2b4ef4e5841d5a8b`
 
 ---
 
@@ -59,3 +59,49 @@
 - **미검증 항목:** Cocos Creator 에디터에서의 스크립트 컴파일, `LabRuntime.ts.meta` 이동 후 UUID 충돌 여부, 프리뷰 브라우저 인게임 수동 QA 9개 항목(`docs/qa/f153b-lab-boundary-caster-test.md`).
 - **잔여 위험:** 없음(본편 코드는 `LabPort` 경유로 동일 로직을 수행하며, 공개 빌드에서 실험실 폴더를 실제 제외하는 작업은 후속 `F137` 범위다).
 - **되돌리기 방법:** 스쿼시 머지 커밋을 `git revert`하면 `LabRuntime.ts`와 `.meta`가 원래 위치(`systems/`)로 돌아가고 `SpellCaster.ts`·`LabPort.ts`·정본이 함께 복구된다.
+
+---
+
+## 2차 재리뷰 (커밋 `b465e0fa`)
+
+- **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트, `inherit`) — 사용자가 GPT 재리뷰를 취소하고 Gemini 전환을 지시
+- **검토 범위:** `51d83c4c12343b8f2475a7b798b5b01881c5cfb6..b465e0fa2e7f73c4a2f1243f2b4ef4e5841d5a8b` (커밋 1건, 3개 파일, `+18 / -1`)
+
+### 검토 요약
+
+- `ILabCasterAdapter` 메서드 3개(`LabRuntime.ts:45–50`), `createCocosLabCasterAdapter` 반환 메서드 3개(`LabBootstrap.ts:17–36`), `createLabBridge` 반환 멤버 11개(`LabRuntime.ts:211–291`)에 추가된 한 줄 JSDoc 주석과 `docs/qa/f153b-lab-boundary-caster-test.md` 통과 근거 갱신을 전수 확인했다.
+- 실행 코드·타입·`.meta`·씬·프리팹 변경은 없으며, 기존 주석 손상이나 미정의 이름 참조도 없다.
+- **검증 근거:** 2026-12-22 `pnpm wf start-verification` 통과 — `biome` 통과(1,001ms), `typecheck` full 통과(4,308ms), `vitest` 파일 62개 2,159/2,159 통과(실패 0 · 스킵 0).
+- **종합 판정:** `Yes` (Ready to merge: Yes — Critical 0건, Important 0건, Minor 4건).
+
+### 이슈 목록
+
+#### Critical
+
+이슈 없음.
+
+#### Important
+
+이슈 없음.
+
+#### Minor
+
+1. **M-4 (`보류`) — `LabBootstrap.ts:36` `mountVfxSink` 주석의 `StatusVfxOverlay` 부착 조건 생략**
+   - **문제:** `host.bulletParent.parent`가 있을 때만 `StatusVfxOverlay`를 추가 부착하는 세부 조건이 생략됨.
+   - **보류 사유:** 주석 표현의 미세한 정밀성 권고로 병합 차단 사유가 아니므로 보류한다.
+
+2. **M-5 (`보류`) — `LabRuntime.ts:247` `pickSpawnPoint` 주석의 `null` 반환 계약 및 폰트 판정 분기 생략**
+   - **문제:** 비실험 판일 때 `null` 반환 계약과 폰트 판정 모드의 `ctx.viewHalfW/H` 분기가 생략됨(`LabPort.ts:87–91`에는 `null` 반환 명시).
+   - **보류 사유:** 병합 차단 사유가 아닌 저영향 표현 개선 제안이므로 보류한다.
+
+3. **M-6 (`보류`) — `LabRuntime.ts:273` `isVfxOff` 주석의 적용 범위 표현**
+   - **문제:** UI 몫 측정의 모든 단계에서도 `vfxOff`가 참이므로 "현재 블록"이라는 표현이 약간 좁게 읽힐 수 있음.
+   - **보류 사유:** 병합 차단 사유가 아닌 저영향 표현 개선 제안이므로 보류한다.
+
+4. **M-7 (`보류`) — `LabRuntime.ts:47` `ILabCasterAdapter.mountVfxLab` 주석의 오류 상자 용도 생략**
+   - **문제:** URL·레시피 오류 차단 시 오류 상자 표시용으로도 `VfxLab`이 부착되는 점이 한 줄 요약에서 생략됨.
+   - **보류 사유:** 병합 차단 사유가 아닌 저영향 표현 개선 제안이므로 보류한다.
+
+### 정책 · 설계 의견
+
+없음.
