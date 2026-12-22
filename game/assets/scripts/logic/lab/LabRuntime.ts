@@ -42,8 +42,11 @@ export const MEASURE_SPELL_IDS: readonly string[] = [
  * `components/lab/LabBootstrap.ts`가 구현을 주입하며, 테스트에서는 가짜 어댑터로 분기를 검증한다.
  */
 export interface ILabCasterAdapter {
+  /** 폰트 판정 화면(`FontProbe`) 컴포넌트를 플레이어 노드에 부착한다. */
   mountFontProbe(casterNode: unknown): void;
+  /** 비교판·측정용 `VfxLab` 컴포넌트를 부착하고 비교 대상 프리팹 호스트를 연결한다. */
   mountVfxLab(host: ILabCasterHost<unknown, unknown>): void;
+  /** 레시피 VFX 싱크와 상태 오버레이를 부착하고, 필수 노드가 없으면 null을 반환한다. */
   mountVfxSink<TNode>(
     host: ILabCasterHost<TNode, unknown>,
     recipes: Partial<Record<MethodKey, IVfxRecipe>>,
@@ -205,6 +208,7 @@ function resetLabUrlState(): void {
  */
 export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
   return {
+    /** URL 쿼리와 설정 JSON을 해석해 실험실 상태를 확정한다(세대 번호로 늦은 응답을 버린다). */
     async resolveLab(loadJson, search) {
       const generation = ++_resolveGeneration;
       if (!hasLabParam(search)) {
@@ -234,9 +238,13 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
       // 새 씬으로 진입할 때 이전 씬의 파괴된 VfxFactory 클로저가 남지 않도록 비운다.
       LabRuntime.liveCounts = null;
     },
+    /** 현재 모드가 실험 판(측정·비교판·폰트 판정)인지 반환한다. */
     isLabStage,
+    /** 게임 제한 시간 시계를 멈춰야 하는 모드인지 반환한다. */
     pausesGameTimer,
+    /** 스포너가 유지할 살아 있는 적 목표 수를 반환한다. */
     getTargetAlive: () => LabRuntime.targetAlive,
+    /** 실험 판일 때 비교판/측정 반경 기준의 스폰 좌표를 계산한다. */
     pickSpawnPoint(ctx, u, v) {
       if (!isLabStage()) return null;
       const half = isCompareMode()
@@ -252,7 +260,9 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
         v,
       );
     },
+    /** 실험실이 HUD 라벨 텍스트 갱신을 소유 중인지 반환한다. */
     isHudDriven: () => LabRuntime.hudDriven,
+    /** HUD 제어 핸들을 등록하고 자신의 핸들일 때만 비우는 해제 함수를 돌려준다. */
     registerHudControl(handle) {
       LabRuntime.hudControl = handle;
       return () => {
@@ -260,7 +270,9 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
         if (LabRuntime.hudControl === handle) LabRuntime.hudControl = null;
       };
     },
+    /** 현재 블록에서 이펙트를 숨겨야 하는지 반환한다. */
     isVfxOff: () => LabRuntime.vfxOff,
+    /** 모드에 맞는 시작 마법 목록을 고른다(일반 게임·오류 차단은 기본 목록 유지). */
     resolveStartingSpells(defaultIds) {
       // 비교판은 그 방식을 쓰는 마법만 쏜다 — 다른 마법의 이펙트가 섞이면 후보 모습을 가린다.
       // 폰트 판정 화면은 측정과 같은 목록을 쏜다 — 시작 마법 하나만 쏘면 바쁜 전투 배경이 되지 않는다.
@@ -268,6 +280,7 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
       if (isCompareMode()) return compareSpellIds(LabRuntime.mode.method ?? 'ga');
       return defaultIds;
     },
+    /** 최대 부하(`load=max`) 실험 판에서만 보유 마법 기준 강화 시드를 만든다. */
     buildMaxLoadSeed(spellIds, getSpell) {
       if (!isLabStage() || LabRuntime.mode.load !== 'max') return null;
       const owned = spellIds
@@ -275,6 +288,7 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
         .filter((sp): sp is ILabSpellRef => sp !== null);
       return maxLoadSeed(owned);
     },
+    /** 어댑터가 주입된 경우에만 현재 모드에 맞는 실험실 컴포넌트와 VFX 싱크를 부착한다. */
     mountCaster(host) {
       if (!adapter) return null;
       // 실험실은 URL에 lab이 있고 레시피 파일이 있을 때만 붙는다(오류가 있으면 어느 모드든 VfxLab이

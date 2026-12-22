@@ -14,10 +14,12 @@ import { VfxLab } from './VfxLab';
  */
 function createCocosLabCasterAdapter(): ILabCasterAdapter {
   return {
+    /** Cocos `Node`인지 확인한 뒤 `FontProbe` 컴포넌트를 붙인다. */
     mountFontProbe(casterNode) {
       if (!(casterNode instanceof Node)) return;
       casterNode.addComponent(FontProbe);
     },
+    /** Cocos `Node`·`Prefab` 타입을 확인한 뒤 `VfxLab`을 붙이고 비교 호스트를 넘긴다. */
     mountVfxLab(host) {
       if (!(host.casterNode instanceof Node)) return;
       const bulletParent = host.bulletParent instanceof Node ? host.bulletParent : null;
@@ -31,6 +33,7 @@ function createCocosLabCasterAdapter(): ILabCasterAdapter {
         worldParent: bulletParent?.parent ?? null,
       };
     },
+    /** `casterNode`·`bulletParent`가 모두 `Node`일 때만 `LabVfxSink`·`StatusVfxOverlay`를 연결해 핸들을 반환한다. */
     mountVfxSink<TNode>(
       host: {
         readonly casterNode: TNode;

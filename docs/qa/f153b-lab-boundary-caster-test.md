@@ -44,7 +44,7 @@
 
 ## 자동 검증 체크리스트
 
-> 통과 근거: 2026-12-22 `pnpm wf start-verification` 통과 — `biome` 통과(9개 파일 자동 정렬), `typecheck` full 통과, `vitest` 피처 11/11 · 전체 스위트 62개 파일 2,159/2,159 통과(실패 0 · 스킵 0).
+> 통과 근거: 2026-12-22 재검증(2차, 팩토리 어댑터·브리지 JSDoc 보강) `pnpm wf start-verification` 통과 — `biome` 통과(1,001ms), `typecheck` full 통과(4,308ms), `vitest` 피처 11/11 · 전체 스위트 62개 파일 2,159/2,159 통과(실패 0 · 스킵 0, 23,567ms).
 
 - [x] `tests/game/shared/F153bLabBoundaryCaster.test.ts` 통과 (`NOOP_LAB_BRIDGE` 신규 4종·`createLabBridge(adapter)` 전 분기·`liveCounts` 초기화·예외 없는 AST 경계 가드)
 - [x] `tests/game/shared/F153aLabBoundaryCore.test.ts` 및 `tests/game/lab/UiFontProbe.test.ts` 통과 (이동 경로 및 임시 예외 제거 동기화)
