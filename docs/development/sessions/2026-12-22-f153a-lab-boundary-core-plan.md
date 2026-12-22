@@ -4,7 +4,7 @@
 
 - **작성일:** 2026-12-22
 - **브랜치:** `feat/f153a-lab-boundary-core`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **대상 백로그:** `F153` 전반부([`next-up.md`](../next-up.md) §1 1순위, 상세 [`2026-12-22-pre-p3-backlog-cleanup-plan.md`](2026-12-22-pre-p3-backlog-cleanup-plan.md#5-1-f153)) — 후속 `F153b`에서 `SpellCaster.ts` 분리 및 `LabRuntime.ts` 이동으로 완결
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md#폴더-구조) — 게임 본편이 `logic/shared/LabPort.ts` 단일 포트만 경유하고 실험실 모듈 직접 참조를 금지하는 경계 규칙을 추가한다
 - **코드 리뷰어:** `gpt` (`codex exec` — 본편 핵심 시스템 6개 경계 리팩토링과 엔진 부트스트랩 도입)
