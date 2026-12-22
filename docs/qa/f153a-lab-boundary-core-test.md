@@ -41,7 +41,7 @@
 
 ## 자동 검증 체크리스트
 
-> 통과 근거: 2026-12-22 `pnpm wf verify` 통과 — `biome` 통과, `typecheck` full 통과, `vitest` 피처 11/11 · 전체 스위트 61개 파일 2,148/2,148 통과(실패 0 · 스킵 0).
+> 통과 근거: 2026-12-22 3차 리뷰 반영 후 `pnpm wf verify` 통과(커밋 `e6fd208`, `I-1-R` 진입 동기화 및 변이 검증 완료) — `biome` 통과, `typecheck` full 통과, `vitest` 피처 11/11 · 전체 스위트 61개 파일 2,148/2,148 통과(실패 0 · 스킵 0).
 
 - [x] `tests/game/shared/F153aLabBoundaryCore.test.ts` 통과 (`LabPort` 기본값·`createCoreLabBridge` 실구현·HUD 핸들 소유권·비동기 재진입 세대 번호·AST 경계 가드)
 - [x] 기존 실험실 관련 회귀 테스트 통과 (`MagicEffectGate.test.ts`, `UiFontProbe.test.ts`, `ScriptsFolderRefactor.test.ts`)
