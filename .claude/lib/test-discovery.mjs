@@ -3,7 +3,9 @@
  * 기능 슬러그(`feature`)에 대응하는 테스트 파일을 `tests/` 하위에서 재귀 탐색하는 모듈.
  *
  * `.claude/workflow.mjs`의 `ready-impl`과 테스트(`TestsFolderRefactor.test.ts`)가 이 모듈 하나를
- * 함께 import해 판정 사본이 갈라지지 않게 한다.
+ * 함께 import해 판정 사본이 갈라지지 않게 한다. `planReadyImplTarget`이 인자·상태에 따라
+ * `skip`·`auto`·`explicit`·`invalid`를 순수 판정하고, `resolveExplicitTest`와 `resolveFeatureTest`가
+ * `verifyTestsDir`·`verifyTestFile`로 동일한 디렉터리·링크·읽기 권한 경계를 공유한다.
  *
  * 보안 경계:
  * - 파일 시스템을 건드리기 전에 `validateFeatureSlug`로 `feature` 슬러그 원문을 화이트리스트 검사해
@@ -460,8 +462,13 @@ function verifyTestFile(fullPath, rel, realRoot, realTestsDir, opts) {
     }
   }
 
+  // Windows의 `fs.accessSync(..., R_OK)`는 파일 속성만 확인하고 읽기 ACL을 검사하지 않으므로,
+  // 실제 읽기 모드로 열어 본문 읽기 가능 여부를 검증한 뒤 반드시 닫는다.
+  const openFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+  /** @type {number | null} */
+  let fd = null;
   try {
-    fs.accessSync(fullPath, fs.constants.R_OK);
+    fd = fs.openSync(fullPath, openFlags);
   } catch (err) {
     const code = errorCode(err);
     return {
@@ -472,6 +479,14 @@ function verifyTestFile(fullPath, rel, realRoot, realTestsDir, opts) {
         reason: `허용되지 않는 테스트 경로다(파일 읽기 권한 없음: ${code}): ${rel}`,
       },
     };
+  } finally {
+    if (fd !== null) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        // 닫기 실패는 상위 검증 결과를 덮지 않는다.
+      }
+    }
   }
 
   return { ok: true };

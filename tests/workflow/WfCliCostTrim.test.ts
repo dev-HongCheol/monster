@@ -371,61 +371,112 @@ describe('실물 정합성 — 공용 모듈·정본·GEMINI.md', () => {
 
 describe('formatCompactVitest — expectedTarget 단일 파일 RED 결과 검증', () => {
   const TARGET = 'tests/game/player/SaveData.test.ts';
+  const RULE = '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯';
+  const failSection = (kind: 'Tests' | 'Suites', items: string[]): string =>
+    `\n⎯⎯⎯⎯⎯⎯ Failed ${kind} ${items.length} ⎯⎯⎯⎯⎯⎯⎯\n\n` +
+    items.map((body, idx) => `${body}\n\n${RULE}[${idx + 1}/${items.length}]⎯`).join('\n\n') +
+    '\n';
 
   it.each([
     {
       name: '단일 테스트 실패(> 구분자)',
-      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: `FAIL  ${TARGET} > saves round state\nAssertionError: expected 1 to be 2\n`,
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Duration  120ms\n',
+      stderr: failSection('Tests', [
+        ` FAIL  ${TARGET} > saves round state\nAssertionError: expected 1 to be 2`,
+      ]),
       expectedNotRun: false,
       expectedExit: 1,
     },
     {
       name: '단일 스위트 실패([ 구분자)',
-      stdout: ' Test Files  1 failed (1)\n      Errors  1 error\n',
-      stderr: `FAIL  ${TARGET} [ ${TARGET} ]\nError: suite boom\n`,
+      stdout: '\n Test Files  1 failed (1)\n      Tests  no tests\n   Duration  120ms\n',
+      stderr: failSection('Suites', [` FAIL  ${TARGET} [ ${TARGET} ]\nError: suite boom`]),
       expectedNotRun: false,
       expectedExit: 1,
     },
     {
+      name: '콘솔 로그·가짜 배너·가짜 Test Files·diff에 타 파일 FAIL이 섞여도 실제 단일 RED 통과',
+      stdout:
+        `\nstdout | ${TARGET} > saves round state\n` +
+        ' Test Files  2 failed (2)\n\n' +
+        'x\n\n' +
+        ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  23:01:16\n   Duration  332ms\n',
+      stderr:
+        `stderr | ${TARGET} > saves round state\n` +
+        'FAIL  tests/workflow/Other.test.ts > fake stderr log\n' +
+        '⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯\n' +
+        'FAIL  tests/workflow/Other2.test.ts > fake banner in stderr log\n\n' +
+        failSection('Tests', [
+          ` FAIL  ${TARGET} > saves round state\n` +
+            'AssertionError: expected "FAIL  tests/workflow/Other3.test.ts > fake" to be "ok"\n' +
+            ' ❯ tests/game/player/SaveData.test.ts:7:1\n' +
+            '      5| console.error("FAIL  tests/workflow/Other2.test.ts > fake");',
+        ]),
+      expectedNotRun: false,
+      expectedExit: 1,
+    },
+    {
+      name: '스위트 실패와 테스트 실패 혼합 복수 파일 차단',
+      stdout: '\n Test Files  2 failed (2)\n      Tests  1 failed (1)\n   Duration  200ms\n',
+      stderr:
+        '\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
+        ' FAIL  tests/workflow/Other.test.ts [ tests/workflow/Other.test.ts ]\nError: boom\n\n' +
+        `${RULE}[1/2]⎯\n\n` +
+        '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
+        ` FAIL  ${TARGET} > saves round state\nAssertionError\n\n` +
+        `${RULE}[2/2]⎯\n`,
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
       name: '복수 파일 수집(1 failed | 1 passed (2))',
-      stdout: ' Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
-      stderr: `FAIL  ${TARGET} > saves round state\n`,
+      stdout: '\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
+      stderr: failSection('Tests', [` FAIL  ${TARGET} > saves round state`]),
       expectedNotRun: true,
       expectedExit: null,
     },
     {
       name: '복수 파일 실패(2 failed (2))',
-      stdout: ' Test Files  2 failed (2)\n      Tests  2 failed (2)\n',
-      stderr: `FAIL  ${TARGET} > a\nFAIL  tests/workflow/Other.test.ts > b\n`,
+      stdout: '\n Test Files  2 failed (2)\n      Tests  2 failed (2)\n',
+      stderr: failSection('Tests', [
+        ` FAIL  ${TARGET} > a`,
+        ' FAIL  tests/workflow/Other.test.ts > b',
+      ]),
       expectedNotRun: true,
       expectedExit: null,
     },
     {
       name: 'Test Files 요약 줄 누락',
-      stdout: '      Tests  1 failed (1)\n',
-      stderr: `FAIL  ${TARGET} > saves round state\n`,
+      stdout: '\n      Tests  1 failed (1)\n',
+      stderr: failSection('Tests', [` FAIL  ${TARGET} > saves round state`]),
       expectedNotRun: true,
       expectedExit: null,
     },
     {
       name: '다른 파일 실패',
-      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: 'FAIL  tests/workflow/Other.test.ts > unrelated\n',
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: failSection('Tests', [' FAIL  tests/workflow/Other.test.ts > unrelated']),
       expectedNotRun: true,
       expectedExit: null,
     },
     {
       name: '대소문자 다른 파일 실패',
-      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: 'FAIL  tests/game/player/savedata.test.ts > case mismatch\n',
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: failSection('Tests', [' FAIL  tests/game/player/savedata.test.ts > case mismatch']),
       expectedNotRun: true,
       expectedExit: null,
     },
     {
       name: '부분 경로 충돌 파일 실패',
-      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: `FAIL  tests/tools/${TARGET} > partial match\n`,
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: failSection('Tests', [` FAIL  tests/tools/${TARGET} > partial match`]),
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: '실패 배너·종료 구분선 없는 미검증 FAIL 출력 차단',
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: `FAIL  ${TARGET} > raw unframed log\n`,
       expectedNotRun: true,
       expectedExit: null,
     },

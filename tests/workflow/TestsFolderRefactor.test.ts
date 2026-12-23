@@ -717,13 +717,19 @@ describe('resolveExplicitTest·resolveFeatureTest — 파일 시스템 보안 �
     }
   });
 
-  it('lstatSync·realpathSync.native·accessSync 오류를 invalid로 닫고 resolveFeatureTest도 Helpers/ 및 R_OK를 일관되게 처리한다', () => {
+  it('lstatSync·realpathSync.native·openSync 오류를 invalid로 닫고 resolveFeatureTest도 Helpers/ 및 읽기 ACL 오류를 일관되게 처리한다', () => {
     const root = makeTempTestsRoot();
     const target = writeFile(root, 'tests/workflow/PermCase.test.ts');
     writeFile(root, 'tests/workflow/Helpers/Ignored.test.ts');
 
     // Helpers/ 대소문자 변형은 자동 탐색에서도 무시된다.
     expect(resolveFeatureTest(root, 'ignored').kind).toBe('missing');
+
+    // 정상 열기 시 fd를 반드시 닫는지 확인한다.
+    const closeSpy = vi.spyOn(fs, 'closeSync');
+    expect(resolveExplicitTest(root, 'tests/workflow/PermCase.test.ts').kind).toBe('found');
+    expect(closeSpy).toHaveBeenCalledTimes(1);
+    closeSpy.mockRestore();
 
     const realLstat = fs.lstatSync;
     const lstatSpy = vi.spyOn(fs, 'lstatSync').mockImplementation(((p: fs.PathLike) => {
@@ -745,18 +751,29 @@ describe('resolveExplicitTest·resolveFeatureTest — 파일 시스템 보안 �
     expect(resolveExplicitTest(root, 'tests/workflow/PermCase.test.ts').kind).toBe('invalid');
     rpSpy.mockRestore();
 
+    // Windows에서 accessSync(R_OK)는 성공해도 실제 openSync(O_RDONLY)가 EACCES/EPERM으로 실패할 수 있다.
     const realAccess = fs.accessSync;
     const accessSpy = vi.spyOn(fs, 'accessSync').mockImplementation(((
       p: fs.PathLike,
       mode?: number,
     ) => {
+      if (path.resolve(String(p)) === path.resolve(target)) return;
+      return realAccess(p, mode);
+    }) as typeof fs.accessSync);
+    const realOpen = fs.openSync;
+    const openSpy = vi.spyOn(fs, 'openSync').mockImplementation(((
+      p: fs.PathLike,
+      flags: fs.OpenMode,
+      mode?: fs.Mode | null,
+    ) => {
       if (path.resolve(String(p)) === path.resolve(target)) {
         throw Object.assign(new Error('unreadable'), { code: 'EPERM' });
       }
-      return realAccess(p, mode);
-    }) as typeof fs.accessSync);
+      return realOpen(p, flags, mode ?? undefined);
+    }) as typeof fs.openSync);
     expect(resolveExplicitTest(root, 'tests/workflow/PermCase.test.ts').kind).toBe('invalid');
     expect(resolveFeatureTest(root, 'perm-case').kind).toBe('invalid');
+    openSpy.mockRestore();
     accessSpy.mockRestore();
   });
 });

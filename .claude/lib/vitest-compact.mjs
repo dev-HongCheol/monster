@@ -33,7 +33,11 @@ const ANSI_CSI_RE = new RegExp(`${ESC}\\[[0-9;?]*[ -/]*[@-~]`, 'g');
 const ANSI_OSC_RE = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`, 'g');
 
 const SUMMARY_LINE_RE = /^\s*(Test Files|Tests|Errors|Duration)\s{2,}(.+)$/;
+const SUMMARY_BLOCK_LINE_RE =
+  /^\s*(?:(?:Test Files|Tests|Errors|Duration)\s{2,}.+|Start at\s{2,}.+)$/;
 const SINGLE_FAILED_FILE_RE = /^1\s+failed\s+\(1\)$/;
+const FAILED_BANNER_RE = /^⎯{3,}\s*Failed\s+(?:Suites|Tests)\s+\d+\s*⎯{3,}$/;
+const FAIL_ITEM_END_RE = /^⎯{6,}\[(\d+)\/(\d+)\]⎯+$/;
 const FAIL_HEADER_RE = /^\s*FAIL\s+(\S+)(?:\s+(?:>|\[)|$)/;
 const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
 const START_AT_RE = /^Start at\s{2,}/;
@@ -303,8 +307,101 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
 }
 
 /**
+ * 스트림 끝의 최종 요약 블록에서 `Test Files` 요약 값 1개를 추출한다.
+ * 테스트 본문이나 콘솔 로그 중간에 출력된 가짜 `Test Files` 줄을 오인하지 않기 위해 맨 끝 블록만 본다.
+ *
+ * @param {string[]} lines
+ * @returns {string | null}
+ */
+function trailingTestFilesSummary(lines) {
+  let i = lines.length - 1;
+  while (i >= 0 && lines[i].trim() === '') i--;
+  if (i < 0) return null;
+
+  /** @type {string[]} */
+  const matches = [];
+  while (i >= 0 && SUMMARY_BLOCK_LINE_RE.test(lines[i])) {
+    const s = parseSummaryLine(lines[i]);
+    if (s !== null && s.key === 'Test Files') {
+      matches.push(s.value);
+    }
+    i--;
+  }
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/**
+ * `stderr` 끝의 실제 Vitest 실패 보고 구간(`Failed Suites/Tests` 배너와 `[i/N]⎯` 구분선)에서
+ * 각 실패 항목의 첫 `FAIL <경로>` 헤더만 역방향으로 추출한다.
+ * 콘솔 로그·단언 diff·코드 프레임 안의 가짜 `FAIL`·`Failed Tests` 문자열을 오인하지 않기 위해서다.
+ *
+ * @param {string[]} stderrLines
+ * @returns {string[] | null}
+ */
+function extractFinalFailPaths(stderrLines) {
+  let endIdx = stderrLines.length - 1;
+  while (endIdx >= 0 && stderrLines[endIdx].trim() === '') endIdx--;
+  if (endIdx < 0) return null;
+
+  const lastEnd = FAIL_ITEM_END_RE.exec(stderrLines[endIdx].trim());
+  if (!lastEnd) return null;
+  const total = Number(lastEnd[2]);
+  if (!Number.isInteger(total) || total <= 0 || Number(lastEnd[1]) !== total) {
+    return null;
+  }
+
+  /** @param {number} start */
+  const firstNonEmptyAfter = (start) => {
+    for (let j = start; j < stderrLines.length; j++) {
+      if (stderrLines[j].trim() !== '') return stderrLines[j];
+    }
+    return null;
+  };
+
+  /** @type {string[]} */
+  const failPaths = [];
+  let cursor = endIdx - 1;
+  for (let expectedIdx = total; expectedIdx >= 1; expectedIdx--) {
+    /** @type {string | null} */
+    let headerLine = null;
+    let foundBoundary = false;
+
+    while (cursor >= 0) {
+      const trimmed = stderrLines[cursor].trim();
+      if (expectedIdx > 1) {
+        const prevEnd = FAIL_ITEM_END_RE.exec(trimmed);
+        if (prevEnd && Number(prevEnd[1]) === expectedIdx - 1 && Number(prevEnd[2]) === total) {
+          headerLine = firstNonEmptyAfter(cursor + 1);
+          cursor--;
+          foundBoundary = true;
+          break;
+        }
+      }
+      if (FAILED_BANNER_RE.test(trimmed)) {
+        const candidate = firstNonEmptyAfter(cursor + 1);
+        if (candidate !== null && FAIL_HEADER_RE.test(candidate)) {
+          headerLine = candidate;
+          cursor--;
+          foundBoundary = true;
+          break;
+        }
+      }
+      cursor--;
+    }
+
+    if (!foundBoundary || headerLine === null) return null;
+    const m = FAIL_HEADER_RE.exec(headerLine);
+    if (!m) return null;
+    failPaths.push(m[1].replace(/\\/g, '/'));
+  }
+
+  return failPaths.reverse();
+}
+
+/**
  * `expectedTarget` 단일 파일 RED 실행 결과를 검증한다.
- * Vitest `filterFiles`의 소문자 부분 문자열(`includes()`) 매칭으로 인한 복수 파일 수집·타 파일 실패를 차단한다.
+ * Vitest `filterFiles`의 소문자 부분 문자열(`includes()`) 매칭으로 인한 복수 파일 수집·타 파일 실패를 차단하되,
+ * 테스트 콘솔 로그에 섞인 `FAIL`·`Test Files` 문자열은 오인하지 않도록 최종 요약·실패 보고 구간만 검사한다.
  *
  * @param {string[]} stdoutLines
  * @param {string[]} stderrLines
@@ -312,30 +409,15 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
  * @returns {string | null}
  */
 function detectTargetMismatch(stdoutLines, stderrLines, expectedTarget) {
-  /** @type {Array<{ key: string, value: string }>} */
-  const testFileSummaries = [];
-  for (const raw of [...stdoutLines, ...stderrLines]) {
-    const s = parseSummaryLine(raw);
-    if (s !== null && s.key === 'Test Files') {
-      testFileSummaries.push(s);
-    }
-  }
-  if (testFileSummaries.length !== 1 || !SINGLE_FAILED_FILE_RE.test(testFileSummaries[0].value)) {
-    const got =
-      testFileSummaries.length === 0
-        ? '요약 없음'
-        : testFileSummaries.map((s) => s.value).join(', ');
+  const summaryValue =
+    trailingTestFilesSummary(stdoutLines) ?? trailingTestFilesSummary(stderrLines);
+  if (summaryValue === null || !SINGLE_FAILED_FILE_RE.test(summaryValue)) {
+    const got = summaryValue === null ? '요약 없음' : summaryValue;
     return `단일 대상 파일 RED 확인 실패(Test Files 요약이 "1 failed (1)"이 아니다: ${got})`;
   }
 
-  /** @type {string[]} */
-  const failPaths = [];
-  for (const raw of [...stderrLines, ...stdoutLines]) {
-    const m = FAIL_HEADER_RE.exec(raw);
-    if (!m) continue;
-    failPaths.push(m[1].replace(/\\/g, '/'));
-  }
-  if (failPaths.length === 0) {
+  const failPaths = extractFinalFailPaths(stderrLines);
+  if (failPaths === null || failPaths.length === 0) {
     return `단일 대상 파일 RED 확인 실패(FAIL 헤더 경로를 찾을 수 없다 — 기대: ${expectedTarget})`;
   }
   const mismatches = [...new Set(failPaths.filter((p) => p !== expectedTarget))];

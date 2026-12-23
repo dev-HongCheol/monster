@@ -127,19 +127,25 @@ if (sub !== 'exec') {
       }
       const target = testArgs[0] ?? 'tests/game/shared/FakeShim.test.ts';
       if (mode === 'vitest-red-multi') {
-        process.stderr.write(`FAIL  ${target} > simulated RED failure\n`);
+        process.stderr.write(
+          `\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${target} > simulated RED failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
+        );
         process.stdout.write(
-          ' Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
+          '\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
         );
         process.exit(1);
       }
       if (mode === 'vitest-red-wrong-file') {
-        process.stderr.write('FAIL  tests/workflow/Other.test.ts > wrong file failure\n');
-        process.stdout.write(' Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
+        process.stderr.write(
+          '\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  tests/workflow/Other.test.ts > wrong file failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n',
+        );
+        process.stdout.write('\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
         process.exit(1);
       }
-      process.stderr.write(`FAIL  ${target} > simulated RED failure\n`);
-      process.stdout.write(' Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
+      process.stderr.write(
+        `\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${target} > simulated RED failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
+      );
+      process.stdout.write('\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
       process.exit(1);
     }
     process.exit(0);
