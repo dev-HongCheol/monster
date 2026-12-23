@@ -424,7 +424,7 @@ describe('워크플로 CLI 샌드박스 E2E', SANDBOX, () => {
       WF_SHIM_EXPECT_TEST: 'tests/game/player/SaveData.test.ts',
     });
     expect(multi.status).toBe(1);
-    expect(multi.stderr).toContain('1 failed (1)');
+    expect(multi.stderr).toContain('수집 파일 수가 1개가 아니다: 2개');
     expect(readState(repo).phase).toBe('qa-setup');
 
     const wrong = runWf(repo, ['ready-impl', 'tests/game/player/SaveData.test.ts'], {

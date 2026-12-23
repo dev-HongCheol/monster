@@ -11,17 +11,14 @@
  * 실제 검사는 하지 않고 정해진 대로 끝난다.
  *
  * - `exec tsc …`, `exec biome …`(`check`·`lint` 모두): 성공.
- * - `exec vitest run … --outputFile=<경로>`: 「실패 0건」인 최소한의 결과 파일을 쓰고 성공.
- * - `--outputFile`이 없는 `exec vitest run …`(QA 문서 판정·RED 검증이 이 모양으로 부른다):
- *   기본은 성공. `WF_SHIM_FAIL=vitest-red`일 때는 `vitest-compact.mjs`가 인식하는 실제 실패 신호
- *   (`FAIL  <target>` + `Test Files  1 failed (1)`)와 종료 코드 1을 낸다. `WF_SHIM_FAIL=vitest-red-multi`는
- *   복수 파일 수집 실패(`1 failed | 1 passed (2)`), `WF_SHIM_FAIL=vitest-red-wrong-file`은 다른 파일 실패
- *   (`FAIL  tests/workflow/Other.test.ts`), `WF_SHIM_FAIL=vitest-must-not-run`은 실행 시 종료 코드 2로 실패한다.
- *   `WF_SHIM_EXPECT_TEST`가 함께 설정되어 있으면 전달받은 `.test.ts` 인자가 정확히 `[expected]` 1개가
- *   아닐 때 종료 코드 2로 실패한다.
- * - 환경변수 `WF_SHIM_FAIL=vitest`: `--outputFile`이 있는 호출(통합 검사)에만 실패 결과와 실패 종료
- *   코드를 낸다. 그래야 「넘기기 직전 검사에서 실패하면 넘어가지 않는다」는 테스트가 QA 판정이 아니라
- *   통합 검사에서 막히는 것을 확인할 수 있다.
+ * - `exec vitest run … --outputFile=<경로>`:
+ *   - 기본: 「실패 0건」인 최소한의 결과 파일을 쓰고 성공.
+ *   - `WF_SHIM_FAIL=vitest`: 통합 검사 실패 결과와 종료 코드 1.
+ *   - `WF_SHIM_FAIL=vitest-red`·`vitest-red-multi`·`vitest-red-wrong-file`: `ready-impl` JSON 검증용
+ *     결과 파일(`testResults`)과 실제 실패 신호(`stderr` 배너 + `stdout` 요약), 종료 코드 1.
+ *     `WF_SHIM_EXPECT_TEST`가 있으면 `.test.ts` 인자가 정확히 `[expected]` 1개가 아닐 때 종료 코드 2.
+ *   - `WF_SHIM_FAIL=vitest-must-not-run`: 호출되면 종료 코드 2.
+ * - `--outputFile`이 없는 `exec vitest run …`(일반 단건 실행): 기본 성공 (`vitest-must-not-run`만 종료 코드 2).
  * - 환경변수 `WF_SHIM_FAIL=biome-format`: `exec biome check`만 형식 차이 출력과 실패 종료 코드를 내고
  *   `exec biome lint`는 성공한다. 통합 검사는 이 조합을 「형식 차이만 있다」로 읽는다.
  * - `WF_SHIM_FAIL`은 이 파일만 읽는다.
@@ -34,6 +31,10 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 const [sub, tool, ...rest] = args;
 
+function stripQuotes(s) {
+  return s.length >= 2 && s.startsWith('"') && s.endsWith('"') ? s.slice(1, -1) : s;
+}
+
 /**
  * `--outputFile=<경로>` 또는 `--outputFile <경로>`에서 경로를 뽑는다. 없으면 null이다.
  * @param {string[]} list
@@ -42,8 +43,8 @@ const [sub, tool, ...rest] = args;
 function outputFileArg(list) {
   for (let i = 0; i < list.length; i++) {
     const a = list[i];
-    if (a.startsWith('--outputFile=')) return a.slice('--outputFile='.length);
-    if (a === '--outputFile' && i + 1 < list.length) return list[i + 1];
+    if (a.startsWith('--outputFile=')) return stripQuotes(a.slice('--outputFile='.length));
+    if (a === '--outputFile' && i + 1 < list.length) return stripQuotes(list[i + 1]);
   }
   return null;
 }
@@ -109,49 +110,80 @@ if (sub !== 'exec') {
 } else if (tool === 'tsc' || tool === 'biome') {
   process.exit(0);
 } else if (tool === 'vitest') {
+  const mode = process.env.WF_SHIM_FAIL;
+  if (mode === 'vitest-must-not-run') {
+    process.stderr.write('fake pnpm: vitest must not run in this scenario\n');
+    process.exit(2);
+  }
   const out = outputFileArg(rest);
   if (out === null) {
-    const mode = process.env.WF_SHIM_FAIL;
-    if (mode === 'vitest-must-not-run') {
-      process.stderr.write('fake pnpm: vitest must not run in this scenario\n');
+    process.exit(0);
+  }
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  if (mode === 'vitest-red' || mode === 'vitest-red-multi' || mode === 'vitest-red-wrong-file') {
+    const testArgs = rest.filter((a) => a.endsWith('.test.ts'));
+    const expected = process.env.WF_SHIM_EXPECT_TEST;
+    if (expected && (testArgs.length !== 1 || testArgs[0] !== expected)) {
+      process.stderr.write(`fake pnpm: expected [${expected}] but got [${testArgs.join(', ')}]\n`);
       process.exit(2);
     }
-    if (mode === 'vitest-red' || mode === 'vitest-red-multi' || mode === 'vitest-red-wrong-file') {
-      const testArgs = rest.filter((a) => a.endsWith('.test.ts'));
-      const expected = process.env.WF_SHIM_EXPECT_TEST;
-      if (expected && (testArgs.length !== 1 || testArgs[0] !== expected)) {
-        process.stderr.write(
-          `fake pnpm: expected [${expected}] but got [${testArgs.join(', ')}]\n`,
-        );
-        process.exit(2);
-      }
-      const target = testArgs[0] ?? 'tests/game/shared/FakeShim.test.ts';
-      if (mode === 'vitest-red-multi') {
-        process.stderr.write(
-          `\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${target} > simulated RED failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
-        );
-        process.stdout.write(
-          '\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
-        );
-        process.exit(1);
-      }
-      if (mode === 'vitest-red-wrong-file') {
-        process.stderr.write(
-          '\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  tests/workflow/Other.test.ts > wrong file failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n',
-        );
-        process.stdout.write('\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
-        process.exit(1);
-      }
+    const target = testArgs[0] ?? 'tests/game/shared/FakeShim.test.ts';
+    const targetAbs = path.resolve(process.cwd(), target).split(path.sep).join('/');
+    const otherAbs = path
+      .resolve(process.cwd(), 'tests/workflow/Other.test.ts')
+      .split(path.sep)
+      .join('/');
+
+    if (mode === 'vitest-red-multi') {
+      fs.writeFileSync(
+        out,
+        JSON.stringify({
+          ...failingResult(),
+          numTotalTestSuites: 2,
+          numPassedTestSuites: 1,
+          numFailedTestSuites: 1,
+          testResults: [
+            { name: targetAbs, status: 'failed', message: '', assertionResults: [] },
+            { name: otherAbs, status: 'passed', message: '', assertionResults: [] },
+          ],
+        }),
+      );
       process.stderr.write(
         `\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${target} > simulated RED failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
+      );
+      process.stdout.write(
+        '\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
+      );
+      process.exit(1);
+    }
+    if (mode === 'vitest-red-wrong-file') {
+      fs.writeFileSync(
+        out,
+        JSON.stringify({
+          ...failingResult(),
+          testResults: [{ name: otherAbs, status: 'failed', message: '', assertionResults: [] }],
+        }),
+      );
+      process.stderr.write(
+        '\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  tests/workflow/Other.test.ts > wrong file failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n',
       );
       process.stdout.write('\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
       process.exit(1);
     }
-    process.exit(0);
+    fs.writeFileSync(
+      out,
+      JSON.stringify({
+        ...failingResult(),
+        testResults: [{ name: targetAbs, status: 'failed', message: '', assertionResults: [] }],
+      }),
+    );
+    process.stderr.write(
+      `\n⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${target} > simulated RED failure\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
+    );
+    process.stdout.write('\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n');
+    process.exit(1);
   }
-  const fail = process.env.WF_SHIM_FAIL === 'vitest';
-  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const fail = mode === 'vitest';
   fs.writeFileSync(out, JSON.stringify(fail ? failingResult() : passingResult()));
   process.exit(fail ? 1 : 0);
 } else {

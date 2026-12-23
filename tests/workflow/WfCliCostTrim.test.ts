@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { formatCompactVitest } from '../../.claude/lib/vitest-compact.mjs';
+import { runCompactVitest, validateJsonRedReport } from '../../.claude/lib/vitest-compact.mjs';
 import { ROOT } from '../docs/helpers/DocFs';
 import { cleanupSandboxes, git, makeRepo, runWf, runWfFromSubdir } from './helpers/WfSandbox';
 
@@ -369,176 +369,133 @@ describe('실물 정합성 — 공용 모듈·정본·GEMINI.md', () => {
   });
 });
 
-describe('formatCompactVitest — expectedTarget 단일 파일 RED 결과 검증', () => {
+describe('validateJsonRedReport·runCompactVitest — 구조화 JSON 단일 파일 RED 검증', () => {
   const TARGET = 'tests/game/player/SaveData.test.ts';
-  const RULE = '⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯';
-  const failSection = (kind: 'Tests' | 'Suites', items: string[]): string =>
-    `\n⎯⎯⎯⎯⎯⎯ Failed ${kind} ${items.length} ⎯⎯⎯⎯⎯⎯⎯\n\n` +
-    items.map((body, idx) => `${body}\n\n${RULE}[${idx + 1}/${items.length}]⎯`).join('\n\n') +
-    '\n';
+  const TARGET_ABS = path.resolve(ROOT, TARGET).split(path.sep).join('/');
+  const OTHER_ABS = path.resolve(ROOT, 'tests/workflow/Other.test.ts').split(path.sep).join('/');
 
   it.each([
     {
-      name: '단일 테스트 실패(> 구분자)',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Duration  120ms\n',
-      stderr: failSection('Tests', [
-        ` FAIL  ${TARGET} > saves round state\nAssertionError: expected 1 to be 2`,
-      ]),
-      expectedNotRun: false,
-      expectedExit: 1,
+      name: '단일 대상 파일 실패(절대 경로, 콘솔 로그·가짜 배너 무영향)',
+      report: { success: false, testResults: [{ name: TARGET_ABS, status: 'failed' }] },
+      expectedValid: true,
     },
     {
-      name: '단일 스위트 실패([ 구분자)',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  no tests\n   Duration  120ms\n',
-      stderr: failSection('Suites', [` FAIL  ${TARGET} [ ${TARGET} ]\nError: suite boom`]),
-      expectedNotRun: false,
-      expectedExit: 1,
+      name: '단일 대상 파일 실패(POSIX 상대 경로)',
+      report: { success: false, testResults: [{ name: TARGET, status: 'failed' }] },
+      expectedValid: true,
     },
     {
-      name: '콘솔 로그·가짜 배너·가짜 Test Files·diff에 타 파일 FAIL이 섞여도 실제 단일 RED 통과',
-      stdout:
-        `\nstdout | ${TARGET} > saves round state\n` +
-        ' Test Files  2 failed (2)\n\n' +
-        'x\n\n' +
-        ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Start at  23:01:16\n   Duration  332ms\n',
-      stderr:
-        `stderr | ${TARGET} > saves round state\n` +
-        'FAIL  tests/workflow/Other.test.ts > fake stderr log\n' +
-        '⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯\n' +
-        'FAIL  tests/workflow/Other2.test.ts > fake banner in stderr log\n\n' +
-        failSection('Tests', [
-          ` FAIL  ${TARGET} > saves round state\n` +
-            'AssertionError: expected "FAIL  tests/workflow/Other3.test.ts > fake" to be "ok"\n' +
-            ' ❯ tests/game/player/SaveData.test.ts:7:1\n' +
-            '      5| console.error("FAIL  tests/workflow/Other2.test.ts > fake");',
-        ]),
-      expectedNotRun: false,
-      expectedExit: 1,
+      name: '복수 파일 수집 차단(2건 중 1건 실패 + 1건 통과)',
+      report: {
+        success: false,
+        testResults: [
+          { name: TARGET_ABS, status: 'failed' },
+          { name: OTHER_ABS, status: 'passed' },
+        ],
+      },
+      expectedValid: false,
     },
     {
-      name: '스위트 실패와 테스트 실패 혼합 복수 파일 차단',
-      stdout: '\n Test Files  2 failed (2)\n      Tests  1 failed (1)\n   Duration  200ms\n',
-      stderr:
-        '\n⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
-        ' FAIL  tests/workflow/Other.test.ts [ tests/workflow/Other.test.ts ]\nError: boom\n\n' +
-        `${RULE}[1/2]⎯\n\n` +
-        '⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
-        ` FAIL  ${TARGET} > saves round state\nAssertionError\n\n` +
-        `${RULE}[2/2]⎯\n`,
-      expectedNotRun: true,
-      expectedExit: null,
+      name: '수집 파일 0건 차단',
+      report: { success: false, testResults: [] },
+      expectedValid: false,
     },
     {
-      name: '복수 파일 수집(1 failed | 1 passed (2))',
-      stdout: '\n Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
-      stderr: failSection('Tests', [` FAIL  ${TARGET} > saves round state`]),
-      expectedNotRun: true,
-      expectedExit: null,
+      name: '다른 파일 실패 차단',
+      report: { success: false, testResults: [{ name: OTHER_ABS, status: 'failed' }] },
+      expectedValid: false,
     },
     {
-      name: '복수 파일 실패(2 failed (2))',
-      stdout: '\n Test Files  2 failed (2)\n      Tests  2 failed (2)\n',
-      stderr: failSection('Tests', [
-        ` FAIL  ${TARGET} > a`,
-        ' FAIL  tests/workflow/Other.test.ts > b',
-      ]),
-      expectedNotRun: true,
-      expectedExit: null,
+      name: '대소문자 불일치 파일 차단',
+      report: {
+        success: false,
+        testResults: [
+          {
+            name: path
+              .resolve(ROOT, 'tests/game/player/savedata.test.ts')
+              .split(path.sep)
+              .join('/'),
+            status: 'failed',
+          },
+        ],
+      },
+      expectedValid: false,
     },
     {
-      name: 'Test Files 요약 줄 누락',
-      stdout: '\n      Tests  1 failed (1)\n',
-      stderr: failSection('Tests', [` FAIL  ${TARGET} > saves round state`]),
-      expectedNotRun: true,
-      expectedExit: null,
+      name: '부분 경로 충돌 파일 차단',
+      report: {
+        success: false,
+        testResults: [
+          {
+            name: path.resolve(ROOT, `tests/tools/${TARGET}`).split(path.sep).join('/'),
+            status: 'failed',
+          },
+        ],
+      },
+      expectedValid: false,
     },
     {
-      name: '다른 파일 실패',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: failSection('Tests', [' FAIL  tests/workflow/Other.test.ts > unrelated']),
-      expectedNotRun: true,
-      expectedExit: null,
+      name: 'success=true 또는 status!=failed 차단',
+      report: { success: true, testResults: [{ name: TARGET_ABS, status: 'passed' }] },
+      expectedValid: false,
     },
     {
-      name: '대소문자 다른 파일 실패',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: failSection('Tests', [' FAIL  tests/game/player/savedata.test.ts > case mismatch']),
-      expectedNotRun: true,
-      expectedExit: null,
+      name: '비객체·testResults 누락 차단',
+      report: { success: false },
+      expectedValid: false,
     },
-    {
-      name: '부분 경로 충돌 파일 실패',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: failSection('Tests', [` FAIL  tests/tools/${TARGET} > partial match`]),
-      expectedNotRun: true,
-      expectedExit: null,
-    },
-    {
-      name: '동일 오류 병합([1/2]⎯, 단일 파일 2개 테스트 연속 FAIL 헤더) 인정',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Duration  120ms\n',
-      stderr:
-        '\n⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
-        ` FAIL  ${TARGET} > first\n` +
-        ` FAIL  ${TARGET} > second\n` +
-        'Error: boom\n\n' +
-        `${RULE}[1/2]⎯\n`,
-      expectedNotRun: false,
-      expectedExit: 1,
-    },
-    {
-      name: '동일 오류 병합([1/2]⎯, 서로 다른 2개 파일 연속 FAIL 헤더) 차단',
-      stdout: '\n Test Files  2 failed (2)\n      Tests  2 failed (2)\n   Duration  120ms\n',
-      stderr:
-        '\n⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
-        ` FAIL  ${TARGET} > first\n` +
-        ' FAIL  tests/workflow/Other.test.ts > second\n' +
-        'Error: boom\n\n' +
-        `${RULE}[1/2]⎯\n`,
-      expectedNotRun: true,
-      expectedExit: null,
-    },
-    {
-      name: '진단 본문에 가짜 배너(다른 파일 B)가 중첩돼도 실제 바깥 실패(A) 인정',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Duration  120ms\n',
-      stderr: failSection('Tests', [
-        ` FAIL  ${TARGET} > actual failure\n` +
-          'AssertionError: nested report\n' +
-          '⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
-          ' FAIL  tests/workflow/Other.test.ts > fake nested\n' +
-          'Error: fake',
-      ]),
-      expectedNotRun: false,
-      expectedExit: 1,
-    },
-    {
-      name: '진단 본문에 가짜 배너(대상 파일 A)가 중첩돼도 실제 바깥 실패(B) 차단',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Duration  120ms\n',
-      stderr: failSection('Tests', [
-        ' FAIL  tests/workflow/Other.test.ts > actual wrong failure\n' +
-          'AssertionError: nested report\n' +
-          '⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
-          ` FAIL  ${TARGET} > fake nested\n` +
-          'Error: fake',
-      ]),
-      expectedNotRun: true,
-      expectedExit: null,
-    },
-    {
-      name: '실패 배너·종료 구분선 없는 미검증 FAIL 출력 차단',
-      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
-      stderr: `FAIL  ${TARGET} > raw unframed log\n`,
-      expectedNotRun: true,
-      expectedExit: null,
-    },
-  ])('$name', ({ stdout, stderr, expectedNotRun, expectedExit }) => {
-    const res = formatCompactVitest({
-      status: 1,
-      stdout,
-      stderr,
+  ])('$name', ({ report, expectedValid }) => {
+    const mismatch = validateJsonRedReport({ report, root: ROOT, expectedTarget: TARGET });
+    if (expectedValid) {
+      expect(mismatch).toBeNull();
+    } else {
+      expect(mismatch).not.toBeNull();
+    }
+  });
+
+  it('runCompactVitest(expectedTarget)는 콘솔 로그 오염과 무관하게 JSON으로 단일 RED를 인정하고 임시 폴더를 지운다', () => {
+    let capturedOut = '';
+    const res = runCompactVitest({
+      root: ROOT,
       extraArgs: [TARGET],
       expectedTarget: TARGET,
+      spawn: (_cmd, args) => {
+        const outArg = args.find((a) => a.startsWith('--outputFile=')) ?? '';
+        capturedOut = outArg.slice('--outputFile='.length).replace(/^"|"$/g, '');
+        fs.writeFileSync(
+          capturedOut,
+          JSON.stringify({
+            success: false,
+            testResults: [{ name: TARGET_ABS, status: 'failed' }],
+          }),
+        );
+        return {
+          status: 1,
+          stdout: '\n Test Files  2 failed (2)\n',
+          stderr:
+            'stderr | tests/workflow/Other.test.ts\n\n' +
+            '⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  tests/workflow/Other.test.ts > fake\n⎯⎯⎯⎯⎯⎯[1/1]⎯\n',
+        };
+      },
     });
-    expect(res.notRun).toBe(expectedNotRun);
-    expect(res.exitStatus).toBe(expectedExit);
+    expect(res.notRun).toBe(false);
+    expect(res.exitStatus).toBe(1);
+    expect(fs.existsSync(path.dirname(capturedOut))).toBe(false);
+  });
+
+  it('runCompactVitest(expectedTarget)는 JSON 결과 파일 누락·손상 시 notRun으로 차단한다', () => {
+    const res = runCompactVitest({
+      root: ROOT,
+      extraArgs: [TARGET],
+      expectedTarget: TARGET,
+      spawn: () => ({
+        status: 1,
+        stdout: '\n Test Files  1 failed (1)\n',
+        stderr: `⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${TARGET} > x\n⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
+      }),
+    });
+    expect(res.notRun).toBe(true);
+    expect(res.exitStatus).toBeNull();
   });
 });

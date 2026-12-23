@@ -46,7 +46,16 @@
   - 위치: `.claude/lib/vitest-compact.mjs`
   - 원인: 마지막 구분선의 분자(`current`)와 분모(`failedTotal`)가 항상 같다고 가정했고, 병합된 그룹 내 연속 `FAIL` 헤더 중 첫 줄만 읽었다.
   - 수정: `1 <= lastCurrent <= total`과 `sum(bannerCounts) <= total`을 허용하고, 각 실패 그룹의 연속 `FAIL` 헤더 전부를 수집·검증하도록 정방향 파서로 교체함.
-- **I4 (수정됨) — 진단 본문의 중첩 실패 배너를 실제 보고 구간으로 오인함**
+- **I4 (수정됨 — A안 전환으로 원천 제거) — 진단 본문의 중첩 실패 배너를 실제 보고 구간으로 오인함**
   - 위치: `.claude/lib/vitest-compact.mjs`
-  - 원인: 역방향 탐색이 본문 내부의 가짜 `Failed Tests` 배너에서 먼저 멈춰 실제 실패 파일(`B.test.ts`·`A.test.ts`)을 오인했다.
-  - 수정: `stderr` 콘솔 로그 구간(`stderr | ...`) 뒤의 가장 바깥쪽 유효 보고 구간(`Failed Suites` → `Failed Tests` → `[i/total]⎯`)을 정방향으로 파싱하고, 본문 내부의 중첩 배너는 현재 그룹의 본문으로 소비해 실제 외곽 `FAIL` 헤더만 검사하도록 수정함.
+  - 원인: 텍스트 스트림(`stderr`)의 정규식 파싱으로는 진단 본문·콘솔 로그가 배너와 종료 구분선을 복제한 경우를 완전히 구분할 수 없었다.
+  - 수정: 사용자 결정(A안)으로 `expectedTarget` 단일 파일 RED 검증을 구조화된 JSON 리포터(`--reporter=json --outputFile="<tmp>/vitest.json"`) 기반으로 전환해 텍스트 파싱 의존성을 제거함.
+
+## 3차 재리뷰 (`1a28586..c514700`)
+
+- **리뷰어:** `gpt` (`codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium`)
+- **종합 판정:** `With fixes` — I3 **해소**, I4 잔여·I5(텍스트 파싱 모호성 우회) 확인.
+- **사용자 결정(2026-12-23):** 텍스트 파싱 보수 대신 **A안(구조화된 JSON 리포터 기반 검증)**으로 전환해 I2·I4·I5를 원천 제거.
+- **해소 내역:**
+  - `I4 잔여`·`I5` (**해소 — 구조적 제거**): `.claude/lib/vitest-compact.mjs`에서 `parseReportFrom` 등 텍스트 배너 파서를 전면 삭제하고 `validateJsonRedReport`로 `testResults.length === 1`, `root` 기준 대소문자 보존 상대 경로 일치, `success === false && status === 'failed'`만 검사하도록 교체함.
+  - `M4` (**해소**): `WfCliCostTrim.test.ts`에서 `testResults` 2건·단일 실패 여부와 무관하게 `length !== 1`과 경로·상태 검증을 독립 테스트로 분리함.
