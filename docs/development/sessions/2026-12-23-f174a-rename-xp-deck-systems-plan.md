@@ -7,7 +7,7 @@
 - **상태:** 계획 검토 중
 - **대상 백로그:** `F174` 전반부([`next-up.md`](../next-up.md) §1 1순위, 상세 [`2026-12-22-pre-p3-backlog-cleanup-plan.md`](2026-12-22-pre-p3-backlog-cleanup-plan.md#5-2-f174)) — 후속 `F174b`에서 `XPItemController`·`XPItem.prefab`·`@property`·씬 노드 개명으로 완결
 - **정본:** 없음 — [`pivot-roadmap.md`](../../planning/pivot-roadmap.md) §4.1·§4.2에 이미 확정된 목표 명칭(`SpDropManager`·`GrowthStatProvider`)을 코드에 반영하는 순수 개명 리팩터링이며 규칙·사양 명세 변경 없음
-- **코드 리뷰어:** 미확정 (`gemini` 권장 — 소규모 순수 개명 리팩터링, `gpt` 선택 가능)
+- **코드 리뷰어:** `gemini` (`Gemini Neon (High)` 독립 서브에이전트)
 
 ---
 
