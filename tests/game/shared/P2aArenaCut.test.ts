@@ -1,6 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import {
@@ -17,24 +14,7 @@ import {
   validateLayers,
 } from '../../../game/assets/scripts/logic/player/PlayerLayerLogic';
 import { FireSchedulerLogic } from '../../../game/assets/scripts/logic/spell/FireSchedulerLogic';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-
-const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
-
-/** 지정 디렉터리 아래 모든 .ts 파일 경로를 정렬해 수집한다. */
-function collectTsFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectTsFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
-      results.push(full);
-    }
-  }
-  return results.sort();
-}
+import { getAllScriptSourceFiles, getScriptSourceFile, parseTsSource } from '../helpers/ScriptAst';
 
 const ITERATOR_METHODS = new Set(['keys', 'values', 'entries']);
 const ITERABLE_CTORS = new Set(['Set', 'Map']);
@@ -65,8 +45,7 @@ function unwrapExpression(expr: ts.Expression): ts.Expression {
  * 참고: 지역 변수에 담은 Set/Map 펼치기(`[...mySet]`)는 타입 체커 심볼 해석이 필요한 영역이라
  * 구문 트리 단건 파싱의 한계이며, 여기서는 메서드 호출·생성자 펼치기를 전수 차단한다.
  */
-function findIteratorSpreads(source: string, fileLabel: string): string[] {
-  const sf = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+function findIteratorSpreads(sf: ts.SourceFile): string[] {
   const violations: string[] = [];
 
   function visit(node: ts.Node): void {
@@ -90,7 +69,7 @@ function findIteratorSpreads(source: string, fileLabel: string): string[] {
       if (isIteratorCall || isIterableCtor) {
         const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
         const snippet = node.getText(sf).replace(/\s+/g, ' ').trim();
-        violations.push(`${fileLabel}:${line + 1}: ${snippet}`);
+        violations.push(`${sf.fileName}:${line + 1}: ${snippet}`);
       }
     }
     ts.forEachChild(node, visit);
@@ -102,14 +81,12 @@ function findIteratorSpreads(source: string, fileLabel: string): string[] {
 
 describe('F150 정적 가드 — game/assets/scripts/**/*.ts 이터레이터 펼치기 금지', () => {
   it('모든 게임 스크립트에 Map/Set 이터레이터 펼치기가 0건이다', () => {
-    const files = collectTsFiles(SCRIPTS_ROOT);
+    const files = getAllScriptSourceFiles();
     expect(files.length).toBeGreaterThan(0);
 
     const violations: string[] = [];
-    for (const file of files) {
-      const raw = fs.readFileSync(file, 'utf8');
-      const rel = path.relative(ROOT, file).replace(/\\/g, '/');
-      violations.push(...findIteratorSpreads(raw, rel));
+    for (const { sourceFile } of files) {
+      violations.push(...findIteratorSpreads(sourceFile));
     }
 
     expect(
@@ -139,7 +116,7 @@ describe('F150 정적 가드 — game/assets/scripts/**/*.ts 이터레이터 펼
       const genericMap = [...new Map<string, number>()];
       fn(...m.values());
     `;
-    const found = findIteratorSpreads(sample, 'sample.ts');
+    const found = findIteratorSpreads(parseTsSource('sample.ts', sample));
     expect(found).toHaveLength(4);
     expect(found[0]).toContain('.keys()');
     expect(found[1]).toContain('new Set<string>');
@@ -324,12 +301,11 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
     // 두 발사체 컴포넌트가 경계 캐시로 되돌아가지 않고 update() → _checkOutOfBounds() →
     // CameraController.isOutOfBounds() 호출 사슬을 유지함을 AST로 고정한다.
     const targets = [
-      path.join(SCRIPTS_ROOT, 'components', 'spell', 'Projectile.ts'),
-      path.join(SCRIPTS_ROOT, 'components', 'enemy', 'EnemyProjectile.ts'),
+      'game/assets/scripts/components/spell/Projectile.ts',
+      'game/assets/scripts/components/enemy/EnemyProjectile.ts',
     ];
-    for (const file of targets) {
-      const src = fs.readFileSync(file, 'utf8');
-      const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+    for (const rel of targets) {
+      const sf = getScriptSourceFile(rel);
 
       const cachedBoundFields: string[] = [];
       let updateCallsCheckOutOfBounds = false;
@@ -376,16 +352,14 @@ describe('P-2a 절단 계약 — Facing 이전, 아레나 없는 SpawnField, 동
       }
 
       walk(sf);
-      expect(cachedBoundFields, `${path.basename(file)}에 발사 시점 경계 캐시가 남아 있다`).toEqual(
-        [],
-      );
+      expect(cachedBoundFields, `${rel}에 발사 시점 경계 캐시가 남아 있다`).toEqual([]);
       expect(
         updateCallsCheckOutOfBounds,
-        `${path.basename(file)}.update가 this._checkOutOfBounds()를 호출해야 한다`,
+        `${rel}.update가 this._checkOutOfBounds()를 호출해야 한다`,
       ).toBe(true);
       expect(
         checkCallsCameraIsOutOfBounds,
-        `${path.basename(file)}._checkOutOfBounds가 CameraController.isOutOfBounds를 호출해야 한다`,
+        `${rel}._checkOutOfBounds가 CameraController.isOutOfBounds를 호출해야 한다`,
       ).toBe(true);
     }
   });
