@@ -40,6 +40,8 @@ export interface ClassInspection {
   members: Set<string>;
   staticMembers: Set<string>;
   ccclassArg: string | null;
+  /** `@property` 또는 `@_decorator.property`가 붙은 프로퍼티 이름과 첫 인자 텍스트(무인자는 `null`). */
+  propertyDecorators: Map<string, string | null>;
 }
 
 let cachedTsPaths: string[] | null = null;
@@ -56,7 +58,10 @@ function compareCodePoints(a: string, b: string): number {
  * @param filePath 절대경로 또는 상대경로
  */
 export function toPosixRel(filePath: string): string {
-  const absPath = path.isAbsolute(filePath) ? filePath : path.resolve(ROOT, filePath);
+  const normalizedInput = filePath.replace(/\\/g, '/');
+  const absPath = path.isAbsolute(normalizedInput)
+    ? normalizedInput
+    : path.resolve(ROOT, normalizedInput);
   return path.relative(ROOT, absPath).replace(/\\/g, '/');
 }
 
@@ -143,7 +148,7 @@ export function getAllScriptSourceFiles(subDir?: string): readonly ParsedScriptF
 
 /**
  * AST에서 모듈 지정자 5종(정적 import·re-export·ImportTypeNode·동적 import·require)을 수집한다.
- * 주석과 일반 문자열 리터럴은 구문 노드가 아니므로 무시한다.
+ * 주석은 AST 노드가 아니며, 일반 문자열 리터럴은 모듈 지정자 위치가 아니므로 무시한다.
  * @param sf 파싱된 TypeScript 소스 파일
  */
 export function collectModuleSpecifiers(sf: ts.SourceFile): ModuleSpecifierHit[] {
@@ -278,9 +283,39 @@ export function findForbiddenReferences(sf: ts.SourceFile, forbidden: readonly s
   return hits;
 }
 
+/** 표현식이 `property` 또는 `_decorator.property` 참조인지 판별한다. */
+function isPropertyRef(expr: ts.Expression): boolean {
+  if (ts.isIdentifier(expr) && expr.text === 'property') return true;
+  return (
+    ts.isPropertyAccessExpression(expr) &&
+    ts.isIdentifier(expr.expression) &&
+    expr.expression.text === '_decorator' &&
+    expr.name.text === 'property'
+  );
+}
+
+/** 프로퍼티 선언에서 `@property`/`@_decorator.property` 데코레이터와 첫 인자 텍스트를 읽는다. */
+function readPropertyDecorator(
+  member: ts.PropertyDeclaration,
+  sf: ts.SourceFile,
+): { hasProperty: boolean; arg: string | null } {
+  const decorators = ts.canHaveDecorators(member) ? (ts.getDecorators(member) ?? []) : [];
+  for (const dec of decorators) {
+    const expr = dec.expression;
+    if (isPropertyRef(expr)) {
+      return { hasProperty: true, arg: null };
+    }
+    if (ts.isCallExpression(expr) && isPropertyRef(expr.expression)) {
+      const arg = expr.arguments.length >= 1 ? expr.arguments[0].getText(sf).trim() : null;
+      return { hasProperty: true, arg };
+    }
+  }
+  return { hasProperty: false, arg: null };
+}
+
 /**
- * 클래스 선언의 존재·`export`·`@ccclass`/`_decorator.ccclass` 인자·멤버·정적 멤버를 검사한다.
- * 프로퍼티·메서드·`get`/`set` 접근자 이름을 모두 수집한다.
+ * 클래스 선언의 존재·`export`·`@ccclass`/`_decorator.ccclass` 인자·멤버·정적 멤버·`@property` 선언을 검사한다.
+ * 프로퍼티·메서드·`get`/`set` 접근자 이름을 `members`에 수집하고, `propertyDecorators`에는 프로퍼티 선언의 `@property`만 담는다.
  * @param sf 파싱된 TypeScript 소스 파일
  * @param className 대상 클래스명
  */
@@ -290,6 +325,7 @@ export function inspectClass(sf: ts.SourceFile, className: string): ClassInspect
   let ccclassArg: string | null = null;
   const members = new Set<string>();
   const staticMembers = new Set<string>();
+  const propertyDecorators = new Map<string, string | null>();
 
   function visit(node: ts.Node): void {
     if (ts.isClassDeclaration(node) && node.name?.text === className) {
@@ -324,6 +360,12 @@ export function inspectClass(sf: ts.SourceFile, className: string): ClassInspect
           if (mMods.some((m) => m.kind === ts.SyntaxKind.StaticKeyword)) {
             staticMembers.add(member.name.text);
           }
+          if (ts.isPropertyDeclaration(member)) {
+            const propDec = readPropertyDecorator(member, sf);
+            if (propDec.hasProperty) {
+              propertyDecorators.set(member.name.text, propDec.arg);
+            }
+          }
         }
       }
     }
@@ -331,7 +373,7 @@ export function inspectClass(sf: ts.SourceFile, className: string): ClassInspect
   }
 
   visit(sf);
-  return { found, exported, members, staticMembers, ccclassArg };
+  return { found, exported, members, staticMembers, ccclassArg, propertyDecorators };
 }
 
 /**

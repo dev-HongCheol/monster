@@ -122,19 +122,23 @@ describe('ScriptAst 공용 AST 헬퍼', () => {
     expect(hits.filter((h) => /:(2|3|4|5) /.test(h))).toEqual([]);
   });
 
-  it('inspectClass는 미존재 클래스·export·@ccclass/_decorator.ccclass·static·프로퍼티·메서드·접근자를 수집한다', () => {
+  it('inspectClass는 미존재 클래스·export·@ccclass/_decorator.ccclass·static·프로퍼티·메서드·접근자·@property를 수집한다', () => {
     const sample = `
       @ccclass('AlphaComp')
       export class Alpha {
         static instance: Alpha | null = null;
-        count = 0;
+        @property count = 0;
+        @property(Prefab) prefab: Prefab | null = null;
+        plainField = 1;
         get value(): number { return this.count; }
         set value(v: number) { this.count = v; }
+        get spValue(): number { return this.count; }
         update() {}
       }
 
       @_decorator.ccclass('BetaComp')
       class Beta {
+        @_decorator.property(Node) target: Node | null = null;
         static helper() {}
         run() {}
       }
@@ -147,20 +151,37 @@ describe('ScriptAst 공용 AST 헬퍼', () => {
     expect(missing.ccclassArg).toBeNull();
     expect(missing.members.size).toBe(0);
     expect(missing.staticMembers.size).toBe(0);
+    expect(missing.propertyDecorators.size).toBe(0);
 
     const alpha = inspectClass(sf, 'Alpha');
     expect(alpha.found).toBe(true);
     expect(alpha.exported).toBe(true);
     expect(alpha.ccclassArg).toBe('AlphaComp');
     expect([...alpha.staticMembers]).toEqual(['instance']);
-    expect([...alpha.members].sort()).toEqual(['count', 'instance', 'update', 'value']);
+    expect([...alpha.members].sort()).toEqual([
+      'count',
+      'instance',
+      'plainField',
+      'prefab',
+      'spValue',
+      'update',
+      'value',
+    ]);
+    // @property가 없는 일반 필드와 접근자는 직렬화 선언에 포함되지 않아야 한다.
+    expect([...alpha.propertyDecorators.entries()]).toEqual([
+      ['count', null],
+      ['prefab', 'Prefab'],
+    ]);
+    expect(alpha.propertyDecorators.has('plainField')).toBe(false);
+    expect(alpha.propertyDecorators.has('spValue')).toBe(false);
 
     const beta = inspectClass(sf, 'Beta');
     expect(beta.found).toBe(true);
     expect(beta.exported).toBe(false);
     expect(beta.ccclassArg).toBe('BetaComp');
     expect([...beta.staticMembers]).toEqual(['helper']);
-    expect([...beta.members].sort()).toEqual(['helper', 'run']);
+    expect([...beta.members].sort()).toEqual(['helper', 'run', 'target']);
+    expect([...beta.propertyDecorators.entries()]).toEqual([['target', 'Node']]);
   });
 
   it('collectIdentifiers와 collectStringLiterals는 주석을 무시하고 식별자·문자열·무치환 템플릿 리터럴을 수집한다', () => {
@@ -188,15 +209,19 @@ describe('ScriptAst 공용 AST 헬퍼', () => {
     const rel = 'game/assets/scripts/logic/shared/LabPort.ts';
     const abs = path.join(ROOT, rel);
     const backslashRel = rel.replace(/\//g, '\\');
+    const dotBackslashRel = `.\\${backslashRel}`;
 
     expect(toPosixRel(abs)).toBe(rel);
     expect(toPosixRel(`./${rel}`)).toBe(rel);
+    expect(toPosixRel(dotBackslashRel)).toBe(rel);
 
     const sf1 = getScriptSourceFile(rel);
     const sf2 = getScriptSourceFile(abs);
     const sf3 = getScriptSourceFile(backslashRel);
+    const sf4 = getScriptSourceFile(dotBackslashRel);
     expect(sf1).toBe(sf2);
     expect(sf1).toBe(sf3);
+    expect(sf1).toBe(sf4);
 
     const tsList = collectTsFiles(SCRIPTS_ROOT);
     const all1 = getAllScriptSourceFiles();

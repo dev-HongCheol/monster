@@ -132,13 +132,14 @@ describe('F174b 구 심볼 재유입 차단 (TypeScript AST)', () => {
     const spInfo = inspectClass(getScriptSourceFile(spRel), 'SpCrystalController');
     expect(spInfo.found).toBe(true);
     expect(spInfo.ccclassArg).toBe('SpCrystalController');
-    expect(spInfo.members.has('spValue')).toBe(true);
+    expect(spInfo.propertyDecorators.has('spValue')).toBe(true);
 
     const enemyInfo = inspectClass(
       getScriptSourceFile('game/assets/scripts/components/enemy/EnemyController.ts'),
       'EnemyController',
     );
     expect(enemyInfo.found).toBe(true);
-    expect(enemyInfo.members.has('spCrystalPrefab')).toBe(true);
+    expect(enemyInfo.ccclassArg).toBe('EnemyController');
+    expect(enemyInfo.propertyDecorators.get('spCrystalPrefab')).toBe('Prefab');
   });
 });
