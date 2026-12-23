@@ -38,7 +38,6 @@ const STATUS_KIND_STRENGTH: Record<'stun' | 'slow' | 'freeze', ControlStrength> 
  * 로드아웃(보유 마법)을 들고 보유 마법 전부를 각자 쿨다운으로 자동 발사하는 컴포넌트.
  * 발사 기준 위치는 부착된 노드(Player)의 위치다.
  *
- * 플랜 § 4 근거:
  * - LoadoutLogic + FireSchedulerLogic 소유
  * - 매 프레임 스케줄러 tick → 가장 가까운 적을 향해 준비된 마법만 발사
  * - per-spell/분류/전역 강화(GrowthStatProvider.damageFactor/effectiveCooldown)를 마법별로 적용
@@ -450,7 +449,7 @@ export class SpellCaster extends Component {
 
   /**
    * 오브 VFX 노드 수를 count에 맞춘다 (멱등) — 모자라면 풀에서 더 꺼내고, 남으면 반환한다. 각 노드는 오브
-   * 크기에 맞춰 스케일한다. 재시전 때 기존 노드를 재사용해 누수를 막는다(§7 A-1). 프리팹 미연결이면 no-op.
+   * 크기에 맞춰 스케일한다. 수명 ≥ 쿨다운으로 활성 중 재시전할 때도 기존 노드를 재사용해 풀 누수를 막는다. 프리팹 미연결이면 no-op.
    * @param spellId 마법 id
    * @param count 목표 오브 수
    * @param orbSize 오브 크기 (스케일 기준)

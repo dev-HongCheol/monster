@@ -34,7 +34,6 @@ export interface FireContext {
 /**
  * 마법 + 컨텍스트로 이번 발사의 ShotSpec 목록을 만든다 (순수, cc 비의존).
  *
- * 설계 doc(2026-06-02-spell-pattern-engine-plan.md) 근거:
  * - `Directional`: count=1이면 aim 직선 1발, count>=2이면 aim 중심 부채꼴로 균등 분포.
  *   홀수는 중앙 발사체가 정확히 aim, 짝수는 중앙 없이 ± 대칭.
  * - 미지정/미지 pattern은 Directional로 폴백(데이터 누락 시 크래시 방지).

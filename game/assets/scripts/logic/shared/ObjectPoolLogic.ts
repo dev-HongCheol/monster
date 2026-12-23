@@ -1,5 +1,5 @@
 /**
- * cc 비의존 제네릭 객체 풀 장부 (계획 doc 2026-06-06-object-pooling-plan.md §2.2).
+ * cc 비의존 제네릭 객체 풀 장부.
  *
  * 가용(idle) 목록을 재사용하고, 없으면 주입된 팩토리로 생성한다. 실제 cc.Node 생성·
  * active 토글·destroy는 호출부(PoolManager)가 담당하고, 이 클래스는 **재사용 vs 생성
