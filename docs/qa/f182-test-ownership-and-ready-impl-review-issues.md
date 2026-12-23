@@ -2,7 +2,7 @@
 
 - **대상 브랜치:** `feat/f182-test-ownership-and-ready-impl`
 - **리뷰어:** `gpt` (`codex exec -m gpt-6.3-astra -c model_reasoning_effort=high`)
-- **최신 리뷰 커밋:** `c1d0905122e23d151a9b66dad3c4dba9384f1f35..4aab64a982d80b5bdd1f2151e1b8b626a908979b`
+- **최신 리뷰 커밋:** `c1d0905122e23d151a9b66dad3c4dba9384f1f35..25096fe`
 
 ## 1차 리뷰 (`c1d0905..4aab64a`)
 
@@ -59,3 +59,13 @@
 - **해소 내역:**
   - `I4 잔여`·`I5` (**해소 — 구조적 제거**): `.claude/lib/vitest-compact.mjs`에서 `parseReportFrom` 등 텍스트 배너 파서를 전면 삭제하고 `validateJsonRedReport`로 `testResults.length === 1`, `root` 기준 대소문자 보존 상대 경로 일치, `success === false && status === 'failed'`만 검사하도록 교체함.
   - `M4` (**해소**): `WfCliCostTrim.test.ts`에서 `testResults` 2건·단일 실패 여부와 무관하게 `length !== 1`과 경로·상태 검증을 독립 테스트로 분리함.
+
+## 4차 재리뷰 (`c514700..25096fe`)
+
+- **리뷰어:** `gpt` (`codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium`)
+- **종합 판정:** `병합 가능 여부 (Ready to merge): Yes` — I4 잔여·I5·M4 **모두 해소**, 신규 Critical·Important **없음**.
+
+### Minor (기본 보류)
+
+- **M5 (보류):** `tests/workflow/WfCliCostTrim.test.ts:439-442` — `success: true && status: 'passed'` 동시 사례 외에 `true/failed`·`false/passed` 단독 조합 테스트 추가 권장.
+- **M6 (보류):** `.claude/lib/vitest-compact.mjs:377-378` — `success: true, status: 'failed'` 입력에서 모순 문구가 나오지 않도록 `success`·`status` 오류 메시지 분리 권장.
