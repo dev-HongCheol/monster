@@ -4,7 +4,7 @@
 
 - **작성일:** 2026-12-23
 - **브랜치:** `feat/f180a-prune-game-ast-tests`
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #153)
 - **대상 항목:** `F180a` (`F180` 1차 — `tests/game/shared/`) · 함께 반영: `F166` 폐기 확정
 - **정본:** 없음 — 기존 정본 규칙([`code-conventions.md`](../spec/code-conventions.md#테스트-전략) · [`backlog.md`](../backlog.md#사용법--운영-규칙)) 범위 안에서 게임 정적 테스트 공용 AST 헬퍼를 추출·정리하고 폐기 확정된 `F166`을 백로그에서 제거하는 정리 슬라이스이며 정본 명세는 바꾸지 않는다
 - **코드 리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `high` — 사용자 확정, `pnpm wf set-reviewer gpt` 기록 완료)
