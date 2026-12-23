@@ -4,10 +4,10 @@
 
 - **작성일:** 2026-12-23
 - **브랜치:** `feat/f180b-tidy-test-guards-and-names`
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #154)
 - **대상 항목:** `F180b` (`F180` 2차 완결 — 문서·워크플로 테스트 정리 및 `tests/game/shared/` 8파일 범용명 리네임)
 - **정본:** 없음 — 기존 정본 규칙([`code-conventions.md`](../spec/code-conventions.md#테스트-전략) · [`docs-references.md`](../spec/docs-references.md#9-과거-결정-기록은-고치지-않는다--예외-둘) · [`backlog.md`](../backlog.md#사용법--운영-규칙)) 범위 안에서 테스트 파일 통합·일회성 단언 축소·범용명 리네임과 경로 링크 치환만 수행하며 정본 명세는 바꾸지 않는다
-- **코드 리뷰어:** 미확정 (권장: `gpt` `medium` — 사용자 선택 후 확정 기록)
+- **코드 리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium` — 사용자 확정, `pnpm wf set-reviewer gpt` 기록 완료)
 
 ---
 
