@@ -11,7 +11,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
-import { resolveFeatureTest, toPascal } from '../../.claude/lib/test-discovery.mjs';
+import {
+  planReadyImplTarget,
+  resolveExplicitTest,
+  resolveFeatureTest,
+  toPascal,
+  validateExplicitTestPath,
+} from '../../.claude/lib/test-discovery.mjs';
 import { cleanupSandboxes, makeRepo, runWf } from './helpers/WfSandbox';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -366,5 +372,391 @@ describe('워크플로 CLI 샌드박스 E2E', SANDBOX, () => {
     expect(res.stderr).toContain('tests/game/spell/DemoFeature.test.ts');
     expect(res.stderr).toContain('tests/workflow/DemoFeature.test.ts');
     expect(readState(repo).phase).toBe('qa-setup');
+  });
+
+  it('명시 소유 테스트 경로의 RED 실패로 ready-impl이 implementation에 전이한다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: false,
+      qaDoc: true,
+      git: false,
+    });
+    writeFile(repo, 'tests/game/player/SaveData.test.ts');
+
+    const res = runWf(repo, ['ready-impl', 'tests/game/player/SaveData.test.ts'], {
+      WF_SHIM_FAIL: 'vitest-red',
+      WF_SHIM_EXPECT_TEST: 'tests/game/player/SaveData.test.ts',
+    });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toContain('ready-impl tests/game/player/SaveData.test.ts');
+    expect(readState(repo).phase).toBe('implementation');
+  });
+
+  it('명시 소유 테스트가 GREEN이면 ready-impl이 차단된다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: false,
+      qaDoc: true,
+      git: false,
+    });
+    writeFile(repo, 'tests/game/player/SaveData.test.ts');
+
+    const res = runWf(repo, ['ready-impl', 'tests/game/player/SaveData.test.ts']);
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('RED가 아닙니다');
+    expect(readState(repo).phase).toBe('qa-setup');
+  });
+
+  it('명시 경로가 복수 파일 수집 또는 다른 파일 실패이면 ready-impl이 차단된다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: false,
+      qaDoc: true,
+      git: false,
+    });
+    writeFile(repo, 'tests/game/player/SaveData.test.ts');
+
+    const multi = runWf(repo, ['ready-impl', 'tests/game/player/SaveData.test.ts'], {
+      WF_SHIM_FAIL: 'vitest-red-multi',
+      WF_SHIM_EXPECT_TEST: 'tests/game/player/SaveData.test.ts',
+    });
+    expect(multi.status).toBe(1);
+    expect(multi.stderr).toContain('1 failed (1)');
+    expect(readState(repo).phase).toBe('qa-setup');
+
+    const wrong = runWf(repo, ['ready-impl', 'tests/game/player/SaveData.test.ts'], {
+      WF_SHIM_FAIL: 'vitest-red-wrong-file',
+      WF_SHIM_EXPECT_TEST: 'tests/game/player/SaveData.test.ts',
+    });
+    expect(wrong.status).toBe(1);
+    expect(wrong.stderr).toContain('tests/workflow/Other.test.ts');
+    expect(readState(repo).phase).toBe('qa-setup');
+  });
+
+  it('test_skipped=true 상태에서 명시 경로를 넘기면 vitest를 실행하지 않고 차단한다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: true,
+      qaDoc: true,
+      git: false,
+    });
+    writeFile(repo, 'tests/game/player/SaveData.test.ts');
+
+    const res = runWf(repo, ['ready-impl', 'tests/game/player/SaveData.test.ts'], {
+      WF_SHIM_FAIL: 'vitest-must-not-run',
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('test_skipped=true');
+    expect(readState(repo).phase).toBe('qa-setup');
+  });
+
+  it('인자 2개 이상을 넘기면 vitest를 실행하지 않고 사용법 오류로 차단한다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: false,
+      qaDoc: true,
+      git: false,
+    });
+
+    const res = runWf(
+      repo,
+      ['ready-impl', 'tests/game/player/A.test.ts', 'tests/game/player/B.test.ts'],
+      { WF_SHIM_FAIL: 'vitest-must-not-run' },
+    );
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('사용법: pnpm wf ready-impl');
+    expect(readState(repo).phase).toBe('qa-setup');
+  });
+
+  it('존재하지 않는 명시 경로는 자동 탐색으로 폴백하지 않고 vitest 없이 차단한다', () => {
+    const repo = makeRepo({
+      phase: 'qa-setup',
+      feature: 'demo-feature',
+      testSkipped: false,
+      qaDoc: true,
+      git: false,
+    });
+    writeFile(repo, 'tests/workflow/DemoFeature.test.ts');
+
+    const res = runWf(repo, ['ready-impl', 'tests/game/player/Missing.test.ts'], {
+      WF_SHIM_FAIL: 'vitest-must-not-run',
+    });
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('지정한 테스트 파일 없음: tests/game/player/Missing.test.ts');
+    expect(readState(repo).phase).toBe('qa-setup');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 5. 명시 테스트 경로 순수 단위 검증 & 파일 시스템 보안 경계
+// ---------------------------------------------------------------------------
+
+function isCaseInsensitiveFs(dir: string): boolean {
+  const lower = path.join(dir, 'case-probe-a');
+  const upper = path.join(dir, 'CASE-PROBE-A');
+  fs.writeFileSync(lower, 'x');
+  try {
+    return fs.existsSync(upper);
+  } finally {
+    fs.rmSync(lower, { force: true });
+  }
+}
+
+function trySymlink(target: string, linkPath: string, type: 'file' | 'dir' | 'junction'): boolean {
+  try {
+    fs.symlinkSync(target, linkPath, type);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'EPERM' || code === 'EACCES') return false;
+    throw err;
+  }
+}
+
+describe('validateExplicitTestPath — 순수 경로 정책 매트릭스', () => {
+  it.each([
+    'tests/docs/Check.test.ts',
+    'tests/tools/Check.test.ts',
+    'tests/workflow/Check.test.ts',
+    'tests/workflow/a/b/c/Ok.test.ts',
+    'tests/game/player/SaveData.test.ts',
+    'tests/game/my-domain-2/Ok.test.ts',
+  ])('허용 경로 통과: %s', (target) => {
+    expect(validateExplicitTestPath(target).ok).toBe(true);
+  });
+
+  it.each([
+    ['비허용 영역', 'tests/unknown/A.test.ts'],
+    ['게임 도메인 누락', 'tests/game/A.test.ts'],
+    ['게임 중첩 폴더', 'tests/game/player/sub/A.test.ts'],
+    ['게임 대문자 도메인', 'tests/game/Player/A.test.ts'],
+    ['게임 예약 도메인', 'tests/game/helpers/A.test.ts'],
+    ['깊이 5 초과', 'tests/workflow/a/b/c/d/TooDeep.test.ts'],
+    ['빈 문자열', ''],
+    ['비문자열', 123 as unknown as string],
+    ['tests 루트 직계 파일', 'tests/RootFile.test.ts'],
+    ['Windows 역슬래시', 'tests\\workflow\\A.test.ts'],
+    ['드라이브 문자', 'C:/tests/workflow/A.test.ts'],
+    ['경로 순회', 'tests/workflow/../game/player/A.test.ts'],
+    ['CLI 옵션 --config', '--config'],
+    ['CLI 옵션 -c', '-c'],
+    ['셸 메타문자', 'tests/workflow/A;rm.test.ts'],
+    ['공백 포함', 'tests/workflow/A B.test.ts'],
+    ['개행 포함', 'tests/workflow/A\nB.test.ts'],
+    ['.test.ts 미종료', 'tests/workflow/A.ts'],
+    ['예약 폴더 helpers', 'tests/workflow/helpers/A.test.ts'],
+    ['예약 폴더 Helpers', 'tests/workflow/Helpers/A.test.ts'],
+    ['예약 폴더 Fixtures', 'tests/workflow/Fixtures/A.test.ts'],
+    ['예약 폴더 NODE_MODULES', 'tests/workflow/NODE_MODULES/A.test.ts'],
+    ['숨김 디렉터리', 'tests/workflow/.hidden/A.test.ts'],
+    ['숨김 파일', 'tests/workflow/.Hidden.test.ts'],
+    ['이중 점 파일명', 'tests/workflow/..test.ts'],
+  ])('비허용 경로 차단(%s): %s', (_label, target) => {
+    expect(validateExplicitTestPath(target).ok).toBe(false);
+  });
+});
+
+describe('planReadyImplTarget — 순수 인자·상태 판정 매트릭스', () => {
+  it.each([
+    {
+      name: '불량 슬러그는 최우선 차단',
+      input: { args: [], feature: '../evil', testSkipped: true },
+      expectedKind: 'invalid',
+    },
+    {
+      name: '인자 2개 이상은 usage invalid',
+      input: {
+        args: ['tests/workflow/A.test.ts', 'tests/workflow/B.test.ts'],
+        feature: 'demo',
+        testSkipped: false,
+      },
+      expectedKind: 'invalid',
+      expectedUsage: true,
+    },
+    {
+      name: 'testSkipped=true + 명시 경로는 충돌 차단',
+      input: { args: ['tests/workflow/A.test.ts'], feature: 'demo', testSkipped: true },
+      expectedKind: 'invalid',
+    },
+    {
+      name: 'testSkipped=true + 인자 없음은 skip',
+      input: { args: [], feature: 'demo', testSkipped: true },
+      expectedKind: 'skip',
+    },
+    {
+      name: 'testSkipped=false + 인자 없음은 auto',
+      input: { args: [], feature: 'demo', testSkipped: false },
+      expectedKind: 'auto',
+    },
+    {
+      name: 'testSkipped=false + 정상 명시 경로는 explicit',
+      input: { args: ['tests/game/player/SaveData.test.ts'], feature: 'demo', testSkipped: false },
+      expectedKind: 'explicit',
+    },
+    {
+      name: 'testSkipped=false + 비허용 명시 경로는 invalid',
+      input: { args: ['tests/unknown/A.test.ts'], feature: 'demo', testSkipped: false },
+      expectedKind: 'invalid',
+    },
+  ])('$name', ({ input, expectedKind, expectedUsage }) => {
+    const plan = planReadyImplTarget(input);
+    expect(plan.kind).toBe(expectedKind);
+    if (expectedUsage) {
+      expect(plan.kind === 'invalid' && plan.usage).toBe(true);
+    }
+  });
+});
+
+describe('resolveExplicitTest·resolveFeatureTest — 파일 시스템 보안 경계', () => {
+  it('허용된 명시 경로를 찾고, 부재 경로·중간 폴더·tests/는 missing을 반환한다', () => {
+    const root = makeTempTestsRoot();
+    writeFile(root, 'tests/game/player/SaveData.test.ts');
+    writeFile(root, 'tests/workflow/a/b/c/Deep.test.ts');
+
+    expect(resolveExplicitTest(root, 'tests/game/player/SaveData.test.ts').kind).toBe('found');
+    expect(resolveExplicitTest(root, 'tests/workflow/a/b/c/Deep.test.ts').kind).toBe('found');
+    expect(resolveExplicitTest(root, 'tests/game/player/Nope.test.ts').kind).toBe('missing');
+    expect(resolveExplicitTest(root, 'tests/docs/missing-dir/Nope.test.ts').kind).toBe('missing');
+
+    const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-explicit-empty-'));
+    tempDirs.push(emptyRoot);
+    expect(resolveExplicitTest(emptyRoot, 'tests/workflow/A.test.ts').kind).toBe('missing');
+  });
+
+  it('파일명 및 tests/ 루트 대소문자 불일치를 FS 특성에 맞춰 판정한다', () => {
+    const root = makeTempTestsRoot();
+    writeFile(root, 'tests/game/player/SaveData.test.ts');
+    const insensitive = isCaseInsensitiveFs(root);
+
+    const fileRes = resolveExplicitTest(root, 'tests/game/player/savedata.test.ts');
+    if (insensitive) {
+      expect(fileRes.kind).toBe('invalid');
+      if (fileRes.kind === 'invalid') {
+        expect(fileRes.reason).toContain('tests/game/player/SaveData.test.ts');
+      }
+    } else {
+      expect(fileRes.kind).toBe('missing');
+    }
+
+    if (insensitive) {
+      const upperRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-upper-'));
+      tempDirs.push(upperRoot);
+      writeFile(upperRoot, 'Tests/workflow/Ok.test.ts');
+      const rootCaseRes = resolveExplicitTest(upperRoot, 'tests/workflow/Ok.test.ts');
+      expect(rootCaseRes.kind).toBe('invalid');
+      if (rootCaseRes.kind === 'invalid') {
+        expect(rootCaseRes.reason).toContain('Tests');
+      }
+    }
+  });
+
+  it('대상 자리가 디렉터리거나 중간 자리가 일반 파일이면 invalid를 반환한다', () => {
+    const root = makeTempTestsRoot();
+    fs.mkdirSync(path.join(root, 'tests/workflow/AsDir.test.ts'), { recursive: true });
+    writeFile(root, 'tests/workflow/as-file');
+
+    expect(resolveExplicitTest(root, 'tests/workflow/AsDir.test.ts').kind).toBe('invalid');
+    expect(resolveExplicitTest(root, 'tests/workflow/as-file/Child.test.ts').kind).toBe('invalid');
+  });
+
+  it('tests/·중간 디렉터리·대상 파일의 심볼릭 링크·정션과 하드 링크를 차단한다', () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-link-outside-'));
+    tempDirs.push(outside);
+    const outsideFile = writeFile(outside, 'Evil.test.ts');
+    const outsideDir = path.join(outside, 'sub');
+    fs.mkdirSync(outsideDir, { recursive: true });
+    writeFile(outsideDir, 'Inside.test.ts');
+
+    const root1 = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-link-root-'));
+    tempDirs.push(root1);
+    if (
+      trySymlink(
+        outside,
+        path.join(root1, 'tests'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      )
+    ) {
+      expect(resolveExplicitTest(root1, 'tests/workflow/Evil.test.ts').kind).toBe('invalid');
+    }
+
+    const root2 = makeTempTestsRoot();
+    fs.mkdirSync(path.join(root2, 'tests/workflow'), { recursive: true });
+    if (
+      trySymlink(
+        outsideDir,
+        path.join(root2, 'tests/workflow/linked'),
+        process.platform === 'win32' ? 'junction' : 'dir',
+      )
+    ) {
+      expect(resolveExplicitTest(root2, 'tests/workflow/linked/Inside.test.ts').kind).toBe(
+        'invalid',
+      );
+    }
+
+    const linkFile = path.join(root2, 'tests/workflow/SymFile.test.ts');
+    if (trySymlink(outsideFile, linkFile, 'file')) {
+      expect(resolveExplicitTest(root2, 'tests/workflow/SymFile.test.ts').kind).toBe('invalid');
+    }
+
+    const hardLinkPath = path.join(root2, 'tests/workflow/HardLink.test.ts');
+    let linked = false;
+    try {
+      fs.linkSync(outsideFile, hardLinkPath);
+      linked = true;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code !== 'EPERM' && code !== 'EACCES') throw err;
+    }
+    if (linked) {
+      expect(resolveExplicitTest(root2, 'tests/workflow/HardLink.test.ts').kind).toBe('invalid');
+    }
+  });
+
+  it('lstatSync·realpathSync.native·accessSync 오류를 invalid로 닫고 resolveFeatureTest도 Helpers/ 및 R_OK를 일관되게 처리한다', () => {
+    const root = makeTempTestsRoot();
+    const target = writeFile(root, 'tests/workflow/PermCase.test.ts');
+    writeFile(root, 'tests/workflow/Helpers/Ignored.test.ts');
+
+    // Helpers/ 대소문자 변형은 자동 탐색에서도 무시된다.
+    expect(resolveFeatureTest(root, 'ignored').kind).toBe('missing');
+
+    const realLstat = fs.lstatSync;
+    const lstatSpy = vi.spyOn(fs, 'lstatSync').mockImplementation(((p: fs.PathLike) => {
+      if (path.resolve(String(p)) === path.resolve(target)) {
+        throw Object.assign(new Error('perm'), { code: 'EACCES' });
+      }
+      return realLstat(p);
+    }) as typeof fs.lstatSync);
+    expect(resolveExplicitTest(root, 'tests/workflow/PermCase.test.ts').kind).toBe('invalid');
+    lstatSpy.mockRestore();
+
+    const realRealpathNative = fs.realpathSync.native;
+    const rpSpy = vi.spyOn(fs.realpathSync, 'native').mockImplementation(((p: fs.PathLike) => {
+      if (path.resolve(String(p)) === path.resolve(target)) {
+        throw Object.assign(new Error('race'), { code: 'ENOENT' });
+      }
+      return realRealpathNative(p);
+    }) as typeof fs.realpathSync.native);
+    expect(resolveExplicitTest(root, 'tests/workflow/PermCase.test.ts').kind).toBe('invalid');
+    rpSpy.mockRestore();
+
+    const realAccess = fs.accessSync;
+    const accessSpy = vi.spyOn(fs, 'accessSync').mockImplementation(((
+      p: fs.PathLike,
+      mode?: number,
+    ) => {
+      if (path.resolve(String(p)) === path.resolve(target)) {
+        throw Object.assign(new Error('unreadable'), { code: 'EPERM' });
+      }
+      return realAccess(p, mode);
+    }) as typeof fs.accessSync);
+    expect(resolveExplicitTest(root, 'tests/workflow/PermCase.test.ts').kind).toBe('invalid');
+    expect(resolveFeatureTest(root, 'perm-case').kind).toBe('invalid');
+    accessSpy.mockRestore();
   });
 });

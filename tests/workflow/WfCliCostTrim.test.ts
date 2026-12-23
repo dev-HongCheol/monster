@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { formatCompactVitest } from '../../.claude/lib/vitest-compact.mjs';
 import { ROOT } from '../docs/helpers/DocFs';
 import { cleanupSandboxes, git, makeRepo, runWf, runWfFromSubdir } from './helpers/WfSandbox';
 
@@ -365,5 +366,78 @@ describe('실물 정합성 — 공용 모듈·정본·GEMINI.md', () => {
     expect(keepLine).toContain('check-qa');
     expect(bypassLine).not.toContain('check-links');
     expect(bypassLine).not.toContain('check-qa');
+  });
+});
+
+describe('formatCompactVitest — expectedTarget 단일 파일 RED 결과 검증', () => {
+  const TARGET = 'tests/game/player/SaveData.test.ts';
+
+  it.each([
+    {
+      name: '단일 테스트 실패(> 구분자)',
+      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: `FAIL  ${TARGET} > saves round state\nAssertionError: expected 1 to be 2\n`,
+      expectedNotRun: false,
+      expectedExit: 1,
+    },
+    {
+      name: '단일 스위트 실패([ 구분자)',
+      stdout: ' Test Files  1 failed (1)\n      Errors  1 error\n',
+      stderr: `FAIL  ${TARGET} [ ${TARGET} ]\nError: suite boom\n`,
+      expectedNotRun: false,
+      expectedExit: 1,
+    },
+    {
+      name: '복수 파일 수집(1 failed | 1 passed (2))',
+      stdout: ' Test Files  1 failed | 1 passed (2)\n      Tests  1 failed | 1 passed (2)\n',
+      stderr: `FAIL  ${TARGET} > saves round state\n`,
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: '복수 파일 실패(2 failed (2))',
+      stdout: ' Test Files  2 failed (2)\n      Tests  2 failed (2)\n',
+      stderr: `FAIL  ${TARGET} > a\nFAIL  tests/workflow/Other.test.ts > b\n`,
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: 'Test Files 요약 줄 누락',
+      stdout: '      Tests  1 failed (1)\n',
+      stderr: `FAIL  ${TARGET} > saves round state\n`,
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: '다른 파일 실패',
+      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: 'FAIL  tests/workflow/Other.test.ts > unrelated\n',
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: '대소문자 다른 파일 실패',
+      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: 'FAIL  tests/game/player/savedata.test.ts > case mismatch\n',
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: '부분 경로 충돌 파일 실패',
+      stdout: ' Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
+      stderr: `FAIL  tests/tools/${TARGET} > partial match\n`,
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+  ])('$name', ({ stdout, stderr, expectedNotRun, expectedExit }) => {
+    const res = formatCompactVitest({
+      status: 1,
+      stdout,
+      stderr,
+      extraArgs: [TARGET],
+      expectedTarget: TARGET,
+    });
+    expect(res.notRun).toBe(expectedNotRun);
+    expect(res.exitStatus).toBe(expectedExit);
   });
 });

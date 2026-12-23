@@ -33,6 +33,8 @@ const ANSI_CSI_RE = new RegExp(`${ESC}\\[[0-9;?]*[ -/]*[@-~]`, 'g');
 const ANSI_OSC_RE = new RegExp(`${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`, 'g');
 
 const SUMMARY_LINE_RE = /^\s*(Test Files|Tests|Errors|Duration)\s{2,}(.+)$/;
+const SINGLE_FAILED_FILE_RE = /^1\s+failed\s+\(1\)$/;
+const FAIL_HEADER_RE = /^\s*FAIL\s+(\S+)(?:\s+(?:>|\[)|$)/;
 const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
 const START_AT_RE = /^Start at\s{2,}/;
 const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
@@ -301,6 +303,49 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
 }
 
 /**
+ * `expectedTarget` 단일 파일 RED 실행 결과를 검증한다.
+ * Vitest `filterFiles`의 소문자 부분 문자열(`includes()`) 매칭으로 인한 복수 파일 수집·타 파일 실패를 차단한다.
+ *
+ * @param {string[]} stdoutLines
+ * @param {string[]} stderrLines
+ * @param {string} expectedTarget
+ * @returns {string | null}
+ */
+function detectTargetMismatch(stdoutLines, stderrLines, expectedTarget) {
+  /** @type {Array<{ key: string, value: string }>} */
+  const testFileSummaries = [];
+  for (const raw of [...stdoutLines, ...stderrLines]) {
+    const s = parseSummaryLine(raw);
+    if (s !== null && s.key === 'Test Files') {
+      testFileSummaries.push(s);
+    }
+  }
+  if (testFileSummaries.length !== 1 || !SINGLE_FAILED_FILE_RE.test(testFileSummaries[0].value)) {
+    const got =
+      testFileSummaries.length === 0
+        ? '요약 없음'
+        : testFileSummaries.map((s) => s.value).join(', ');
+    return `단일 대상 파일 RED 확인 실패(Test Files 요약이 "1 failed (1)"이 아니다: ${got})`;
+  }
+
+  /** @type {string[]} */
+  const failPaths = [];
+  for (const raw of [...stderrLines, ...stdoutLines]) {
+    const m = FAIL_HEADER_RE.exec(raw);
+    if (!m) continue;
+    failPaths.push(m[1].replace(/\\/g, '/'));
+  }
+  if (failPaths.length === 0) {
+    return `단일 대상 파일 RED 확인 실패(FAIL 헤더 경로를 찾을 수 없다 — 기대: ${expectedTarget})`;
+  }
+  const mismatches = [...new Set(failPaths.filter((p) => p !== expectedTarget))];
+  if (mismatches.length > 0) {
+    return `단일 대상 파일 RED 확인 실패(기대: ${expectedTarget}, 실제 실패: ${mismatches.join(', ')})`;
+  }
+  return null;
+}
+
+/**
  * Vitest 실행 결과를 압축된 출력 줄과 종료 상태로 정리한다.
  *
  * @param {{
@@ -311,6 +356,7 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
  *   extraArgs: string[],
  *   env?: Record<string, string | undefined>,
  *   maxLines?: number,
+ *   expectedTarget?: string,
  * }} input
  * @returns {CompactVitestResult}
  */
@@ -322,6 +368,7 @@ export function formatCompactVitest({
   extraArgs,
   env,
   maxLines = VITEST_DETAIL_LINES,
+  expectedTarget,
 }) {
   const cleanStdout = stripAnsi(stdout ?? '');
   const cleanStderr = stripAnsi(stderr ?? '');
@@ -370,6 +417,22 @@ export function formatCompactVitest({
     };
   }
 
+  if (typeof expectedTarget === 'string' && expectedTarget.length > 0) {
+    const mismatch = detectTargetMismatch(stdoutLines, stderrLines, expectedTarget);
+    if (mismatch !== null) {
+      return {
+        exitStatus: null,
+        notRun: true,
+        stream: 'stderr',
+        lines: [
+          `✗ ${mismatch}`,
+          ...collectDiagnosticLines(stdoutLines, stderrLines, maxLines),
+          `  다시 돌려 보기: ${rerun}`,
+        ],
+      };
+    }
+  }
+
   return {
     exitStatus: status,
     notRun: false,
@@ -391,6 +454,7 @@ export function formatCompactVitest({
  *   env?: Record<string, string | undefined>,
  *   spawn?: CompactSpawn,
  *   maxLines?: number,
+ *   expectedTarget?: string,
  * }} opts
  * @returns {CompactVitestResult}
  */
@@ -400,6 +464,7 @@ export function runCompactVitest({
   env = {},
   spawn = DEFAULT_SPAWN,
   maxLines = VITEST_DETAIL_LINES,
+  expectedTarget,
 }) {
   const check = validateVitestArgs(extraArgs);
   if (!check.ok) {
@@ -425,5 +490,6 @@ export function runCompactVitest({
     extraArgs,
     env,
     maxLines,
+    expectedTarget,
   });
 }
