@@ -4,7 +4,7 @@
 
 - **작성일:** 2026-12-23
 - **브랜치:** `feat/f174b-rename-xp-item-prefab`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **대상 백로그:** `F174` 후반부([`next-up.md`](../next-up.md) §0 `F174b`, 선행 완료 [`F174a`](2026-12-23-f174a-rename-xp-deck-systems-plan.md#1-2-분할-기준-f174a-vs-f174b) PR #149 — 본 슬라이스 완료 시 `F174` 전체를 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 통합 이관)
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md#싱글톤-소비--진입부에서-한-번-받고-실패는-시끄럽게) — 풀링 노드 호이스트 예시의 `XPItemController` 표기를 `SpCrystalController`로 갱신
 - **코드 리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra` — `pnpm wf set-reviewer gpt` 기록 완료)

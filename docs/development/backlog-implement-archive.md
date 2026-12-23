@@ -10,6 +10,10 @@
 
 ---
 
+### 구 XP 매니저·프리팹·컴포넌트·씬 명칭 정리 완결 (`F174a` · `F174b`) (2026-12-23)
+
+- **F174** 구 XP·카드 매니저·프리팹·컴포넌트·씬 명칭 정리(`F174a`·`F174b`) → **완료**(`feat/f174a-rename-xp-deck-systems` PR #149 · `feat/f174b-rename-xp-item-prefab` PR #150, 2026-12-23). `F174a`에서 `systems/` 매니저 2종(`ExperienceManager` → `SpDropManager`, `DeckManager` → `GrowthStatProvider`)과 호출처 4곳을 개명한 데 이어, `F174b`에서 `XPItemController.ts`·`XPItem.prefab`과 `.meta` 쌍을 `git mv`로 `SpCrystal`로 개명해 UUID를 보존하고, `SpCrystalController`·`SpDropManager`·`EnemyController`·`SpCrystalLogic` 심볼(`spValue`·`spCrystalPrefab`·`_dropSpCrystal`) 및 `SpCrystal.prefab`·`Enemy.prefab`·`main.scene` 직렬화 키·노드 표시명·정본 `code-conventions.md` 표기를 일괄 동기화했다. 출처: [`sessions/2026-12-23-f174a-rename-xp-deck-systems-plan.md`](sessions/2026-12-23-f174a-rename-xp-deck-systems-plan.md) · [`sessions/2026-12-23-f174b-rename-xp-item-prefab-plan.md`](sessions/2026-12-23-f174b-rename-xp-item-prefab-plan.md) · [`../qa/f174b-rename-xp-item-prefab-test.md`](../qa/f174b-rename-xp-item-prefab-test.md) · [`../qa/f174b-rename-xp-item-prefab-review-issues.md`](../qa/f174b-rename-xp-item-prefab-review-issues.md)
+
 ### 실험실 코드 분리 완결 (`F153a` · `F153b`) (2026-12-23)
 
 - **F153** 실험실 코드 분리(`F153a`·`F153b`) → **완료**(`feat/f153a-lab-boundary-core` PR #147 · `feat/f153b-lab-boundary-caster` PR #148, 2026-12-23). `F153a`에서 순수 포트 `logic/shared/LabPort.ts`와 자가 등록 부트스트랩 `components/lab/LabBootstrap.ts`를 신설해 본편 6개 파일의 실험실 직접 참조를 걷어 낸 데 이어, `F153b`에서 `SpellCaster.ts` 직접 참조 7건을 포트로 전환하고 `systems/LabRuntime.ts`·`.meta`를 `logic/lab/`으로 이동(`git mv`, UUID 보존)해 `createLabBridge(adapter?)`를 완성했으며, AST 경계 가드에서 임시 예외를 제거해 비실험실 파일의 실험실 직접 참조 0건을 확정했다. 후속 정본 분리(`F178`)와 상태 묶음 분리(`F179`)는 보관 백로그에 별도 등재. 출처: [`sessions/2026-12-22-f153a-lab-boundary-core-plan.md`](sessions/2026-12-22-f153a-lab-boundary-core-plan.md) · [`sessions/2026-12-22-f153b-lab-boundary-caster-plan.md`](sessions/2026-12-22-f153b-lab-boundary-caster-plan.md) · [`../qa/f153b-lab-boundary-caster-test.md`](../qa/f153b-lab-boundary-caster-test.md) · [`../qa/f153b-lab-boundary-caster-review-issues.md`](../qa/f153b-lab-boundary-caster-review-issues.md)
