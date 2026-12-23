@@ -1,13 +1,13 @@
 /**
- * 실험실 코드 주석의 과거 계획 문서 참조 제거 및 정본 절 `문서명 §번호(항목명)` 통일 회귀 가드.
+ * `game/assets/scripts` 하위 모든 `.ts` 파일 주석의 과거 계획·결정·QA 기록 참조 차단 및
+ * 실험실 정본 절 `문서명 §번호(항목명)` 통일 단일 스캔 회귀 가드.
  *
- * 코드와 JSDoc은 현재 명세 층이므로 과거 결정 기록(`*-plan.md` · `sessions/` · `decisions/`)을
- * 근거로 가리켜서는 안 되고(`docs-references.md` §2(참조 방향)), 정본 절을 가리킬 때도 번호만
- * 적으면 문서를 열기 전까지 주제를 알 수 없으므로 항목명을 병기한다.
- *
- * 런타임 문자열 리터럴(`LAB_REF` · `FONT_LAB_REF` · 오류 상자 `ref`)을 오탐하지 않도록 원본
- * 텍스트에 정규식을 직접 돌리지 않고 TypeScript 파서(`ts.createSourceFile` + 주석 범위 API)로
- * 주석 토큰만 분리해 검사한다.
+ * 코드와 JSDoc은 현재 명세 층이므로 과거 결정 기록(`*-plan.md` · `sessions/` · `decisions/` ·
+ * `docs/qa/`)을 근거로 가리켜서는 안 된다(`docs-references.md` §2(참조 방향)).
+ * `findCommentViolations`의 엄격 모드(`checkBareSection: true`)가 일반 모드(`false`)의
+ * 공통 4종을 모두 포함하므로, 실험실 파일(`components/lab/`·`logic/lab/`)은 엄격 모드로,
+ * 나머지 본편 파일은 일반 모드로 1회만 읽고 파싱해 이중 스캔을 없앤다.
+ * 본편 잔여 단독 절 번호(`bare-section`) 정리와 전역 확장은 `backlog-implement.md` `F181` 범위다.
  */
 
 import fs from 'node:fs';
@@ -17,17 +17,25 @@ import {
   CANON_MD_BEFORE_RE,
   findCommentViolations,
   hasAdjacentCanonMd,
+  isCanonMdPath,
   listTsFilesUnder,
   VIOLATION_LABEL,
 } from './helpers/CommentPlanGuard';
 import { ROOT } from './helpers/DocFs';
 
-const LAB_DIRS = ['game/assets/scripts/components/lab', 'game/assets/scripts/logic/lab'] as const;
+const SCRIPT_DIRS = ['game/assets/scripts'] as const;
+const LAB_PREFIXES = [
+  'game/assets/scripts/components/lab/',
+  'game/assets/scripts/logic/lab/',
+] as const;
+
+const isLabScript = (relPath: string): boolean =>
+  LAB_PREFIXES.some((prefix) => relPath.startsWith(prefix));
 
 const checkLabViolations = (source: string) =>
   findCommentViolations(source, { checkBareSection: true });
 
-describe('findCommentViolations — 실험실 엄격 주석 가드 판정 규칙', () => {
+describe('CommentPlanGuard 엄격 규칙 — 실험실 주석 가드(checkBareSection: true)', () => {
   it('세션 계획 파일명과 결정 기록 디렉터리 경로를 검출한다', () => {
     const src = [
       '// 2026-10-12-magic-effect-gate-plan.md 참고',
@@ -112,18 +120,63 @@ describe('findCommentViolations — 실험실 엄격 주석 가드 판정 규칙
   });
 });
 
-describe('실험실 코드 주석 회귀 가드', () => {
-  const files = listTsFilesUnder(LAB_DIRS);
-
-  it('실험실 대상 파일이 존재한다', () => {
-    expect(files.length).toBeGreaterThanOrEqual(14);
+describe('CommentPlanGuard 전역 규칙 — 계획·결정·QA 참조 차단(checkBareSection: false)', () => {
+  it('계획 doc( · 설계 doc( · 플랜 § · 날짜 접두 비-plan .md · QA 파일명 · docs/qa/ 경로를 검출한다', () => {
+    const cases: Array<{ src: string; kind: string }> = [
+      { src: '// 계획 doc(2026-06-05-enemy-visuals-plan.md §4) 근거:', kind: 'plan-ref' },
+      { src: '// 설계 doc(enemy-system.md §8) 근거:', kind: 'plan-ref' },
+      { src: '// 플랜 § 4 근거:', kind: 'plan-ref' },
+      { src: '// 2026-10-12-foo.md 참고', kind: 'plan-file' },
+      { src: '// docs/qa/foo-test.md 참고', kind: 'qa-file' },
+      { src: '// foo-review-issues.md 참고', kind: 'qa-file' },
+      { src: '// foo-security-issues.md 참고', kind: 'qa-file' },
+      { src: '// docs/qa/참고', kind: 'session-dir' },
+    ];
+    for (const c of cases) {
+      const kinds = findCommentViolations(c.src, { checkBareSection: false }).map((v) => v.kind);
+      expect(kinds, `검출 실패: ${c.src}`).toContain(c.kind);
+    }
   });
 
-  it('components/lab 과 logic/lab 전체 파일의 주석에 위반이 0건이다', () => {
+  it('일반 명사 괄호 설명 · 실존 정본 참조 · 날짜 관측 메모 · 문자열 리터럴은 통과시킨다', () => {
+    const src = [
+      '/**',
+      ' * 발사 계획(최대 9발)을 계산한다.',
+      ' * 방향성 부채꼴 발사 계획.',
+      ' * `docs/planning/enemy-system.md` §8(스폰 구성) 기준:',
+      ' * 2026-10-14 웹 빌드에서 확인한 엔진 제약이다.',
+      ' * 기획 정본 단독 절 번호(§9.2)는 F181 범위로 이 가드(checkBareSection: false)는 통과시킨다.',
+      ' */',
+      "export const LAB_REF = 'docs/qa/magic-effect-gate-test.md §5(URL과 회차 표)';",
+      "export const OLD_PLAN = '2026-06-17-spatial-grid-plan.md 계획 doc(foo.md)';",
+    ].join('\n');
+    expect(findCommentViolations(src, { checkBareSection: false })).toEqual([]);
+  });
+
+  it('isCanonMdPath는 비-plan 날짜 접두 파일명과 QA 시점 기록 파일명을 비정본으로 차단한다', () => {
+    expect(isCanonMdPath('2026-10-12-foo.md')).toBe(false);
+    expect(isCanonMdPath('foo-test.md')).toBe(false);
+    expect(isCanonMdPath('foo-review-issues.md')).toBe(false);
+    expect(isCanonMdPath('foo-security-issues.md')).toBe(false);
+    expect(isCanonMdPath('docs/qa/bar.md')).toBe(false);
+    expect(isCanonMdPath('docs/planning/enemy-system.md')).toBe(true);
+  });
+});
+
+describe('game/assets/scripts 단일 스캔 주석 회귀 가드', () => {
+  const files = listTsFilesUnder(SCRIPT_DIRS);
+  const labFiles = files.filter(isLabScript);
+
+  it('game/assets/scripts 아래 전체 파일이 65개 이상이고 실험실 파일이 14개 이상 존재한다', () => {
+    expect(files.length).toBeGreaterThanOrEqual(65);
+    expect(labFiles.length).toBeGreaterThanOrEqual(14);
+  });
+
+  it('전체 스크립트는 계획·결정·QA 참조가 0건이고 실험실 파일은 단독 절 번호(§) 위반도 0건이다', () => {
     const lines: string[] = [];
     for (const relPath of files) {
       const content = fs.readFileSync(path.join(ROOT, relPath), 'utf8');
-      for (const v of checkLabViolations(content)) {
+      for (const v of findCommentViolations(content, { checkBareSection: isLabScript(relPath) })) {
         lines.push(`${relPath}:${v.line} — ${VIOLATION_LABEL[v.kind]}: ${v.excerpt}`);
       }
     }

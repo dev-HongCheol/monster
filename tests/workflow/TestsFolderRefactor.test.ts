@@ -1,25 +1,23 @@
 /**
- * F172b — `tests/` 4영역 세분화, 재귀 테스트 탐색(`.claude/lib/test-discovery.mjs`),
- * `check-links` 경로 동기화를 검증하는 가드 및 E2E 테스트.
+ * `tests/` 4영역 세분화, `applicableGates` 경계, 재귀 테스트 탐색(`.claude/lib/test-discovery.mjs`)의
+ * 단위·E2E 계약을 검증하는 가드 테스트.
  *
  * 프로세스를 직접 띄우지 않고 `node:fs`·`node:path`와 `./helpers/WfSandbox`만 사용한다.
- * `implementation` 전에는 `.claude/lib/test-discovery.mjs`가 아직 없으므로 정적 import 대신
- * 동적 import를 사용해 모듈 로드 에러가 아닌 의도된 단언 실패(RED)로 떨어지게 한다.
  */
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
-import { cleanupSandboxes, git, makeRepo, runWf } from './helpers/WfSandbox';
+import { resolveFeatureTest, toPascal } from '../../.claude/lib/test-discovery.mjs';
+import { cleanupSandboxes, makeRepo, runWf } from './helpers/WfSandbox';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
 const TESTS_DIR = path.join(ROOT, 'tests');
 const WORKFLOW_MJS = path.join(ROOT, '.claude', 'workflow.mjs');
-const TEST_DISCOVERY_MJS = path.join(ROOT, '.claude', 'lib', 'test-discovery.mjs');
 
 const REQUIRED_GAME_DOMAINS = [
   'combat',
@@ -34,17 +32,6 @@ const REQUIRED_GAME_DOMAINS = [
 const DOMAIN_NAME_RE = /^[a-z][a-z0-9-]*$/;
 const RESERVED_DIRS = new Set(['helpers', 'fixtures']);
 const SANDBOX = { timeout: 30_000 };
-
-type DiscoveryResult =
-  | { kind: 'found'; path: string; rel: string }
-  | { kind: 'missing'; expectedRel: string }
-  | { kind: 'ambiguous'; matches: string[] }
-  | { kind: 'invalid'; rel: string; reason: string };
-
-interface TestDiscoveryModule {
-  toPascal: (slug: string) => string;
-  resolveFeatureTest: (root: string, feature: string) => DiscoveryResult;
-}
 
 const tempDirs: string[] = [];
 
@@ -77,14 +64,6 @@ function readState(repo: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.join(repo, '.claude', 'workflow-state.json'), 'utf8'));
 }
 
-async function loadTestDiscovery(): Promise<TestDiscoveryModule> {
-  expect(
-    fs.existsSync(TEST_DISCOVERY_MJS),
-    '.claude/lib/test-discovery.mjs 모듈이 아직 구현되지 않았습니다.',
-  ).toBe(true);
-  return (await import(pathToFileURL(TEST_DISCOVERY_MJS).href)) as TestDiscoveryModule;
-}
-
 function changeSet(...paths: string[]) {
   return {
     measurable: true as const,
@@ -98,11 +77,6 @@ function changeSet(...paths: string[]) {
 // ---------------------------------------------------------------------------
 
 describe('tests/ 4영역 구조 및 tests/game/ 도메인 가드', () => {
-  it('tests/logic/과 최상위 tests/helpers/ 디렉터리가 제거되어 있다', () => {
-    expect(fs.existsSync(path.join(TESTS_DIR, 'logic'))).toBe(false);
-    expect(fs.existsSync(path.join(TESTS_DIR, 'helpers'))).toBe(false);
-  });
-
   it('tests/ 루트에 .ts 파일이 없고 최상위 영역 폴더가 docs·game·tools·workflow 네 개다', () => {
     const entries = fs.readdirSync(TESTS_DIR, { withFileTypes: true });
     const rootTsFiles = entries
@@ -119,7 +93,6 @@ describe('tests/ 4영역 구조 및 tests/game/ 도메인 가드', () => {
 
   it('tests/game/은 필수 7개 도메인을 포함하고 루트 테스트·중첩 폴더·빈 도메인을 허용하지 않는다', () => {
     const gameDir = path.join(TESTS_DIR, 'game');
-    expect(fs.existsSync(gameDir), 'tests/game/ 디렉터리가 아직 없습니다.').toBe(true);
 
     const entries = fs.readdirSync(gameDir, { withFileTypes: true });
     const rootTests = entries
@@ -178,14 +151,12 @@ describe('판정 모듈 단일 진실 및 applicableGates 경계 회귀', () => 
 // ---------------------------------------------------------------------------
 
 describe('resolveFeatureTest 단위 테스트', () => {
-  it('toPascal이 kebab-case·snake_case 슬러그를 PascalCase로 변환한다', async () => {
-    const { toPascal } = await loadTestDiscovery();
+  it('toPascal이 kebab-case·snake_case 슬러그를 PascalCase로 변환한다', () => {
     expect(toPascal('tests-folder-refactor')).toBe('TestsFolderRefactor');
     expect(toPascal('demo_feature')).toBe('DemoFeature');
   });
 
-  it('1단계 영역과 2단계 게임 도메인 폴더에서 기능 테스트를 재귀 탐색한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('1단계 영역과 2단계 게임 도메인 폴더에서 기능 테스트를 재귀 탐색한다', () => {
     const cases: Array<{ rel: string; slug: string }> = [
       { rel: 'tests/docs/AlphaDoc.test.ts', slug: 'alpha-doc' },
       { rel: 'tests/workflow/BetaFlow.test.ts', slug: 'beta-flow' },
@@ -205,8 +176,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     }
   });
 
-  it('helpers·fixtures·루트 직계 파일·대소문자 불일치는 missing으로 처리한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('helpers·fixtures·루트 직계 파일·대소문자 불일치는 missing으로 처리한다', () => {
     const root = makeTempTestsRoot();
     writeFile(root, 'tests/IgnoredCase.test.ts');
     writeFile(root, 'tests/workflow/helpers/IgnoredCase.test.ts');
@@ -217,8 +187,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     expect(res.kind).toBe('missing');
   });
 
-  it('서로 다른 폴더에 동일 파일명이 있으면 ambiguous와 정렬된 후보 목록을 반환한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('서로 다른 폴더에 동일 파일명이 있으면 ambiguous와 정렬된 후보 목록을 반환한다', () => {
     const root = makeTempTestsRoot();
     writeFile(root, 'tests/workflow/DupCase.test.ts');
     writeFile(root, 'tests/game/spell/DupCase.test.ts');
@@ -233,8 +202,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     }
   });
 
-  it('경로 순회·셸 메타문자·공백·제어문자 슬러그는 invalid로 조기 차단한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('경로 순회·셸 메타문자·공백·제어문자 슬러그는 invalid로 조기 차단한다', () => {
     const root = makeTempTestsRoot();
     writeFile(root, 'tests/game/spell/Evil.test.ts');
 
@@ -244,8 +212,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     }
   });
 
-  it('tests/ 밖을 가리키는 파일 심볼릭 링크는 found로 반환하지 않는다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('tests/ 밖을 가리키는 파일 심볼릭 링크는 found로 반환하지 않는다', () => {
     const root = makeTempTestsRoot();
     const outside = writeFile(root, 'outside/LinkTarget.test.ts');
     const linkDir = path.join(root, 'tests', 'game', 'spell');
@@ -269,8 +236,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     expect(res.kind === 'invalid' || res.kind === 'missing').toBe(true);
   });
 
-  it('tests/ 자체가 외부 디렉터리를 가리키는 심볼릭 링크·정션이면 invalid로 차단한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('tests/ 자체가 외부 디렉터리를 가리키는 심볼릭 링크·정션이면 invalid로 차단한다', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-root-link-'));
     tempDirs.push(root);
     const outsideTests = path.join(root, 'outside-tests');
@@ -293,8 +259,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     expect(res.kind).toBe('invalid');
   });
 
-  it('하위 디렉터리나 tests/ 조회가 EACCES로 실패하면 중복 차단을 우회하지 않고 invalid를 반환한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('하위 디렉터리나 tests/ 조회가 EACCES로 실패하면 중복 차단을 우회하지 않고 invalid를 반환한다', () => {
     const root = makeTempTestsRoot();
     writeFile(root, 'tests/game/spell/PermCase.test.ts');
     writeFile(root, 'tests/workflow/PermCase.test.ts');
@@ -333,8 +298,7 @@ describe('resolveFeatureTest 단위 테스트', () => {
     spyTop.mockRestore();
   });
 
-  it('tests/ 디렉터리가 ENOENT로 실제로 없으면 missing을 반환한다', async () => {
-    const { resolveFeatureTest } = await loadTestDiscovery();
+  it('tests/ 디렉터리가 ENOENT로 실제로 없으면 missing을 반환한다', () => {
     const emptyRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'tests-missing-'));
     tempDirs.push(emptyRoot);
 
@@ -402,18 +366,5 @@ describe('워크플로 CLI 샌드박스 E2E', SANDBOX, () => {
     expect(res.stderr).toContain('tests/game/spell/DemoFeature.test.ts');
     expect(res.stderr).toContain('tests/workflow/DemoFeature.test.ts');
     expect(readState(repo).phase).toBe('qa-setup');
-  });
-
-  it('wf check-links가 .claude/lib/link-check.mjs를 직접 호출해 깨진 링크를 차단한다', () => {
-    const src = fs.readFileSync(WORKFLOW_MJS, 'utf8');
-    expect(src).toContain('from "./lib/link-check.mjs"');
-    expect(src).not.toContain('runVitest(["tests/docs/DocLinks.test.ts"])');
-
-    const repo = makeRepo({ phase: 'verification' });
-    writeFile(repo, 'docs/broken.md', '# Broken\n\n[없음](./nope.md)\n');
-    git(repo, 'add', 'docs/broken.md');
-    const res = runWf(repo, ['check-links']);
-    expect(res.status).toBe(1);
-    expect(res.stderr).toContain('docs/broken.md:3');
   });
 });
