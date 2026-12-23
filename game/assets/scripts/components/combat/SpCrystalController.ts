@@ -33,21 +33,22 @@ const TIER_COLORS: readonly [Color, Color, Color] = [
 ];
 
 /** 적 사망 시 드롭되는 SP 결정. 짧은 대기 후 중앙 플레이어로 가속 비행해 흡수된다. */
-@ccclass('XPItemController')
-export class XPItemController extends Component {
+@ccclass('SpCrystalController')
+export class SpCrystalController extends Component {
   /** 추적 대상 플레이어 노드 (스폰 시 코드로 설정) */
   @property(Node) playerNode: Node | null = null;
-  /** 이 결정이 주는 SP 수량 (XPItem.prefab 직렬화 호환을 위해 필드명 유지) */
-  @property xpValue: number = 10;
+  /** 이 결정이 주는 SP 수량 */
+  @property spValue: number = 10;
   /** 자동 흡수 반경 (units) — getter 미주입 시 폴백. 실사용 반경은 init의 getPickupRadius. */
   @property pickupRadius: number = 50;
 
   /**
    * 흡수 시 호출할 콜백 (init에서 주입). SP 가산·활성 목록 제거·풀 반환은 소유자(SpDropManager)가
-   * 책임진다 — XPItemController가 SpDropManager를 직접 참조하지 않도록 역주입해
+   * 책임진다 — SpCrystalController가 SpDropManager를 직접 참조하지 않도록 역주입해
    * 순환 import를 끊는다. null이면 destroy로 폴백.
    */
-  private _onAbsorb: ((spValue: number, node: Node, ctrl: XPItemController) => void) | null = null;
+  private _onAbsorb: ((spValue: number, node: Node, ctrl: SpCrystalController) => void) | null =
+    null;
   /**
    * 현재 흡수 반경을 돌려주는 getter (init에서 주입). null이면 `@property pickupRadius`로 폴백.
    */
@@ -79,10 +80,10 @@ export class XPItemController extends Component {
     playerNode: Node,
     spValue: number,
     getPickupRadius: () => number,
-    onAbsorb: (spValue: number, node: Node, ctrl: XPItemController) => void,
+    onAbsorb: (spValue: number, node: Node, ctrl: SpCrystalController) => void,
   ): void {
     this.playerNode = playerNode;
-    this.xpValue = spValue;
+    this.spValue = spValue;
     this._getPickupRadius = getPickupRadius;
     this._onAbsorb = onAbsorb;
     this._ageSec = 0;
@@ -97,7 +98,7 @@ export class XPItemController extends Component {
    */
   mergeSp(amount: number): boolean {
     if (this._absorbed || !shouldSpawnSpCrystal(amount)) return false;
-    this.xpValue += amount;
+    this.spValue += amount;
     this._applyVisual();
     return true;
   }
@@ -109,7 +110,7 @@ export class XPItemController extends Component {
   consumeUnabsorbed(): number {
     if (this._absorbed) return 0;
     this._absorbed = true;
-    return shouldSpawnSpCrystal(this.xpValue) ? this.xpValue : 0;
+    return shouldSpawnSpCrystal(this.spValue) ? this.spValue : 0;
   }
 
   // Playing 상태에서만 자석 비행 이동 → 흡수 반경 도달 시 콜백으로 SP 가산 및 풀 반환
@@ -128,14 +129,14 @@ export class XPItemController extends Component {
 
     if (next.absorbed) {
       this._absorbed = true;
-      if (this._onAbsorb) this._onAbsorb(this.xpValue, this.node, this);
+      if (this._onAbsorb) this._onAbsorb(this.spValue, this.node, this);
       else this.node.destroy();
     }
   }
 
   /** 현재 누적 SP 수량에 맞춰 노드 스케일과 스프라이트 색을 갱신한다. */
   private _applyVisual(): void {
-    const visual = resolveSpCrystalVisual(this.xpValue);
+    const visual = resolveSpCrystalVisual(this.spValue);
     this.node.setScale(visual.scale, visual.scale, 1);
     if (!this._sprite) this._sprite = this.getComponent(Sprite);
     if (this._sprite) this._sprite.color = TIER_COLORS[visual.tier];

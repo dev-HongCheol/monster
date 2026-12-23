@@ -1,5 +1,5 @@
 import { _decorator, Component, type Node, type Prefab, type Vec3 } from 'cc';
-import { XPItemController } from '../components/combat/XPItemController';
+import { SpCrystalController } from '../components/combat/SpCrystalController';
 import { PoolManager } from '../components/shared/PoolManager';
 import {
   MAX_ACTIVE_SP_CRYSTALS,
@@ -24,11 +24,11 @@ export class SpDropManager extends Component {
    */
   private _crystalPool: PoolManager | null = null;
   /** 현재 화면에 활성화된 SP 결정 목록 — 상한 80개 병합과 라운드 종료 일괄 회수에 사용한다. */
-  private readonly _activeCrystals: XPItemController[] = [];
+  private readonly _activeCrystals: SpCrystalController[] = [];
   /** 병합 대상 탐색용 재사용 후보 버퍼 — 상한 초과 드롭마다 임시 객체 배열 할당을 막는다. */
   private readonly _mergeCandidates: { x: number; y: number; value: number }[] = [];
   /** 흡수 콜백 — 매 스폰마다 closure를 새로 만들지 않도록 1회 바인딩해 재사용. */
-  private readonly _absorb = (spValue: number, node: Node, ctrl: XPItemController): void => {
+  private readonly _absorb = (spValue: number, node: Node, ctrl: SpCrystalController): void => {
     this._removeActive(ctrl);
     this.addCollected(spValue);
     this._crystalPool?.release(node);
@@ -106,8 +106,8 @@ export class SpDropManager extends Component {
    * SP 결정을 풀에서 꺼내 지정 위치에 스폰하거나, 활성 상한(80개) 도달 시 기존 결정에 제자리 병합한다.
    * 풀은 첫 호출 때 주어진 prefab/parent로 lazy 생성되며, 이후 호출의 prefab/parent는
    * 무시된다(모든 SP 결정은 동일한 프리팹·Canvas를 쓴다). 흡수 시 SP 가산·풀 반환은 이 매니저가
-   * `_absorb`로 처리하므로 XPItemController는 매니저를 참조하지 않는다(순환 import 차단).
-   * @param prefab SP 결정 프리팹 (XPItem.prefab — EnemyController의 @property를 전달)
+   * `_absorb`로 처리하므로 SpCrystalController는 매니저를 참조하지 않는다(순환 import 차단).
+   * @param prefab SP 결정 프리팹 (SpCrystal.prefab — EnemyController의 @property를 전달)
    * @param parent 노드를 부착할 부모 (적이 속한 Canvas)
    * @param pos 스폰 위치 (적 사망 위치)
    * @param value 이 결정이 주는 SP 수량 (0 이하면 스폰 생략)
@@ -139,7 +139,7 @@ export class SpDropManager extends Component {
     if (!this._crystalPool) this._crystalPool = new PoolManager(prefab, parent);
     const node = this._crystalPool.acquire();
     node.setPosition(pos);
-    const ctrl = node.getComponent(XPItemController);
+    const ctrl = node.getComponent(SpCrystalController);
     if (!ctrl) {
       this._crystalPool.release(node);
       return;
@@ -178,7 +178,7 @@ export class SpDropManager extends Component {
   }
 
   /** 활성 결정 1개를 찾아 끝 요소와 맞바꿔 목록에서 뺀다(뒤쪽 요소 이동 회피). */
-  private _removeActive(ctrl: XPItemController): void {
+  private _removeActive(ctrl: SpCrystalController): void {
     const idx = this._activeCrystals.indexOf(ctrl);
     if (idx === -1) return;
     const last = this._activeCrystals.length - 1;
@@ -196,9 +196,9 @@ export class SpDropManager extends Component {
       if (slot) {
         slot.x = pos.x;
         slot.y = pos.y;
-        slot.value = ctrl.xpValue;
+        slot.value = ctrl.spValue;
       } else {
-        this._mergeCandidates.push({ x: pos.x, y: pos.y, value: ctrl.xpValue });
+        this._mergeCandidates.push({ x: pos.x, y: pos.y, value: ctrl.spValue });
       }
     }
     this._mergeCandidates.length = count;
