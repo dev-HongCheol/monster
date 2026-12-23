@@ -4442,7 +4442,7 @@
   },
   {
     "__type__": "cc.Node",
-    "_name": "DeckManager",
+    "_name": "GrowthStatProvider",
     "_objFlags": 512,
     "__editorExtras__": {},
     "_parent": {
@@ -4748,7 +4748,7 @@
   },
   {
     "__type__": "cc.Node",
-    "_name": "ExperienceManager",
+    "_name": "SpDropManager",
     "_objFlags": 512,
     "__editorExtras__": {},
     "_parent": {
@@ -5304,7 +5304,7 @@
     "propertyPath": [
       "_name"
     ],
-    "value": "XPItem"
+    "value": "SpCrystal"
   },
   {
     "__type__": "cc.TargetInfo",

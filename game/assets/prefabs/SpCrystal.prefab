@@ -1,7 +1,7 @@
 [
   {
     "__type__": "cc.Prefab",
-    "_name": "XPItem",
+    "_name": "SpCrystal",
     "_objFlags": 0,
     "__editorExtras__": {},
     "_native": "",
@@ -13,7 +13,7 @@
   },
   {
     "__type__": "cc.Node",
-    "_name": "XPItem",
+    "_name": "SpCrystal",
     "_objFlags": 0,
     "__editorExtras__": {},
     "_parent": null,
@@ -148,7 +148,7 @@
       "__id__": 7
     },
     "playerNode": null,
-    "xpValue": 10,
+    "spValue": 10,
     "pickupRadius": 50,
     "_id": ""
   },

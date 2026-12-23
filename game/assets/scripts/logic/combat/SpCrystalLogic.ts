@@ -50,7 +50,7 @@ export interface ISpCrystalVisual {
   readonly colorRgb: readonly [number, number, number];
 }
 
-/** XPItem.prefab(20px) 기준 12×12px로 축소 통일해 적 미사일(24px/스프라이트 40×36px)과 겹치지 않게 한다. */
+/** SpCrystal.prefab(20px) 기준 12×12px로 축소 통일해 적 미사일(24px/스프라이트 40×36px)과 겹치지 않게 한다. */
 const SP_CRYSTAL_VISUAL_SCALE = 0.6;
 
 const VISUAL_TIER_0: ISpCrystalVisual = Object.freeze({

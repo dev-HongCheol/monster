@@ -489,7 +489,7 @@
     },
     "playerNode": null,
     "enemyId": "cheonyeo",
-    "xpItemPrefab": {
+    "spCrystalPrefab": {
       "__uuid__": "cd4dfe64-c868-4db0-a325-b717cd0fecb1",
       "__expectedType__": "cc.Prefab"
     },

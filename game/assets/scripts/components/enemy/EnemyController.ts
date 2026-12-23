@@ -85,8 +85,8 @@ export class EnemyController extends Component {
   @property(Node) playerNode: Node | null = null;
   /** enemies.json 의 id 값 (인스펙터에서 설정) */
   @property enemyId: string = 'cheonyeo';
-  /** 사망 시 스폰할 XP 아이템 프리팹 (인스펙터에서 연결) */
-  @property(Prefab) xpItemPrefab: Prefab | null = null;
+  /** 사망 시 스폰할 SP 결정 프리팹 (인스펙터에서 연결) */
+  @property(Prefab) spCrystalPrefab: Prefab | null = null;
   /** 피격 플래시(흰색 점멸) 지속시간 (sec) */
   @property flashDuration: number = 0.12;
   /** 사망 팝/페이드 연출 지속시간 (sec) */
@@ -351,7 +351,7 @@ export class EnemyController extends Component {
   }
 
   /**
-   * 사망 연출을 시작한다: 목록에서 제외(투사체·접촉 무시), XP 1회 드롭, 연출 타이머 리셋.
+   * 사망 연출을 시작한다: 목록에서 제외(투사체·접촉 무시), SP 결정 1회 드롭, 연출 타이머 리셋.
    * 이후 update가 _updateDeath로 팝/페이드를 진행하고 끝나면 노드를 제거한다.
    */
   private _startDeath(): void {
@@ -359,7 +359,7 @@ export class EnemyController extends Component {
     // 실제 처치만 이 경로를 지난다(despawn/onDestroy 아님) → 종류별 킬 1회 누적(결과 화면 통계).
     GameManager.instance?.registerKill(this.enemyId);
     GameManager.instance?.unregisterEnemy(this);
-    this._dropXpItem();
+    this._dropSpCrystal();
     this._deathElapsed = 0;
     this._flashing = false;
     // 윈드업 중 사망 시 바닥·부채꼴 마커가 시체에 남지 않도록 끄고, 텔레그래프 틴트 래치도 해제한다.
@@ -395,12 +395,12 @@ export class EnemyController extends Component {
   }
 
   /** 현재 위치에 SP 결정을 스폰한다(SpDropManager의 풀에 위임). */
-  private _dropXpItem(): void {
-    if (!this.xpItemPrefab || !this.playerNode || !this._data) return;
+  private _dropSpCrystal(): void {
+    if (!this.spCrystalPrefab || !this.playerNode || !this._data) return;
     const parent = this.node.parent;
     if (!parent) return;
     SpDropManager.instance?.spawnSpCrystal(
-      this.xpItemPrefab,
+      this.spCrystalPrefab,
       parent,
       this.node.position,
       this._data.xpDrop,
