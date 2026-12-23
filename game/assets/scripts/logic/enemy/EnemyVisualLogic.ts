@@ -1,7 +1,6 @@
 /**
  * 적의 시간 기반 시각 연출 수치를 계산하는 순수 함수 모음 (cc 비의존).
  *
- * 계획 doc(2026-06-05-enemy-visuals-plan.md §4) 근거:
  * - 피격 플래시·사망 팝/페이드는 경과시간(elapsed)에 대한 보간이다. 보간값만 여기서
  *   계산하고, 실제 적용(cc.Color lerp / node.scale / Sprite.color.a)은 호출부
  *   (EnemyController)가 담당한다. 덕분에 cc 없이 결정적으로 테스트 가능.

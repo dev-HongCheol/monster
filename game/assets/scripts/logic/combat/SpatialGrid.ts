@@ -1,4 +1,4 @@
-/** cc 비의존 희소 해시 공간 그리드 — 균일 셀에 항목을 등록하고 반경 질의로 후보를 돌려준다 (계획 doc 2026-06-17-spatial-grid-plan.md). */
+/** cc 비의존 희소 해시 공간 그리드 — 균일 셀에 항목을 등록하고 반경 질의로 후보를 돌려준다. */
 export class SpatialGrid<T> {
   /** 점유된 칸만 보관: 키 `cellX,cellY` → 그 칸의 항목들(좌표 동반). */
   private readonly _cells = new Map<string, Array<{ item: T; x: number; y: number }>>();

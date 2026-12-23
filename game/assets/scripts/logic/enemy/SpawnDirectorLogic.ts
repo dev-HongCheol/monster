@@ -3,7 +3,7 @@ import type { ISpawnTableEntry } from '../../data/GameTypes';
 /**
  * 웨이브에 따라 스폰할 적 종류(enemyId)를 결정하는 순수 로직 (cc 비의존).
  *
- * 설계 doc(enemy-system.md §8) 근거:
+ * `docs/planning/enemy-system.md` §8(스폰 구성) 기준:
  * - 웨이브 구간별 가중 테이블에서 현재 웨이브 이하인 마지막 구간을 고르고,
  *   그 구간의 가중치 비례로 enemyId를 추출한다(후반일수록 강한 적 ↑).
  * - 난수는 주입식(roll 인자)이라 결정적으로 테스트 가능. 호출자(EnemySpawner)가
