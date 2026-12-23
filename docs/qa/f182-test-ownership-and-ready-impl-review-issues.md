@@ -34,3 +34,19 @@
 ### 정책 · 설계 의견 (기록 전용)
 
 - `docs/development/spec/code-conventions.md:378`은 프로세스 E2E를 대표 2~4건으로 제한하지만, 승인 계획 232행은 이번 변경에 6건을 요구하고 실제로 `runWf`를 7회 추가했다. 후속 `F183`에서 이 규율의 적용 단위와 예외 기준을 정리할 것.
+
+## 2차 재리뷰 (`4aab64a..1a28586`)
+
+- **리뷰어:** `gpt` (`codex exec -m gpt-6.3-astra -c model_reasoning_effort=medium`)
+- **종합 판정:** `With fixes` — 1차 I1·M2·M3 **해소**, I2 **부분 해소** (신규 회귀 I3·잔여 I4 확인).
+
+### Important
+
+- **I3 (수정됨) — 동일 오류가 병합된 정상 RED를 차단함 (`[1/2]⎯` 및 연속 `FAIL` 헤더)**
+  - 위치: `.claude/lib/vitest-compact.mjs`
+  - 원인: 마지막 구분선의 분자(`current`)와 분모(`failedTotal`)가 항상 같다고 가정했고, 병합된 그룹 내 연속 `FAIL` 헤더 중 첫 줄만 읽었다.
+  - 수정: `1 <= lastCurrent <= total`과 `sum(bannerCounts) <= total`을 허용하고, 각 실패 그룹의 연속 `FAIL` 헤더 전부를 수집·검증하도록 정방향 파서로 교체함.
+- **I4 (수정됨) — 진단 본문의 중첩 실패 배너를 실제 보고 구간으로 오인함**
+  - 위치: `.claude/lib/vitest-compact.mjs`
+  - 원인: 역방향 탐색이 본문 내부의 가짜 `Failed Tests` 배너에서 먼저 멈춰 실제 실패 파일(`B.test.ts`·`A.test.ts`)을 오인했다.
+  - 수정: `stderr` 콘솔 로그 구간(`stderr | ...`) 뒤의 가장 바깥쪽 유효 보고 구간(`Failed Suites` → `Failed Tests` → `[i/total]⎯`)을 정방향으로 파싱하고, 본문 내부의 중첩 배너는 현재 그룹의 본문으로 소비해 실제 외곽 `FAIL` 헤더만 검사하도록 수정함.

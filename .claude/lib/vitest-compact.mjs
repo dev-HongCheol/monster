@@ -36,9 +36,10 @@ const SUMMARY_LINE_RE = /^\s*(Test Files|Tests|Errors|Duration)\s{2,}(.+)$/;
 const SUMMARY_BLOCK_LINE_RE =
   /^\s*(?:(?:Test Files|Tests|Errors|Duration)\s{2,}.+|Start at\s{2,}.+)$/;
 const SINGLE_FAILED_FILE_RE = /^1\s+failed\s+\(1\)$/;
-const FAILED_BANNER_RE = /^⎯{3,}\s*Failed\s+(?:Suites|Tests)\s+\d+\s*⎯{3,}$/;
+const FAILED_BANNER_RE = /^⎯{3,}\s*Failed\s+(Suites|Tests)\s+(\d+)\s*⎯{3,}$/;
 const FAIL_ITEM_END_RE = /^⎯{6,}\[(\d+)\/(\d+)\]⎯+$/;
-const FAIL_HEADER_RE = /^\s*FAIL\s+(\S+)(?:\s+(?:>|\[)|$)/;
+const FAIL_HEADER_RE = /^ FAIL\s+(\S+)(?:\s+(?:>|\[)|$)/;
+const STDERR_LOG_PREFIX_RE = /^stderr \| /;
 const RUN_BANNER_RE = /^RUN\s+v\d+\.\d+/;
 const START_AT_RE = /^Start at\s{2,}/;
 const UNICODE_RULE_RE = /^[⎯─━═]{6,}$/;
@@ -331,9 +332,114 @@ function trailingTestFilesSummary(lines) {
 }
 
 /**
+ * `startIdx`에서 시작하는 Vitest 실패 보고 구간(`Failed Suites` → `Failed Tests`)이
+ * `endIdx`의 `[lastCurrent/total]⎯` 구분선으로 정확히 닫히는지 정방향으로 검증·추출한다.
+ * 동일 오류 병합 시 연속 `FAIL` 헤더 전부와 `1 <= lastCurrent <= total`을 허용한다.
+ *
+ * @param {string[]} stderrLines
+ * @param {number} startIdx
+ * @param {number} endIdx
+ * @param {number} total
+ * @param {number} lastCurrent
+ * @returns {string[] | null}
+ */
+function parseReportFrom(stderrLines, startIdx, endIdx, total, lastCurrent) {
+  let idx = startIdx;
+  let sectionOrder = 0;
+  let expectedGroup = 1;
+  let bannerSum = 0;
+  /** @type {string[]} */
+  const failPaths = [];
+
+  while (idx <= endIdx) {
+    const bannerMatch = FAILED_BANNER_RE.exec(stderrLines[idx].trim());
+    if (!bannerMatch) return null;
+    const kindOrder = bannerMatch[1] === 'Suites' ? 1 : 2;
+    const sectionCount = Number(bannerMatch[2]);
+    if (kindOrder <= sectionOrder || !Number.isInteger(sectionCount) || sectionCount <= 0) {
+      return null;
+    }
+    sectionOrder = kindOrder;
+    bannerSum += sectionCount;
+    if (bannerSum > total) return null;
+    idx++;
+
+    // Vitest는 배너 직후 빈 줄 1개를 둔 뒤 FAIL 헤더를 출력한다.
+    let blankCount = 0;
+    while (idx <= endIdx && stderrLines[idx].trim() === '') {
+      blankCount++;
+      idx++;
+    }
+    if (blankCount !== 1 || idx > endIdx || !FAIL_HEADER_RE.test(stderrLines[idx])) {
+      return null;
+    }
+
+    let sectionGroups = 0;
+    while (idx <= endIdx) {
+      let headerCount = 0;
+      while (idx <= endIdx) {
+        const hm = FAIL_HEADER_RE.exec(stderrLines[idx]);
+        if (!hm) break;
+        failPaths.push(hm[1].replace(/\\/g, '/'));
+        headerCount++;
+        idx++;
+      }
+      if (headerCount === 0) return null;
+      sectionGroups++;
+
+      let closed = false;
+      while (idx <= endIdx) {
+        const endMatch = FAIL_ITEM_END_RE.exec(stderrLines[idx].trim());
+        if (endMatch && Number(endMatch[1]) === expectedGroup && Number(endMatch[2]) === total) {
+          closed = true;
+          expectedGroup++;
+          idx++;
+          break;
+        }
+        idx++;
+      }
+      if (!closed) return null;
+
+      if (expectedGroup > lastCurrent) {
+        return idx === endIdx + 1 && sectionGroups > 0 ? failPaths : null;
+      }
+
+      while (idx <= endIdx && stderrLines[idx].trim() === '') idx++;
+      if (idx > endIdx) return null;
+      if (FAILED_BANNER_RE.test(stderrLines[idx].trim())) {
+        break;
+      }
+      if (!FAIL_HEADER_RE.test(stderrLines[idx])) {
+        return null;
+      }
+    }
+  }
+
+  return null;
+}
+
+/**
+ * `stderrLines[idx]` 바로 앞의 연속된 비공백 줄 블록 안에 `stderr | ` 로그 헤더가 있는지 확인한다.
+ * 콘솔 로그에 찍힌 가짜 배너를 실제 리포터 배너 후보에서 제외하기 위해서다.
+ *
+ * @param {string[]} stderrLines
+ * @param {number} idx
+ * @returns {boolean}
+ */
+function isDirectlyInsideStderrLog(stderrLines, idx) {
+  for (let i = idx - 1; i >= 0; i--) {
+    const trimmed = stderrLines[i].trim();
+    if (trimmed === '') return false;
+    if (STDERR_LOG_PREFIX_RE.test(trimmed)) return true;
+  }
+  return false;
+}
+
+/**
  * `stderr` 끝의 실제 Vitest 실패 보고 구간(`Failed Suites/Tests` 배너와 `[i/N]⎯` 구분선)에서
- * 각 실패 항목의 첫 `FAIL <경로>` 헤더만 역방향으로 추출한다.
- * 콘솔 로그·단언 diff·코드 프레임 안의 가짜 `FAIL`·`Failed Tests` 문자열을 오인하지 않기 위해서다.
+ * 각 실패 항목의 모든 연속 `FAIL <경로>` 헤더를 정방향으로 추출한다.
+ * 진단 본문 내부의 중첩 배너는 바깥 보고 구간의 본문으로 소비하고,
+ * 동일 오류가 병합된 `[1/2]⎯` 형식도 빠짐없이 검증한다.
  *
  * @param {string[]} stderrLines
  * @returns {string[] | null}
@@ -345,57 +451,26 @@ function extractFinalFailPaths(stderrLines) {
 
   const lastEnd = FAIL_ITEM_END_RE.exec(stderrLines[endIdx].trim());
   if (!lastEnd) return null;
+  const lastCurrent = Number(lastEnd[1]);
   const total = Number(lastEnd[2]);
-  if (!Number.isInteger(total) || total <= 0 || Number(lastEnd[1]) !== total) {
+  if (
+    !Number.isInteger(lastCurrent) ||
+    !Number.isInteger(total) ||
+    total <= 0 ||
+    lastCurrent < 1 ||
+    lastCurrent > total
+  ) {
     return null;
   }
 
-  /** @param {number} start */
-  const firstNonEmptyAfter = (start) => {
-    for (let j = start; j < stderrLines.length; j++) {
-      if (stderrLines[j].trim() !== '') return stderrLines[j];
-    }
-    return null;
-  };
-
-  /** @type {string[]} */
-  const failPaths = [];
-  let cursor = endIdx - 1;
-  for (let expectedIdx = total; expectedIdx >= 1; expectedIdx--) {
-    /** @type {string | null} */
-    let headerLine = null;
-    let foundBoundary = false;
-
-    while (cursor >= 0) {
-      const trimmed = stderrLines[cursor].trim();
-      if (expectedIdx > 1) {
-        const prevEnd = FAIL_ITEM_END_RE.exec(trimmed);
-        if (prevEnd && Number(prevEnd[1]) === expectedIdx - 1 && Number(prevEnd[2]) === total) {
-          headerLine = firstNonEmptyAfter(cursor + 1);
-          cursor--;
-          foundBoundary = true;
-          break;
-        }
-      }
-      if (FAILED_BANNER_RE.test(trimmed)) {
-        const candidate = firstNonEmptyAfter(cursor + 1);
-        if (candidate !== null && FAIL_HEADER_RE.test(candidate)) {
-          headerLine = candidate;
-          cursor--;
-          foundBoundary = true;
-          break;
-        }
-      }
-      cursor--;
-    }
-
-    if (!foundBoundary || headerLine === null) return null;
-    const m = FAIL_HEADER_RE.exec(headerLine);
-    if (!m) return null;
-    failPaths.push(m[1].replace(/\\/g, '/'));
+  for (let i = 0; i < endIdx; i++) {
+    if (!FAILED_BANNER_RE.test(stderrLines[i].trim())) continue;
+    if (isDirectlyInsideStderrLog(stderrLines, i)) continue;
+    const parsed = parseReportFrom(stderrLines, i, endIdx, total, lastCurrent);
+    if (parsed !== null) return parsed;
   }
 
-  return failPaths.reverse();
+  return null;
 }
 
 /**

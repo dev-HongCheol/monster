@@ -474,6 +474,56 @@ describe('formatCompactVitest — expectedTarget 단일 파일 RED 결과 검증
       expectedExit: null,
     },
     {
+      name: '동일 오류 병합([1/2]⎯, 단일 파일 2개 테스트 연속 FAIL 헤더) 인정',
+      stdout: '\n Test Files  1 failed (1)\n      Tests  2 failed (2)\n   Duration  120ms\n',
+      stderr:
+        '\n⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
+        ` FAIL  ${TARGET} > first\n` +
+        ` FAIL  ${TARGET} > second\n` +
+        'Error: boom\n\n' +
+        `${RULE}[1/2]⎯\n`,
+      expectedNotRun: false,
+      expectedExit: 1,
+    },
+    {
+      name: '동일 오류 병합([1/2]⎯, 서로 다른 2개 파일 연속 FAIL 헤더) 차단',
+      stdout: '\n Test Files  2 failed (2)\n      Tests  2 failed (2)\n   Duration  120ms\n',
+      stderr:
+        '\n⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
+        ` FAIL  ${TARGET} > first\n` +
+        ' FAIL  tests/workflow/Other.test.ts > second\n' +
+        'Error: boom\n\n' +
+        `${RULE}[1/2]⎯\n`,
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
+      name: '진단 본문에 가짜 배너(다른 파일 B)가 중첩돼도 실제 바깥 실패(A) 인정',
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Duration  120ms\n',
+      stderr: failSection('Tests', [
+        ` FAIL  ${TARGET} > actual failure\n` +
+          'AssertionError: nested report\n' +
+          '⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
+          ' FAIL  tests/workflow/Other.test.ts > fake nested\n' +
+          'Error: fake',
+      ]),
+      expectedNotRun: false,
+      expectedExit: 1,
+    },
+    {
+      name: '진단 본문에 가짜 배너(대상 파일 A)가 중첩돼도 실제 바깥 실패(B) 차단',
+      stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n   Duration  120ms\n',
+      stderr: failSection('Tests', [
+        ' FAIL  tests/workflow/Other.test.ts > actual wrong failure\n' +
+          'AssertionError: nested report\n' +
+          '⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n' +
+          ` FAIL  ${TARGET} > fake nested\n` +
+          'Error: fake',
+      ]),
+      expectedNotRun: true,
+      expectedExit: null,
+    },
+    {
       name: '실패 배너·종료 구분선 없는 미검증 FAIL 출력 차단',
       stdout: '\n Test Files  1 failed (1)\n      Tests  1 failed (1)\n',
       stderr: `FAIL  ${TARGET} > raw unframed log\n`,
