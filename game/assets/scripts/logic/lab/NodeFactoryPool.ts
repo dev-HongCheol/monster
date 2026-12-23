@@ -11,7 +11,7 @@ export interface INodeFactoryHooks<T> {
 }
 
 /**
- * 코드로 조립하는 이펙트 노드의 얇은 풀(계획 2026-10-12-magic-effect-gate-plan.md §4).
+ * 코드로 조립하는 이펙트 노드의 얇은 풀이다.
  *
  * 기존 `PoolManager`는 프리팹으로만 노드를 만들어서, 프리팹이 없는 실험실 방출기는 담을 수 없다.
  * 그래서 재사용 판단은 같은 장부(`ObjectPoolLogic`)에 맡기고 만드는 법만 주입받는다. 겉모양

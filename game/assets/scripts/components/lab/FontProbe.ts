@@ -80,7 +80,7 @@ const NOTICE_SEC = 2;
 const RECHECK_SEC = 0.5;
 /**
  * 폰트 첫 다운로드 상한(바이트) — 캐시를 비운 첫 로드에서 본문 · 제목 두 파일의 전송 크기 합. 상한과 그
- * 근거는 디자인 정본 `art-asset-spec.md` §8.5가 들고, 이 값은 그 상한과 같아야 한다(바꿀 때 둘을 함께
+ * 근거는 디자인 정본 `art-asset-spec.md` §8.5(UI 몫과 폰트 용량 — 상한과 실측)가 들고, 이 값은 그 상한과 같아야 한다(바꿀 때 둘을 함께
  * 고친다). 개발자 도구의 kB(1,000바이트)와 같은 단위로 적는다
  */
 const FONT_BUDGET_BYTES = 1_500_000;
@@ -97,7 +97,7 @@ const COLOR_PENDING = new Color(0x40, 0x40, 0x40, 230);
 const COLOR_BAND_TEXT = new Color(0xf2, 0xf2, 0xf2, 255);
 
 /**
- * 외곽선 단계. 「1단계」는 디자인 정본 `art-asset-spec.md` §10.1이 정한 외곽선 1단계이고, 그 전에 HTML
+ * 외곽선 단계. 「1단계」는 디자인 정본 `art-asset-spec.md` §10.1(폰트 · 글자 단계 · 최소 글자)이 정한 외곽선 1단계이고, 그 전에 HTML
  * 시안 페이지에서 쓴 CSS 외곽선(`-webkit-text-stroke: 2px` + 그림자 `0 1px 2px`)과 바깥에 보이는 두께가 같다. 엔진은 캔버스 선 두께를 `outlineWidth × 2`로 긋고 그 위에 채우기를 덮으므로(엔진
  * `assembler/label/text-processing.ts:536-543 · :664`) 글자 바깥에 `outlineWidth`px가 보이고, CSS 2px
  * 외곽선은 바깥에 약 1px가 보인다. 「후보 폭」은 1단계보다 1px 두꺼운 비교용 후보다.
@@ -133,7 +133,7 @@ interface IBuiltColumn {
 }
 
 /**
- * 판정값을 저장한 뒤 화면에 띄우는 질문. 최소 글자가 두 판정 조건(`art-asset-spec.md` §10.1)에서 읽히는지,
+ * 판정값을 저장한 뒤 화면에 띄우는 질문. 최소 글자가 `art-asset-spec.md` §10.1(폰트 · 글자 단계 · 최소 글자)의 두 판정 조건에서 읽히는지,
  * 문장 속 고정 폭 숫자를 받아들일 수 있는지, 이름을 가린 후보가 어느 폰트 같은지는 모두 사람의 판단이라
  * 화면이 기록할 수 없다. 그래서 사용자가 채팅으로 답하고 AI가 판정값 파일과 함께 세션 문서에 적는다.
  */

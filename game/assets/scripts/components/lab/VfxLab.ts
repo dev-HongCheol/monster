@@ -125,7 +125,7 @@ interface IBlockFrames {
   drawCallsSum: number;
   /** HUD 노드를 켠 블록인가 — UI 몫 측정에서 분기가 맞게 돌았는지 사람이 결과 파일로 확인한다 */
   hudActive: boolean;
-  /** 실험실 방출기의 살아 있는 알갱이 합 — 귀속 순서의 셋째 기준(계획 §6.6) */
+  /** 실험실 방출기의 살아 있는 알갱이 합 — 합친 회차 실패 시 원인 방식을 가르는 셋째 기준(`attributionOrder`) */
   particlesMax: number;
   particlesSum: number;
   emittersMax: number;
@@ -140,9 +140,10 @@ interface ISideStats {
 }
 
 /**
- * 이펙트 실험실(계획 2026-10-12-magic-effect-gate-plan.md §4 · §5 · §6). `LabRuntime.mode.enabled`일
- * 때 `SpellCaster`가 플레이어 노드에 붙인다. 다만 `lab=font`이고 시작을 막는 오류가 없으면 이 컴포넌트
- * 대신 폰트 판정 화면(`FontProbe`)을 붙인다 — 오류가 있으면 어떤 모드든 이 컴포넌트가 오류 상자를 띄운다.
+ * 이펙트 실험실 — 비교판 · 측정 모드 운전과 HUD · 오류 상자를 맡는다. `LabRuntime.mode.enabled`일 때
+ * `SpellCaster`의 `mountCaster` 호출을 받아 `LabBootstrap`이 플레이어 노드에 붙인다. 다만 `lab=font`이고
+ * 시작을 막는 오류가 없으면 이 컴포넌트 대신 폰트 판정 화면(`FontProbe`)을 붙인다 — 오류가 있으면 어떤
+ * 모드든 이 컴포넌트가 오류 상자를 띄운다.
  *
  * 화면 글자(HUD · 오류 상자)는 브라우저 DOM에 `textContent`로만 쓴다. Cocos `Label`로 그리면 그
  * 글자의 드로우콜이 측정하는 숫자에 섞이고, URL 값을 HTML로 넣으면 남이 만든 링크 하나로 스크립트가

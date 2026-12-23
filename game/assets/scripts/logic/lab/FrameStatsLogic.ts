@@ -55,8 +55,8 @@ export interface IAttributionRow<M extends string = string> {
 }
 
 /**
- * 통과 문턱(계획 2026-10-12-magic-effect-gate-plan.md §6.4). 측정 전이라 근거 없는 제안값이고,
- * 첫 측정 뒤 GPT 2차 검증에서 조정한다. 문턱은 이 상수 한 곳에만 둔다 — HUD의 통과 미리보기와
+ * 이펙트 몫 통과 문턱 — 적 200마리 · 최대 강화 · 1920×1080 기준 제안값이다
+ * (`docs/planning/design-roadmap.md` §4.1(마법 이펙트)). 문턱은 이 상수 한 곳에만 둔다 — HUD의 통과 미리보기와
  * 결과 판정이 다른 숫자를 쓰면 화면은 통과인데 표는 실패인 회차가 생긴다.
  */
 export const PASS_THRESHOLDS: IShareThresholds = { busyMeanMs: 3, busyLowMs: 6, skipRate: 0.01 };
@@ -158,7 +158,7 @@ export function isNearThreshold(d: IShareDeltas, th: IShareThresholds): boolean 
 
 /**
  * UI 몫의 상한(ms) — HUD 노드 전체를 켠 블록과 끈 블록의 바쁜 시간 중앙값 차이가 이 값 이하면 통과다.
- * 상한과 그 근거는 디자인 정본 `art-asset-spec.md` §8.5가 들고, 이 값은 그 상한과 같아야 한다(바꿀 때 둘을
+ * 상한과 그 근거는 디자인 정본 `art-asset-spec.md` §8.5(UI 몫과 폰트 용량 — 상한과 실측)가 들고, 이 값은 그 상한과 같아야 한다(바꿀 때 둘을
  * 함께 고친다). 이펙트 문턱(`PASS_THRESHOLDS`)과 따로 둔다 — 재는 대상과 블록 구성이 달라 한 표에 섞으면
  * 어느 문턱이 어느 회차의 것인지 흐려진다.
  */
@@ -188,7 +188,7 @@ export function isNearUiThreshold(delta: number): boolean {
 }
 
 /**
- * 합친 회차가 떨어졌을 때 방식별 회차 결과로 범인 후보 순서를 매긴다(계획 §6.6). 게임은 부르지
+ * 합친 회차가 떨어졌을 때 방식별 회차 결과로 원인 방식 후보 순서를 매긴다. 게임은 부르지
  * 않는다 — AI가 방식별 결과 파일을 읽어 판정할 때 쓰는 기준이고, 테스트가 그 기준을 고정한다.
  * 떨어진 지표로 먼저 줄 세우고, 비기면 바쁜 시간 평균, 그래도 비기면 알갱이 합 최대로 가른다.
  * 건너뜀 비율은 모든 방식이 0%로 비기는 일이 흔해서 둘째 · 셋째 기준이 없으면 순서가 정해지지 않는다.

@@ -61,8 +61,8 @@ const JUDGED_BLOCK_SEC = 10;
 const LONG_FRAME_SEC = 1;
 
 /**
- * 측정 모드의 시간표(계획 2026-10-12-magic-effect-gate-plan.md §6.3). 경과 시간과 사건만 받아
- * 지금 단계 · 블록 종류 · 버릴 구간 · 무효 사유를 정한다. 프레임 통계는 `FrameStatsLogic`이 하고,
+ * 측정 모드의 시간표 — 적 수마다 채우기 구간 뒤 10초짜리 끔 · 켬 블록을 세 번씩 번갈아 돈다(`BLOCK_ORDER`).
+ * 경과 시간과 사건만 받아 지금 단계 · 블록 종류 · 버릴 구간 · 무효 사유를 정한다. 프레임 통계는 `FrameStatsLogic`이 하고,
  * 이 클래스는 「이 프레임을 어느 블록에 넣나, 넣어도 되나」만 답한다.
  */
 export class MeasureSchedule {
