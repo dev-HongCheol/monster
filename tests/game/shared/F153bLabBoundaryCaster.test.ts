@@ -1,7 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   createLabBridge,
@@ -19,12 +15,14 @@ import {
   NOOP_LAB_BRIDGE,
   resetLabBridge,
 } from '../../../game/assets/scripts/logic/shared/LabPort';
+import {
+  collectModuleSpecifiers,
+  getAllScriptSourceFiles,
+  getScriptSourceFile,
+  resolveModuleSpecifier,
+} from '../helpers/ScriptAst';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
-const LAB_PORT_PATH = path.join(SCRIPTS_ROOT, 'logic', 'shared', 'LabPort.ts');
-const OLD_LAB_RUNTIME_PATH = path.join(SCRIPTS_ROOT, 'systems', 'LabRuntime.ts');
-const MOVED_LAB_RUNTIME_PATH = path.join(SCRIPTS_ROOT, 'logic', 'lab', 'LabRuntime.ts');
+const LAB_PORT_REL = 'game/assets/scripts/logic/shared/LabPort.ts';
 
 /** F153b 완결 시점에 LabPort를 경유해야 하는 게임 본편 7개 파일. */
 const CORE_SEVEN_FILES = [
@@ -74,81 +72,11 @@ interface IFakeNode {
   tag: string;
 }
 
-function collectTsFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectTsFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
-      results.push(full);
-    }
-  }
-  return results.sort();
-}
-
-function toPosixRel(filePath: string): string {
-  return path.relative(ROOT, filePath).replace(/\\/g, '/');
-}
-
 function isLabModuleFile(relPath: string): boolean {
   return (
     relPath.startsWith('game/assets/scripts/logic/lab/') ||
     relPath.startsWith('game/assets/scripts/components/lab/')
   );
-}
-
-function collectModuleSpecifiers(
-  source: string,
-  fileLabel: string,
-): Array<{ line: number; specifier: string }> {
-  const sf = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const found: Array<{ line: number; specifier: string }> = [];
-
-  function record(node: ts.Node, specifier: string): void {
-    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-    found.push({ line: line + 1, specifier });
-  }
-
-  function visit(node: ts.Node): void {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
-      record(node, node.moduleSpecifier.text);
-    } else if (
-      ts.isExportDeclaration(node) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
-      record(node, node.moduleSpecifier.text);
-    } else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteralLike(node.argument.literal)
-    ) {
-      record(node, node.argument.literal.text);
-    } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
-      const firstArg = node.arguments[0];
-      const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequireCall = ts.isIdentifier(node.expression) && node.expression.text === 'require';
-      if ((isDynamicImport || isRequireCall) && ts.isStringLiteralLike(firstArg)) {
-        record(node, firstArg.text);
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-
-  visit(sf);
-  return found;
-}
-
-function resolveModuleSpecifier(fromFile: string, specifier: string): string | null {
-  let rawPath: string | null = null;
-  if (specifier.startsWith('db://assets/')) {
-    rawPath = path.join(ROOT, 'game', 'assets', specifier.slice('db://assets/'.length));
-  } else if (specifier.startsWith('.')) {
-    rawPath = path.resolve(path.dirname(fromFile), specifier);
-  }
-  if (!rawPath) return null;
-  return toPosixRel(rawPath).replace(/\.(?:[cm]?ts|[cm]?js)$/, '');
 }
 
 function makeFakeLoader(overrides: { recipes?: IVfxRecipe[]; fontProbe?: unknown } = {}) {
@@ -387,24 +315,16 @@ describe('F153b createLabBridge SpellCaster 연동 및 수명주기', () => {
 });
 
 describe('F153b 완결 실험실 경계 AST 가드', () => {
-  it('systems/LabRuntime.ts는 제거되고 logic/lab/LabRuntime.ts가 존재한다', () => {
-    expect(fs.existsSync(OLD_LAB_RUNTIME_PATH)).toBe(false);
-    expect(fs.existsSync(MOVED_LAB_RUNTIME_PATH)).toBe(true);
-  });
-
   it('logic/shared/LabPort.ts는 외부 모듈 참조가 0건이다', () => {
-    const source = fs.readFileSync(LAB_PORT_PATH, 'utf8');
-    expect(collectModuleSpecifiers(source, toPosixRel(LAB_PORT_PATH))).toEqual([]);
+    expect(collectModuleSpecifiers(getScriptSourceFile(LAB_PORT_REL))).toEqual([]);
   });
 
   it('비실험실 파일 전체에서 실험실 모듈 직접 참조가 임시 예외 없이 0건이다', () => {
     const violations: string[] = [];
-    for (const file of collectTsFiles(SCRIPTS_ROOT)) {
-      const rel = toPosixRel(file);
-      if (isLabModuleFile(rel)) continue;
-      const source = fs.readFileSync(file, 'utf8');
-      for (const { line, specifier } of collectModuleSpecifiers(source, rel)) {
-        const target = resolveModuleSpecifier(file, specifier);
+    for (const { relPath, sourceFile } of getAllScriptSourceFiles()) {
+      if (isLabModuleFile(relPath)) continue;
+      for (const { line, specifier } of collectModuleSpecifiers(sourceFile)) {
+        const target = resolveModuleSpecifier(relPath, specifier);
         if (!target) continue;
         if (
           target.startsWith('game/assets/scripts/logic/lab/') ||
@@ -413,22 +333,23 @@ describe('F153b 완결 실험실 경계 AST 가드', () => {
           target === 'game/assets/scripts/components/lab' ||
           target === 'game/assets/scripts/systems/LabRuntime'
         ) {
-          violations.push(`${rel}:${line}: "${specifier}"`);
+          violations.push(`${relPath}:${line}: "${specifier}"`);
         }
       }
     }
-    expect(violations).toEqual([]);
+    expect(
+      violations,
+      `비실험실 파일이 실험실 모듈을 직접 참조하고 있다:\n${violations.join('\n')}`,
+    ).toEqual([]);
   });
 
   it('전체 스크립트에서 구 경로 systems/LabRuntime 참조가 0건이다', () => {
     const stale: string[] = [];
-    for (const file of collectTsFiles(SCRIPTS_ROOT)) {
-      const rel = toPosixRel(file);
-      const source = fs.readFileSync(file, 'utf8');
-      for (const { line, specifier } of collectModuleSpecifiers(source, rel)) {
-        const target = resolveModuleSpecifier(file, specifier);
+    for (const { relPath, sourceFile } of getAllScriptSourceFiles()) {
+      for (const { line, specifier } of collectModuleSpecifiers(sourceFile)) {
+        const target = resolveModuleSpecifier(relPath, specifier);
         if (target === 'game/assets/scripts/systems/LabRuntime') {
-          stale.push(`${rel}:${line}: "${specifier}"`);
+          stale.push(`${relPath}:${line}: "${specifier}"`);
         }
       }
     }
@@ -438,11 +359,9 @@ describe('F153b 완결 실험실 경계 AST 가드', () => {
   it('SpellCaster.ts를 포함한 본편 7개 파일이 모두 logic/shared/LabPort를 참조한다', () => {
     const missing: string[] = [];
     for (const rel of CORE_SEVEN_FILES) {
-      const abs = path.join(ROOT, rel);
-      const source = fs.readFileSync(abs, 'utf8');
-      const usesPort = collectModuleSpecifiers(source, rel).some(
+      const usesPort = collectModuleSpecifiers(getScriptSourceFile(rel)).some(
         ({ specifier }) =>
-          resolveModuleSpecifier(abs, specifier) === 'game/assets/scripts/logic/shared/LabPort',
+          resolveModuleSpecifier(rel, specifier) === 'game/assets/scripts/logic/shared/LabPort',
       );
       if (!usesPort) missing.push(rel);
     }

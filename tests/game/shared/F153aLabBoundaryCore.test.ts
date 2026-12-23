@@ -1,7 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createLabBridge, LabRuntime } from '../../../game/assets/scripts/logic/lab/LabRuntime';
 import {
@@ -18,20 +14,6 @@ import {
   registerLabBridge,
   resetLabBridge,
 } from '../../../game/assets/scripts/logic/shared/LabPort';
-
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
-const LAB_PORT_PATH = path.join(SCRIPTS_ROOT, 'logic', 'shared', 'LabPort.ts');
-
-/** 본편 6개 파일 — F153a에서 실험실 직접 참조를 모두 제거하고 LabPort만 참조해야 한다. */
-const CORE_SIX_FILES = [
-  'game/assets/scripts/systems/DataManager.ts',
-  'game/assets/scripts/systems/EnemySpawner.ts',
-  'game/assets/scripts/systems/GameManager.ts',
-  'game/assets/scripts/systems/WaveManager.ts',
-  'game/assets/scripts/components/enemy/EnemyController.ts',
-  'game/assets/scripts/ui/HudController.ts',
-] as const;
 
 const VALID_RECIPES: IVfxRecipe[] = [
   {
@@ -57,108 +39,6 @@ function makeHudHandle(tag: string): ILabHudControl {
     setActive: () => {},
     labels: { hp: `${tag}-hp`, wave: null, timer: null, level: null, spellSlots: [] },
   };
-}
-
-function collectTsFiles(dir: string): string[] {
-  const results: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      results.push(...collectTsFiles(full));
-    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
-      results.push(full);
-    }
-  }
-  return results.sort();
-}
-
-function toPosixRel(filePath: string): string {
-  return path.relative(ROOT, filePath).replace(/\\/g, '/');
-}
-
-function isLabModuleFile(relPath: string): boolean {
-  return (
-    relPath.startsWith('game/assets/scripts/logic/lab/') ||
-    relPath.startsWith('game/assets/scripts/components/lab/')
-  );
-}
-
-/**
- * TypeScript AST에서 모든 모듈 지정자(정적 import, type import, re-export, 동적 import, require)를 추출한다.
- * 주석과 일반 문자열 리터럴은 구문 노드가 아니므로 무시한다.
- */
-function collectModuleSpecifiers(
-  source: string,
-  fileLabel: string,
-): Array<{ line: number; specifier: string }> {
-  const sf = ts.createSourceFile(fileLabel, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
-  const found: Array<{ line: number; specifier: string }> = [];
-
-  function record(node: ts.Node, specifier: string): void {
-    const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
-    found.push({ line: line + 1, specifier });
-  }
-
-  function visit(node: ts.Node): void {
-    if (ts.isImportDeclaration(node) && ts.isStringLiteralLike(node.moduleSpecifier)) {
-      record(node, node.moduleSpecifier.text);
-    } else if (
-      ts.isExportDeclaration(node) &&
-      node.moduleSpecifier &&
-      ts.isStringLiteralLike(node.moduleSpecifier)
-    ) {
-      record(node, node.moduleSpecifier.text);
-    } else if (
-      ts.isImportTypeNode(node) &&
-      ts.isLiteralTypeNode(node.argument) &&
-      ts.isStringLiteralLike(node.argument.literal)
-    ) {
-      record(node, node.argument.literal.text);
-    } else if (ts.isCallExpression(node) && node.arguments.length >= 1) {
-      const firstArg = node.arguments[0];
-      const isDynamicImport = node.expression.kind === ts.SyntaxKind.ImportKeyword;
-      const isRequireCall = ts.isIdentifier(node.expression) && node.expression.text === 'require';
-      if ((isDynamicImport || isRequireCall) && ts.isStringLiteralLike(firstArg)) {
-        record(node, firstArg.text);
-      }
-    }
-    ts.forEachChild(node, visit);
-  }
-
-  visit(sf);
-  return found;
-}
-
-/** 모듈 지정자(상대 경로 및 Cocos `db://assets/*` 별칭)를 프로젝트 루트 기준 확장자 없는 경로로 해석한다. */
-function resolveModuleSpecifier(fromFile: string, specifier: string): string | null {
-  let rawPath: string | null = null;
-  if (specifier.startsWith('db://assets/')) {
-    rawPath = path.join(ROOT, 'game', 'assets', specifier.slice('db://assets/'.length));
-  } else if (specifier.startsWith('.')) {
-    rawPath = path.resolve(path.dirname(fromFile), specifier);
-  }
-  if (!rawPath) return null;
-  return toPosixRel(rawPath).replace(/\.(?:[cm]?ts|[cm]?js)$/, '');
-}
-
-/** 비실험실 파일에서 실험실 모듈(logic/lab, components/lab, systems/LabRuntime) 참조를 찾는다. */
-function findLabImports(source: string, filePath: string): string[] {
-  const rel = toPosixRel(filePath);
-  const violations: string[] = [];
-  for (const { line, specifier } of collectModuleSpecifiers(source, rel)) {
-    const target = resolveModuleSpecifier(filePath, specifier);
-    if (!target) continue;
-    if (
-      target.startsWith('game/assets/scripts/logic/lab/') ||
-      target === 'game/assets/scripts/logic/lab' ||
-      target.startsWith('game/assets/scripts/components/lab/') ||
-      target === 'game/assets/scripts/components/lab' ||
-      target === 'game/assets/scripts/systems/LabRuntime'
-    ) {
-      violations.push(`${rel}:${line}: "${specifier}"`);
-    }
-  }
-  return violations;
 }
 
 afterEach(() => {
@@ -416,73 +296,5 @@ describe('F153a createLabBridge 코어 구현 계약', () => {
     expect(LabRuntime.hudControl).toBe(handleC);
     unregisterC();
     expect(LabRuntime.hudControl).toBeNull();
-  });
-});
-
-describe('F153a 실험실 경계 AST 가드', () => {
-  it('logic/shared/LabPort.ts는 외부 모듈 참조가 0건이다', () => {
-    const source = fs.readFileSync(LAB_PORT_PATH, 'utf8');
-    const specs = collectModuleSpecifiers(source, toPosixRel(LAB_PORT_PATH));
-    expect(specs).toEqual([]);
-  });
-
-  it('비실험실 파일은 예외 없이 실험실 모듈을 직접 참조하지 않는다', () => {
-    const allFiles = collectTsFiles(SCRIPTS_ROOT);
-    const violations: string[] = [];
-
-    for (const file of allFiles) {
-      const rel = toPosixRel(file);
-      if (isLabModuleFile(rel)) continue;
-      const source = fs.readFileSync(file, 'utf8');
-      violations.push(...findLabImports(source, file));
-    }
-
-    expect(
-      violations,
-      `비실험실 파일이 실험실 모듈을 직접 참조하고 있다:\n${violations.join('\n')}`,
-    ).toEqual([]);
-  });
-
-  it('본편 6개 파일은 모두 logic/shared/LabPort를 참조한다', () => {
-    const missing: string[] = [];
-    for (const rel of CORE_SIX_FILES) {
-      const abs = path.join(ROOT, rel);
-      const source = fs.readFileSync(abs, 'utf8');
-      const usesPort = collectModuleSpecifiers(source, rel).some(
-        ({ specifier }) =>
-          resolveModuleSpecifier(abs, specifier) === 'game/assets/scripts/logic/shared/LabPort',
-      );
-      if (!usesPort) missing.push(rel);
-    }
-    expect(missing).toEqual([]);
-  });
-
-  it('AST 검출기가 정적·타입·import type 노드·re-export·동적·require·db://assets·.js 참조를 잡고 주석·문자열·무관 경로는 무시한다', () => {
-    const virtualFile = path.join(SCRIPTS_ROOT, 'systems', 'SampleSystem.ts');
-    const sample = `
-      // import { LabRuntime } from './LabRuntime';
-      /* export * from '../logic/lab/VfxRecipeLogic'; */
-      const note = "import { VfxLab } from '../components/lab/VfxLab'";
-      import { LabRuntime } from './LabRuntime';
-      import type { IVfxRecipe } from '../logic/lab/VfxRecipeLogic';
-      export { VfxLab } from '../components/lab/VfxLab';
-      const dyn = () => import('../logic/lab/UiFontProbeLogic');
-      const cjs = require('../components/lab/LabBootstrap');
-      import { LabRuntime as DbLab } from 'db://assets/scripts/systems/LabRuntime';
-      type Mode = typeof import('./LabRuntime').LabRuntime.mode;
-      import { LabRuntime as JsLab } from './LabRuntime.js';
-      import { getLabBridge } from '../logic/shared/LabPort';
-      import { GameManager } from './GameManager';
-    `;
-    const found = findLabImports(sample, virtualFile);
-    expect(found).toHaveLength(8);
-    expect(found[0]).toContain('"./LabRuntime"');
-    expect(found[1]).toContain('"../logic/lab/VfxRecipeLogic"');
-    expect(found[2]).toContain('"../components/lab/VfxLab"');
-    expect(found[3]).toContain('"../logic/lab/UiFontProbeLogic"');
-    expect(found[4]).toContain('"../components/lab/LabBootstrap"');
-    expect(found[5]).toContain('"db://assets/scripts/systems/LabRuntime"');
-    expect(found[6]).toContain('"./LabRuntime"');
-    expect(found[7]).toContain('"./LabRuntime.js"');
   });
 });
