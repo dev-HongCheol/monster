@@ -10,6 +10,10 @@
 
 ---
 
+### 테스트 소유권 규율 정본화 및 `ready-impl` 기존 소유 테스트 RED 허용 (`F182`) (2026-12-24)
+
+- **F182** 테스트 소유권·단위/E2E 경계·저가치 테스트 금지·속도 경고선 4대 규율 정본화 및 `ready-impl [테스트파일경로]` 명시 RED 허용 → **완료**(`feat/f182-test-ownership-and-ready-impl` PR #155, 2026-12-24). `.claude/lib/test-discovery.mjs`와 `.claude/lib/vitest-compact.mjs`에 명시 경로 구조·링크 검증 및 구조화 JSON 단일 파일 RED 검증을 도입하고 `.claude/workflow.mjs`의 `ready-impl`과 연결했으며, `docs/development/spec/code-conventions.md`·`docs/development/workflow/qa-setup.md`·`docs/development/workflow/README.md` 정본 3종을 동기화하고 후속 `F183`(파일 크기 경고선·`git: false` 기본값·DI 분리 검토 포함)을 `next-up.md` 1순위로 유지했다. 출처: [`sessions/2026-12-23-f182-test-ownership-and-ready-impl-plan.md`](sessions/2026-12-23-f182-test-ownership-and-ready-impl-plan.md) · [`../qa/f182-test-ownership-and-ready-impl-review-issues.md`](../qa/f182-test-ownership-and-ready-impl-review-issues.md)
+
 ### 테스트 공용 AST 헬퍼 통합·문서/워크플로 가드 정리 및 `shared` 범용명 리네임 완결 (`F180a` · `F180b`) (2026-12-23)
 
 - **F180** 테스트 공용 AST 파서 통합·중복/일회성 단언 정리 및 `tests/game/shared/` 범용명 리네임(`F180a`·`F180b`) → **완료**(`feat/f180a-prune-game-ast-tests` PR #153 · `feat/f180b-tidy-test-guards-and-names` PR #154, 2026-12-23). `F180a`에서 `tests/game/helpers/ScriptAst.ts`를 신설해 `tests/game/shared/` 7개 파일의 중복 AST 파싱과 일회성 단언·취약한 멤버 스냅샷을 정리(및 폐기 확정 `F166` 삭제, `next-up.md` `§0` 표 복구)한 데 이어, `F180b`에서 `F155a`·`F155b` 주석 가드를 단일 스캔 `tests/docs/CommentPlanGuard.test.ts`로 통합하고 `TestsFolderRefactor.test.ts`의 중복 단언·RED 임시 래퍼·중복 `check-links` E2E를 정리했으며, `tests/game/shared/` 8개 파일을 순수 `git mv`(`R100`) 범용명으로 리네임하고 세션 문서 링크 9곳 경로를 치환했다(전체 `vitest` 67→66파일 · 2,176→2,172건 · `25,396ms`→`23,515ms`). 출처: [`sessions/2026-12-23-f180a-prune-game-ast-tests-plan.md`](sessions/2026-12-23-f180a-prune-game-ast-tests-plan.md) · [`sessions/2026-12-23-f180b-tidy-test-guards-and-names-plan.md`](sessions/2026-12-23-f180b-tidy-test-guards-and-names-plan.md) · [`../qa/f180a-prune-game-ast-tests-review-issues.md`](../qa/f180a-prune-game-ast-tests-review-issues.md) · [`../qa/f180b-tidy-test-guards-and-names-review-issues.md`](../qa/f180b-tidy-test-guards-and-names-review-issues.md)

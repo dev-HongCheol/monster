@@ -23,7 +23,12 @@ import {
   formatReviewerLine,
   parseSetReviewerArgs,
 } from "./lib/reviewer.mjs";
-import { resolveFeatureTest, toPascal, validateFeatureSlug } from "./lib/test-discovery.mjs";
+import {
+  planReadyImplTarget,
+  resolveExplicitTest,
+  resolveFeatureTest,
+  toPascal,
+} from "./lib/test-discovery.mjs";
 import { runCompactVitest } from "./lib/vitest-compact.mjs";
 import {
   applyPatch,
@@ -298,8 +303,8 @@ function emitStepDoc(phase, { cmd = null, summary = false, transitioned = true }
 // 통과 시 요약 1줄, 실패 시 핵심 오류 최대 40줄과 요약 줄을 출력하며, 실행기 미실행이나 위험 인자는 `null`로
 // 반환해 `ready-impl`이 테스트 실패로 오인하지 않게 한다.
 // 반환: 0 = 통과, null = 실행하지 못함/인자 거부, 그 외 정수 = 테스트 실패.
-function runVitest(extraArgs = [], env = {}) {
-  const result = runCompactVitest({ root: ROOT, extraArgs, env });
+function runVitest(extraArgs = [], env = {}, opts = {}) {
+  const result = runCompactVitest({ root: ROOT, extraArgs, env, ...opts });
   const target = result.stream === "stdout" ? process.stdout : process.stderr;
   for (const line of result.lines) target.write(`${line}\n`);
   return result.exitStatus;
@@ -654,13 +659,20 @@ const commands = {
   },
 
   // 구현 준비 완료 — 플래그가 아니라 디스크에서 직접 검증
-  "ready-impl"() {
+  "ready-impl"(args = []) {
     const s = load();
     requirePhase(s, "qa-setup");
-    // QA 문서 경로 조립·존재 확인보다 먼저 feature 슬러그를 검증해 경로 순회 프로빙을 차단한다.
-    const slugCheck = validateFeatureSlug(s.feature);
-    if (!slugCheck.ok) {
-      process.stderr.write(`✗ ${slugCheck.reason}\n`);
+    // QA 문서 경로 조립·존재 확인보다 먼저 feature 슬러그·인자·충돌을 검증한다.
+    const plan = planReadyImplTarget({
+      args,
+      feature: s.feature,
+      testSkipped: Boolean(s.test_skipped),
+    });
+    if (plan.kind === "invalid") {
+      if (plan.usage) {
+        failWithSteps(plan.reason, "qa-setup");
+      }
+      process.stderr.write(`✗ ${plan.reason}\n`);
       failWithSteps(
         "vitest를 실행하지 못해 RED를 확인할 수 없습니다. 위 오류를 해결한 뒤 다시 시도하세요.",
         "qa-setup"
@@ -671,10 +683,13 @@ const commands = {
     if (qa.required && !fs.existsSync(qaDocPath(s))) {
       failWithSteps(qaMissingMessage(qa, toRel(qaDocPath(s))), "qa-setup");
     }
-    // RED 게이트: 스킵이 아니면 피처 테스트를 재귀 탐색(1회)해 실제 실패(RED)를 검증한다.
-    // 구현이 없어 실패하는 게 정상적인 TDD 시작점이므로, 통과하거나 실행기 자체가 못 뜨면 차단한다.
-    if (!s.test_skipped) {
-      const found = resolveFeatureTest(ROOT, s.feature);
+    // RED 게이트: 스킵이 아니면 명시 경로 또는 피처 테스트(재귀 탐색 1회)의 실제 단일 실패(RED)를 검증한다.
+    // 구현이 없어 실패하는 게 정상적인 TDD 시작점이므로, 통과하거나 실행기·대상 불일치면 차단한다.
+    if (plan.kind !== "skip") {
+      const found =
+        plan.kind === "explicit"
+          ? resolveExplicitTest(ROOT, plan.rel)
+          : resolveFeatureTest(ROOT, plan.feature);
       if (found.kind === "invalid") {
         process.stderr.write(`✗ ${found.reason}\n`);
         failWithSteps(
@@ -689,14 +704,17 @@ const commands = {
         );
       }
       if (found.kind === "missing") {
+        if (plan.kind === "explicit") {
+          failWithSteps(`지정한 테스트 파일 없음: ${found.expectedRel}`, "qa-setup");
+        }
         const name = `${toPascal(s.feature)}.test.ts`;
         failWithSteps(
-          `테스트 파일 없음(스킵도 아님): ${found.expectedRel} (게임 로직은 tests/game/<도메인>/${name})`,
+          `테스트 파일 없음(스킵도 아님): ${found.expectedRel} (게임 로직은 tests/game/<도메인>/${name}, 기존 소유 테스트 파일은 \`pnpm wf ready-impl tests/<영역>/.../<파일>.test.ts\`로 지정)`,
           "qa-setup"
         );
       }
       console.log(`\n▶ RED 확인: vitest run ${found.rel}`);
-      const status = runVitest([found.rel]);
+      const status = runVitest([found.rel], {}, { expectedTarget: found.rel });
       if (status === null) {
         failWithSteps(
           "vitest를 실행하지 못해 RED를 확인할 수 없습니다. 위 오류를 해결한 뒤 다시 시도하세요.",
@@ -715,7 +733,8 @@ const commands = {
 
     s.phase = "implementation";
     save(s);
-    console.log("✓ ready-impl → phase=implementation (코드 편집 허용)");
+    const label = plan.kind === "explicit" ? `ready-impl ${plan.rel}` : "ready-impl";
+    console.log(`✓ ${label} → phase=implementation (코드 편집 허용)`);
   },
 
   // 구현 종료 → 검증 진입

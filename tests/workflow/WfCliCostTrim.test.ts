@@ -12,6 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { runCompactVitest, validateJsonRedReport } from '../../.claude/lib/vitest-compact.mjs';
 import { ROOT } from '../docs/helpers/DocFs';
 import { cleanupSandboxes, git, makeRepo, runWf, runWfFromSubdir } from './helpers/WfSandbox';
 
@@ -365,5 +366,136 @@ describe('실물 정합성 — 공용 모듈·정본·GEMINI.md', () => {
     expect(keepLine).toContain('check-qa');
     expect(bypassLine).not.toContain('check-links');
     expect(bypassLine).not.toContain('check-qa');
+  });
+});
+
+describe('validateJsonRedReport·runCompactVitest — 구조화 JSON 단일 파일 RED 검증', () => {
+  const TARGET = 'tests/game/player/SaveData.test.ts';
+  const TARGET_ABS = path.resolve(ROOT, TARGET).split(path.sep).join('/');
+  const OTHER_ABS = path.resolve(ROOT, 'tests/workflow/Other.test.ts').split(path.sep).join('/');
+
+  it.each([
+    {
+      name: '단일 대상 파일 실패(절대 경로, 콘솔 로그·가짜 배너 무영향)',
+      report: { success: false, testResults: [{ name: TARGET_ABS, status: 'failed' }] },
+      expectedValid: true,
+    },
+    {
+      name: '단일 대상 파일 실패(POSIX 상대 경로)',
+      report: { success: false, testResults: [{ name: TARGET, status: 'failed' }] },
+      expectedValid: true,
+    },
+    {
+      name: '복수 파일 수집 차단(2건 중 1건 실패 + 1건 통과)',
+      report: {
+        success: false,
+        testResults: [
+          { name: TARGET_ABS, status: 'failed' },
+          { name: OTHER_ABS, status: 'passed' },
+        ],
+      },
+      expectedValid: false,
+    },
+    {
+      name: '수집 파일 0건 차단',
+      report: { success: false, testResults: [] },
+      expectedValid: false,
+    },
+    {
+      name: '다른 파일 실패 차단',
+      report: { success: false, testResults: [{ name: OTHER_ABS, status: 'failed' }] },
+      expectedValid: false,
+    },
+    {
+      name: '대소문자 불일치 파일 차단',
+      report: {
+        success: false,
+        testResults: [
+          {
+            name: path
+              .resolve(ROOT, 'tests/game/player/savedata.test.ts')
+              .split(path.sep)
+              .join('/'),
+            status: 'failed',
+          },
+        ],
+      },
+      expectedValid: false,
+    },
+    {
+      name: '부분 경로 충돌 파일 차단',
+      report: {
+        success: false,
+        testResults: [
+          {
+            name: path.resolve(ROOT, `tests/tools/${TARGET}`).split(path.sep).join('/'),
+            status: 'failed',
+          },
+        ],
+      },
+      expectedValid: false,
+    },
+    {
+      name: 'success=true 또는 status!=failed 차단',
+      report: { success: true, testResults: [{ name: TARGET_ABS, status: 'passed' }] },
+      expectedValid: false,
+    },
+    {
+      name: '비객체·testResults 누락 차단',
+      report: { success: false },
+      expectedValid: false,
+    },
+  ])('$name', ({ report, expectedValid }) => {
+    const mismatch = validateJsonRedReport({ report, root: ROOT, expectedTarget: TARGET });
+    if (expectedValid) {
+      expect(mismatch).toBeNull();
+    } else {
+      expect(mismatch).not.toBeNull();
+    }
+  });
+
+  it('runCompactVitest(expectedTarget)는 콘솔 로그 오염과 무관하게 JSON으로 단일 RED를 인정하고 임시 폴더를 지운다', () => {
+    let capturedOut = '';
+    const res = runCompactVitest({
+      root: ROOT,
+      extraArgs: [TARGET],
+      expectedTarget: TARGET,
+      spawn: (_cmd, args) => {
+        const outArg = args.find((a) => a.startsWith('--outputFile=')) ?? '';
+        capturedOut = outArg.slice('--outputFile='.length).replace(/^"|"$/g, '');
+        fs.writeFileSync(
+          capturedOut,
+          JSON.stringify({
+            success: false,
+            testResults: [{ name: TARGET_ABS, status: 'failed' }],
+          }),
+        );
+        return {
+          status: 1,
+          stdout: '\n Test Files  2 failed (2)\n',
+          stderr:
+            'stderr | tests/workflow/Other.test.ts\n\n' +
+            '⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  tests/workflow/Other.test.ts > fake\n⎯⎯⎯⎯⎯⎯[1/1]⎯\n',
+        };
+      },
+    });
+    expect(res.notRun).toBe(false);
+    expect(res.exitStatus).toBe(1);
+    expect(fs.existsSync(path.dirname(capturedOut))).toBe(false);
+  });
+
+  it('runCompactVitest(expectedTarget)는 JSON 결과 파일 누락·손상 시 notRun으로 차단한다', () => {
+    const res = runCompactVitest({
+      root: ROOT,
+      extraArgs: [TARGET],
+      expectedTarget: TARGET,
+      spawn: () => ({
+        status: 1,
+        stdout: '\n Test Files  1 failed (1)\n',
+        stderr: `⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  ${TARGET} > x\n⎯⎯⎯⎯⎯⎯[1/1]⎯\n`,
+      }),
+    });
+    expect(res.notRun).toBe(true);
+    expect(res.exitStatus).toBeNull();
   });
 });

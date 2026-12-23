@@ -4,9 +4,12 @@
  * 인자 검증·실행·출력 압축 모듈.
  *
  * 통합 검사(`.claude/lib/verify.mjs`)는 `--reporter=json --outputFile=<tmp>`를 쓰고,
- * 시험용 가짜 `pnpm`(`tests/workflow/fixtures/fake-pnpm.mjs`)은 `--outputFile` 유무로
- * 통합 검사와 단건 검사를 구분한다. 따라서 이 모듈은 `--outputFile`을 쓰지 않고
- * `--reporter=dot`과 파이프 캡처로 출력을 압축한다.
+ * 이 모듈은 일반 단건 실행(`expectedTarget` 미지정)에서는 `--reporter=dot`만 쓴다.
+ * `ready-impl` 단일 파일 RED 검증(`expectedTarget` 지정)에서는 `--reporter=dot`과 함께
+ * 임시 `--reporter=json --outputFile="<tmp>/vitest.json"`을 받아, 콘솔 로그·가짜 배너에 영향받지 않고
+ * 구조화된 `testResults` 배열(정확히 1건, 경로 대소문자 정확 일치, `status === 'failed'`)로 검증한다.
+ * 시험용 가짜 `pnpm`(`tests/workflow/fixtures/fake-pnpm.mjs`)은 `--outputFile` 유무와 `WF_SHIM_FAIL`
+ * 값(`vitest` vs `vitest-red*`)으로 통합 검사와 단건 RED 검증을 구분한다.
  *
  * 계약: `validateVitestArgs`·`runCompactVitest`에 넘기는 테스트 경로는 반드시
  * **POSIX `/` 구분자를 쓰는 저장소 상대 경로(`tests/<영역>/.../*.test.ts`)**여야 한다.
@@ -14,6 +17,9 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 /** 실패 시 출력할 본문+요약 최대 줄 수(`verify.mjs`의 `DETAIL_LINES`와 동일). */
 export const VITEST_DETAIL_LINES = 40;
@@ -97,12 +103,25 @@ export function validateVitestArgs(extraArgs) {
 }
 
 /**
- * `pnpm`에 넘길 인자 배열을 만든다. 항상 `--reporter=dot`을 고정 삽입한다.
+ * `pnpm`에 넘길 인자 배열을 만든다. 항상 `--reporter=dot`을 고정 삽입하며,
+ * `outputFile`이 주어지면 단일 파일 RED 결과 검증용 JSON 리포터 출력을 추가한다.
  *
  * @param {string[]} extraArgs
+ * @param {string | null} [outputFile]
  * @returns {string[]}
  */
-export function buildVitestArgs(extraArgs) {
+export function buildVitestArgs(extraArgs, outputFile = null) {
+  if (outputFile) {
+    return [
+      'exec',
+      'vitest',
+      'run',
+      '--reporter=dot',
+      '--reporter=json',
+      `--outputFile="${outputFile}"`,
+      ...extraArgs,
+    ];
+  }
   return ['exec', 'vitest', 'run', '--reporter=dot', ...extraArgs];
 }
 
@@ -301,6 +320,67 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
 }
 
 /**
+ * `root` 기준 `entryName`의 POSIX 상대 경로를 대소문자를 보존해 구한다.
+ * 루트 외부 경로이거나 플랫폼 prefix가 맞지 않으면 `null`을 반환한다.
+ *
+ * @param {string} root
+ * @param {string} entryName
+ * @returns {string | null}
+ */
+function toPosixRelativeFromRoot(root, entryName) {
+  const normalized = entryName.replace(/\\/g, '/');
+  if (!path.isAbsolute(entryName) && !/^[A-Za-z]:\//.test(normalized)) {
+    return normalized;
+  }
+  const resolvedRoot = path.resolve(root);
+  const resolvedEntry = path.resolve(entryName);
+  const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
+  const matches =
+    process.platform === 'win32'
+      ? resolvedEntry.toLowerCase().startsWith(prefix.toLowerCase())
+      : resolvedEntry.startsWith(prefix);
+  if (!matches) return null;
+  return resolvedEntry.slice(prefix.length).split(path.sep).join('/');
+}
+
+/**
+ * Vitest JSON 리포터 결과를 검증해 정확히 `expectedTarget` 1개 파일만 수집·실패했는지 확인한다.
+ * 텍스트 스트림(`stdout`·`stderr`)의 가짜 배너·콘솔 로그와 완전히 독립된 구조화 판정이다.
+ *
+ * @param {{ report: unknown; root: string; expectedTarget: string }} input
+ * @returns {string | null}
+ */
+export function validateJsonRedReport({ report, root, expectedTarget }) {
+  if (!report || typeof report !== 'object' || Array.isArray(report)) {
+    return `단일 대상 파일 RED 확인 실패(JSON 결과 형식 오류 — 기대: ${expectedTarget})`;
+  }
+  const rec = /** @type {Record<string, unknown>} */ (report);
+  const testResults = rec.testResults;
+  if (!Array.isArray(testResults)) {
+    return `단일 대상 파일 RED 확인 실패(testResults 배열 누락 — 기대: ${expectedTarget})`;
+  }
+  if (testResults.length !== 1) {
+    return `단일 대상 파일 RED 확인 실패(수집 파일 수가 1개가 아니다: ${testResults.length}개)`;
+  }
+  const entry = testResults[0];
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+    return `단일 대상 파일 RED 확인 실패(testResults[0] 형식 오류 — 기대: ${expectedTarget})`;
+  }
+  const item = /** @type {Record<string, unknown>} */ (entry);
+  if (typeof item.name !== 'string') {
+    return `단일 대상 파일 RED 확인 실패(결과 파일 경로 누락 — 기대: ${expectedTarget})`;
+  }
+  const actualRel = toPosixRelativeFromRoot(root, item.name);
+  if (actualRel !== expectedTarget) {
+    return `단일 대상 파일 RED 확인 실패(기대: ${expectedTarget}, 실제: ${actualRel ?? item.name})`;
+  }
+  if (rec.success !== false || item.status !== 'failed') {
+    return `단일 대상 파일 RED 확인 실패(파일 상태가 failed가 아니다: ${String(item.status)})`;
+  }
+  return null;
+}
+
+/**
  * Vitest 실행 결과를 압축된 출력 줄과 종료 상태로 정리한다.
  *
  * @param {{
@@ -384,6 +464,7 @@ export function formatCompactVitest({
 /**
  * 단건 Vitest를 안전하게 실행하고 압축된 결과를 반환한다.
  * 인자 검증에 실패하면 `spawn`을 호출하지 않고 `notRun`을 돌려준다.
+ * `expectedTarget`이 주어지면 임시 JSON 결과 파일을 추가로 받아 단일 대상 실패를 구조적으로 검증한다.
  *
  * @param {{
  *   root: string,
@@ -391,6 +472,7 @@ export function formatCompactVitest({
  *   env?: Record<string, string | undefined>,
  *   spawn?: CompactSpawn,
  *   maxLines?: number,
+ *   expectedTarget?: string,
  * }} opts
  * @returns {CompactVitestResult}
  */
@@ -400,6 +482,7 @@ export function runCompactVitest({
   env = {},
   spawn = DEFAULT_SPAWN,
   maxLines = VITEST_DETAIL_LINES,
+  expectedTarget,
 }) {
   const check = validateVitestArgs(extraArgs);
   if (!check.ok) {
@@ -410,20 +493,94 @@ export function runCompactVitest({
       lines: [`✗ ${check.reason}`],
     };
   }
-  const r = spawn('pnpm', buildVitestArgs(extraArgs), {
-    cwd: root,
-    encoding: 'utf8',
-    shell: true,
-    maxBuffer: MAX_BUFFER,
-    env: { ...process.env, ...env, NO_COLOR: '1', FORCE_COLOR: '0' },
-  });
-  return formatCompactVitest({
-    status: r.status,
-    stdout: r.stdout,
-    stderr: r.stderr,
-    error: r.error,
-    extraArgs,
-    env,
-    maxLines,
-  });
+
+  const useJson = typeof expectedTarget === 'string' && expectedTarget.length > 0;
+  if (!useJson) {
+    const r = spawn('pnpm', buildVitestArgs(extraArgs), {
+      cwd: root,
+      encoding: 'utf8',
+      shell: true,
+      maxBuffer: MAX_BUFFER,
+      env: { ...process.env, ...env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    });
+    return formatCompactVitest({
+      status: r.status,
+      stdout: r.stdout,
+      stderr: r.stderr,
+      error: r.error,
+      extraArgs,
+      env,
+      maxLines,
+    });
+  }
+
+  const tmpRoot = os.tmpdir();
+  // 명령줄을 셸로 돌리므로(`shell: true`) 큰따옴표 안에서도 셸이 푸는 문자가 있으면 거부한다.
+  if (/["$`%]/.test(tmpRoot)) {
+    return {
+      exitStatus: null,
+      notRun: true,
+      stream: 'stderr',
+      lines: [
+        `✗ 임시 폴더 경로에 셸이 푸는 글자(따옴표 · $ · 백틱 · %)가 들어 있어 RED 검증을 실행할 수 없다: ${tmpRoot}`,
+      ],
+    };
+  }
+
+  const dir = fs.mkdtempSync(path.join(tmpRoot, 'wf-red-'));
+  const outputFile = path.join(dir, 'vitest.json');
+  try {
+    const r = spawn('pnpm', buildVitestArgs(extraArgs, outputFile), {
+      cwd: root,
+      encoding: 'utf8',
+      shell: true,
+      maxBuffer: MAX_BUFFER,
+      env: { ...process.env, ...env, NO_COLOR: '1', FORCE_COLOR: '0' },
+    });
+    const formatted = formatCompactVitest({
+      status: r.status,
+      stdout: r.stdout,
+      stderr: r.stderr,
+      error: r.error,
+      extraArgs,
+      env,
+      maxLines,
+    });
+    if (formatted.notRun || formatted.exitStatus === 0) {
+      return formatted;
+    }
+
+    /** @type {unknown} */
+    let report;
+    try {
+      const raw = fs.readFileSync(outputFile, 'utf8');
+      report = JSON.parse(raw);
+    } catch {
+      return {
+        exitStatus: null,
+        notRun: true,
+        stream: 'stderr',
+        lines: [
+          `✗ 단일 대상 파일 RED 확인 실패(JSON 결과 파일을 읽을 수 없다 — 기대: ${expectedTarget})`,
+          ...formatted.lines,
+        ],
+      };
+    }
+
+    const mismatch = validateJsonRedReport({ report, root, expectedTarget });
+    if (mismatch !== null) {
+      return {
+        exitStatus: null,
+        notRun: true,
+        stream: 'stderr',
+        lines: [`✗ ${mismatch}`, ...formatted.lines],
+      };
+    }
+    return formatted;
+  } finally {
+    // Windows에서는 Defender가 새 파일을 읽는 동안 EBUSY/EPERM이 날 수 있다.
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {}
+  }
 }
