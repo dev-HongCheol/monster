@@ -9,8 +9,8 @@ import { OrbitLogic } from '../../logic/spell/OrbitLogic';
 import { buildFirePlan, type ShotSpec } from '../../logic/spell/SpellPatternLogic';
 import { spellCategoryColor } from '../../logic/spell/SpellVisual';
 import { DataManager } from '../../systems/DataManager';
-import { DeckManager } from '../../systems/DeckManager';
 import { GameManager } from '../../systems/GameManager';
+import { GrowthStatProvider } from '../../systems/GrowthStatProvider';
 import { PoolManager } from '../shared/PoolManager';
 import { Projectile, type ProjectileExplosion, type ProjectileStatus } from './Projectile';
 
@@ -41,7 +41,7 @@ const STATUS_KIND_STRENGTH: Record<'stun' | 'slow' | 'freeze', ControlStrength> 
  * 플랜 § 4 근거:
  * - LoadoutLogic + FireSchedulerLogic 소유
  * - 매 프레임 스케줄러 tick → 가장 가까운 적을 향해 준비된 마법만 발사
- * - per-spell/분류/전역 강화(DeckManager.damageFactor/effectiveCooldown)를 마법별로 적용
+ * - per-spell/분류/전역 강화(GrowthStatProvider.damageFactor/effectiveCooldown)를 마법별로 적용
  */
 @ccclass('SpellCaster')
 export class SpellCaster extends Component {
@@ -55,7 +55,7 @@ export class SpellCaster extends Component {
    */
   private _gm: GameManager | null = null;
   private _dm: DataManager | null = null;
-  private _deck: DeckManager | null = null;
+  private _growth: GrowthStatProvider | null = null;
 
   /** 발사체 프리팹 (인스펙터에서 연결) */
   @property(Prefab) bulletPrefab: Prefab | null = null;
@@ -169,17 +169,17 @@ export class SpellCaster extends Component {
   start() {
     const gm = GameManager.instance;
     const dm = DataManager.instance;
-    const deck = DeckManager.instance;
-    if (!gm || !dm || !deck) {
+    const growth = GrowthStatProvider.instance;
+    if (!gm || !dm || !growth) {
       console.error(
-        '[SpellCaster] GameManager/DataManager/DeckManager 중 누락 — 마법 발사를 비활성화합니다. 씬 배선을 확인하세요.',
+        '[SpellCaster] GameManager/DataManager/GrowthStatProvider 중 누락 — 마법 발사를 비활성화합니다. 씬 배선을 확인하세요.',
       );
       this.enabled = false;
       return;
     }
     this._gm = gm;
     this._dm = dm;
-    this._deck = deck;
+    this._growth = growth;
     // 콜백은 씬을 넘어 살아남을 수 있으므로(로딩 중 재시작) 발화 시점에 자신이 유효한지 확인한다.
     dm.onReady(() => {
       if (!this.isValid) return;
@@ -187,7 +187,7 @@ export class SpellCaster extends Component {
       const ids = lab.resolveStartingSpells(this.startingSpellIds);
       for (const id of ids) this._loadout.addSpell(id);
       const seed = lab.buildMaxLoadSeed(ids, (id) => dm.getSpell(id));
-      if (seed) deck.applyDebugSeed(seed);
+      if (seed) growth.applyDebugSeed(seed);
       const labSink = lab.mountCaster({
         casterNode: this.node,
         bulletParent: this.bulletParent,
@@ -215,8 +215,8 @@ export class SpellCaster extends Component {
     // 이미 시끄럽게 알리고 컴포넌트를 껐으므로 여기선 조용히 빠진다.
     const gm = this._gm;
     const dm = this._dm;
-    const deck = this._deck;
-    if (!gm || !dm || !deck) return;
+    const growth = this._growth;
+    if (!gm || !dm || !growth) return;
     if (gm.state !== GameState.Playing) return;
 
     const spells = this._loadout.spells;
@@ -241,15 +241,15 @@ export class SpellCaster extends Component {
 
       if (spell.pattern === SpellPattern.Nova) {
         // 자기중심 즉발 버스트 — 적 유무와 무관하게 쿨다운마다 발동(조준 불필요).
-        this._scheduler.consume(id, deck.effectiveCooldown(spell));
-        this._castNova(spell, deck, gm);
+        this._scheduler.consume(id, growth.effectiveCooldown(spell));
+        this._castNova(spell, growth, gm);
         continue;
       }
 
       if (spell.pattern === SpellPattern.Orbit) {
         // 궤도는 적 유무와 무관하게 쿨다운마다 (재)시전 — 회전·타격은 _advanceOrbits가 매 프레임 처리.
-        this._scheduler.consume(id, deck.effectiveCooldown(spell));
-        this._castOrbit(spell, deck);
+        this._scheduler.consume(id, growth.effectiveCooldown(spell));
+        this._castOrbit(spell, growth);
         continue;
       }
 
@@ -257,17 +257,17 @@ export class SpellCaster extends Component {
       if (!aim) continue;
 
       // per-spell/분류/전역 쿨다운 강화 반영(배율로 나눠 간격 단축 + 하한). 계산은 순수 로직에 위임.
-      this._scheduler.consume(id, deck.effectiveCooldown(spell));
+      this._scheduler.consume(id, growth.effectiveCooldown(spell));
 
       // 유효 발사체 수 = 기본 + 개별·분류 발사체 보너스(§7.6). 패턴 엔진이 부채꼴 형태를 결정.
-      const count = deck.effectiveProjectileCount(spell);
+      const count = growth.effectiveProjectileCount(spell);
       const plan = buildFirePlan(spell, { aimX: aim.x, aimY: aim.y, count });
       // 데미지 = per-spell/분류/전역 배율 × 발사체당 페널티(발사체 늘수록 발당 약화 §7.6).
-      const damageMult = deck.damageFactor(spell) * deck.projectilePenaltyFactor(spell);
+      const damageMult = growth.damageFactor(spell) * growth.projectilePenaltyFactor(spell);
       // 폭발형이면 이번 시전의 dedup 공유 집합 + 유효 반경을 만들어 모든 발사체가 공유한다(§10.2·§10.3).
-      const explosion = this._buildExplosion(spell, deck);
+      const explosion = this._buildExplosion(spell, growth);
       // 명중 시 상태이상(CC)을 거는 마법이면 유효 지속까지 계산한 설정을 만든다(§9.4·§10.3 A3).
-      const status = this._buildStatusEffect(spell, deck);
+      const status = this._buildStatusEffect(spell, growth);
       for (const shot of plan) {
         this._spawnShot(shot, damageMult, spell.category, explosion, status);
       }
@@ -282,12 +282,15 @@ export class SpellCaster extends Component {
    * 시전 단위 dedup 집합은 시전마다 새로 만들어 그 시전의 모든 발사체가 공유한다(§10.2).
    * 유효 폭발 반경 = 기본 반경 × 범위 강화 배율(§10.3 A3).
    * @param spell 발사 중인 마법
-   * @param deck 강화 배율 출처 (호출부가 확인해 넘긴다)
+   * @param growth 강화 배율 출처 (호출부가 확인해 넘긴다)
    */
-  private _buildExplosion(spell: ISpellData, deck: DeckManager): ProjectileExplosion | null {
+  private _buildExplosion(
+    spell: ISpellData,
+    growth: GrowthStatProvider,
+  ): ProjectileExplosion | null {
     if (spell.hitEffect !== 'explosion' || spell.explosionRadius === undefined) return null;
     return {
-      radius: spell.explosionRadius * deck.rangeFactor(spell),
+      radius: spell.explosionRadius * growth.rangeFactor(spell),
       hitSet: new Set<number>(),
       onVfx: this._spawnExplosionVfx,
     };
@@ -298,15 +301,18 @@ export class SpellCaster extends Component {
    * 데이터의 `kind` 문자열을 CC 강도로 매핑하고, 유효 지속 = 기본 지속 × 지속(Duration) 강화
    * 배율을 계산한다(§9.4·§10.3 A3).
    * @param spell 발사 중인 마법
-   * @param deck 강화 배율 출처 (호출부가 확인해 넘긴다)
+   * @param growth 강화 배율 출처 (호출부가 확인해 넘긴다)
    */
-  private _buildStatusEffect(spell: ISpellData, deck: DeckManager): ProjectileStatus | null {
+  private _buildStatusEffect(
+    spell: ISpellData,
+    growth: GrowthStatProvider,
+  ): ProjectileStatus | null {
     const s = spell.onHitStatus;
     if (!s) return null;
     return {
       strength: STATUS_KIND_STRENGTH[s.kind],
       chance: s.chance,
-      durationSec: s.durationSec * deck.durationFactor(spell),
+      durationSec: s.durationSec * growth.durationFactor(spell),
     };
   }
 
@@ -318,13 +324,13 @@ export class SpellCaster extends Component {
    * + `selectExplosionHits`)를 재사용한다 — 차이는 중심이 플레이어 위치, 트리거가 시전이라는 점뿐이다.
    * 발사체 수 페널티는 없다(노바는 발사체 수 ❌, §7.6).
    * @param spell 발동 중인 노바 마법
-   * @param deck 강화 배율 출처 (호출부가 확인해 넘긴다)
+   * @param growth 강화 배율 출처 (호출부가 확인해 넘긴다)
    * @param gm 적 후보 질의 출처 (호출부가 확인해 넘긴다)
    */
-  private _castNova(spell: ISpellData, deck: DeckManager, gm: GameManager): void {
+  private _castNova(spell: ISpellData, growth: GrowthStatProvider, gm: GameManager): void {
     if (spell.explosionRadius === undefined) return; // 데이터 방어 — 반경 없으면 발동 불가
-    const radius = spell.explosionRadius * deck.rangeFactor(spell);
-    const damage = spell.damage * deck.damageFactor(spell);
+    const radius = spell.explosionRadius * growth.rangeFactor(spell);
+    const damage = spell.damage * growth.damageFactor(spell);
     const center = this.node.position;
 
     // 폭발과 동일: 반경으로 후보를 수집(F16 공유 헬퍼)하고, dedup 집합은 1회 버스트라 새로 만든다(§10.2).
@@ -339,13 +345,14 @@ export class SpellCaster extends Component {
    * 인스턴스로 띄운다. 데미지는 발사체 수 페널티(§7.6)까지 곱한다. 실제 회전·타격은 _advanceOrbits가 한다.
    * 적 유무와 무관하게 발동한다(자기중심 — §10.1 self).
    * @param spell 발동 중인 궤도 마법
-   * @param deck 강화 배율 출처 (호출부가 확인해 넘긴다)
+   * @param growth 강화 배율 출처 (호출부가 확인해 넘긴다)
    */
-  private _castOrbit(spell: ISpellData, deck: DeckManager): void {
-    const count = deck.effectiveProjectileCount(spell);
-    const orbSize = spell.projectileRadius * deck.rangeFactor(spell);
-    const damage = spell.damage * deck.damageFactor(spell) * deck.projectilePenaltyFactor(spell);
-    const lifetime = (spell.lifetimeSec ?? 0) * deck.durationFactor(spell);
+  private _castOrbit(spell: ISpellData, growth: GrowthStatProvider): void {
+    const count = growth.effectiveProjectileCount(spell);
+    const orbSize = spell.projectileRadius * growth.rangeFactor(spell);
+    const damage =
+      spell.damage * growth.damageFactor(spell) * growth.projectilePenaltyFactor(spell);
+    const lifetime = (spell.lifetimeSec ?? 0) * growth.durationFactor(spell);
     this._orbitLogic.spawn(spell.id, {
       count,
       orbSize,

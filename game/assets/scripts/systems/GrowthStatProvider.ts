@@ -15,10 +15,10 @@ const DEBUG_SEED_PATH = 'data/debug-enhancements';
 const { ccclass } = _decorator;
 
 /** 마법 강화 배율 조회와 DEV·실험실 강화 시드 적용을 담당하는 싱글톤 */
-@ccclass('DeckManager')
-export class DeckManager extends Component {
+@ccclass('GrowthStatProvider')
+export class GrowthStatProvider extends Component {
   /** 씬 리로드 시 onDestroy가 null로 되돌리므로 정직하게 nullable이다 (싱글톤 컨벤션 참고). */
-  static instance: DeckManager | null = null;
+  static instance: GrowthStatProvider | null = null;
 
   private _enhancement = new EnhancementLogic();
 
@@ -30,7 +30,9 @@ export class DeckManager extends Component {
   resultSpellSnapshots(ownedIds: string[]): ResultSpellSnapshot[] {
     const dm = DataManager.instance;
     if (!dm) {
-      console.error('[DeckManager] DataManager 없음 — 결과 화면 마법 통계를 만들 수 없습니다.');
+      console.error(
+        '[GrowthStatProvider] DataManager 없음 — 결과 화면 마법 통계를 만들 수 없습니다.',
+      );
       return [];
     }
     const e = this._enhancement;
@@ -90,7 +92,7 @@ export class DeckManager extends Component {
   }
 
   onLoad() {
-    DeckManager.instance = this;
+    GrowthStatProvider.instance = this;
   }
 
   // [DEV 전용] 강화 시드 파일이 있으면 카드 픽 없이 강화 레벨을 미리 적용한다(레벨별 밸런스 점검).
@@ -101,13 +103,13 @@ export class DeckManager extends Component {
     resources.load(DEBUG_SEED_PATH, JsonAsset, (err, asset) => {
       if (err || !asset || !this.isValid) return;
       this.applyDebugSeed(asset.json as IDebugEnhancementSeed);
-      console.log('[DeckManager] DEV 강화 시드 적용:', asset.json);
+      console.log('[GrowthStatProvider] DEV 강화 시드 적용:', asset.json);
     });
   }
 
   onDestroy() {
-    if (DeckManager.instance === this) {
-      DeckManager.instance = null;
+    if (GrowthStatProvider.instance === this) {
+      GrowthStatProvider.instance = null;
     }
   }
 

@@ -43,8 +43,8 @@ export class XPItemController extends Component {
   @property pickupRadius: number = 50;
 
   /**
-   * 흡수 시 호출할 콜백 (init에서 주입). SP 가산·활성 목록 제거·풀 반환은 소유자(ExperienceManager)가
-   * 책임진다 — XPItemController가 ExperienceManager를 직접 참조하지 않도록 역주입해
+   * 흡수 시 호출할 콜백 (init에서 주입). SP 가산·활성 목록 제거·풀 반환은 소유자(SpDropManager)가
+   * 책임진다 — XPItemController가 SpDropManager를 직접 참조하지 않도록 역주입해
    * 순환 import를 끊는다. null이면 destroy로 폴백.
    */
   private _onAbsorb: ((spValue: number, node: Node, ctrl: XPItemController) => void) | null = null;

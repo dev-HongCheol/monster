@@ -12,8 +12,8 @@ import { getLabBridge } from '../logic/shared/LabPort';
 import type { ExplosionTarget } from '../logic/spell/ExplosionLogic';
 import { DeathSequence } from '../ui/DeathSequence';
 import { DataManager } from './DataManager';
-import { DeckManager } from './DeckManager';
-import { ExperienceManager } from './ExperienceManager';
+import { GrowthStatProvider } from './GrowthStatProvider';
+import { SpDropManager } from './SpDropManager';
 import { WaveManager } from './WaveManager';
 
 const { ccclass, property } = _decorator;
@@ -148,11 +148,11 @@ export class GameManager extends Component {
    */
   private _onDataReady() {
     const base = DataManager.instance?.playerData;
-    const xp = ExperienceManager.instance;
+    const spDrop = SpDropManager.instance;
     const wave = WaveManager.instance;
-    if (!base || !xp || !wave) {
+    if (!base || !spDrop || !wave) {
       console.error(
-        '[GameManager] 부팅 실패 — 플레이어 데이터/ExperienceManager/WaveManager 중 누락이 있어 ' +
+        '[GameManager] 부팅 실패 — 플레이어 데이터/SpDropManager/WaveManager 중 누락이 있어 ' +
           '게임을 시작하지 않습니다. 씬 배선과 resources/data/player.json을 확인하세요.',
       );
       return;
@@ -346,7 +346,7 @@ export class GameManager extends Component {
    */
   private _snapshotResult(): void {
     // 씬 전환 직전 공중에 남은 미흡수 SP 결정을 회수해 라운드 누적치 정합을 지킨다.
-    ExperienceManager.instance?.collectRemainingSp();
+    SpDropManager.instance?.collectRemainingSp();
     const clampedRemaining = Math.max(0, this._gameTimer);
     GameResult.survivalSec = Math.max(
       0,
@@ -364,7 +364,7 @@ export class GameManager extends Component {
     }
     GameResult.kills = kills;
     const ownedIds = SpellCaster.instance?.loadout.spells ?? [];
-    GameResult.spells = DeckManager.instance?.resultSpellSnapshots(ownedIds) ?? [];
+    GameResult.spells = GrowthStatProvider.instance?.resultSpellSnapshots(ownedIds) ?? [];
     GameResult.passiveHpLevel = 0;
     GameResult.passiveHpBonus = 0;
     GameResult.passiveMoveLevel = 0;

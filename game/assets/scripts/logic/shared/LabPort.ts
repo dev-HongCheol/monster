@@ -48,7 +48,7 @@ export interface ILabSpellRef {
   readonly allowsProjectileCount?: boolean;
 }
 
-/** 실험실 최대 부하 시드 구조 (`DeckManager.applyDebugSeed`와 호환) */
+/** 실험실 최대 부하 시드 구조 (`GrowthStatProvider.applyDebugSeed`와 호환) */
 export interface ILabEnhancementSeed {
   individual?: Record<string, Record<string, number>>;
   category?: Record<string, Record<string, number>>;

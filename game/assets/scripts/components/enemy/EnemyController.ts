@@ -40,8 +40,8 @@ import {
 } from '../../logic/enemy/MovementLogic';
 import { getLabBridge } from '../../logic/shared/LabPort';
 import { DataManager } from '../../systems/DataManager';
-import { ExperienceManager } from '../../systems/ExperienceManager';
 import { GameManager } from '../../systems/GameManager';
+import { SpDropManager } from '../../systems/SpDropManager';
 
 const { ccclass, property } = _decorator;
 
@@ -394,12 +394,12 @@ export class EnemyController extends Component {
     else this.node.destroy();
   }
 
-  /** 현재 위치에 XP 아이템을 스폰한다(ExperienceManager의 풀에 위임). */
+  /** 현재 위치에 SP 결정을 스폰한다(SpDropManager의 풀에 위임). */
   private _dropXpItem(): void {
     if (!this.xpItemPrefab || !this.playerNode || !this._data) return;
     const parent = this.node.parent;
     if (!parent) return;
-    ExperienceManager.instance?.spawnXpItem(
+    SpDropManager.instance?.spawnSpCrystal(
       this.xpItemPrefab,
       parent,
       this.node.position,
