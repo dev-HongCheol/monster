@@ -10,6 +10,10 @@
 
 ---
 
+### 실험실 코드 분리 완결 (`F153a` · `F153b`) (2026-12-23)
+
+- **F153** 실험실 코드 분리(`F153a`·`F153b`) → **완료**(`feat/f153a-lab-boundary-core` PR #147 · `feat/f153b-lab-boundary-caster` PR #148, 2026-12-23). `F153a`에서 순수 포트 `logic/shared/LabPort.ts`와 자가 등록 부트스트랩 `components/lab/LabBootstrap.ts`를 신설해 본편 6개 파일의 실험실 직접 참조를 걷어 낸 데 이어, `F153b`에서 `SpellCaster.ts` 직접 참조 7건을 포트로 전환하고 `systems/LabRuntime.ts`·`.meta`를 `logic/lab/`으로 이동(`git mv`, UUID 보존)해 `createLabBridge(adapter?)`를 완성했으며, AST 경계 가드에서 임시 예외를 제거해 비실험실 파일의 실험실 직접 참조 0건을 확정했다. 후속 정본 분리(`F178`)와 상태 묶음 분리(`F179`)는 보관 백로그에 별도 등재. 출처: [`sessions/2026-12-22-f153a-lab-boundary-core-plan.md`](sessions/2026-12-22-f153a-lab-boundary-core-plan.md) · [`sessions/2026-12-22-f153b-lab-boundary-caster-plan.md`](sessions/2026-12-22-f153b-lab-boundary-caster-plan.md) · [`../qa/f153b-lab-boundary-caster-test.md`](../qa/f153b-lab-boundary-caster-test.md) · [`../qa/f153b-lab-boundary-caster-review-issues.md`](../qa/f153b-lab-boundary-caster-review-issues.md)
+
 ### 0단계·`planning`·`pr-ready` 컨텍스트 절감 지침 정리 (2026-12-22)
 
 - **F177** · **F165** 0단계·`planning` 경량 조회 원칙 및 단일 조사 서브에이전트 위임 기준 신설, `pr-ready` 부분 읽기·`gbrain-sync.mjs` 안전 완결 절차 현행화 → **완료**(`feat/context-trim-guidelines`, PR #145, 2026-12-22). `ops-skill-routing.md`에 탐색 부분 읽기 기준(`200줄`·`15,000 B`, 필수 독서 예외)·4단계 단일 위임 판정 순서·`기각된 대안`을 신설하고, `CLAUDE.md`·`planning.md` 정본 앵커 포인터, `GEMINI.md` 2번 `Explore` 대응, `planning.md`·`implementation.md` 35% 전환 문구(`/compact` 지양) 통일, `pr-ready.md` §1 삽입 위치/중복 검색 분리 및 §3 `gbrain-sync.mjs` 안전 절차 현행화, `tests/workflow/ContextTrimGuidelines.test.ts` 정적 계약 테스트 추가를 마쳤다. 출처: [`sessions/2026-12-21-context-trim-guidelines-plan.md`](sessions/2026-12-21-context-trim-guidelines-plan.md) · [`../qa/context-trim-guidelines-review-issues.md`](../qa/context-trim-guidelines-review-issues.md)

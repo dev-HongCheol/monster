@@ -4,7 +4,7 @@
 
 - **작성일:** 2026-12-22
 - **브랜치:** `feat/f153b-lab-boundary-caster`
-- **상태:** 계획
+- **상태:** 완료
 - **대상 백로그:** `F153b` ([`next-up.md`](../next-up.md) §0 최우선 연속 후속, 선행 [`2026-12-22-f153a-lab-boundary-core-plan.md`](2026-12-22-f153a-lab-boundary-core-plan.md#1-2-분할-기준-f153a-vs-f153b) 완료 — 본 슬라이스로 `F153` 전체 완결)
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md#폴더-구조) — 폴더 구조 목록에서 `LabRuntime`을 `systems/`에서 `logic/lab/`으로 옮기고, 본편 전체가 `LabPort`만 경유하며 실험실 직접 참조가 0건이라는 완결된 경계 규칙을 반영한다
 - **코드 리뷰어 (제안):** `gpt` (`codex exec`, `gpt-6.3-astra` — 전투 핵심 컴포넌트 `SpellCaster` 리팩토링과 포트 계약 확장·파일 이동 검증, 사용자 확인 후 `pnpm wf set-reviewer` 기록)
