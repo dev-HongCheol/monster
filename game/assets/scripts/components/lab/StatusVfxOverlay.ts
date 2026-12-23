@@ -1,9 +1,9 @@
 import { _decorator, Component, Node, ParticleSystem2D } from 'cc';
 import { ControlStrength } from '../../logic/combat/StatusEffectLogic';
+import { LabRuntime } from '../../logic/lab/LabRuntime';
 import { NodeFactoryPool } from '../../logic/lab/NodeFactoryPool';
 import { emitterSettings, type IVfxRecipe, VFX_SHAPE_PX } from '../../logic/lab/VfxRecipeLogic';
 import { GameManager } from '../../systems/GameManager';
-import { LabRuntime } from '../../systems/LabRuntime';
 import type { EnemyController } from '../enemy/EnemyController';
 import type { VfxFactory } from './VfxFactory';
 

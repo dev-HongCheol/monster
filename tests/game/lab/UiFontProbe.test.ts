@@ -5,6 +5,13 @@ import {
   summarize,
   UI_THRESHOLD_MS,
 } from '../../../game/assets/scripts/logic/lab/FrameStatsLogic';
+import {
+  isFontProbeMode,
+  isLabStage,
+  LabRuntime,
+  labVfxEnabled,
+  pausesGameTimer,
+} from '../../../game/assets/scripts/logic/lab/LabRuntime';
 import { MeasureSchedule } from '../../../game/assets/scripts/logic/lab/MeasureScheduleLogic';
 import {
   buildFontAbortRecord,
@@ -36,13 +43,6 @@ import {
   resultFileName,
   uiResultFileName,
 } from '../../../game/assets/scripts/logic/lab/VfxRecipeLogic';
-import {
-  isFontProbeMode,
-  isLabStage,
-  LabRuntime,
-  labVfxEnabled,
-  pausesGameTimer,
-} from '../../../game/assets/scripts/systems/LabRuntime';
 
 /**
  * UI 폰트 실행 탐침(폰트 판정 화면 `?lab=font`과 UI 몫 측정 `?lab=measure&off=ui`)의 순수 로직.

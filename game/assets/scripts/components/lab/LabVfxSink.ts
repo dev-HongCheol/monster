@@ -1,4 +1,5 @@
 import { _decorator, Color, Component, Node, ParticleSystem2D, Sprite, UITransform } from 'cc';
+import { LabRuntime } from '../../logic/lab/LabRuntime';
 import { NodeFactoryPool } from '../../logic/lab/NodeFactoryPool';
 import {
   emitterSettings,
@@ -7,7 +8,6 @@ import {
   ringPose,
   VFX_SHAPE_PX,
 } from '../../logic/lab/VfxRecipeLogic';
-import { LabRuntime } from '../../systems/LabRuntime';
 import type { VfxFactory } from './VfxFactory';
 
 const { ccclass } = _decorator;

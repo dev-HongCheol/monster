@@ -1,4 +1,4 @@
-import { type ISpellData, UpgradeOption } from '../../data/GameTypes';
+import { UpgradeOption } from '../../data/GameTypes';
 import type { IDebugEnhancementSeed } from '../spell/DebugEnhancementSeed';
 import { UPGRADE_CAP } from '../spell/EnhancementLogic';
 import type { IFontProbeFont, IFontProbeParse } from './UiFontProbeLogic';
@@ -711,7 +711,13 @@ export function compareGrid(
  * 「최대 강화」 부하 시드 — 발사체 수를 허용하는 마법마다 개별 · 분류 트랙을 상한까지 채운다.
  * 더블 캐스팅은 코드에 없어 넣지 않는다(계획 §7.1). `DeckManager.applyDebugSeed`에 넘긴다.
  */
-export function maxLoadSeed(spells: readonly ISpellData[]): IDebugEnhancementSeed {
+export function maxLoadSeed(
+  spells: readonly {
+    readonly id: string;
+    readonly category: string;
+    readonly allowsProjectileCount?: boolean;
+  }[],
+): IDebugEnhancementSeed {
   const individual: Record<string, Record<string, number>> = {};
   const category: Record<string, Record<string, number>> = {};
   for (const s of spells) {

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLabBridge, LabRuntime } from '../../../game/assets/scripts/logic/lab/LabRuntime';
 import {
   COMPARE_LIVE_HALF,
   type IVfxRecipe,
@@ -17,7 +18,6 @@ import {
   registerLabBridge,
   resetLabBridge,
 } from '../../../game/assets/scripts/logic/shared/LabPort';
-import { createCoreLabBridge, LabRuntime } from '../../../game/assets/scripts/systems/LabRuntime';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const SCRIPTS_ROOT = path.join(ROOT, 'game', 'assets', 'scripts');
@@ -32,9 +32,6 @@ const CORE_SIX_FILES = [
   'game/assets/scripts/components/enemy/EnemyController.ts',
   'game/assets/scripts/ui/HudController.ts',
 ] as const;
-
-/** F153b에서 분리할 예정인 임시 예외 파일. */
-const TEMP_ALLOWED_LAB_IMPORTERS = new Set(['game/assets/scripts/components/spell/SpellCaster.ts']);
 
 const VALID_RECIPES: IVfxRecipe[] = [
   {
@@ -82,8 +79,7 @@ function toPosixRel(filePath: string): string {
 function isLabModuleFile(relPath: string): boolean {
   return (
     relPath.startsWith('game/assets/scripts/logic/lab/') ||
-    relPath.startsWith('game/assets/scripts/components/lab/') ||
-    relPath === 'game/assets/scripts/systems/LabRuntime.ts'
+    relPath.startsWith('game/assets/scripts/components/lab/')
   );
 }
 
@@ -226,9 +222,9 @@ describe('F153a LabPort 기본값 및 레지스트리 계약', () => {
   });
 });
 
-describe('F153a createCoreLabBridge 실구현 계약', () => {
+describe('F153a createLabBridge 코어 구현 계약', () => {
   it('resolveLab은 ?lab이 없으면 로더를 부르지 않고 URL 파생 필드만 리셋한다(hudControl 보존)', async () => {
-    const bridge = createCoreLabBridge();
+    const bridge = createLabBridge();
     const hud = makeHudHandle('preserved');
     bridge.registerHudControl(hud);
 
@@ -257,7 +253,7 @@ describe('F153a createCoreLabBridge 실구현 계약', () => {
   });
 
   it('resolveLab은 측정 모드·폰트 모드에서 상태를 기록하고 로드 실패를 예외 없이 흡수한다', async () => {
-    const bridge = createCoreLabBridge();
+    const bridge = createLabBridge();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
     await bridge.resolveLab(async <T>(p: string) => {
@@ -288,7 +284,7 @@ describe('F153a createCoreLabBridge 실구현 계약', () => {
   });
 
   it('pickSpawnPoint는 비활성·오류 시 null, 측정 모드는 뷰 범위, 비교판은 COMPARE_LIVE_HALF를 쓴다', async () => {
-    const bridge = createCoreLabBridge();
+    const bridge = createLabBridge();
     const ctx = { playerPos: { x: 100, y: -50 }, viewHalfW: 640, viewHalfH: 360 };
 
     await bridge.resolveLab(async <T>() => ({}) as T, '');
@@ -327,7 +323,7 @@ describe('F153a createCoreLabBridge 실구현 계약', () => {
   });
 
   it('resolveLab은 이전 비동기 로드가 늦게 끝나도 새 씬 상태를 덮어쓰지 않는다', async () => {
-    const bridge = createCoreLabBridge();
+    const bridge = createLabBridge();
 
     let resolveStaleRecipes: (v: IVfxRecipe[]) => void = () => {};
     let resolveStaleFontProbe: (v: unknown) => void = () => {};
@@ -390,7 +386,7 @@ describe('F153a createCoreLabBridge 실구현 계약', () => {
   });
 
   it('getTargetAlive·isHudDriven 위임과 registerHudControl 소유권·중복 해제 멱등성을 지킨다', () => {
-    const bridge = createCoreLabBridge();
+    const bridge = createLabBridge();
 
     LabRuntime.targetAlive = 200;
     LabRuntime.hudDriven = true;
@@ -430,13 +426,13 @@ describe('F153a 실험실 경계 AST 가드', () => {
     expect(specs).toEqual([]);
   });
 
-  it('비실험실 파일은 SpellCaster.ts 임시 예외 1건을 제외하고 실험실 모듈을 직접 참조하지 않는다', () => {
+  it('비실험실 파일은 예외 없이 실험실 모듈을 직접 참조하지 않는다', () => {
     const allFiles = collectTsFiles(SCRIPTS_ROOT);
     const violations: string[] = [];
 
     for (const file of allFiles) {
       const rel = toPosixRel(file);
-      if (isLabModuleFile(rel) || TEMP_ALLOWED_LAB_IMPORTERS.has(rel)) continue;
+      if (isLabModuleFile(rel)) continue;
       const source = fs.readFileSync(file, 'utf8');
       violations.push(...findLabImports(source, file));
     }

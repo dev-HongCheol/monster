@@ -34,6 +34,7 @@
 | # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |
 |---|------|------|------|-----------|------|
 | F80 | 열림 | 낮음 | 📐 옮긴 정본 여섯을 **맨 파일명**으로 부르는 평문 약 123곳 | `feat/canon-spec-move`가 경로가 붙은 참조는 전부 고쳤지만(D5), `conventions.md`처럼 경로 없이 이름만 적힌 언급은 그대로 뒀다. 대부분 세션·QA 문서라 그 시점의 문장으로 보존하는 것이 맞지만, 문제는 **`git grep conventions.md`가 여전히 옛 이름으로 걸린다**는 것이다. 다음 사람이 그 결과를 보고 없는 파일을 찾게 된다. 링크가 아니라서 `wf check-links`가 한 건도 못 잡는다. 고칠지 그대로 둘지를 정하는 것이 이 항목이고, 고치기로 하면 층별로 규칙을 나눠야 한다(현재 명세 층은 고치고 시점 기록은 두는 식). **F69의 개명(`asset-production-spec.md` → `art-asset-spec.md`)이 남긴 맨 이름 여섯 곳은 여기 더하지 않는다** — 전부 세션·QA 시점 기록이라 「다른 슬라이스의 결정 기록은 찾아가 고치지 않는다」에 걸리는 자리이고, **안 고치는 것이 규칙에 맞다.** | [`sessions/2026-08-13-canon-spec-move-plan.md`](sessions/2026-08-13-canon-spec-move-plan.md) D5 |
+| F178 | 열림 | 낮음 | 📐 실험실 전용 정본(`ops-lab.md`) 신설 및 `LabRuntime.ts` 머리 주석 축약 | 현재 실험실이 켜지는 흐름과 모드별 동작 설명이 `game/assets/scripts/logic/lab/LabRuntime.ts` 상단 주석에만 길게 남아 있어, 정본 문서 목록에서 찾기 어렵고 코드 파일 머리도 무겁다. `F153b`로 `LabPort` → `LabBootstrap` → `LabRuntime` 경계가 확정됐으므로, 별도 문서 전용 PR에서 `docs/development/spec/ops-lab.md`를 신설해 실행 흐름·모드 3종(`measure`·`compare`·`font`)·공개 빌드 제외(`F137`) 조건을 옮기고 `LabRuntime.ts` 주석은 링크와 핵심 불변식만 남긴다. | [`sessions/2026-12-22-f153b-lab-boundary-caster-plan.md`](sessions/2026-12-22-f153b-lab-boundary-caster-plan.md) |
 
 ---
 
