@@ -5,7 +5,7 @@
 - **작성일:** 2026-12-23
 - **브랜치:** `feat/f182-test-ownership-and-ready-impl`
 - **백로그:** F182 (2026-12-23 테스트 전수 감사 후 즉시 착수하는 신규 슬라이스, 완료 시 `backlog-implement-archive.md` 이관) · F183 (후속 배치 1, 활성 대기열 1순위 신규 등재) · F130 (보관 백로그 보류 이관)
-- **상태:** 계획 확정 대기 (GPT 독립 설계 리뷰 1차 완료·전 항목 반영)
+- **상태:** 완료 (`feat/f182-test-ownership-and-ready-impl`, PR #155, 2026-12-24)
 - **독립 코드 리뷰어:** `gpt` (`codex exec`, 사용자 확정 · `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md#테스트-전략) — 테스트 소유권·단위/E2E 경계·금지 카탈로그·속도 경고선 4대 규율 신설 및 기각 대안 기록 · [`workflow/qa-setup.md`](../workflow/qa-setup.md) — 기존 소유 테스트 누적 기준과 `ready-impl` 명시 경로 RED 안내 반영 · [`workflow/README.md`](../workflow/README.md) — `ready-impl` 명시 경로·단일 파일 RED 검증과 작업트리 신뢰 경계 설명 동기화
 
