@@ -4,7 +4,7 @@
 
 - **작성일:** 2026-12-23
 - **브랜치:** `feat/f155b-strip-main-plan-refs`
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #152)
 - **대상 항목:** `F155` 2차 완결(`F155b`) — 선행 `F155a`(PR #151, `3142df9`) 완료
 - **정본:** 없음 — 기존 정본 규칙([`docs-references.md`](../spec/docs-references.md) §2(참조 방향) · [`code-conventions.md`](../spec/code-conventions.md) 주석 기준)을 게임 본편 코드 주석에 적용하고 회귀 가드를 전역 확장하는 정리 슬라이스이며 정본 명세는 바꾸지 않는다
 - **코드 리뷰어:** `gemini` (독립 서브에이전트 — 사용자 확정, `pnpm wf set-reviewer gemini` 기록 완료)
