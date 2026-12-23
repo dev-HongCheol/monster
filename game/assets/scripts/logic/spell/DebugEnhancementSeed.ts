@@ -4,7 +4,7 @@ import { UPGRADE_CAP } from './EnhancementLogic';
 /**
  * 디버그 강화 시드 파일(`data/debug-enhancements.json`)의 원시 형태 — 모든 필드 선택.
  * 카드 픽 없이 강화 레벨을 미리 적용해 인페르노 등 마법의 레벨별 동작을 점검하는 DEV 전용 도구.
- * 표시 문자열은 두지 않는다(데이터 = 언어 중립). 실제 적용은 `DeckManager.applyDebugSeed`.
+ * 표시 문자열은 두지 않는다(데이터 = 언어 중립). 실제 적용은 `GrowthStatProvider.applyDebugSeed`.
  */
 export interface IDebugEnhancementSeed {
   /** 개별 트랙: spellId → (옵션 문자열 → 레벨 0~4) */
@@ -15,7 +15,7 @@ export interface IDebugEnhancementSeed {
   global?: Record<string, number>;
 }
 
-/** 정규화된 강화 레벨 시드 1건 — DeckManager가 `raise`를 `level`번 호출한다. */
+/** 정규화된 강화 레벨 시드 1건 — GrowthStatProvider가 `raise`를 `level`번 호출한다. */
 export interface DebugRaiseOp {
   track: UpgradeTrack;
   /** 개별=spellId, 분류=category */
@@ -25,7 +25,7 @@ export interface DebugRaiseOp {
   level: number;
 }
 
-/** 정규화된 전역 보너스 시드 1건 — DeckManager가 `addGlobal`에 넘긴다. */
+/** 정규화된 전역 보너스 시드 1건 — GrowthStatProvider가 `addGlobal`에 넘긴다. */
 export interface DebugGlobalOp {
   option: UpgradeOption;
   /** factor 가산 보너스 */
@@ -95,7 +95,7 @@ export function parseDebugEnhancementSeed(
       const option = toOption(optStr);
       if (!option) continue;
       if (typeof bonus !== 'number' || !Number.isFinite(bonus)) continue;
-      // 보너스 0 = "이 옵션은 시드하지 않는다"(레벨 0과 같은 의미). op으로 내보내면 DeckManager가
+      // 보너스 0 = "이 옵션은 시드하지 않는다"(레벨 0과 같은 의미). op으로 내보내면 GrowthStatProvider가
       // addGlobal(option, 0)을 호출해 보너스 없이 전역 레벨만 1 올린다.
       if (bonus === 0) continue;
       globals.push({ option, bonus });

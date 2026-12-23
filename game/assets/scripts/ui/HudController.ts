@@ -15,9 +15,9 @@ import { MAX_SLOTS } from '../logic/spell/LoadoutLogic';
 import { barRatio, formatNumber, formatTimer } from '../logic/ui/HudFormatLogic';
 import { buildSpellIconRow, type SpellIconSlot } from '../logic/ui/SpellIconRowLogic';
 import { DataManager } from '../systems/DataManager';
-import { ExperienceManager } from '../systems/ExperienceManager';
 import { GameManager } from '../systems/GameManager';
 import { I18n } from '../systems/I18n';
+import { SpDropManager } from '../systems/SpDropManager';
 import { WaveManager } from '../systems/WaveManager';
 import { COLORS } from './Theme';
 
@@ -58,7 +58,7 @@ export class HudController extends Component {
     }
     if (this.xpBar) this.xpBar.node.active = false;
     // levelLabel 노드는 VfxLab UI 몫 측정(`?lab=measure&off=ui`)과 라운드 누적 SP 표시를 겸하므로 활성 유지하고,
-    // ExperienceManager 준비 전 씬 플레이스홀더("LevelLabel")가 노출되지 않도록 빈 문자열로 초기화한다.
+    // SpDropManager 준비 전 씬 플레이스홀더("LevelLabel")가 노출되지 않도록 빈 문자열로 초기화한다.
     if (this.levelLabel) this.levelLabel.string = '';
 
     // 바 채움 색을 테마 단일 출처에서 적용 — 에디터의 흰 스프라이트를 코드가 틴트한다.
@@ -145,9 +145,9 @@ export class HudController extends Component {
    */
   private _updateSpInfo(): void {
     if (getLabBridge().isHudDriven() || !this.levelLabel) return;
-    const xp = ExperienceManager.instance;
-    if (!xp) return;
-    const next = this._t('hud.sp', { amount: formatNumber(xp.collectedAmount) });
+    const spDrop = SpDropManager.instance;
+    if (!spDrop) return;
+    const next = this._t('hud.sp', { amount: formatNumber(spDrop.collectedAmount) });
     if (this.levelLabel.string !== next) this.levelLabel.string = next;
   }
 

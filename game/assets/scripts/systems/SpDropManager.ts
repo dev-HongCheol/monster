@@ -11,10 +11,10 @@ import { DataManager } from './DataManager';
 const { ccclass } = _decorator;
 
 /** SP 결정 풀링, 활성 80개 상한 고액 병합, 기본 흡수 반경 캐시, 라운드 누적 SP를 관리하는 싱글톤 */
-@ccclass('ExperienceManager')
-export class ExperienceManager extends Component {
+@ccclass('SpDropManager')
+export class SpDropManager extends Component {
   /** 씬 리로드 시 onDestroy가 null로 되돌리므로 정직하게 nullable이다 (싱글톤 컨벤션 참고). */
-  static instance: ExperienceManager | null = null;
+  static instance: SpDropManager | null = null;
 
   /** 이번 라운드 동안 흡수·회수한 SP 누적 수집량 */
   private _collectedAmount = 0;
@@ -22,7 +22,7 @@ export class ExperienceManager extends Component {
    * SP 결정 재사용 풀. 첫 드롭 시 lazy 생성한다. 씬마다 재생성되는 이 매니저가 소유하므로
    * 씬 리로드(재시작) 시 풀이 노드 트리와 함께 폐기돼 stale 노드 참조가 남지 않는다.
    */
-  private _xpPool: PoolManager | null = null;
+  private _crystalPool: PoolManager | null = null;
   /** 현재 화면에 활성화된 SP 결정 목록 — 상한 80개 병합과 라운드 종료 일괄 회수에 사용한다. */
   private readonly _activeCrystals: XPItemController[] = [];
   /** 병합 대상 탐색용 재사용 후보 버퍼 — 상한 초과 드롭마다 임시 객체 배열 할당을 막는다. */
@@ -31,7 +31,7 @@ export class ExperienceManager extends Component {
   private readonly _absorb = (spValue: number, node: Node, ctrl: XPItemController): void => {
     this._removeActive(ctrl);
     this.addCollected(spValue);
-    this._xpPool?.release(node);
+    this._crystalPool?.release(node);
   };
   /**
    * 데이터 로드 시점에 잡아 두는 기본 흡수 반경(player.json). 아래 `_pickupRadius`가 화살표 함수
@@ -56,7 +56,7 @@ export class ExperienceManager extends Component {
   }
 
   onLoad() {
-    ExperienceManager.instance = this;
+    SpDropManager.instance = this;
   }
 
   start() {
@@ -65,7 +65,7 @@ export class ExperienceManager extends Component {
       // 다른 소비처와 달리 enabled=false를 하지 않는다 — 이 매니저는 update()가 없어 끌 것이 없고,
       // instance는 살아 있어야 소비처(SP 결정 스폰)가 정상 경로를 탄다.
       console.error(
-        '[ExperienceManager] DataManager 없음 — 드롭 픽업 반경이 초기화되지 않습니다. 씬 배선을 확인하세요.',
+        '[SpDropManager] DataManager 없음 — 드롭 픽업 반경이 초기화되지 않습니다. 씬 배선을 확인하세요.',
       );
       return;
     }
@@ -76,7 +76,7 @@ export class ExperienceManager extends Component {
       const player = DataManager.instance?.playerData;
       if (!player) {
         console.error(
-          '[ExperienceManager] 플레이어 데이터 없음 — 드롭 픽업 반경을 초기화할 수 없습니다.',
+          '[SpDropManager] 플레이어 데이터 없음 — 드롭 픽업 반경을 초기화할 수 없습니다.',
         );
         return;
       }
@@ -87,9 +87,9 @@ export class ExperienceManager extends Component {
   onDestroy() {
     this._activeCrystals.length = 0;
     this._mergeCandidates.length = 0;
-    this._xpPool = null;
-    if (ExperienceManager.instance === this) {
-      ExperienceManager.instance = null;
+    this._crystalPool = null;
+    if (SpDropManager.instance === this) {
+      SpDropManager.instance = null;
     }
   }
 
@@ -113,7 +113,7 @@ export class ExperienceManager extends Component {
    * @param value 이 결정이 주는 SP 수량 (0 이하면 스폰 생략)
    * @param playerNode 자석 비행 및 흡수 판정 대상 플레이어 노드
    */
-  spawnXpItem(
+  spawnSpCrystal(
     prefab: Prefab,
     parent: Node,
     pos: Readonly<Vec3>,
@@ -136,12 +136,12 @@ export class ExperienceManager extends Component {
       }
     }
 
-    if (!this._xpPool) this._xpPool = new PoolManager(prefab, parent);
-    const node = this._xpPool.acquire();
+    if (!this._crystalPool) this._crystalPool = new PoolManager(prefab, parent);
+    const node = this._crystalPool.acquire();
     node.setPosition(pos);
     const ctrl = node.getComponent(XPItemController);
     if (!ctrl) {
-      this._xpPool.release(node);
+      this._crystalPool.release(node);
       return;
     }
     ctrl.init(playerNode, value, this._pickupRadius, this._absorb);

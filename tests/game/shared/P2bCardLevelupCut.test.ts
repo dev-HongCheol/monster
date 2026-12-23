@@ -187,9 +187,9 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
     expect(ids.has('setOnLevelUp')).toBe(false);
   });
 
-  it('DeckManager.ts는 카드 드로우·적용·패시브를 제거하고 강화 배율·DEV 시드만 유지한다', () => {
-    const sf = parseTsFile('game/assets/scripts/systems/DeckManager.ts');
-    const members = collectClassMembers(sf, 'DeckManager');
+  it('GrowthStatProvider.ts는 카드 드로우·적용·패시브를 제거하고 강화 배율·DEV 시드만 유지한다', () => {
+    const sf = parseTsFile('game/assets/scripts/systems/GrowthStatProvider.ts');
+    const members = collectClassMembers(sf, 'GrowthStatProvider');
 
     const removed = [
       'drawCards',
@@ -204,7 +204,7 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
       'pickupLevel',
     ];
     for (const name of removed) {
-      expect(members.has(name), `DeckManager.${name}이 제거돼야 한다`).toBe(false);
+      expect(members.has(name), `GrowthStatProvider.${name}이 제거돼야 한다`).toBe(false);
     }
 
     const kept = [
@@ -218,23 +218,23 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
       'applyDebugSeed',
     ];
     for (const name of kept) {
-      expect(members.has(name), `DeckManager.${name}은 유지돼야 한다`).toBe(true);
+      expect(members.has(name), `GrowthStatProvider.${name}은 유지돼야 한다`).toBe(true);
     }
   });
 
-  it('ExperienceManager.ts는 레벨업 경로를 제거하고 드롭 풀링과 collectedAmount 수집을 제공한다', () => {
-    const sf = parseTsFile('game/assets/scripts/systems/ExperienceManager.ts');
-    const members = collectClassMembers(sf, 'ExperienceManager');
+  it('SpDropManager.ts는 레벨업 경로를 제거하고 드롭 풀링과 collectedAmount 수집을 제공한다', () => {
+    const sf = parseTsFile('game/assets/scripts/systems/SpDropManager.ts');
+    const members = collectClassMembers(sf, 'SpDropManager');
     const imported = collectImportedNames(sf);
 
-    expect(imported.has('DeckManager')).toBe(false);
+    expect(imported.has('GrowthStatProvider')).toBe(false);
     expect(imported.has('ExperienceLogic')).toBe(false);
 
     for (const name of ['setOnLevelUp', 'addXp', 'level', 'currentXp', 'requiredXp']) {
-      expect(members.has(name), `ExperienceManager.${name}이 제거돼야 한다`).toBe(false);
+      expect(members.has(name), `SpDropManager.${name}이 제거돼야 한다`).toBe(false);
     }
-    for (const name of ['collectedAmount', 'addCollected', 'spawnXpItem']) {
-      expect(members.has(name), `ExperienceManager.${name}이 존재해야 한다`).toBe(true);
+    for (const name of ['collectedAmount', 'addCollected', 'spawnSpCrystal']) {
+      expect(members.has(name), `SpDropManager.${name}이 존재해야 한다`).toBe(true);
     }
   });
 
@@ -246,7 +246,7 @@ describe('P-2b 타입·매니저·HUD 절단 정적 계약 (AST)', () => {
     for (const name of ['cardSelectPanel', '_prevState', '_handleStateChange', '_updateXpInfo']) {
       expect(hudMembers.has(name), `HudController.${name}이 제거돼야 한다`).toBe(false);
     }
-    // ExperienceManager는 P-2c에서 HUD 라운드 누적 SP(hud.sp) 표시에 재연결됐으므로 제외한다.
+    // SpDropManager는 P-2c에서 HUD 라운드 누적 SP(hud.sp) 표시에 재연결됐으므로 제외한다.
     for (const name of ['barFillStartX', 'GameState']) {
       expect(hudImported.has(name), `HudController에서 ${name} import가 제거돼야 한다`).toBe(false);
     }

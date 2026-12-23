@@ -709,7 +709,7 @@ export function compareGrid(
 
 /**
  * 「최대 강화」 부하 시드 — 발사체 수를 허용하는 마법마다 개별 · 분류 트랙을 상한까지 채운다.
- * 더블 캐스팅은 코드에 없어 넣지 않는다(계획 §7.1). `DeckManager.applyDebugSeed`에 넘긴다.
+ * 더블 캐스팅은 코드에 없어 넣지 않는다(계획 §7.1). `GrowthStatProvider.applyDebugSeed`에 넘긴다.
  */
 export function maxLoadSeed(
   spells: readonly {
