@@ -4,7 +4,7 @@ import { UPGRADE_CAP } from '../spell/EnhancementLogic';
 import type { IFontProbeFont, IFontProbeParse } from './UiFontProbeLogic';
 
 /**
- * 이펙트 방식 키 여섯(계획 2026-10-12-magic-effect-gate-plan.md §8.1).
+ * 이펙트 방식 키 여섯(`art-direction.md` §3.1(카테고리별 제작 방식)).
  * ga 터짐 · na 계속 뿜기 · da 모양 그림 커지기 · ra 고체 모양 발사체 · ma 두 점을 잇는 선 · ba 적에게 붙는 상태 표시.
  */
 export type MethodKey = 'ga' | 'na' | 'da' | 'ra' | 'ma' | 'ba';
@@ -446,14 +446,21 @@ export function concurrentStatusCount(
   return hitsPerSec * chance * durationSec;
 }
 
-/** 가의 대표인 파이어볼의 쿨다운(초)과 최대 강화 한 번 시전의 발사체 수(계획 §7.2) */
+/**
+ * 가의 대표인 파이어볼의 쿨다운(초)과 최대 강화 한 번 시전의 발사체 수.
+ * `spells.json` 기준 쿨다운 0.5초이며, 발사체 수는 기본 1 + 개별 4 + 분류 4 = 9다.
+ */
 const BURST_REF_COOLDOWN = 0.5;
 const BURST_REF_PER_CAST = 9;
-/** 바의 셋째 단계 — 동시에 켜진 상태 표시 수의 위 끝(계획 §7.1의 합, 약 27) */
+/**
+ * 바의 셋째 단계 — 동시에 켜진 상태 표시 수의 위 끝(약 27).
+ * 적끼리 밀어내기가 없어 한 점에 포개질 수 있으므로 `concurrentStatusCount` 합(아이스 미사일 슬로우
+ * 12.9×0.9×2 ≈ 23.1 + 라이트닝 볼트 정지 25.7×0.25×0.6 ≈ 3.9 → 약 27)을 상한으로 쓴다.
+ */
 const STATUS_OVERLAP_STEP = 27;
 
 /**
- * 비교판 겹침 시험의 셋째 단계(계획 §7.2). 가는 후보 수명에 따라 터짐이 다음 시전과 겹치므로
+ * 비교판 겹침 시험의 셋째 단계다. 가는 후보 수명에 따라 터짐이 다음 시전과 겹치므로
  * `burstOverlapStep`으로 칸마다 계산하고, 바는 동시 표시 수 27, 나머지는 넉넉한 하한 10이다.
  * @param life 그 칸 후보의 수명(초) — 가만 쓴다
  */
@@ -644,7 +651,7 @@ export const COMPARE_LIVE_HALF = 260;
 /** 비교판 가운데에 세우는 더미 적 수. 가운데 터짐 · 상태 표시가 여럿 겹쳐 보일 만큼이다. */
 export const COMPARE_DUMMY_COUNT = 12;
 
-/** 방식별로 비교판 가운데서 쏘는 마법 — 그 방식의 v1 대표(계획 §8.1). 마는 게임 코드가 없다. */
+/** 방식별로 비교판 가운데서 쏘는 마법 — 그 방식의 v1 대표(`art-direction.md` §3.1(카테고리별 제작 방식)). 마는 게임 코드가 없다. */
 const COMPARE_SPELLS: Readonly<Record<MethodKey, readonly string[]>> = {
   ga: ['fireball'],
   na: ['inferno'],
@@ -709,7 +716,7 @@ export function compareGrid(
 
 /**
  * 「최대 강화」 부하 시드 — 발사체 수를 허용하는 마법마다 개별 · 분류 트랙을 상한까지 채운다.
- * 더블 캐스팅은 코드에 없어 넣지 않는다(계획 §7.1). `GrowthStatProvider.applyDebugSeed`에 넘긴다.
+ * 더블 캐스팅은 아직 구현되지 않아 넣지 않는다. `GrowthStatProvider.applyDebugSeed`에 넘긴다.
  */
 export function maxLoadSeed(
   spells: readonly {
