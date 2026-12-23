@@ -1,7 +1,8 @@
 # F180a 독립 코드 리뷰 이슈 (`f180a-prune-game-ast-tests`)
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `high`)
-- **검토 범위:** `53b1d857feb656d4c9d40b8502f800026a984f18..1a0bebd9b6ce0a64354e87fd981ace9386418a3f`
+- **최신 검토 커밋:** `dc80b4eb28feb50f247e1e97718b57aeaf5de7dd`
+- **1차 검토 범위:** `53b1d857feb656d4c9d40b8502f800026a984f18..1a0bebd9b6ce0a64354e87fd981ace9386418a3f`
 - **계획 문서:** [`2026-12-23-f180a-prune-game-ast-tests-plan.md`](../development/sessions/2026-12-23-f180a-prune-game-ast-tests-plan.md)
 - **`.meta` 확인:** 변경 없음
 - **1차 판정:** `With fixes` (Critical 0 · Important 1 · Minor 3)
@@ -38,3 +39,16 @@
 - **M3 (수정됨) — `collectModuleSpecifiers` JSDoc의 일반 문자열 리터럴 무시 사유 오기**
   - **위치:** `tests/game/helpers/ScriptAst.ts:146`
   - **수정:** "주석은 AST 노드가 아니며, 일반 문자열 리터럴은 모듈 지정자 위치가 아니므로 무시한다."로 인과 설명을 정정했다.
+
+## 재리뷰 (`dc80b4e`)
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **검토 범위:** `1a0bebd9b6ce0a64354e87fd981ace9386418a3f..dc80b4eb28feb50f247e1e97718b57aeaf5de7dd` (4파일, +119 / -11)
+- **`.meta` 확인:** 변경 없음
+- **기존 이슈 판정:**
+  - **I1:** 해소 — `ScriptAst.ts`의 `propertyDecorators` 분리 수집, `F174b`의 `spValue`·`spCrystalPrefab`(`Prefab`)·`EnemyController` `ccclassArg` 직접 단언, 일반 필드·접근자 음성 테스트 확인 완료.
+  - **M1:** 해소 — `toPosixRel` 경로 해석 전 역슬래시 정규화 및 `.\game\...` 캐시 동일성 테스트 확인 완료.
+  - **M3:** 해소 — `collectModuleSpecifiers` JSDoc 사유 정정 확인 완료.
+  - **M2:** 1차 보류 상태 유지 (이번 변경으로 악화되지 않음).
+- **신규 이슈:** 없음 (Critical 0 · Important 0 · Minor 0)
+- **종합 판정:** `Ready to merge: Yes` — 모든 필수 지적이 해소되었고 신규 회귀가 없다.
