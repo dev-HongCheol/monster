@@ -1,0 +1,26 @@
+# F183c-1 독립 코드 리뷰 기록
+
+- **브랜치:** `feat/f183c-prose-grep-and-test-split`
+- **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **BASE:** `bc1b6042329065d24b50f1f15c97cbf92cb9b366`
+- **최신 HEAD:** `179312f4c8b38d2d8e8bfba1345e017398665a31` (1차 리뷰 기준, 수정본 재리뷰 예정)
+- **계획:** [`2026-12-24-f183c-prose-grep-and-test-split-plan.md`](../development/sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md)
+
+## 1차 리뷰 (`bc1b604..179312f`)
+
+- **검토 범위:** 변경 파일 16개(+263 / -538), `.meta` 변경 없음, `pnpm-lock.yaml`·생성 에셋 변경 없음.
+- **판정:** `With fixes` (Critical 0 · Important 1 · Minor 2).
+- **강점:**
+  - `tests/workflow/AgyHookUxPolish.test.ts:2481-2505`: 표 헤더에서 열 인덱스를 찾아 `최소 생각 레벨` 열만 대조하여 권장 모델 열(`High`/`XHigh`) 오탐 거짓 초록을 해소함.
+  - `tests/docs/DocLinks.test.ts:309-313`, `tests/workflow/DocsHygiene.test.ts:77-81`: 구 사본 부재 단언만 제거하면서 프로덕션 모듈 직접 import·호출 검증을 유지함.
+  - `tests/workflow/ClaudeMdSplit.test.ts:441-472`: 확장 크기 단일 진실 검사가 유지되어 중복 `GEMINI.md` 24 KB 단언을 안전하게 정리함.
+  - `docs/development/next-up.md:10-12`: 후속 선행 관계와 상태 어휘가 계획에 부합하며 UTF-8 크기 1,804 B로 상한 이내임.
+
+### 이슈 및 조치
+
+- **I1 (Important, 수정됨):** `tests/docs/DocsReferences.test.ts:181-189`(BASE 삭제분) · `tests/workflow/ClaudeMdSplit.test.ts:424-431, 483-493` — `alwaysReadDocs()`가 `targets.length >= 3`과 각 파일 실재만 검사하여 `docs/development/spec/docs-references.md`가 다른 실재 파일로 대체돼도 통과하는 공백이 확인됨.
+  - **조치:** `tests/workflow/ClaudeMdSplit.test.ts`의 `의무 독서 예산 (재성장 차단)` `describe`에 `expect(targets).toContain('docs/development/spec/docs-references.md')` 단언을 명시적으로 추가함. (산문 grep 복원 불필요.)
+- **M1 (Minor, 보류):** `tests/workflow/AgyHookUxPolish.test.ts:2494-2496` — 최소 생각 레벨 표에 동일 `phase` 행이 두 번 등장하면 `Map.set()`이 이전 값을 덮어씀.
+  - **사유:** 현재 `docs/development/workflow/README.md` 표에 중복 행이 없으며 오작동 위험이 없는 저영향 개선 제안이므로 `F183c-1` 범위 밖으로 보류(필요 시 `F183c-4` 분할 시 함께 보강).
+- **M2 (Minor, 수정됨):** `docs/development/sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md:117` — 표 셀 안의 인라인 코드 파이프 문자(`|`)가 이스케이프되지 않아 마크다운 표 열이 분리될 수 있음.
+  - **조치:** 해당 표 셀의 `` `|` ``를 `` `\|` ``로 이스케이프함(명백한 1글자 마크다운 오타).

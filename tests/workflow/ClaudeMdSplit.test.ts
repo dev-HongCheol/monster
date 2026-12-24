@@ -492,6 +492,10 @@ describe('의무 독서 예산 (재성장 차단)', () => {
     expect(missing).toEqual([]);
   });
 
+  it('필수 참조 규칙 정본(docs-references.md)이 대상에 포함된다', () => {
+    expect(targets).toContain('docs/development/spec/docs-references.md');
+  });
+
   it('CLAUDE.md와 「항상 읽는다」 정본의 자수 합계가 38,000자 이하다', () => {
     // **CLAUDE.md 하나가 아니라 합계를 재는 것이 이 단언의 전부다.** 2026-08-18에 종전의
     // CLAUDE.md 자수 단언이 걸렸고(F81), 참조 규칙 절을 `spec/`으로 내보내 통과시켰다.
