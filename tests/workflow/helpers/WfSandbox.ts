@@ -214,8 +214,12 @@ function rejectSymlinkBeforeDotDot(candidatePath: string): void {
  * 후보 경로가 지정 샌드박스 내부에 속하는지 논리 경로와 실경로(가장 가까운 실존 조상/자신)로 검증하고,
  * 링크와 `..`가 제거된 검증 완료 경로를 돌려준다.
  * `..`·링크 이탈뿐 아니라 `ENOENT`가 아닌 실경로 조회 오류(권한·끊어진 링크·루프 등)도 모두 예외로 거부한다.
+ *
+ * 재검증할 때는 이 함수가 반환한 실경로가 아니라 원본 논리 경로를 다시 넘겨야 한다.
+ * macOS `/var` 링크나 Windows 짧은 경로 환경에서는 샌드박스의 논리 경로와 실경로가 서로 달라
+ * 반환값을 다시 넣으면 정상 경로도 거부된다.
  */
-function assertPathWithinSandbox(sandbox: string, candidatePath: string): string {
+export function assertPathWithinSandbox(sandbox: string, candidatePath: string): string {
   rejectSymlinkBeforeDotDot(candidatePath);
   const logicalSandbox = path.resolve(sandbox);
   const logicalTarget = path.resolve(candidatePath);
@@ -719,13 +723,14 @@ function prepareAgyGateInvocation(
   if (!sandbox) {
     throw new Error('WfSandbox.runAgyGateHook: 임시 저장소에서만 실행할 수 있다.');
   }
-  const safeRepo = assertPathWithinSandbox(sandbox, repo);
+  assertPathWithinSandbox(sandbox, repo);
 
-  const rawCwd = opts.cwd ?? safeRepo;
+  // 반환된 실경로가 아니라 원본 논리 경로를 유지해 생성 후 재검증한다(링크 샌드박스 오탐 방지).
+  const rawCwd = opts.cwd ?? repo;
   let execCwd = assertPathWithinSandbox(sandbox, rawCwd);
   if (!fs.existsSync(execCwd)) {
     fs.mkdirSync(execCwd, { recursive: true });
-    execCwd = assertPathWithinSandbox(sandbox, execCwd);
+    execCwd = assertPathWithinSandbox(sandbox, rawCwd);
   }
 
   const env: NodeJS.ProcessEnv = { ...envFor(repo) };

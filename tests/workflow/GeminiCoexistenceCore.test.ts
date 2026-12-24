@@ -36,6 +36,7 @@ import { extractWorkflowGateCommands, GATE_RULES } from '../../.agents/hooks/she
 import { editDenialReasonForFile } from '../../.claude/hooks/gate-scripts.mjs';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
 import {
+  assertPathWithinSandbox,
   cleanupSandboxes,
   createRepoLinkAlias,
   DELIVERED_PHASES,
@@ -604,6 +605,18 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
       runAgyGateHook(repo, { cwd: `${linkInside}${path.sep}..${path.sep}repo` }),
     ).toThrow(/심볼릭 링크 뒤의 \.\. 경로/);
 
+    // 논리 경로와 실경로가 다른 샌드박스 루트(예: macOS /var → /private/var 링크 환경) 회귀 검증
+    const realSb = fs.mkdtempSync(path.join(sandbox, 'real-sb-'));
+    const logicalSb = path.join(sandbox, 'logical-sb');
+    fs.symlinkSync(realSb, logicalSb, process.platform === 'win32' ? 'junction' : 'dir');
+    const logicalRepo = path.join(logicalSb, 'repo');
+    const logicalAgents = path.join(logicalRepo, '.agents');
+    fs.mkdirSync(logicalRepo, { recursive: true });
+    const realAgents = assertPathWithinSandbox(logicalSb, logicalAgents);
+    expect(realAgents).toBe(path.join(fs.realpathSync.native(realSb), 'repo', '.agents'));
+    fs.mkdirSync(realAgents, { recursive: true });
+    expect(assertPathWithinSandbox(logicalSb, logicalAgents)).toBe(realAgents);
+
     // 이미 존재하는 외부 cwd 거부
     const externalDir = fs.mkdtempSync(path.join(path.dirname(sandbox), 'wf-ext-cwd-'));
     try {
@@ -1099,6 +1112,29 @@ describe('session-check-agy.mjs — 세션 시작 점검', () => {
         `fallback:${hookFile}`,
         `fallback:${linkEntry}`,
       ]);
+    }
+
+    // hookFile 자체가 native·fallback 모두 실패할 때도 indeterminate 반환 및 linkEntry 미호출 검증
+    for (const errCode of ['EACCES', 'ENOENT'] as const) {
+      const hookCalls: string[] = [];
+      expect(
+        resolveSessionExecutionMode('file:///repo/.agents/hooks/session-check-agy.mjs', {
+          ...base,
+          argv: ['node', linkEntry],
+          realpathNative: (p) => {
+            hookCalls.push(`native:${p}`);
+            if (p === hookFile) throw errWith(errCode);
+            return p;
+          },
+          realpath: (p) => {
+            hookCalls.push(`fallback:${p}`);
+            if (p === hookFile) throw errWith(errCode);
+            return p;
+          },
+        }),
+        `hookFile ${errCode}`,
+      ).toBe('indeterminate');
+      expect(hookCalls).toEqual([`native:${hookFile}`, `fallback:${hookFile}`]);
     }
 
     const runMain = vi.fn();

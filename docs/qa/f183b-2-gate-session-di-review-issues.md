@@ -1,7 +1,7 @@
 # F183b-2 독립 코드 리뷰 이슈 (`f183b-2-gate-session-di`)
 
-- **리뷰어:** `gpt` (`codex exec`, 1차 `gpt-6.3-astra` / `high`)
-- **검토 범위 (최신):** `c2edc205560a2a1369d0c68a7ac86d793f2da4bb..31b27a8bc3eee0fe00b9e9ecb91eed6353a81211` (수정 커밋으로 2차 재리뷰 갱신 예정)
+- **리뷰어:** `gpt` (`codex exec`, 1차 `gpt-6.3-astra` / `high`, 2차 `gpt-6.3-astra` / `medium`)
+- **검토 범위 (최신):** `c2edc205560a2a1369d0c68a7ac86d793f2da4bb..5ad61f08b7d84e1fcc3049249dc6e02f5853db02` (I5·I6 수정 커밋으로 3차 재리뷰 갱신 예정)
 - **제외 항목 및 `.meta` 확인:** `pnpm-lock.yaml`·바이너리/생성 에셋 변경 없음. `git diff --name-status` 기준 `.meta` 변경 없음.
 
 ---
@@ -38,3 +38,20 @@
 ### 정책 · 설계 의견 (기록 전용 · 코드 변경 없음)
 
 - 모듈 로딩 이후 실행 링크가 삭제되는 대신 **다른 정상 대상으로 교체**되는 경쟁 조건에서는 `realpath` 두 경로가 모두 해석되되 서로 달라 `imported`로 판정한다. 현재 승인 계획의 판별 규칙과 일치하므로 코드 변경은 보류하고, 추후 필요 시 별도 판단 항목으로 남긴다.
+
+---
+
+## 2차 재리뷰 (`31b27a8..5ad61f0`, `medium`)
+
+### 판정
+
+- **종합 판정:** `With fixes` (1차 지적 6건 중 I2·I4·M1·M2 해소, I1·I3 부분 해소 → Critical 0건 · Important 2건 · Minor 0건)
+
+### Important (전 항목 수정됨)
+
+- **I5 — 수정됨** (`tests/workflow/helpers/WfSandbox.ts`): `prepareAgyGateInvocation`이 `assertPathWithinSandbox`가 반환한 실경로(`safeRepo`·`execCwd`)를 다시 원래 논리 샌드박스 경로와 재비교해, macOS `/var` 링크나 Windows 짧은 경로처럼 샌드박스 루트의 논리 경로와 실경로가 다른 정상 환경에서도 거부하는 신규 회귀. `rawCwd = opts.cwd ?? repo` 원본 논리 경로를 유지해 최초 검증과 `mkdirSync` 이후 재검증 모두 `assertPathWithinSandbox(sandbox, rawCwd)`로 수행하고, 반환된 실경로(`execCwd`)만 실행에 사용하도록 수정했다. `assertPathWithinSandbox`를 export해 `GeminiCoexistenceCore.test.ts`에 논리 링크 샌드박스(`logicalSb -> realSb`) 생성 전·후 정상 통과 회귀 단언을 추가했다.
+- **I6 — 수정됨** (`tests/workflow/GeminiCoexistenceCore.test.ts`): 1차 수정 중 `session-check-agy` 단위 테스트가 기존 `hookFile` 양쪽 실패 테스트를 `linkEntry` 실패 테스트로 교체하면서 소실된 문제. 현재 `linkEntry` 실패 3종 테스트는 유지하고, `hookFile` 조회가 `native`·`fallback` 모두에서 실패(`EACCES`·`ENOENT`)할 때 `indeterminate` 반환과 `linkEntry` 미호출(`['native:' + hookFile, 'fallback:' + hookFile]`)을 단언하는 테스트를 복원했다.
+
+### 정책 · 설계 의견
+
+- 신규 의견 없음(1차 의견 동일 유지).
