@@ -1,7 +1,7 @@
 # `AgyHookUxPolish.test.ts` 관심사 5분할 (`F183c-4a`)
 
 - **작성일:** 2026-12-24
-- **상태:** 검토 중 (기획 승인 대기)
+- **상태:** 완료 (PR #163, 2026-12-24)
 - **브랜치:** `feat/f183c-4a-agy-hook-test-split`
 - **백로그:** `F183c-4a` (`F183c-4` 2분할 1차 — 완료 시 [`backlog-implement-archive.md`](../backlog-implement-archive.md) 이관 및 [`next-up.md`](../next-up.md) `§0`의 연속 후속을 `F183c-4b`로 갱신)
 - **정본:** 없음 — 기존 워크플로 테스트 파일([`AgyHookUxPolish.test.ts`](../../../tests/workflow/AgyHookUxPolish.test.ts))의 관심사별 분할 전용이며 워크플로·코드 규칙 명세 변경 없음
