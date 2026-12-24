@@ -1,6 +1,6 @@
 {
   "feature": "f183c-2-wfsandbox-split",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -14,7 +14,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "WfSandbox 테스트 도우미 분할 및 M3 회귀 보강 전용(game/** 변경 없음)"
