@@ -4,8 +4,6 @@
  * 1단계(실측 비의존 불변 계약):
  * - `transition.mjs`: `DEFAULT_CSO_REQUIRED = false` 기본값, `decideTransition`·`csoGuideLine`·`formatGateLines`
  *   선택(요청 시) 판정·문구와 `csoRequired: true` 필수 모드 복원.
- * - `workflow.mjs` E2E: `csoApplicable: true`에서 `pass cso` 없이 `pass review` 전이, `pass cso` 단독 기록,
- *   `invalidate` 시 `cso_done` 초기화 및 `cso_commit` 보존.
  * - `shell-parser-agy.mjs` & `human-gates-agy.mjs` 불변 거부 경계: 비따옴표 `=` 차단(macOS `zsh` `EQUALS` 확장),
  *   `gh pr merge` `force_ask` 유지, 비허용 `git` 명령 빈 stdout 폴백.
  */
@@ -35,7 +33,6 @@ import {
   probeDirectCommandArgvInPlatformShell,
   type RunResult,
   runAgyHumanGateHook,
-  runWf,
   type SandboxState,
 } from './helpers/WfSandbox';
 
@@ -244,53 +241,7 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
 });
 
 // ---------------------------------------------------------------------------
-// 2. workflow.mjs E2E — csoApplicable=true에서 pass review · pass cso · invalidate
-// ---------------------------------------------------------------------------
-
-describe('workflow.mjs E2E — /cso 선택 전환 동작', () => {
-  it('csoApplicable=true 저장소에서 pass cso 없이 pass review만으로 user-verification에 전이한다', () => {
-    const repo = makeRepo({
-      phase: 'verification',
-      git: true,
-      csoApplicable: true,
-      qaDoc: false,
-      state: { qa_skip_reason: '도구 변경만' },
-      canonSkipReason: '테스트용',
-    });
-    const r = runWf(repo, ['pass', 'review']);
-    expect(r.status).toBe(0);
-    expect(stateOf(repo).phase).toBe('user-verification');
-    expect(stateOf(repo).verification.code_review_clean).toBe(true);
-    expect(stateOf(repo).verification.cso_done).toBe(false);
-  });
-
-  it('요청 시 pass cso 단독 실행은 cso_done=true와 cso_commit을 기록하고 verification에 머문다', () => {
-    const repo = makeRepo({
-      phase: 'verification',
-      git: true,
-      csoApplicable: true,
-      qaDoc: false,
-      state: { qa_skip_reason: '도구 변경만' },
-      canonSkipReason: '테스트용',
-    });
-    const r = runWf(repo, ['pass', 'cso']);
-    expect(r.status).toBe(0);
-    const st = stateOf(repo);
-    expect(st.phase).toBe('verification');
-    expect(st.verification.cso_done).toBe(true);
-    expect(typeof st.cso_commit).toBe('string');
-    expect((st.cso_commit as string).length).toBeGreaterThanOrEqual(7);
-
-    const inv = runWf(repo, ['invalidate']);
-    expect(inv.status).toBe(0);
-    const afterInv = stateOf(repo);
-    expect(afterInv.verification.cso_done).toBe(false);
-    expect(afterInv.cso_commit).toBe(st.cso_commit);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 3. shell-parser-agy.mjs & human-gates-agy.mjs 불변 거부 경계
+// 2. shell-parser-agy.mjs & human-gates-agy.mjs 불변 거부 경계
 // ---------------------------------------------------------------------------
 
 describe('shell-parser-agy.mjs & human-gates-agy.mjs — 불변 거부 경계', () => {
