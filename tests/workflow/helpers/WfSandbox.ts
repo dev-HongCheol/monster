@@ -1028,7 +1028,7 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
 }
 
 /** `runLinkedAgyHook`이 허용하는 Antigravity 훅 이름. */
-export type LinkedAgyHookName = 'gate-scripts-agy' | 'session-check-agy';
+export type LinkedAgyHookName = 'gate-scripts-agy' | 'session-check-agy' | 'thinking-gate-agy';
 /** `runLinkedAgyHook` 실행 모드. */
 export type LinkedAgyHookMode = 'direct' | 'import-eval' | 'import-print';
 /** 직접 실행 시 앞에 붙일 Node print 옵션 조합 (표현식 없는 직접 실행 회귀 검증용). */
@@ -1037,6 +1037,7 @@ export type LinkedAgyDirectPrefix = 'short-print-dashdash' | 'long-print-dashdas
 const LINKED_AGY_HOOK_PATHS = new Map<LinkedAgyHookName, readonly [string, string, string]>([
   ['gate-scripts-agy', ['.agents', 'hooks', 'gate-scripts-agy.mjs']],
   ['session-check-agy', ['.agents', 'hooks', 'session-check-agy.mjs']],
+  ['thinking-gate-agy', ['.agents', 'hooks', 'thinking-gate-agy.mjs']],
 ]);
 
 const ALLOWED_LINKED_AGY_MODES: ReadonlySet<string> = new Set<LinkedAgyHookMode>([
@@ -1058,6 +1059,8 @@ export interface LinkedAgyHookOptions {
   gate?: AgyGateHookOptions;
   /** `session-check-agy` `'direct'` 모드 옵션. */
   session?: AgySessionCheckOptions;
+  /** `thinking-gate-agy` `'direct'` 모드 옵션. */
+  thinking?: AgyThinkingGateOptions;
   /** `'import-eval'`·`'import-print'` 모드에서 표준 입력 미소비 여부를 확인하기 위한 원문 문자열. */
   stdinInput?: string;
 }
@@ -1066,8 +1069,9 @@ export interface LinkedAgyHookOptions {
  * 임시 샌드박스 안에 저장소 루트(`ROOT`)를 가리키는 디렉터리 링크를 만들어 Antigravity 훅의
  * 링크 직접 실행(`direct`), 표현식 없는 print 직접 실행(`directPrefix`), 모듈 import(`-e`·`-p`)를 실행한다.
  *
- * import 모드에서는 격리된 빈 가짜 홈(`HOME`·`USERPROFILE`)을 주입하고 `sentinelStdin`을 모듈 import 직후
- * 다시 읽어 `{ exports, stdin }` JSON을 출력함으로써 표준 입력 미소비와 가드 동작을 동시에 검증한다.
+ * import 모드에서는 격리된 빈 가짜 홈(`HOME`·`USERPROFILE`)과 임시 디렉터리(`TMP`·`TEMP`·`TMPDIR`)를
+ * 주입하고 `sentinelStdin`을 모듈 import 직후 다시 읽어 `{ exports, stdin }` JSON을 출력함으로써
+ * 표준 입력 미소비와 가드 동작을 동시에 검증한다.
  */
 export function runLinkedAgyHook(
   repo: string,
@@ -1105,9 +1109,14 @@ export function runLinkedAgyHook(
     const prefixArgs = directPrefixArgs !== undefined ? [...directPrefixArgs] : [];
     const inv =
       hookName === 'gate-scripts-agy'
-        ? prepareAgyGateInvocation(repo, opts.gate ?? {})
-        : prepareAgySessionCheckInvocation(repo, opts.session ?? {});
-    const r = spawnSync(process.execPath, [...prefixArgs, entry], {
+        ? { ...prepareAgyGateInvocation(repo, opts.gate ?? {}), eventArgs: [] as string[] }
+        : hookName === 'session-check-agy'
+          ? {
+              ...prepareAgySessionCheckInvocation(repo, opts.session ?? {}),
+              eventArgs: [] as string[],
+            }
+          : prepareAgyThinkingGateInvocation(repo, opts.thinking ?? {});
+    const r = spawnSync(process.execPath, [...prefixArgs, entry, ...inv.eventArgs], {
       cwd: inv.cwd,
       encoding: 'utf8',
       input: inv.input,
@@ -1119,7 +1128,12 @@ export function runLinkedAgyHook(
   }
 
   const fakeHome = fs.mkdtempSync(path.join(sandbox, 'import-home-'));
-  const env: NodeJS.ProcessEnv = { ...envFor(repo), HOME: fakeHome, USERPROFILE: fakeHome };
+  const fakeTmp = fs.mkdtempSync(path.join(sandbox, 'import-tmp-'));
+  const env: NodeJS.ProcessEnv = {
+    ...envWithIsolatedTmp(envFor(repo), fakeTmp),
+    HOME: fakeHome,
+    USERPROFILE: fakeHome,
+  };
   const stdinInput =
     opts.stdinInput ?? JSON.stringify({ sentinel: 'import-stdin-intact', hook: hookName });
 
@@ -1193,8 +1207,89 @@ function envWithIsolatedTmp(baseEnv: NodeJS.ProcessEnv, tmpDir: string): NodeJS.
 }
 
 /**
+ * Antigravity 생각 레벨 · 컨텍스트 감시 훅(`thinking-gate-agy.mjs`) 실행에 필요한
+ * `cwd`·`env`·`input`·`tmpDir`·`eventArgs`를 준비한다.
+ *
+ * `repo`·`execCwd`·`tmp-thinking-guard`·하위 캐시 폴더(`monster-agy-thinking-guard`)·
+ * 가짜 홈(`home-thinking-guard`)·`transcriptPath` 전부를 `assertPathWithinSandbox`로 검증해
+ * 외부 링크·끊어진 링크·`..` 이탈을 실행 전 차단한다.
+ * `opts.rawStdin`은 파싱 실패·악성 JSON 시험용으로 의도적으로 열린 별도 테스트 경계다.
+ */
+export function prepareAgyThinkingGateInvocation(
+  repo: string,
+  opts: AgyThinkingGateOptions = {},
+): { cwd: string; env: NodeJS.ProcessEnv; input: string; tmpDir: string; eventArgs: string[] } {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error('WfSandbox.runAgyThinkingGateHook: 임시 저장소에서만 실행할 수 있다.');
+  }
+  assertPathWithinSandbox(sandbox, repo);
+
+  // 반환된 실경로가 아니라 원본 논리 경로를 유지해 생성 후 재검증한다(링크 샌드박스 오탐 방지).
+  const rawCwd = opts.execCwd ?? repo;
+  let execCwd = assertPathWithinSandbox(sandbox, rawCwd);
+  const safeTranscriptPath =
+    opts.transcriptPath !== undefined
+      ? assertPathWithinSandbox(sandbox, opts.transcriptPath)
+      : undefined;
+  if (!fs.existsSync(execCwd)) {
+    fs.mkdirSync(execCwd, { recursive: true });
+    execCwd = assertPathWithinSandbox(sandbox, rawCwd);
+  }
+
+  const rawTmpDir = path.join(sandbox, 'tmp-thinking-guard');
+  let tmpDir = assertPathWithinSandbox(sandbox, rawTmpDir);
+  if (!fs.existsSync(tmpDir)) {
+    fs.mkdirSync(tmpDir, { recursive: true });
+    tmpDir = assertPathWithinSandbox(sandbox, rawTmpDir);
+  }
+  // 훅이 실제로 쓰는 하위 캐시 폴더도 외부 링크·끊어진 링크 여부를 사전 검증한다.
+  assertPathWithinSandbox(sandbox, path.join(rawTmpDir, 'monster-agy-thinking-guard'));
+
+  const rawHomeDir = path.join(sandbox, 'home-thinking-guard');
+  let fakeHome = assertPathWithinSandbox(sandbox, rawHomeDir);
+  if (!fs.existsSync(fakeHome)) {
+    fs.mkdirSync(fakeHome, { recursive: true });
+    fakeHome = assertPathWithinSandbox(sandbox, rawHomeDir);
+  }
+
+  const eventName = opts.hookEventName ?? 'PreInvocation';
+  const payload: Record<string, unknown> = {
+    hookEventName: eventName,
+    workspacePaths: [repo],
+    cwd: repo,
+  };
+  if (opts.modelName !== undefined) payload.modelName = opts.modelName;
+  if (opts.conversationId !== undefined) payload.conversationId = opts.conversationId;
+  if (opts.invocationNum !== undefined) payload.invocationNum = opts.invocationNum;
+  if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
+  if (safeTranscriptPath !== undefined) payload.transcriptPath = safeTranscriptPath;
+  if (eventName === 'PreToolUse') {
+    payload.toolCall = {
+      name: 'run_command',
+      args: { CommandLine: opts.commandLine ?? '' },
+    };
+  }
+
+  const env: NodeJS.ProcessEnv = {
+    ...envWithIsolatedTmp(envFor(repo), tmpDir),
+    HOME: fakeHome,
+    USERPROFILE: fakeHome,
+  };
+  const eventArgs = opts.passCliEvent === false ? [] : [`--event=${eventName}`];
+
+  return {
+    cwd: execCwd,
+    env,
+    input: opts.rawStdin ?? JSON.stringify(payload),
+    tmpDir,
+    eventArgs,
+  };
+}
+
+/**
  * Antigravity 생각 레벨 · 컨텍스트 감시 훅(`.agents/hooks/thinking-gate-agy.mjs`)을
- * 격리된 임시 캐시(`TMP`/`TEMP`/`TMPDIR`) 환경에서 실제 프로세스로 실행한다.
+ * 격리된 임시 캐시(`TMP`/`TEMP`/`TMPDIR`)와 가짜 홈(`HOME`/`USERPROFILE`) 환경에서 실제 프로세스로 실행한다.
  *
  * 같은 `repo`에서 여러 번 호출하면 샌드박스 하위 `tmp-thinking-guard/`를 공유하므로
  * 중복 배너 억제와 `/compact` 리셋을 실제 파일 캐시로 검증할 수 있고, 장비의 실제
@@ -1207,42 +1302,14 @@ export function runAgyThinkingGateHook(
   repo: string,
   opts: AgyThinkingGateOptions = {},
 ): RunResult & { tmpDir: string } {
-  const sandbox = sandboxRootOf(repo);
-  if (!sandbox) {
-    throw new Error('WfSandbox.runAgyThinkingGateHook: 임시 저장소에서만 실행할 수 있다.');
-  }
-  const tmpDir = path.join(sandbox, 'tmp-thinking-guard');
-  fs.mkdirSync(tmpDir, { recursive: true });
-
-  const eventName = opts.hookEventName ?? 'PreInvocation';
-  const payload: Record<string, unknown> = {
-    hookEventName: eventName,
-    workspacePaths: [repo],
-    cwd: repo,
-  };
-  if (opts.modelName !== undefined) payload.modelName = opts.modelName;
-  if (opts.conversationId !== undefined) payload.conversationId = opts.conversationId;
-  if (opts.invocationNum !== undefined) payload.invocationNum = opts.invocationNum;
-  if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
-  if (opts.transcriptPath !== undefined) payload.transcriptPath = opts.transcriptPath;
-  if (eventName === 'PreToolUse') {
-    payload.toolCall = {
-      name: 'run_command',
-      args: { CommandLine: opts.commandLine ?? '' },
-    };
-  }
-
-  const args =
-    opts.passCliEvent === false
-      ? [AGY_THINKING_GATE_HOOK]
-      : [AGY_THINKING_GATE_HOOK, `--event=${eventName}`];
-
-  const r = spawnSync(process.execPath, args, {
-    cwd: opts.execCwd ?? repo,
+  const { cwd, env, input, tmpDir, eventArgs } = prepareAgyThinkingGateInvocation(repo, opts);
+  const r = spawnSync(process.execPath, [AGY_THINKING_GATE_HOOK, ...eventArgs], {
+    cwd,
     encoding: 'utf8',
-    input: opts.rawStdin ?? JSON.stringify(payload),
-    env: envWithIsolatedTmp(envFor(repo), tmpDir),
+    input,
+    env,
   });
+  if (r.error) throw r.error;
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '', tmpDir };
 }
 

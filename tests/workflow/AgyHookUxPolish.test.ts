@@ -18,6 +18,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { evaluateHumanGate } from '../../.agents/hooks/human-gates-agy.mjs';
 import {
@@ -30,19 +31,35 @@ import {
   resolveExplicitApproval,
 } from '../../.agents/hooks/shell-parser-agy.mjs';
 import {
+  commitPreInvocation,
+  dispatchExecutionMode,
+  evaluatePreInvocation,
+  evaluatePreToolUse,
   evaluateThinkingGuard,
+  executeHookInvocation,
   GATE_START_PHASES,
+  hasCodeEvaluationArg,
   PHASE_MIN_EFFORT,
+  readCache,
   readPhaseState,
+  readStdin,
+  resolveCachePath,
+  resolveCliEvent,
+  resolveEffectiveEvent,
+  resolveExecutionMode,
   TRANSITION_TARGET_PHASE,
+  writeAllStdout,
+  writeCache,
 } from '../../.agents/hooks/thinking-gate-agy.mjs';
 import {
   cleanupSandboxes,
   makeRepo,
+  prepareAgyThinkingGateInvocation,
   probeDirectCommandArgvInPlatformShell,
   runAgyHumanGateHook,
   runAgySessionCheckHook,
   runAgyThinkingGateHook,
+  runLinkedAgyHook,
 } from './helpers/WfSandbox';
 
 afterEach(cleanupSandboxes);
@@ -902,27 +919,87 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
 });
 
 // ---------------------------------------------------------------------------
-// 5. thinking-gate-agy.mjs — qa-setup:high, 승인 턴 4종, done advisory, 캐시 v:2, CLI 배너
+// 5. thinking-gate-agy.mjs — qa-setup:high, 승인 턴 4종, done advisory, 캐시 v:2, CLI 배너, 실행 모드 가드
 // ---------------------------------------------------------------------------
 
 describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정 · CLI 배너', () => {
-  it('qa-setup 최소 high 차단 및 approve-plan 전이 가드(medium 차단 · high 통과)를 적용한다', () => {
+  function isolatedTmpDir(repo: string): string {
+    const tmpDir = path.join(path.dirname(repo), 'tmp-thinking-guard-unit');
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return tmpDir;
+  }
+
+  function makePreInvocationPayload(
+    repo: string,
+    opts: {
+      modelName?: string;
+      conversationId?: string;
+      invocationNum?: number;
+      lastUserInput?: unknown;
+      transcriptPath?: string;
+    } = {},
+  ): Record<string, unknown> {
+    const payload: Record<string, unknown> = {
+      hookEventName: 'PreInvocation',
+      workspacePaths: [repo],
+      cwd: repo,
+    };
+    if (opts.modelName !== undefined) payload.modelName = opts.modelName;
+    if (opts.conversationId !== undefined) payload.conversationId = opts.conversationId;
+    if (opts.invocationNum !== undefined) payload.invocationNum = opts.invocationNum;
+    if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
+    if (opts.transcriptPath !== undefined) payload.transcriptPath = opts.transcriptPath;
+    return payload;
+  }
+
+  function systemMessageOf(out: PreInvocationOutput | null | undefined): string {
+    const step = out?.injectSteps?.[0];
+    return step && 'systemMessage' in step ? (step.systemMessage?.systemMessage ?? '') : '';
+  }
+
+  function errorMessageOf(out: PreInvocationOutput | null | undefined): string {
+    const step = out?.injectSteps?.[0];
+    return step && 'errorMessage' in step ? (step.errorMessage?.userMessage ?? '') : '';
+  }
+
+  function runUnitPreInvocation(
+    repo: string,
+    tmpDir: string,
+    opts: {
+      modelName?: string;
+      conversationId?: string;
+      invocationNum?: number;
+      lastUserInput?: unknown;
+      transcriptPath?: string;
+    } = {},
+  ): PreInvocationOutput | null {
+    const evaluation = evaluatePreInvocation(makePreInvocationPayload(repo, opts), { tmpDir });
+    commitPreInvocation(evaluation, { writeStdout: () => {} });
+    return evaluation.output;
+  }
+
+  it('qa-setup 최소 high 차단 및 approve-plan 전이 가드(medium 차단 · high 통과 · 호환성/우선순위)를 적용한다', () => {
     const repoQa = makeRepo({ phase: 'qa-setup', git: false });
-    const blocked = parsePreInvocation(
-      runAgyThinkingGateHook(repoQa, {
+    const tmpDir = isolatedTmpDir(repoQa);
+
+    const blockedEval = evaluatePreInvocation(
+      makePreInvocationPayload(repoQa, {
         modelName: 'gemini-4-neon-medium',
         conversationId: 'conv-qa-min',
-      }).stdout,
+      }),
+      { tmpDir },
     );
-    expect(blocked?.terminationBehavior).toBe('terminate');
-    expect(blocked?.injectSteps?.[0]?.errorMessage?.userMessage).toContain('qa-setup');
+    expect(blockedEval.pendingCache).toBeNull();
+    const blocked = blockedEval.output;
+    expect(
+      blocked && 'terminationBehavior' in blocked ? blocked.terminationBehavior : undefined,
+    ).toBe('terminate');
+    expect(errorMessageOf(blocked)).toContain('qa-setup');
 
-    const passHigh = parsePreInvocation(
-      runAgyThinkingGateHook(repoQa, {
-        modelName: 'gemini-4-neon-high',
-        conversationId: 'conv-qa-min',
-      }).stdout,
-    );
+    const passHigh = runUnitPreInvocation(repoQa, tmpDir, {
+      modelName: 'gemini-4-neon-high',
+      conversationId: 'conv-qa-min',
+    });
     expect(passHigh).not.toBeNull();
     expect(passHigh && 'terminationBehavior' in passHigh).toBe(false);
     expect(passHigh?.injectSteps?.[0]?.systemMessage?.metadata).toBeUndefined();
@@ -931,252 +1008,325 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(sysHigh).toContain('[!TIP]');
     expect(sysHigh).toContain('qa-setup');
 
-    const passXhigh = parsePreInvocation(
-      runAgyThinkingGateHook(repoQa, {
-        modelName: 'gemini-4-neon-xhigh',
-        conversationId: 'conv-qa-min',
-      }).stdout,
-    );
+    const passXhigh = runUnitPreInvocation(repoQa, tmpDir, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: 'conv-qa-min',
+    });
     expect(passXhigh?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!WARNING]');
 
-    // PreToolUse approve-plan 전이 가드
-    const repoPlan = makeRepo({ phase: 'planning', git: false });
-    const toolMed = parsePreTool(
-      runAgyThinkingGateHook(repoPlan, {
-        hookEventName: 'PreToolUse',
-        commandLine: 'pnpm wf approve-plan',
+    // PreToolUse approve-plan 전이 가드 + 비객체/배열 force_ask + CommandLine 누락 호환성 + ;; deny 우선
+    expect(
+      evaluatePreToolUse({
+        toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
         modelName: 'gemini-4-neon-medium',
-      }).stdout,
-    );
-    expect(toolMed?.decision).toBe('deny');
-
-    const toolHigh = runAgyThinkingGateHook(repoPlan, {
-      hookEventName: 'PreToolUse',
-      commandLine: 'pnpm wf approve-plan',
-      modelName: 'gemini-4-neon-high',
+      })?.decision,
+    ).toBe('deny');
+    expect(
+      evaluatePreToolUse({
+        toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
+        modelName: 'gemini-4-neon-high',
+      }),
+    ).toBeNull();
+    for (const bad of [null, undefined, 'str', 123, []]) {
+      expect(evaluatePreToolUse(bad)?.decision, String(bad)).toBe('force_ask');
+    }
+    expect(
+      evaluatePreToolUse({
+        toolCall: { name: 'run_command', args: {} },
+        modelName: 'gemini-4-neon-low',
+      }),
+    ).toBeNull();
+    expect(
+      evaluatePreToolUse({
+        toolCall: { name: 'run_command', args: { CommandLine: 42 } },
+        modelName: 'gemini-4-neon-low',
+      }),
+    ).toBeNull();
+    const questionDeny = evaluatePreToolUse({
+      toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
+      lastUserInput: ';;지금 상태 알려줘',
+      modelName: 'gemini-4-neon-low',
     });
-    expect(toolHigh.stdout).toBe('');
+    expect(questionDeny?.decision).toBe('deny');
+    expect(questionDeny?.reason).toContain(';;');
   });
 
   it('planning + High + 기획승인: invocationNum 0·1 유예 통과(배너 보류), 2·누락 차단, qa-setup 전이 후 [!TIP] 주입', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
+    const tmpDir = isolatedTmpDir(repo);
     const convId = 'conv-plan-approve-high';
 
-    // invocationNum === 0·1 → 통과 + 전이 전 배너 보류(빈 stdout)
-    const r0 = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-high',
-      conversationId: convId,
-      lastUserInput: '기획승인',
-      invocationNum: 0,
-    });
-    expect(r0.status).toBe(0);
-    expect(r0.stdout).toBe('');
+    const r0 = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
+        modelName: 'gemini-4-neon-high',
+        conversationId: convId,
+        lastUserInput: '기획승인',
+        invocationNum: 0,
+      }),
+      { tmpDir },
+    );
+    expect(r0.output).toBeNull();
+    expect(r0.pendingCache).toBeNull();
 
-    const r1Grace = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-high',
-      conversationId: convId,
-      lastUserInput: '기획승인',
-      invocationNum: 1,
-    });
-    expect(r1Grace.status).toBe(0);
-    expect(r1Grace.stdout).toBe('');
+    const r1Grace = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
+        modelName: 'gemini-4-neon-high',
+        conversationId: convId,
+        lastUserInput: '기획승인',
+        invocationNum: 1,
+      }),
+      { tmpDir },
+    );
+    expect(r1Grace.output).toBeNull();
+    expect(r1Grace.pendingCache).toBeNull();
 
-    // 전이 미호출·실패 후 invocationNum === 2 → planning(xhigh) 복귀 차단
-    const r2Fail = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
+    const r2FailEval = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
         modelName: 'gemini-4-neon-high',
         conversationId: convId,
         lastUserInput: '기획승인',
         invocationNum: 2,
-      }).stdout,
+      }),
+      { tmpDir },
     );
-    expect(r2Fail?.terminationBehavior).toBe('terminate');
-    expect(r2Fail?.injectSteps?.[0]?.errorMessage?.userMessage).toContain('planning 단계');
+    expect(r2FailEval.pendingCache).toBeNull();
+    expect(
+      r2FailEval.output && 'terminationBehavior' in r2FailEval.output
+        ? r2FailEval.output.terminationBehavior
+        : undefined,
+    ).toBe('terminate');
+    expect(errorMessageOf(r2FailEval.output)).toContain('planning 단계');
 
-    // invocationNum 누락 → fail-closed 차단
-    const rMissingNum = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
+    const rMissingEval = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
         modelName: 'gemini-4-neon-high',
         conversationId: convId,
         lastUserInput: '기획승인',
-      }).stdout,
+      }),
+      { tmpDir },
     );
-    expect(rMissingNum?.terminationBehavior).toBe('terminate');
+    expect(rMissingEval.pendingCache).toBeNull();
+    expect(
+      rMissingEval.output && 'terminationBehavior' in rMissingEval.output
+        ? rMissingEval.output.terminationBehavior
+        : undefined,
+    ).toBe('terminate');
 
-    // 실제 qa-setup 전이 성공 후 invocationNum === 1 → qa-setup [!TIP] 1회 주입
     writeStateRaw(repo, JSON.stringify({ phase: 'qa-setup', feature: 'demo' }));
-    const r1Success = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
+    const r1Success = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
         modelName: 'gemini-4-neon-high',
         conversationId: convId,
         lastUserInput: '기획승인',
         invocationNum: 1,
-      }).stdout,
+      }),
+      { tmpDir },
     );
-    expect(r1Success?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
-    expect(r1Success?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('qa-setup');
+    commitPreInvocation(r1Success, { writeStdout: () => {} });
+    expect(systemMessageOf(r1Success.output)).toContain('[!TIP]');
+    expect(systemMessageOf(r1Success.output)).toContain('qa-setup');
+    expect(JSON.parse(fs.readFileSync(cachePathFor(tmpDir, convId), 'utf8'))).toEqual({
+      v: 2,
+      phase: 'qa-setup',
+      effort: 'high',
+      contextBand: 0,
+    });
   });
 
   it('planning + XHigh + 기획승인: 전이 전 배너 보류 → qa-setup 전이 후 XHigh 초과 [!WARNING] 주입', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
+    const tmpDir = isolatedTmpDir(repo);
     const convId = 'conv-plan-approve-xhigh';
 
-    const r0 = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-xhigh',
-      conversationId: convId,
-      lastUserInput: '기획승인',
-      invocationNum: 0,
-    });
-    expect(r0.stdout).toBe('');
-
-    writeStateRaw(repo, JSON.stringify({ phase: 'qa-setup', feature: 'demo' }));
-    const r1 = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
+    const r0 = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
         modelName: 'gemini-4-neon-xhigh',
         conversationId: convId,
         lastUserInput: '기획승인',
-        invocationNum: 1,
-      }).stdout,
+        invocationNum: 0,
+      }),
+      { tmpDir },
     );
+    expect(r0.output).toBeNull();
+    expect(r0.pendingCache).toBeNull();
+
+    writeStateRaw(repo, JSON.stringify({ phase: 'qa-setup', feature: 'demo' }));
+    const r1 = runUnitPreInvocation(repo, tmpDir, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: convId,
+      lastUserInput: '기획승인',
+      invocationNum: 1,
+    });
     expect(r1?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!WARNING]');
     expect(r1?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('qa-setup');
   });
 
-  it('done/missing + 기획시작, user-verification + 리워크/PR승인, auto/누락 차단 문구를 검증한다', () => {
-    // 1) done + Medium + 기획시작 → invocationNum 0 및 누락 모두 즉시 차단(목표 planning·재입력 안내)
+  it('done/missing + 기획시작, user-verification + 리워크/PR승인, auto/누락 차단 문구 및 PR승인 거짓 초록 해소를 검증한다', () => {
+    // 1) done + Medium + 기획시작
     const repoDone = makeRepo({ phase: 'done', git: false });
+    const tmpDone = isolatedTmpDir(repoDone);
     for (const invocationNum of [0, undefined]) {
-      const out = parsePreInvocation(
-        runAgyThinkingGateHook(repoDone, {
+      const ev = evaluatePreInvocation(
+        makePreInvocationPayload(repoDone, {
           modelName: 'gemini-4-neon-medium',
           conversationId: 'conv-done-start-block',
           lastUserInput: '기획시작',
           invocationNum,
-        }).stdout,
+        }),
+        { tmpDir: tmpDone },
       );
-      expect(out?.terminationBehavior).toBe('terminate');
-      const msg = out?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
+      expect(ev.pendingCache).toBeNull();
+      expect(
+        ev.output && 'terminationBehavior' in ev.output ? ev.output.terminationBehavior : undefined,
+      ).toBe('terminate');
+      const msg = errorMessageOf(ev.output);
       expect(msg).toContain('기획시작(목표: planning)');
       expect(msg).toContain('최소 생각 레벨 미달');
       expect(msg).toContain('`기획시작`');
     }
 
-    // 2) missing + Medium + 기획시작 → 즉시 차단
+    // 2) missing + Medium + 기획시작
     const repoMissing = makeRepo({ phase: 'done', git: false });
+    const tmpMissing = isolatedTmpDir(repoMissing);
     fs.unlinkSync(path.join(repoMissing, '.claude', 'workflow-state.json'));
-    const outMissing = parsePreInvocation(
-      runAgyThinkingGateHook(repoMissing, {
+    const evMissing = evaluatePreInvocation(
+      makePreInvocationPayload(repoMissing, {
         modelName: 'gemini-4-neon-medium',
         conversationId: 'conv-missing-start-block',
         lastUserInput: '기획시작',
         invocationNum: 0,
-      }).stdout,
+      }),
+      { tmpDir: tmpMissing },
     );
-    expect(outMissing?.terminationBehavior).toBe('terminate');
-    expect(outMissing?.injectSteps?.[0]?.errorMessage?.userMessage).toContain(
-      '기획시작(목표: planning)',
-    );
+    expect(evMissing.pendingCache).toBeNull();
+    expect(
+      evMissing.output && 'terminationBehavior' in evMissing.output
+        ? evMissing.output.terminationBehavior
+        : undefined,
+    ).toBe('terminate');
+    expect(errorMessageOf(evMissing.output)).toContain('기획시작(목표: planning)');
 
-    // 3) done + XHigh + 기획시작 → 전이 전 done 경고 보류 → 전이 실패 시 invocationNum=1 advisory 복귀, 성공 시 planning [!TIP]
+    // 3) done + XHigh + 기획시작
     const convStartOk = 'conv-done-start-ok';
     expect(
-      runAgyThinkingGateHook(repoDone, {
+      runUnitPreInvocation(repoDone, tmpDone, {
         modelName: 'gemini-4-neon-xhigh',
         conversationId: convStartOk,
         lastUserInput: '기획시작',
         invocationNum: 0,
-      }).stdout,
-    ).toBe('');
-    const rFailDone = parsePreInvocation(
-      runAgyThinkingGateHook(repoDone, {
-        modelName: 'gemini-4-neon-xhigh',
-        conversationId: convStartOk,
-        lastUserInput: '기획시작',
-        invocationNum: 1,
-      }).stdout,
-    );
+      }),
+    ).toBeNull();
+    const rFailDone = runUnitPreInvocation(repoDone, tmpDone, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: convStartOk,
+      lastUserInput: '기획시작',
+      invocationNum: 1,
+    });
     expect(rFailDone?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!WARNING]');
     expect(rFailDone?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('done');
 
     writeStateRaw(repoDone, JSON.stringify({ phase: 'planning', feature: 'new-f' }));
-    const rPlanTip = parsePreInvocation(
-      runAgyThinkingGateHook(repoDone, {
-        modelName: 'gemini-4-neon-xhigh',
-        conversationId: convStartOk,
-        lastUserInput: '기획시작',
-        invocationNum: 2,
-      }).stdout,
-    );
+    const rPlanTip = runUnitPreInvocation(repoDone, tmpDone, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: convStartOk,
+      lastUserInput: '기획시작',
+      invocationNum: 2,
+    });
     expect(rPlanTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
     expect(rPlanTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('planning');
 
-    // 4) user-verification + Medium + 구현복귀 → 즉시 차단(대표 키워드 `리워크` 표기)
+    // 4) user-verification + Medium + 구현복귀
     const repoUv = makeRepo({ phase: 'user-verification', git: false });
-    const outRework = parsePreInvocation(
-      runAgyThinkingGateHook(repoUv, {
+    const tmpUv = isolatedTmpDir(repoUv);
+    const evRework = evaluatePreInvocation(
+      makePreInvocationPayload(repoUv, {
         modelName: 'gemini-4-neon-medium',
         conversationId: 'conv-uv-rework',
         lastUserInput: '구현복귀',
         invocationNum: 0,
-      }).stdout,
+      }),
+      { tmpDir: tmpUv },
     );
-    expect(outRework?.terminationBehavior).toBe('terminate');
-    const reworkMsg = outRework?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
+    expect(evRework.pendingCache).toBeNull();
+    expect(
+      evRework.output && 'terminationBehavior' in evRework.output
+        ? evRework.output.terminationBehavior
+        : undefined,
+    ).toBe('terminate');
+    const reworkMsg = errorMessageOf(evRework.output);
     expect(reworkMsg).toContain('리워크(목표: implementation)');
     expect(reworkMsg).toContain('`리워크`');
 
-    // 5) user-verification + High + 리워크 → 전이 전 경고 보류 → implementation [!TIP]
+    // 5) user-verification + High + 리워크
     const convReworkOk = 'conv-uv-rework-ok';
     expect(
-      runAgyThinkingGateHook(repoUv, {
+      runUnitPreInvocation(repoUv, tmpUv, {
         modelName: 'gemini-4-neon-high',
         conversationId: convReworkOk,
         lastUserInput: '리워크',
         invocationNum: 0,
-      }).stdout,
-    ).toBe('');
+      }),
+    ).toBeNull();
     writeStateRaw(repoUv, JSON.stringify({ phase: 'implementation', feature: 'demo' }));
-    const rImplTip = parsePreInvocation(
-      runAgyThinkingGateHook(repoUv, {
-        modelName: 'gemini-4-neon-high',
-        conversationId: convReworkOk,
-        lastUserInput: '리워크',
-        invocationNum: 1,
-      }).stdout,
-    );
+    const rImplTip = runUnitPreInvocation(repoUv, tmpUv, {
+      modelName: 'gemini-4-neon-high',
+      conversationId: convReworkOk,
+      lastUserInput: '리워크',
+      invocationNum: 1,
+    });
     expect(rImplTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!TIP]');
     expect(rImplTip?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('implementation');
 
-    // 6) user-verification + Medium + PR승인 → 0 보류 → 1(.meta 커밋, 아직 uv) 통과 → 2(pr-ready) [!TIP]
+    // 6) user-verification + Medium + PR승인 (I5 거짓 초록 해소: step 0 보류, step 1 uv [!TIP]+캐시, step 2 pr-ready [!TIP]+캐시)
     const repoPr = makeRepo({ phase: 'user-verification', git: false });
+    const tmpPr = isolatedTmpDir(repoPr);
     const convPr = 'conv-uv-pr';
-    expect(
-      runAgyThinkingGateHook(repoPr, {
+    const evPr0 = evaluatePreInvocation(
+      makePreInvocationPayload(repoPr, {
         modelName: 'gemini-4-neon-medium',
         conversationId: convPr,
         lastUserInput: 'PR승인',
         invocationNum: 0,
-      }).stdout,
-    ).toBe('');
-    const rPrStep1 = parsePreInvocation(
-      runAgyThinkingGateHook(repoPr, {
+      }),
+      { tmpDir: tmpPr },
+    );
+    expect(evPr0.output).toBeNull();
+    expect(evPr0.pendingCache).toBeNull();
+
+    const evPr1 = evaluatePreInvocation(
+      makePreInvocationPayload(repoPr, {
         modelName: 'gemini-4-neon-medium',
         conversationId: convPr,
         lastUserInput: 'PR승인',
         invocationNum: 1,
-      }).stdout,
+      }),
+      { tmpDir: tmpPr },
     );
-    expect(rPrStep1?.terminationBehavior).toBeUndefined();
+    expect(evPr1.output && 'terminationBehavior' in evPr1.output).toBe(false);
+    const sysPr1 = systemMessageOf(evPr1.output);
+    expect(sysPr1).toContain('[!TIP]');
+    expect(sysPr1).toContain('user-verification');
+    expect(evPr1.pendingCache?.state).toEqual({
+      v: 2,
+      phase: 'user-verification',
+      effort: 'medium',
+      contextBand: 0,
+    });
+    commitPreInvocation(evPr1, { writeStdout: () => {} });
+
     writeStateRaw(repoPr, JSON.stringify({ phase: 'pr-ready', feature: 'demo' }));
-    const rPrStep2 = parsePreInvocation(
-      runAgyThinkingGateHook(repoPr, {
+    const evPr2 = evaluatePreInvocation(
+      makePreInvocationPayload(repoPr, {
         modelName: 'gemini-4-neon-medium',
         conversationId: convPr,
         lastUserInput: 'PR승인',
         invocationNum: 2,
-      }).stdout,
+      }),
+      { tmpDir: tmpPr },
     );
-    expect(rPrStep2?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('pr-ready');
+    expect(systemMessageOf(evPr2.output)).toContain('[!TIP]');
+    expect(systemMessageOf(evPr2.output)).toContain('pr-ready');
+    expect(evPr2.pendingCache?.state.phase).toBe('pr-ready');
 
     // 7) 4종 목표 모두 auto 및 모델 누락(undefined)에서 unknown_effort 차단 + 문구 확인
     for (const [phase, input, target, kw] of [
@@ -1186,17 +1336,25 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       ['user-verification', '리워크', 'implementation', '리워크'],
     ] as const) {
       const repoAuto = makeRepo({ phase, git: false });
+      const tmpAuto = isolatedTmpDir(repoAuto);
       for (const modelName of ['auto', undefined] as const) {
-        const outAuto = parsePreInvocation(
-          runAgyThinkingGateHook(repoAuto, {
+        const evAuto = evaluatePreInvocation(
+          makePreInvocationPayload(repoAuto, {
             modelName,
             conversationId: `conv-auto-${target}-${String(modelName)}`,
             lastUserInput: input,
             invocationNum: 0,
-          }).stdout,
+          }),
+          { tmpDir: tmpAuto },
         );
-        expect(outAuto?.terminationBehavior, `${target}:${String(modelName)}`).toBe('terminate');
-        const msg = outAuto?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
+        expect(evAuto.pendingCache, `${target}:${String(modelName)}`).toBeNull();
+        expect(
+          evAuto.output && 'terminationBehavior' in evAuto.output
+            ? evAuto.output.terminationBehavior
+            : undefined,
+          `${target}:${String(modelName)}`,
+        ).toBe('terminate');
+        const msg = errorMessageOf(evAuto.output);
         expect(msg, target).toContain(`${kw}(목표: ${target})`);
         expect(msg, target).toContain('추론 수준 미확인');
         expect(msg, target).toContain(`\`${kw}\``);
@@ -1249,35 +1407,31 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     ).toBe('unrestricted');
   });
 
-  it('구버전 캐시(v 없음) 첫 승인 턴 3필드 초기화, 승인 턴 컨텍스트 경보 독립 출력, 무출력 하락 커밋(35→0→35), 심각도순 정렬을 검증한다', () => {
+  it('구버전 캐시 초기화·평가 직후 파일 불변·무컨텍스트/unrestricted 무출력 초기화·하락 커밋·심각도순 정렬을 검증한다', () => {
     const repo = makeRepo({ phase: 'done', git: false });
+    const tmpDir = isolatedTmpDir(repo);
     const convId = 'conv-cache-v2';
-
-    // 1) 먼저 tmpDir을 확보하고 구버전 캐시(v 없음)를 심는다
-    const probe = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-medium',
-      conversationId: 'conv-probe-only',
-    });
-    const cacheFile = cachePathFor(probe.tmpDir, convId);
+    const cacheFile = cachePathFor(tmpDir, convId);
+    const legacyJson = JSON.stringify({ phase: 'planning', effort: 'xhigh', contextBand: 35 });
     fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-    fs.writeFileSync(
-      cacheFile,
-      JSON.stringify({ phase: 'planning', effort: 'xhigh', contextBand: 35 }),
-      'utf8',
-    );
+    fs.writeFileSync(cacheFile, legacyJson, 'utf8');
 
-    // 2) 구버전 캐시에서 첫 호출이 승인 턴(done + XHigh + 기획시작) + 컨텍스트 25% 도달
+    // 1) 구버전 캐시에서 첫 승인 턴(done + XHigh + 기획시작) + 25% 도달 → 평가 직후 파일 불변(I5)
     const tx25 = writeTranscriptTokens(repo, 'tx25.jsonl', 260_000);
-    const r0 = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-xhigh',
-      conversationId: convId,
-      lastUserInput: '기획시작',
-      invocationNum: 0,
-      transcriptPath: tx25,
-    });
-    const out0 = parsePreInvocation(r0.stdout);
-    const sys0 = out0?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
-    // 생각 배너는 보류되고 컨텍스트 25% 경보만 독립 출력
+    const ev0 = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: convId,
+        lastUserInput: '기획시작',
+        invocationNum: 0,
+        transcriptPath: tx25,
+      }),
+      { tmpDir },
+    );
+    // 커밋 전에는 실제 파일이 그대로 유지되어야 한다.
+    expect(fs.readFileSync(cacheFile, 'utf8')).toBe(legacyJson);
+    commitPreInvocation(ev0, { writeStdout: () => {} });
+    const sys0 = systemMessageOf(ev0.output);
     expect(sys0).toContain('<hook-banner>');
     expect(sys0).toContain('[!NOTE]');
     expect(sys0).toContain('[hook-action');
@@ -1289,71 +1443,72 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       contextBand: 25,
     });
 
-    // 3) 다음 스텝(planning 전이) + 35% 도달 → [!CAUTION](35%)이 [!TIP](planning)보다 먼저 정렬
+    // 2) 다음 스텝(planning 전이) + 35% 도달 → [!CAUTION](35%)이 [!TIP](planning)보다 먼저 정렬
     writeStateRaw(repo, JSON.stringify({ phase: 'planning', feature: 'demo' }));
     const tx35 = writeTranscriptTokens(repo, 'tx35.jsonl', 360_000);
-    const r1 = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
-        modelName: 'gemini-4-neon-xhigh',
-        conversationId: convId,
-        invocationNum: 1,
-        transcriptPath: tx35,
-      }).stdout,
-    );
+    const r1 = runUnitPreInvocation(repo, tmpDir, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: convId,
+      invocationNum: 1,
+      transcriptPath: tx35,
+    });
     const sys1 = r1?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
     expect(sys1.indexOf('[!CAUTION]')).toBeGreaterThan(-1);
     expect(sys1.indexOf('[!TIP]')).toBeGreaterThan(-1);
     expect(sys1.indexOf('[!CAUTION]')).toBeLessThan(sys1.indexOf('[!TIP]'));
 
-    // 4) 35% 유지 새 턴(invocationNum === 0) 재알림
-    const rRemind = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
+    // 3) 35% 유지 새 턴(invocationNum === 0) 재알림: output != null, pendingCache == null
+    const evRemind = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
         modelName: 'gemini-4-neon-xhigh',
         conversationId: convId,
         invocationNum: 0,
         transcriptPath: tx35,
-      }).stdout,
+      }),
+      { tmpDir },
     );
-    expect(rRemind?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!CAUTION]');
+    expect(systemMessageOf(evRemind.output)).toContain('[!CAUTION]');
+    expect(evRemind.pendingCache).toBeNull();
 
-    // 5) /compact로 10% 하락 → 배너 무출력(빈 stdout)이지만 캐시 contextBand는 0으로 커밋
+    // 4) /compact로 10% 하락 → output == null, pendingCache != null
     const tx10 = writeTranscriptTokens(repo, 'tx10.jsonl', 100_000);
-    const rDrop = runAgyThinkingGateHook(repo, {
-      modelName: 'gemini-4-neon-xhigh',
-      conversationId: convId,
-      invocationNum: 1,
-      transcriptPath: tx10,
-    });
-    expect(rDrop.stdout).toBe('');
-    expect(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).contextBand).toBe(0);
-
-    // 6) 다시 35% 상승 → 하락이 커밋됐으므로 재경보 정상 출력
-    const rRe35 = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
+    const evDrop = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
         modelName: 'gemini-4-neon-xhigh',
         conversationId: convId,
         invocationNum: 1,
-        transcriptPath: tx35,
-      }).stdout,
+        transcriptPath: tx10,
+      }),
+      { tmpDir },
     );
+    expect(evDrop.output).toBeNull();
+    expect(evDrop.pendingCache?.state.contextBand).toBe(0);
+    commitPreInvocation(evDrop, { writeStdout: () => {} });
+    expect(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).contextBand).toBe(0);
+
+    // 5) 다시 35% 상승 → 재경보 정상 출력
+    const rRe35 = runUnitPreInvocation(repo, tmpDir, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: convId,
+      invocationNum: 1,
+      transcriptPath: tx35,
+    });
     expect(rRe35?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!CAUTION]');
 
-    // 7) v: 2 부분 손상 캐시(phase 비문자열 + contextBand: 35) → 3필드 전체 초기화 + 같은 턴 35% 재경보
+    // 6) v: 2 부분 손상 캐시 → 3필드 전체 초기화 + 같은 턴 35% 재경보
     const convCorruptV2 = 'conv-cache-v2-corrupt';
-    const corruptCacheFile = cachePathFor(probe.tmpDir, convCorruptV2);
+    const corruptCacheFile = cachePathFor(tmpDir, convCorruptV2);
     fs.writeFileSync(
       corruptCacheFile,
       JSON.stringify({ v: 2, phase: 123, effort: 'xhigh', contextBand: 35 }),
       'utf8',
     );
-    const rCorrupt = parsePreInvocation(
-      runAgyThinkingGateHook(repo, {
-        modelName: 'gemini-4-neon-xhigh',
-        conversationId: convCorruptV2,
-        invocationNum: 1,
-        transcriptPath: tx35,
-      }).stdout,
-    );
+    const rCorrupt = runUnitPreInvocation(repo, tmpDir, {
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: convCorruptV2,
+      invocationNum: 1,
+      transcriptPath: tx35,
+    });
     expect(rCorrupt?.injectSteps?.[0]?.systemMessage?.systemMessage).toContain('[!CAUTION]');
     expect(JSON.parse(fs.readFileSync(corruptCacheFile, 'utf8'))).toEqual({
       v: 2,
@@ -1361,6 +1516,913 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       effort: 'xhigh',
       contextBand: 35,
     });
+
+    // 7) 무컨텍스트 구버전 캐시 무출력 초기화 (I5)
+    const repoLegacySilent = makeRepo({ phase: 'done', git: false });
+    const convLegacySilent = 'conv-legacy-silent';
+    const legacySilentFile = cachePathFor(tmpDir, convLegacySilent);
+    fs.writeFileSync(legacySilentFile, legacyJson, 'utf8');
+    const evLegacySilent = evaluatePreInvocation(
+      makePreInvocationPayload(repoLegacySilent, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: convLegacySilent,
+        lastUserInput: '기획시작',
+        invocationNum: 0,
+      }),
+      { tmpDir },
+    );
+    expect(evLegacySilent.output).toBeNull();
+    expect(evLegacySilent.pendingCache?.state).toEqual({
+      v: 2,
+      phase: null,
+      effort: null,
+      contextBand: 0,
+    });
+    let silentStdoutCalls = 0;
+    commitPreInvocation(evLegacySilent, {
+      writeStdout: () => {
+        silentStdoutCalls += 1;
+      },
+    });
+    expect(silentStdoutCalls).toBe(0);
+    expect(JSON.parse(fs.readFileSync(legacySilentFile, 'utf8'))).toEqual({
+      v: 2,
+      phase: null,
+      effort: null,
+      contextBand: 0,
+    });
+
+    // 8) unrestricted 진입 시 기존 phase·effort 무출력 초기화 (I5)
+    const convUnrestricted = 'conv-unrestricted-reset';
+    const unrestrictedFile = cachePathFor(tmpDir, convUnrestricted);
+    fs.writeFileSync(
+      unrestrictedFile,
+      JSON.stringify({ v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 }),
+      'utf8',
+    );
+    fs.unlinkSync(path.join(repoLegacySilent, '.claude', 'workflow-state.json'));
+    const evUnrestricted = evaluatePreInvocation(
+      makePreInvocationPayload(repoLegacySilent, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: convUnrestricted,
+      }),
+      { tmpDir },
+    );
+    expect(evUnrestricted.output).toBeNull();
+    expect(evUnrestricted.pendingCache?.state).toEqual({
+      v: 2,
+      phase: null,
+      effort: null,
+      contextBand: 0,
+    });
+    commitPreInvocation(evUnrestricted, { writeStdout: () => {} });
+    expect(JSON.parse(fs.readFileSync(unrestrictedFile, 'utf8'))).toEqual({
+      v: 2,
+      phase: null,
+      effort: null,
+      contextBand: 0,
+    });
+  });
+
+  it('§5-6: UTF-8 출력 완료 · 임시 파일 소유권 · 예외 정책 · 비신뢰 경계 · WfSandbox 경로 검증', async () => {
+    // 1) writeAllStdout 멀티바이트 분할 쓰기 완료 + 0바이트 반환 예외
+    const sample = '한글 배너 출력 테스트 🚀';
+    const expectedBuf = Buffer.from(sample, 'utf8');
+    const chunks: Buffer[] = [];
+    writeAllStdout(sample, (remaining) => {
+      const n = Math.min(3, remaining.length);
+      chunks.push(Buffer.from(remaining.subarray(0, n)));
+      return n;
+    });
+    expect(Buffer.concat(chunks).equals(expectedBuf)).toBe(true);
+    expect(() => writeAllStdout('abc', () => 0)).toThrow(/0바이트/);
+
+    // 2) commitPreInvocation 호출 순서 + 신규/기존 캐시 EPIPE 보존 + 무출력 커밋
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const tmpDir = isolatedTmpDir(repo);
+    const callOrder: string[] = [];
+    const newCachePath = cachePathFor(tmpDir, 'conv-commit-order');
+    commitPreInvocation(
+      {
+        output: { injectSteps: [{ systemMessage: { systemMessage: 'ok' } }] },
+        pendingCache: {
+          cachePath: newCachePath,
+          state: { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 },
+        },
+      },
+      {
+        writeStdout: () => callOrder.push('stdout'),
+        writeCache: () => callOrder.push('cache'),
+      },
+    );
+    expect(callOrder).toEqual(['stdout', 'cache']);
+
+    // 신규 캐시 EPIPE 실패 → 미생성 + 재호출 재출력
+    const failNewFile = cachePathFor(tmpDir, 'conv-epipe-new');
+    const evNew = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: 'conv-epipe-new',
+      }),
+      { tmpDir },
+    );
+    let newWriteCacheCalls = 0;
+    expect(() =>
+      commitPreInvocation(evNew, {
+        writeStdout: () => {
+          const err = new Error('EPIPE') as NodeJS.ErrnoException;
+          err.code = 'EPIPE';
+          throw err;
+        },
+        writeCache: () => {
+          newWriteCacheCalls += 1;
+        },
+      }),
+    ).toThrow(/EPIPE/);
+    expect(newWriteCacheCalls).toBe(0);
+    expect(fs.existsSync(failNewFile)).toBe(false);
+    expect(
+      evaluatePreInvocation(
+        makePreInvocationPayload(repo, {
+          modelName: 'gemini-4-neon-xhigh',
+          conversationId: 'conv-epipe-new',
+        }),
+        { tmpDir },
+      ).output,
+    ).not.toBeNull();
+
+    // 기존 캐시 존재 상태 EPIPE 실패 → 원본 1바이트도 불변 + 다음 호출 재출력
+    const existingFile = cachePathFor(tmpDir, 'conv-epipe-existing');
+    const originalBytes = JSON.stringify({
+      v: 2,
+      phase: 'qa-setup',
+      effort: 'high',
+      contextBand: 0,
+    });
+    fs.mkdirSync(path.dirname(existingFile), { recursive: true });
+    fs.writeFileSync(existingFile, originalBytes, 'utf8');
+    const evExisting = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: 'conv-epipe-existing',
+      }),
+      { tmpDir },
+    );
+    let existingWriteCacheCalls = 0;
+    expect(() =>
+      commitPreInvocation(evExisting, {
+        writeStdout: () => {
+          const err = new Error('broken pipe') as NodeJS.ErrnoException;
+          err.code = 'EPIPE';
+          throw err;
+        },
+        writeCache: () => {
+          existingWriteCacheCalls += 1;
+        },
+      }),
+    ).toThrow(/broken pipe/);
+    expect(existingWriteCacheCalls).toBe(0);
+    expect(fs.readFileSync(existingFile, 'utf8')).toBe(originalBytes);
+    expect(
+      evaluatePreInvocation(
+        makePreInvocationPayload(repo, {
+          modelName: 'gemini-4-neon-xhigh',
+          conversationId: 'conv-epipe-existing',
+        }),
+        { tmpDir },
+      ).output,
+    ).not.toBeNull();
+
+    // 무출력 커밋
+    let silentStdout = 0;
+    let silentCache = 0;
+    commitPreInvocation(
+      {
+        output: null,
+        pendingCache: {
+          cachePath: existingFile,
+          state: { v: 2, phase: null, effort: null, contextBand: 0 },
+        },
+      },
+      {
+        writeStdout: () => {
+          silentStdout += 1;
+        },
+        writeCache: () => {
+          silentCache += 1;
+        },
+      },
+    );
+    expect(silentStdout).toBe(0);
+    expect(silentCache).toBe(1);
+
+    // 3) resolveCachePath 격리
+    expect(resolveCachePath(undefined, tmpDir)).toBeNull();
+    expect(resolveCachePath('   ', tmpDir)).toBeNull();
+    expect(resolveCachePath('conv', '')).toBeNull();
+    expect(resolveCachePath('conv', '   ')).toBeNull();
+    expect(resolveCachePath('conv', './rel-tmp')).toBeNull();
+    expect(resolveCachePath('conv', '../escape')).toBeNull();
+    const traversed = resolveCachePath('../../etc/passwd', tmpDir);
+    expect(traversed).not.toBeNull();
+    expect(path.dirname(traversed ?? '')).toBe(path.join(tmpDir, 'monster-agy-thinking-guard'));
+
+    // 4) writeCache 배타 생성 · 소유권 · 원본 보존
+    const targetCache = path.join(tmpDir, 'ownership', 'state.json');
+    let rngCalls = 0;
+    writeCache(
+      null,
+      { v: 2, phase: null, effort: null, contextBand: 0 },
+      {
+        randomBytes: () => {
+          rngCalls += 1;
+          return Buffer.alloc(4, 1);
+        },
+      },
+    );
+    expect(rngCalls).toBe(0);
+
+    for (const scenario of ['rng', 'mkdir'] as const) {
+      let unlinks = 0;
+      expect(() =>
+        writeCache(
+          targetCache,
+          { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 },
+          {
+            randomBytes: () => {
+              if (scenario === 'rng') throw new Error('rng fail');
+              return Buffer.alloc(4, 1);
+            },
+            mkdirSync: () => {
+              if (scenario === 'mkdir') throw new Error('mkdir fail');
+            },
+            unlinkSync: () => {
+              unlinks += 1;
+            },
+          },
+        ),
+      ).not.toThrow();
+      expect(unlinks, scenario).toBe(0);
+    }
+
+    // 실제 fs.openSync('wx', 0o600) 배타 생성 충돌 계약 검증 ('wx' -> 'w' 퇴행 시 즉시 실패)
+    const eexistTmp = `${targetCache}.${process.pid}.01010101.tmp`;
+    fs.mkdirSync(path.dirname(eexistTmp), { recursive: true });
+    fs.writeFileSync(eexistTmp, 'keep-me', 'utf8');
+    let eexistUnlinks = 0;
+    expect(() =>
+      writeCache(
+        targetCache,
+        { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 },
+        {
+          randomBytes: () => Buffer.alloc(4, 1),
+          unlinkSync: () => {
+            eexistUnlinks += 1;
+          },
+        },
+      ),
+    ).not.toThrow();
+    expect(eexistUnlinks).toBe(0);
+    expect(fs.readFileSync(eexistTmp, 'utf8')).toBe('keep-me');
+
+    // 쓰기 실패 시 closeSync -> unlinkSync 호출 순서 및 직접 생성한 임시 파일 경로 단언
+    const writeFailEvents: string[] = [];
+    const expectedWriteFailTmp = `${targetCache}.${process.pid}.02020202.tmp`;
+    writeCache(
+      targetCache,
+      { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 },
+      {
+        randomBytes: () => Buffer.alloc(4, 2),
+        mkdirSync: () => {},
+        openSync: (p, flags, mode) => {
+          expect(p).toBe(expectedWriteFailTmp);
+          expect(flags).toBe('wx');
+          expect(mode).toBe(0o600);
+          return 99;
+        },
+        writeFdSync: () => {
+          throw new Error('disk full');
+        },
+        closeSync: (fd) => {
+          writeFailEvents.push(`close:${fd}`);
+        },
+        unlinkSync: (p) => {
+          writeFailEvents.push(`unlink:${p}`);
+        },
+      },
+    );
+    expect(writeFailEvents).toEqual(['close:99', `unlink:${expectedWriteFailTmp}`]);
+
+    // renameSync 실패 시 기존 캐시 원본 파일 보존 + unlinkSync 실패 비전파
+    const realTarget = path.join(tmpDir, 'ownership', 'real.json');
+    fs.mkdirSync(path.dirname(realTarget), { recursive: true });
+    fs.writeFileSync(realTarget, 'ORIGINAL_CACHE', 'utf8');
+    let unlinkedRenameFail = 0;
+    expect(() =>
+      writeCache(
+        realTarget,
+        { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 35 },
+        {
+          randomBytes: () => Buffer.alloc(4, 3),
+          renameSync: () => {
+            throw new Error('rename fail');
+          },
+          unlinkSync: () => {
+            unlinkedRenameFail += 1;
+            throw new Error('unlink fail');
+          },
+        },
+      ),
+    ).not.toThrow();
+    expect(unlinkedRenameFail).toBe(1);
+    expect(fs.readFileSync(realTarget, 'utf8')).toBe('ORIGINAL_CACHE');
+
+    // 5) readCache & evaluatePreInvocation 오류·비신뢰 경계
+    expect(
+      readCache('/dummy/cache.json', {
+        readFileSync: () => {
+          const err = new Error('denied') as NodeJS.ErrnoException;
+          err.code = 'EACCES';
+          throw err;
+        },
+      }),
+    ).toMatchObject({ needsResetCommit: true });
+    for (const thrown of [null, 'boom']) {
+      expect(
+        readCache('/dummy/cache.json', {
+          readFileSync: () => {
+            throw thrown;
+          },
+        }),
+      ).toMatchObject({ needsResetCommit: true });
+    }
+
+    let loadCacheCalls = 0;
+    let extractCalls = 0;
+    const blockEv = evaluatePreInvocation(
+      makePreInvocationPayload(repo, { modelName: 'gemini-4-neon-medium' }),
+      {
+        tmpDir,
+        readCache: () => {
+          loadCacheCalls += 1;
+          return {
+            cache: { v: 2, phase: null, effort: null, contextBand: 0 },
+            needsResetCommit: false,
+          };
+        },
+        extractLatestTranscriptTokens: () => {
+          extractCalls += 1;
+          return null;
+        },
+      },
+    );
+    expect(blockEv.pendingCache).toBeNull();
+    expect(loadCacheCalls).toBe(0);
+    expect(extractCalls).toBe(0);
+
+    // 보조 기능 예외 강등 vs 핵심 readPhaseState 예외 전파
+    const degradedEv = evaluatePreInvocation(
+      makePreInvocationPayload(repo, {
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: 'conv-degrade',
+      }),
+      {
+        tmpDir,
+        readCache: () => {
+          throw new Error('cache read boom');
+        },
+        extractLatestTranscriptTokens: () => {
+          throw new Error('transcript boom');
+        },
+      },
+    );
+    expect(systemMessageOf(degradedEv.output)).toContain('planning');
+    expect(degradedEv.pendingCache).not.toBeNull();
+
+    expect(() =>
+      evaluatePreInvocation(makePreInvocationPayload(repo, { modelName: 'gemini-4-neon-xhigh' }), {
+        readPhaseState: () => {
+          throw new Error('phase read boom');
+        },
+      }),
+    ).toThrow(/phase read boom/);
+
+    // 비신뢰 payload 동명 DI 필드 무시 + workspacePaths[0] → cwd → REPO_ROOT 폴백
+    const seenRoots: string[] = [];
+    evaluatePreInvocation(
+      {
+        modelName: 'gemini-4-neon-xhigh',
+        readPhaseState: () => {
+          throw new Error('MUST NOT BE CALLED');
+        },
+        workspacePaths: [path.join(repo, 'ws-root')],
+        cwd: path.join(repo, 'cwd-root'),
+      },
+      {
+        tmpDir,
+        readPhaseState: (r) => {
+          seenRoots.push(r);
+          return { kind: 'missing' };
+        },
+      },
+    );
+    evaluatePreInvocation(
+      { modelName: 'gemini-4-neon-xhigh', cwd: path.join(repo, 'cwd-root') },
+      {
+        tmpDir,
+        readPhaseState: (r) => {
+          seenRoots.push(r);
+          return { kind: 'missing' };
+        },
+      },
+    );
+    evaluatePreInvocation(
+      { modelName: 'gemini-4-neon-xhigh' },
+      {
+        tmpDir,
+        readPhaseState: (r) => {
+          seenRoots.push(r);
+          return { kind: 'missing' };
+        },
+      },
+    );
+    expect(seenRoots).toEqual([
+      path.resolve(repo, 'ws-root'),
+      path.resolve(repo, 'cwd-root'),
+      REPO_ROOT,
+    ]);
+
+    expect(
+      resolveEffectiveEvent(['node', 'hook.mjs', '--event=PreInvocation'], {
+        hookEventName: 'PreToolUse',
+      }),
+    ).toBe('PreInvocation');
+    expect(
+      resolveEffectiveEvent(['node', 'hook.mjs'], {
+        hookEventName: 'PreToolUse',
+      }),
+    ).toBe('PreToolUse');
+
+    // 6) WfSandbox 경로 경계 회귀 검증
+    const externalDir = makeRepo({ phase: 'done', git: false });
+    const sandboxRepo = makeRepo({ phase: 'planning', git: false });
+    expect(() => runAgyThinkingGateHook(sandboxRepo, { execCwd: externalDir })).toThrow(
+      /WfSandbox/,
+    );
+    expect(() =>
+      runAgyThinkingGateHook(sandboxRepo, {
+        transcriptPath: path.join(externalDir, 'tx.jsonl'),
+      }),
+    ).toThrow(/WfSandbox/);
+
+    const linkRepo = makeRepo({ phase: 'planning', git: false });
+    const linkParent = path.dirname(linkRepo);
+    fs.symlinkSync(
+      externalDir,
+      path.join(linkParent, 'tmp-thinking-guard'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    expect(() => runAgyThinkingGateHook(linkRepo, {})).toThrow(/WfSandbox/);
+
+    const danglingRepo = makeRepo({ phase: 'planning', git: false });
+    const danglingParent = path.dirname(danglingRepo);
+    const danglingTmpGuard = path.join(danglingParent, 'tmp-thinking-guard');
+    const danglingTarget = path.join(danglingParent, 'does-not-exist-target');
+    fs.mkdirSync(danglingTmpGuard, { recursive: true });
+    fs.symlinkSync(
+      danglingTarget,
+      path.join(danglingTmpGuard, 'monster-agy-thinking-guard'),
+      process.platform === 'win32' ? 'junction' : 'dir',
+    );
+    expect(() => runAgyThinkingGateHook(danglingRepo, {})).toThrow(/WfSandbox/);
+    // 7) C1/I1 회귀: PreToolUse 부분 출력 실패 시 두 번째 JSON 미출력 + readStdin 오류 fail-closed
+    const okStream = new PassThrough();
+    const okPromise = readStdin(okStream);
+    okStream.end('{"hello":"한글"}');
+    await expect(okPromise).resolves.toBe('{"hello":"한글"}');
+
+    const errStream = new PassThrough();
+    const errPromise = readStdin(errStream);
+    errStream.destroy(new Error('stdin read boom'));
+    await expect(errPromise).rejects.toThrow(/stdin read boom/);
+
+    // PreToolUse 부분 출력 후 EAGAIN → 두 번째 JSON을 붙이지 않고 예외 전파
+    const toolWrites: string[] = [];
+    await expect(
+      executeHookInvocation({
+        argv: ['node', 'thinking-gate-agy.mjs', '--event=PreToolUse'],
+        readInput: async () =>
+          JSON.stringify({
+            hookEventName: 'PreToolUse',
+            modelName: 'gemini-4-neon-medium',
+            toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
+          }),
+        writeStdout: (text) => {
+          let first = true;
+          writeAllStdout(text, (remaining) => {
+            if (first) {
+              first = false;
+              const slice = remaining.subarray(0, 10);
+              toolWrites.push(slice.toString('utf8'));
+              return slice.length;
+            }
+            const err = new Error('EAGAIN') as NodeJS.ErrnoException;
+            err.code = 'EAGAIN';
+            throw err;
+          });
+        },
+      }),
+    ).rejects.toThrow(/EAGAIN/);
+    expect(toolWrites).toEqual(['{"decision']);
+
+    // stdin 오류 시 PreToolUse는 force_ask, PreInvocation은 terminate로 안전 실패
+    const toolErrOut: string[] = [];
+    await executeHookInvocation({
+      argv: ['node', 'thinking-gate-agy.mjs', '--event=PreToolUse'],
+      readInput: async () => {
+        throw new Error('stdin fail');
+      },
+      writeStdout: (text) => toolErrOut.push(text),
+    });
+    expect(toolErrOut).toHaveLength(1);
+    expect(parsePreTool(toolErrOut[0])?.decision).toBe('force_ask');
+
+    const invErrOut: string[] = [];
+    await executeHookInvocation({
+      argv: ['node', 'thinking-gate-agy.mjs', '--event=PreInvocation'],
+      readInput: async () => {
+        throw new Error('stdin fail');
+      },
+      writeStdout: (text) => invErrOut.push(text),
+    });
+    expect(invErrOut).toHaveLength(1);
+    expect(parsePreInvocation(invErrOut[0])?.terminationBehavior).toBe('terminate');
+
+    // 8) I2-R1 회귀: 동일 드라이브 상대 transcriptPath + 깊이가 다른 execCwd 조합에서도 검증 완료 절대 경로가 주입됨 (프로세스 0회)
+    const txRepo = makeRepo({ phase: 'done', git: false });
+    const txParentCwd = path.join(txRepo, 'parent-cwd');
+    const txSubDir = path.join(txRepo, 'nested', 'sub-cwd');
+    fs.mkdirSync(txParentCwd, { recursive: true });
+    fs.mkdirSync(txSubDir, { recursive: true });
+    const txAbs = writeTranscriptTokens(txRepo, 'tx-rel.jsonl', 360_000);
+    const prevCwd = process.cwd();
+    try {
+      process.chdir(txParentCwd);
+      const txRel = path.relative(process.cwd(), txAbs);
+      expect(path.isAbsolute(txRel)).toBe(false);
+      expect(path.resolve(txSubDir, txRel)).not.toBe(path.resolve(process.cwd(), txRel));
+      const prepared = prepareAgyThinkingGateInvocation(txRepo, {
+        execCwd: txSubDir,
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: 'conv-rel-tx',
+        transcriptPath: txRel,
+      });
+      const preparedPayload = JSON.parse(prepared.input) as { transcriptPath?: string };
+      expect(preparedPayload.transcriptPath).toBe(fs.realpathSync.native(txAbs));
+    } finally {
+      process.chdir(prevCwd);
+    }
+  });
+
+  it('§5-7: 실행 모드 3단 가드 · 타 훅 최우선 양보 단위 및 대표 실프로세스 스모크(7회)', async () => {
+    // --- 단위 검증 ---
+    expect(resolveCliEvent(['node', 'thinking-gate-agy.mjs', '--event=PreToolUse'])).toBe(
+      'PreToolUse',
+    );
+    expect(resolveCliEvent(['node', 'thinking-gate-agy.mjs', '--event', 'PreInvocation'])).toBe(
+      'PreInvocation',
+    );
+    expect(resolveCliEvent(['node', 'thinking-gate-agy.mjs'])).toBeNull();
+
+    for (const args of [
+      ['-e'],
+      ['--eval'],
+      ['--eval=1'],
+      ['-pe'],
+      ['-p', '1'],
+      ['--print', '1'],
+      ['--print=1', '1'],
+    ]) {
+      expect(hasCodeEvaluationArg(args), args.join(' ')).toBe(true);
+    }
+    for (const args of [
+      ['-p', '--'],
+      ['--print', '--'],
+      ['--print=1', '--'],
+      ['-p', '--no-warnings'],
+      ['--', '-e'],
+    ]) {
+      expect(hasCodeEvaluationArg(args), args.join(' ')).toBe(false);
+    }
+
+    expect(
+      resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
+        argv: ['node'],
+        execArgv: [],
+      }),
+    ).toBe('imported');
+    expect(
+      resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
+        argv: ['node', '-'],
+        execArgv: [],
+      }),
+    ).toBe('imported');
+    expect(
+      resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
+        argv: ['node', '/repo/.agents/hooks/thinking-gate-agy.mjs'],
+        execArgv: ['-e', '1'],
+      }),
+    ).toBe('imported');
+    expect(
+      resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
+        argv: ['node', '/repo/.agents/hooks/thinking-gate-agy.mjs'],
+        execArgv: [],
+        pathApi: path.posix,
+        hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+      }),
+    ).toBe('direct');
+    const makeErr = (code: string): NodeJS.ErrnoException => {
+      const err = new Error(code) as NodeJS.ErrnoException;
+      err.code = code;
+      return err;
+    };
+    const modeCases: Array<{
+      name: string;
+      entry: string;
+      realpathNative: (p: string) => string;
+      realpath: (p: string) => string;
+      expected: 'direct' | 'imported' | 'indeterminate';
+    }> = [
+      {
+        name: '2단 realpathNative 일치 → direct',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: (p) =>
+          p.includes('/link/') ? '/repo/.agents/hooks/thinking-gate-agy.mjs' : p,
+        realpath: () => {
+          throw new Error('must not fallback');
+        },
+        expected: 'direct',
+      },
+      {
+        name: '2단 realpathNative 불일치 → imported',
+        entry: '/other/other-hook.mjs',
+        realpathNative: (p) => p,
+        realpath: () => {
+          throw new Error('must not fallback');
+        },
+        expected: 'imported',
+      },
+      {
+        name: '2단 EPERM → 3단 realpath 일치 → direct',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: () => {
+          throw makeErr('EPERM');
+        },
+        realpath: (p) => (p.includes('/link/') ? '/repo/.agents/hooks/thinking-gate-agy.mjs' : p),
+        expected: 'direct',
+      },
+      {
+        name: '2단 EPERM → 3단 realpath 불일치 → imported',
+        entry: '/other/other-hook.mjs',
+        realpathNative: () => {
+          throw makeErr('EPERM');
+        },
+        realpath: (p) => p,
+        expected: 'imported',
+      },
+      {
+        name: '2·3단 모두 EPERM/ENOENT → indeterminate',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: () => {
+          throw makeErr('EPERM');
+        },
+        realpath: () => {
+          throw makeErr('ENOENT');
+        },
+        expected: 'indeterminate',
+      },
+      {
+        name: '2·3단 ENOTDIR 혼합 → indeterminate',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: () => {
+          throw makeErr('ENOTDIR');
+        },
+        realpath: () => {
+          throw makeErr('EACCES');
+        },
+        expected: 'indeterminate',
+      },
+    ];
+    for (const tc of modeCases) {
+      expect(
+        resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
+          argv: ['node', tc.entry],
+          execArgv: [],
+          pathApi: path.posix,
+          hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+          realpathNative: tc.realpathNative,
+          realpath: tc.realpath,
+        }),
+        tc.name,
+      ).toBe(tc.expected);
+    }
+    expect(
+      resolveExecutionMode('not-a-file-url', {
+        argv: ['node', '/link/thinking-gate-agy.mjs'],
+        execArgv: [],
+      }),
+    ).toBe('indeterminate');
+
+    // dispatchExecutionMode 우선순위
+    const counts = { main: 0, tool: 0, inv: 0 };
+    const handlers = {
+      runMain: () => {
+        counts.main += 1;
+      },
+      onIndeterminatePreToolUse: () => {
+        counts.tool += 1;
+      },
+      onIndeterminatePreInvocation: () => {
+        counts.inv += 1;
+      },
+    };
+    await dispatchExecutionMode('direct', handlers);
+    expect(counts).toEqual({ main: 1, tool: 0, inv: 0 });
+    await dispatchExecutionMode('imported', handlers);
+    expect(counts).toEqual({ main: 1, tool: 0, inv: 0 });
+    // ① 알려진 타 훅 + --event 혼입 → 최우선 양보
+    await dispatchExecutionMode('indeterminate', {
+      ...handlers,
+      argv: ['node', 'C:\\repo\\.agents\\hooks\\HUMAN-GATES-AGY.MJS', '--event=PreToolUse'],
+      hookFile: 'C:\\repo\\.agents\\hooks\\thinking-gate-agy.mjs',
+      platform: 'win32',
+    });
+    await dispatchExecutionMode('indeterminate', {
+      ...handlers,
+      argv: ['node', '/repo/.agents/hooks/session-check-agy.mjs', '--event=PreInvocation'],
+      hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+      platform: 'linux',
+    });
+    expect(counts).toEqual({ main: 1, tool: 0, inv: 0 });
+    // ② 명시적 CLI 이벤트 차단 — 이벤트별 호출 직후 반대 처리기 미호출 단언 (I4)
+    await dispatchExecutionMode('indeterminate', {
+      ...handlers,
+      argv: ['node', '/unknown/entry.mjs', '--event=PreToolUse'],
+      hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+      platform: 'linux',
+    });
+    expect(counts).toEqual({ main: 1, tool: 1, inv: 0 });
+    await dispatchExecutionMode('indeterminate', {
+      ...handlers,
+      argv: ['node', '/unknown/entry.mjs', '--event=PreInvocation'],
+      hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+      platform: 'linux',
+    });
+    expect(counts).toEqual({ main: 1, tool: 1, inv: 1 });
+    // ③ --event 없음 + 동일 파일명(Windows 대소문자 무시) → 차단, 미등록 타 엔트리 → 양보
+    await dispatchExecutionMode('indeterminate', {
+      ...handlers,
+      argv: ['node', 'C:\\link\\THINKING-GATE-AGY.MJS'],
+      hookFile: 'C:\\repo\\.agents\\hooks\\thinking-gate-agy.mjs',
+      platform: 'win32',
+    });
+    expect(counts).toEqual({ main: 1, tool: 1, inv: 2 });
+    await dispatchExecutionMode('indeterminate', {
+      ...handlers,
+      argv: ['node', '/repo/.agents/hooks/other-hook.mjs'],
+      hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+      platform: 'linux',
+    });
+    expect(counts).toEqual({ main: 1, tool: 1, inv: 2 });
+
+    // --- 대표 실프로세스 E2E 스모크 7회 ---
+    // 스모크 1: .agents/ execCwd, done + XHigh + 기획시작 + 구버전 캐시 + 25% 트랜스크립트
+    const repo1 = makeRepo({ phase: 'done', git: false });
+    const agentsDir1 = path.join(repo1, '.agents');
+    fs.mkdirSync(agentsDir1, { recursive: true });
+    const conv1 = 'conv-smoke-1';
+    const smoke1Tmp = path.join(path.dirname(repo1), 'tmp-thinking-guard');
+    const smoke1Cache = cachePathFor(smoke1Tmp, conv1);
+    fs.mkdirSync(path.dirname(smoke1Cache), { recursive: true });
+    fs.writeFileSync(
+      smoke1Cache,
+      JSON.stringify({ phase: 'planning', effort: 'xhigh', contextBand: 35 }),
+      'utf8',
+    );
+    const tx1 = writeTranscriptTokens(repo1, 'tx-smoke-1.jsonl', 260_000);
+    const s1 = runAgyThinkingGateHook(repo1, {
+      execCwd: agentsDir1,
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: conv1,
+      lastUserInput: '기획시작',
+      invocationNum: 0,
+      transcriptPath: tx1,
+    });
+    expect(s1.status).toBe(0);
+    expect(s1.stderr).toBe('');
+    const s1Sys =
+      parsePreInvocation(s1.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage ?? '';
+    expect(s1Sys).toContain('<hook-banner>');
+    expect(s1Sys).toContain('[!NOTE]');
+    expect(s1Sys).toContain('[hook-action');
+    expect(s1Sys).not.toContain('done');
+    expect(JSON.parse(fs.readFileSync(smoke1Cache, 'utf8'))).toEqual({
+      v: 2,
+      phase: null,
+      effort: null,
+      contextBand: 25,
+    });
+
+    // 스모크 2: PreToolUse, .agents/ execCwd, pnpm wf approve-plan, medium
+    const repo2 = makeRepo({ phase: 'planning', git: false });
+    const agentsDir2 = path.join(repo2, '.agents');
+    fs.mkdirSync(agentsDir2, { recursive: true });
+    const s2 = runAgyThinkingGateHook(repo2, {
+      hookEventName: 'PreToolUse',
+      execCwd: agentsDir2,
+      commandLine: 'pnpm wf approve-plan',
+      modelName: 'gemini-4-neon-medium',
+    });
+    expect(s2.status).toBe(0);
+    expect(s2.stderr).toBe('');
+    const s2Out = parsePreTool(s2.stdout);
+    expect(s2Out?.decision).toBe('deny');
+    expect(s2Out?.reason).toContain('qa-setup');
+    expect(s2Out?.reason).toContain('high');
+    expect(s2Out?.reason).toContain('gemini-4-neon-medium');
+
+    // 스모크 3: 링크 직접 실행 (PreInvocation)
+    const s3 = runLinkedAgyHook(repo2, 'thinking-gate-agy', 'direct', {
+      thinking: { hookEventName: 'PreInvocation', modelName: 'gemini-4-neon-medium' },
+    });
+    expect(s3.status).toBe(0);
+    expect(s3.stderr).toBe('');
+    const s3Out = parsePreInvocation(s3.stdout);
+    expect(s3Out?.terminationBehavior).toBe('terminate');
+    const s3Msg = s3Out?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
+    expect(s3Msg).toContain('planning 단계');
+    expect(s3Msg).toContain('최소 생각 레벨 미달');
+    expect(s3Msg).toContain('xhigh');
+    expect(s3Msg).not.toContain('indeterminate');
+
+    // 스모크 4: 링크 직접 실행 -p -- (PreToolUse, C1)
+    const s4 = runLinkedAgyHook(repo2, 'thinking-gate-agy', 'direct', {
+      directPrefix: 'short-print-dashdash',
+      thinking: {
+        hookEventName: 'PreToolUse',
+        commandLine: 'pnpm wf approve-plan',
+        modelName: 'gemini-4-neon-medium',
+      },
+    });
+    expect(s4.status).toBe(0);
+    expect(s4.stderr).toBe('');
+    const s4Out = parsePreTool(s4.stdout);
+    expect(s4Out?.decision).toBe('deny');
+    expect(s4Out?.reason).toContain('qa-setup');
+    expect(s4Out?.reason).toContain('high');
+    expect(s4Out?.reason).not.toContain('indeterminate');
+
+    // 스모크 5: 링크 직접 실행 --print -- (PreInvocation, C1)
+    const s5 = runLinkedAgyHook(repo2, 'thinking-gate-agy', 'direct', {
+      directPrefix: 'long-print-dashdash',
+      thinking: { hookEventName: 'PreInvocation', modelName: 'gemini-4-neon-medium' },
+    });
+    expect(s5.status).toBe(0);
+    expect(s5.stderr).toBe('');
+    const s5Out = parsePreInvocation(s5.stdout);
+    expect(s5Out?.terminationBehavior).toBe('terminate');
+    const s5Msg = s5Out?.injectSteps?.[0]?.errorMessage?.userMessage ?? '';
+    expect(s5Msg).toContain('planning 단계');
+    expect(s5Msg).toContain('xhigh');
+    expect(s5Msg).not.toContain('indeterminate');
+
+    // 스모크 6: -e 링크 import
+    const sentinel = JSON.stringify({ sentinel: 'thinking-import-intact' });
+    const s6 = runLinkedAgyHook(repo2, 'thinking-gate-agy', 'import-eval', {
+      stdinInput: sentinel,
+    });
+    expect(s6.status).toBe(0);
+    expect(s6.stderr).toBe('');
+    const s6Parsed = JSON.parse(s6.stdout) as { exports: Record<string, string>; stdin: string };
+    expect(s6Parsed.stdin).toBe(sentinel);
+    expect(s6Parsed.exports.evaluatePreInvocation).toBe('function');
+    expect(s6Parsed.exports.commitPreInvocation).toBe('function');
+    expect(s6Parsed.exports.resolveExecutionMode).toBe('function');
+
+    // 스모크 7: -p 링크 import (정확히 2줄)
+    const s7 = runLinkedAgyHook(repo2, 'thinking-gate-agy', 'import-print', {
+      stdinInput: sentinel,
+    });
+    expect(s7.status).toBe(0);
+    expect(s7.stderr).toBe('');
+    const s7Lines = s7.stdout.trim().split(/\r?\n/);
+    expect(s7Lines).toHaveLength(2);
+    expect(s7Lines).toContain('AGY_PRINT_IMPORT_OK');
+    const s7JsonLine = s7Lines.find((line) => line !== 'AGY_PRINT_IMPORT_OK') ?? '{}';
+    const s7Parsed = JSON.parse(s7JsonLine) as { exports: Record<string, string>; stdin: string };
+    expect(s7Parsed.stdin).toBe(sentinel);
+    expect(s7Parsed.exports.evaluatePreInvocation).toBe('function');
+    expect(s7Parsed.exports.dispatchExecutionMode).toBe('function');
   });
 });
 

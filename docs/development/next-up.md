@@ -7,7 +7,6 @@
 
 | ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |
 |---|---|---|---|---|
-| F183b-3 | 열림 | F183b-2 | thinking-gate-agy 평가·캐시 분리 및 E2E 정리 | `evaluatePreInvocation` 출력→캐시 순서 보존·`tmpDir` DI + `AgyHookUxPolish` §5 정리 (`high` 권장) |
 | F183c | 열림 | F183b-3 | 산문 grep 정리·대형 테스트 분할·F130 재평가 | 산문 grep 개별 판정 + 800줄/40,960 B 초과 테스트·도우미 분할 + `M3`(`prepareAgyGateInvocation` 회귀 테스트) 보강 + 15초 재측정 후 `F130` 판정 |
 
 ## 1. 지금 추천 작업 — 활성 대기열 (상한 7개)
