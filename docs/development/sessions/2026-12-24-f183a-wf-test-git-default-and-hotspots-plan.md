@@ -3,7 +3,7 @@
 - **작성일:** 2026-12-24
 - **브랜치:** `feat/f183a-wf-test-git-default-and-hotspots`
 - **백로그:** F183 분할 1차(`F183a`, 완료 시 `backlog-implement-archive.md` 이관) · 확정 연속 후속 `F183b`(Antigravity 훅 DI 분리 및 훅 E2E 2차 정리) · `F183c`(산문 grep 정리·대형 테스트 파일 분할·`F130` 재평가)
-- **상태:** 구현·AI 검증 완료 (사용자 검증 대기)
+- **상태:** 완료
 - **독립 코드 리뷰어:** `gpt` (`codex exec`, 사용자 확정 · `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md#파일--클래스-명명) — 소스·테스트 파일 크기 경고선(800줄 또는 UTF-8 40,960 B · 관심사 분할)을 신설하고 기계적 분할·차단 강제안을 기각 대안에 기록
 
