@@ -1,7 +1,7 @@
 # 잔여 800줄 초과 훅·백로그 테스트 관심사 분할 (`F183c-4b`)
 
 - **작성일:** 2026-12-25
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #164, 2026-12-25)
 - **브랜치:** `feat/f183c-4b-workflow-test-split`
 - **백로그:** `F183c-4b` (`F183c-4` 2분할 2차 — 완료 시 [`backlog-implement-archive.md`](../backlog-implement-archive.md) 이관 및 [`next-up.md`](../next-up.md) `§0` 연속 후속 행 비움; 참고로 `F164`는 2026-12-09 이미 폐기 이관 완료되어 이번 변경 대상에서 제외)
 - **정본:** 없음 — 기존 워크플로 테스트 파일 3건([`GeminiCoexistenceCore.test.ts`](../../../tests/workflow/GeminiCoexistenceCore.test.ts) · [`HookBlockAssetMeta.test.ts`](../../../tests/workflow/HookBlockAssetMeta.test.ts) · [`BacklogTwoTier.test.ts`](../../../tests/workflow/BacklogTwoTier.test.ts))의 관심사별 분할과 `session-check-agy.mjs` 35줄 합류 전용이며 워크플로·코드 규칙 명세 변경 없음

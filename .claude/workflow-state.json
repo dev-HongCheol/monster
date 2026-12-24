@@ -1,6 +1,6 @@
 {
   "feature": "f183c-4b-workflow-test-split",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": true,
   "test_skip_reason": "기존 워크플로 테스트 3건 관심사 분할 및 session-check-agy 35줄 합류 전용 — 신규 프로덕션 로직 없음",
   "ts_check_scope": "full",
@@ -14,7 +14,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "game/** 변경 없음 — 기존 워크플로 테스트 분할·합류 전용 슬라이스",

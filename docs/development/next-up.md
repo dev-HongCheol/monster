@@ -7,7 +7,7 @@
 
 | ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |
 |---|---|---|---|---|
-| F183c-4b | 열림 | F183c-4a | 잔여 800줄 초과 훅·백로그 테스트 분할 | `GeminiCoexistenceCore`(1,240줄)·`HookBlockAssetMeta`(1,050줄)·`BacklogTwoTier`(858줄) 관심사 분할 (`session-check-agy.mjs` 35줄 합류 여부 함께 검토) |
+| — | — | — | 없음 | — |
 
 ## 1. 지금 추천 작업 — 활성 대기열 (상한 7개)
 
