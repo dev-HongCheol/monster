@@ -3,7 +3,7 @@
 - **브랜치:** `feat/f183c-prose-grep-and-test-split`
 - **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `medium`)
 - **BASE:** `bc1b6042329065d24b50f1f15c97cbf92cb9b366`
-- **최신 HEAD:** `179312f4c8b38d2d8e8bfba1345e017398665a31` (1차 리뷰 기준, 수정본 재리뷰 예정)
+- **최신 HEAD:** `887da845f192112ebcdd9de33d8c3d39bef77c0b` (2차 재리뷰 기준, I1 보강 수정본 재리뷰 예정)
 - **계획:** [`2026-12-24-f183c-prose-grep-and-test-split-plan.md`](../development/sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md)
 
 ## 1차 리뷰 (`bc1b604..179312f`)
@@ -24,3 +24,14 @@
   - **사유:** 현재 `docs/development/workflow/README.md` 표에 중복 행이 없으며 오작동 위험이 없는 저영향 개선 제안이므로 `F183c-1` 범위 밖으로 보류(필요 시 `F183c-4` 분할 시 함께 보강).
 - **M2 (Minor, 수정됨):** `docs/development/sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md:117` — 표 셀 안의 인라인 코드 파이프 문자(`|`)가 이스케이프되지 않아 마크다운 표 열이 분리될 수 있음.
   - **조치:** 해당 표 셀의 `` `|` ``를 `` `\|` ``로 이스케이프함(명백한 1글자 마크다운 오타).
+
+## 2차 재리뷰 (`179312f..887da84`, 전체 `bc1b604..887da84`)
+
+- **검토 범위:** 재리뷰 3개 파일(+31 / -1), 전체 18개 파일(+293 / -538), `.meta` 변경 없음.
+- **판정:** `With fixes` (Critical 0 · Important 1 · 신규 Minor 0 · M1 기존 보류 유지 · M2 수정 완료).
+- **강점:** `docs-references.md` 경로 대체 실패 확인, `AgyHookUxPolish.test.ts` 열 대조, M2 파이프 이스케이프, M1 보류 사유 적절, 의무 독서 예산 36,549자 및 `next-up.md` 1,804 B 확인.
+
+### 이슈 및 조치
+
+- **I1 재검토 (Important, 수정됨):** `tests/workflow/ClaudeMdSplit.test.ts:424-431, 495-497` — `alwaysReadDocs()`가 `CLAUDE.md` 전체에서 `항상 읽는다` 줄을 검색해, `## Knowledge Base` 표에서 필수 참조 행을 제거하고 표 밖으로 옮겨도 통과하는 공백이 확인됨.
+  - **조치:** `alwaysReadDocs()`의 추출 범위를 `## Knowledge Base` 절의 마크다운 표 행(`^\|`)으로 제한하고 기존 `expect(targets).toContain('docs/development/spec/docs-references.md')` 단언을 유지함(기존 JSDoc 의도와도 일치).

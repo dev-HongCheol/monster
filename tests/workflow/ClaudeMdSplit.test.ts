@@ -423,7 +423,13 @@ describe('배달 — 누락 처리', () => {
  */
 function alwaysReadDocs(claudeMd: string): string[] {
   const found: string[] = [];
-  for (const line of claudeMd.split('\n')) {
+  let inKnowledgeBase = false;
+  for (const line of claudeMd.split(/\r?\n/)) {
+    if (/^##\s+/.test(line)) {
+      inKnowledgeBase = line.trim() === '## Knowledge Base';
+      continue;
+    }
+    if (!inKnowledgeBase || !line.startsWith('|')) continue;
     if (!line.includes('항상 읽는다')) continue;
     const m = /`(docs\/[^`]+\.md)`/.exec(line);
     if (m) found.push(m[1]);
