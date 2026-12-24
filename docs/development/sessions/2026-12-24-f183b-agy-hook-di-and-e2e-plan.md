@@ -3,7 +3,7 @@
 - **작성일:** 2026-12-24
 - **브랜치:** `feat/f183b-agy-hook-di-and-e2e`
 - **백로그:** `F183b` 분할 1차(`F183b-1`, 완료 시 `backlog-implement-archive.md` 이관) · 확정 연속 후속 `F183b-2`(`gate-scripts-agy`·`session-check-agy` 직접 실행 가드·지연 평가·링크·세션 DI) · `F183b-3`(`thinking-gate-agy` 평가·캐시 기록 분리) · `F183c`(산문 grep 정리·대형 테스트·도우미 분할·15초 재측정·`F130` 판정)
-- **상태:** 기획 검토 완료 (1차 GPT 설계 리뷰 반영 · `기획승인` 대기)
+- **상태:** 완료 (`feat/f183b-agy-hook-di-and-e2e` PR #157, 2026-12-24)
 - **독립 코드 리뷰어:** `gpt` 권장 (`codex exec`, `-m gpt-6.3-astra -c model_reasoning_effort=high`, 사용자 확정 대기)
 - **정본:** 없음 — 기존 `human-gates-agy.mjs`의 CLI 계약(표준 입력 파싱·JSON 출력 형식·종료 코드·0~6단계 차단 및 자동 승인 우선순위)과 테스트 소유권 규칙을 변경하지 않고 테스트용 의존성 주입(DI) 진입점만 분리하는 내부 리팩터링이므로 정본 명세 변경 없음
 

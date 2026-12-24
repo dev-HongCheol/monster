@@ -10,6 +10,10 @@
 
 ---
 
+### `human-gates-agy.mjs` DI 분리 및 사람 게이트·Git 보안 테스트 정리 (`F183b-1`) (2026-12-24)
+
+- **F183b-1** `human-gates-agy.mjs` DI 분리 및 사람 게이트·Git 보안 테스트 정리 → **완료**(`feat/f183b-agy-hook-di-and-e2e` PR #157, 2026-12-24). `.agents/hooks/human-gates-agy.mjs`에서 CLI 신뢰 경계를 유지한 채 `evaluateHumanGate(payload, deps)`와 순수 경로·환경변수·작업 폴더 검사 5종을 분리하고, `WfGateAndHookPolish`·`AgyHookUxPolish`·`GeminiCoexistenceCore` 3개 파일의 훅 프로세스 기동을 171회→17회, 실제 git 저장소 생성을 18회→4회로 축소했으며 미승인 17건 `xhigh` 격리·잘못된 `.meta` 독립 검증·64토큰/200자 대조군·`CLAUDE_PROJECT_DIR: '.'` 기준 디렉터리 회귀 검출력(1차 GPT 리뷰 I1)을 보강했다. 후속 `F183b-2`·`F183b-3`·`F183c`는 `next-up.md` `§0`에 유지. 출처: [`sessions/2026-12-24-f183b-agy-hook-di-and-e2e-plan.md`](sessions/2026-12-24-f183b-agy-hook-di-and-e2e-plan.md) · [`../qa/f183b-agy-hook-di-and-e2e-review-issues.md`](../qa/f183b-agy-hook-di-and-e2e-review-issues.md) · [`../qa/f183b-agy-hook-di-and-e2e-security-issues.md`](../qa/f183b-agy-hook-di-and-e2e-security-issues.md)
+
 ### `WfSandbox.makeRepo` `git: false` 기본값 전환·최장 병목 핫스팟 정리·파일 크기 경고선 정본화 (`F183a`) (2026-12-24)
 
 - **F183a** `WfSandbox.makeRepo` `git: false` 기본값 전환·최장 병목 핫스팟 정리·파일 크기 경고선 정본화 → **완료**(`feat/f183a-wf-test-git-default-and-hotspots` PR #156, 2026-12-24). `tests/workflow/helpers/WfSandbox.ts`의 `makeRepo()` 기본값을 `git: false`로 전환하고 `mkdtempSync` 전 git 전용 옵션 fail-fast 가드를 추가했으며, 실제 git 또는 `.git/HEAD` 선검사가 필요한 호출처에 `git: true`를 명시하고 `WfAgyHookPrPolishA`·`GeminiCoexistenceCore`·`WfGateAndHookPolish` 최장 병목 테스트를 정리했다. `docs/development/spec/code-conventions.md`에 파일 크기 경고선(800줄 또는 UTF-8 40,960 B)을 신설하고 후속 `F183b`·`F183c`를 `next-up.md` `§0`에 유지했다. 출처: [`sessions/2026-12-24-f183a-wf-test-git-default-and-hotspots-plan.md`](sessions/2026-12-24-f183a-wf-test-git-default-and-hotspots-plan.md) · [`../qa/f183a-wf-test-git-default-and-hotspots-review-issues.md`](../qa/f183a-wf-test-git-default-and-hotspots-review-issues.md)
