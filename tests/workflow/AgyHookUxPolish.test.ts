@@ -19,6 +19,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { evaluateHumanGate } from '../../.agents/hooks/human-gates-agy.mjs';
 import {
   extractPrPublishCommands,
   extractWorkflowGateCommands,
@@ -92,6 +93,34 @@ function writeStateRaw(repo: string, content: string): void {
   const p = path.join(repo, '.claude', 'workflow-state.json');
   fs.mkdirSync(path.dirname(p), { recursive: true });
   fs.writeFileSync(p, content, 'utf8');
+}
+
+function makeHookPayload(
+  repo: string,
+  commandLine: string,
+  opts: {
+    lastUserInput?: unknown;
+    modelName?: string;
+    payloadCwd?: string;
+    commandCwd?: unknown;
+  } = {},
+): Record<string, unknown> {
+  const args: Record<string, unknown> = { CommandLine: commandLine };
+  if (opts.commandCwd !== undefined) args.Cwd = opts.commandCwd;
+  const payload: Record<string, unknown> = {
+    workspacePaths: [repo],
+    cwd: opts.payloadCwd ?? repo,
+    toolCall: { name: 'run_command', args },
+  };
+  if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
+  if (opts.modelName !== undefined) payload.modelName = opts.modelName;
+  return payload;
+}
+
+function writeFakeGitHead(repo: string, branchRef: string): void {
+  const gitDir = path.join(repo, '.git');
+  fs.mkdirSync(gitDir, { recursive: true });
+  fs.writeFileSync(path.join(gitDir, 'HEAD'), `ref: ${branchRef}\n`, 'utf8');
 }
 
 // ---------------------------------------------------------------------------
@@ -403,6 +432,8 @@ describe('thinking-gate-agy.mjs — readPhaseState 및 게이트 정본 단일�
 // ---------------------------------------------------------------------------
 
 describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선순위', () => {
+  const baseDeps = { env: {} };
+
   it.each([
     ['done', 'pnpm wf start new-slice', '기획시작', 'gemini-4-neon-xhigh'],
     ['done', 'node .claude/workflow.mjs start new-slice', '기획시작', 'gemini-4-neon-xhigh'],
@@ -415,32 +446,37 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ['user-verification', 'node .claude/workflow.mjs rework', '구현복귀', 'gemini-4-neon-xhigh'],
   ] as const)('출발 phase=%s, 단독 승인, 레벨 충족 단독 명령(%s)은 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
-    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
-
-    expect(res.status).toBe(0);
-    expect(parsePreTool(res.stdout)).toEqual({ decision: 'auto_approve' });
+    expect(
+      evaluateHumanGate(makeHookPayload(repo, cmd, { lastUserInput: input, modelName }), baseDeps),
+    ).toEqual({ decision: 'auto_approve' });
   });
 
   it('실제 상태 파일 부재(missing)에서도 XHigh + 기획시작 단독 wf start는 auto_approve다', () => {
     const repo = makeRepo({ phase: 'done', git: false, stubClaudeScripts: true });
     fs.unlinkSync(path.join(repo, '.claude', 'workflow-state.json'));
 
-    const res = runAgyHumanGateHook(repo, 'pnpm wf start brand-new', {
-      lastUserInput: '기획시작',
-      modelName: 'gemini-4-neon-xhigh',
-    });
-    expect(res.status).toBe(0);
-    expect(parsePreTool(res.stdout)).toEqual({ decision: 'auto_approve' });
+    expect(
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf start brand-new', {
+          lastUserInput: '기획시작',
+          modelName: 'gemini-4-neon-xhigh',
+        }),
+        baseDeps,
+      ),
+    ).toEqual({ decision: 'auto_approve' });
   });
 
-  it('node .claude/workflow.mjs 호출은 실제 스크립트 fixture가 없으면 auto_approve하지 않고 빈 stdout으로 폴백한다', () => {
+  it('node .claude/workflow.mjs 호출은 실제 스크립트 fixture가 없으면 auto_approve하지 않고 null로 폴백한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false, stubClaudeScripts: false });
-    const res = runAgyHumanGateHook(repo, 'node .claude/workflow.mjs approve-plan', {
-      lastUserInput: '기획승인',
-      modelName: 'gemini-4-neon-high',
-    });
-    expect(res.status).toBe(0);
-    expect(res.stdout).toBe('');
+    expect(
+      evaluateHumanGate(
+        makeHookPayload(repo, 'node .claude/workflow.mjs approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+        }),
+        baseDeps,
+      ),
+    ).toBeNull();
   });
 
   it.each([
@@ -453,10 +489,10 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ['user-verification', 'pnpm wf approve-pr', 'PR승인', 'gemini-pro-orchestrator'],
   ] as const)('단독 실행에서도 목표 생각 레벨 미달·미확인(%s, model=%s)이면 deny를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
-    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
-
-    expect(res.status).toBe(0);
-    expect(parsePreTool(res.stdout)?.decision).toBe('deny');
+    expect(
+      evaluateHumanGate(makeHookPayload(repo, cmd, { lastUserInput: input, modelName }), baseDeps)
+        ?.decision,
+    ).toBe('deny');
   });
 
   it('wf start가 손상(error)·미등록(unknown)·진행 중(planning) 상태이거나 기존 feat/<slug> 브랜치가 있으면 force_ask를 반환한다', () => {
@@ -464,11 +500,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     const repoCorrupt = makeRepo({ phase: 'done', git: false });
     writeStateRaw(repoCorrupt, '{ broken');
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoCorrupt, 'pnpm wf start new-a', {
+      evaluateHumanGate(
+        makeHookPayload(repoCorrupt, 'pnpm wf start new-a', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('force_ask');
 
@@ -476,71 +513,68 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     const repoUnknown = makeRepo({ phase: 'done', git: false });
     writeStateRaw(repoUnknown, JSON.stringify({ phase: 'mystery', feature: 'x' }));
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoUnknown, 'pnpm wf start new-b', {
+      evaluateHumanGate(
+        makeHookPayload(repoUnknown, 'pnpm wf start new-b', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('force_ask');
 
     // 3) 진행 중 phase
     const repoInProgress = makeRepo({ phase: 'implementation', git: false });
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoInProgress, 'pnpm wf start new-c', {
+      evaluateHumanGate(
+        makeHookPayload(repoInProgress, 'pnpm wf start new-c', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('force_ask');
 
-    // 4) 출발은 done(main)이지만 대상 feat/demo 브랜치가 이미 존재
-    const repoBranchExists = makeRepo({
-      phase: 'done',
-      feature: 'demo',
-      checkout: 'main',
-      git: true,
-    });
-    writeStateRaw(repoBranchExists, JSON.stringify({ phase: 'done', feature: 'other' }));
+    // 4) 출발은 done이지만 loose ref(.git/refs/heads/feat/demo) 실 파일이 이미 존재
+    const repoBranchExists = makeRepo({ phase: 'done', feature: 'other', git: false });
+    const looseRef = path.join(repoBranchExists, '.git', 'refs', 'heads', 'feat', 'demo');
+    fs.mkdirSync(path.dirname(looseRef), { recursive: true });
+    fs.writeFileSync(looseRef, '1111111111111111111111111111111111111111\n', 'utf8');
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoBranchExists, 'pnpm wf start demo', {
+      evaluateHumanGate(
+        makeHookPayload(repoBranchExists, 'pnpm wf start demo', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('force_ask');
 
-    // 5) packed-refs에 feat/packed-one 존재
-    const repoPacked = makeRepo({
-      phase: 'done',
-      feature: 'demo',
-      checkout: 'main',
-      git: true,
-    });
-    writeStateRaw(repoPacked, JSON.stringify({ phase: 'done', feature: 'demo' }));
+    // 5) packed-refs 실 파일에 feat/packed-one 존재
+    const repoPacked = makeRepo({ phase: 'done', feature: 'demo', git: false });
+    fs.mkdirSync(path.join(repoPacked, '.git'), { recursive: true });
     fs.writeFileSync(
       path.join(repoPacked, '.git', 'packed-refs'),
       '# pack-refs with: peeled\n1111111111111111111111111111111111111111 refs/heads/feat/packed-one\n',
       'utf8',
     );
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoPacked, 'pnpm wf start packed-one', {
+      evaluateHumanGate(
+        makeHookPayload(repoPacked, 'pnpm wf start packed-one', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('force_ask');
 
     // 6) 진행 중 상태 + 목표 레벨 미달 동시 성립 → force_ask가 아니라 deny 우선!
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoInProgress, 'pnpm wf start new-d', {
+      evaluateHumanGate(
+        makeHookPayload(repoInProgress, 'pnpm wf start new-d', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-medium',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('deny');
 
@@ -548,11 +582,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     const repoWtStart = makeRepo({ phase: 'done', git: false });
     fs.writeFileSync(path.join(repoWtStart, '.git'), 'gitdir: ../real/.git/worktrees/wt\n', 'utf8');
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repoWtStart, 'pnpm wf start maybe-existing', {
+      evaluateHumanGate(
+        makeHookPayload(repoWtStart, 'pnpm wf start maybe-existing', {
           lastUserInput: '기획시작',
           modelName: 'gemini-4-neon-xhigh',
-        }).stdout,
+        }),
+        baseDeps,
       )?.decision,
     ).toBe('force_ask');
 
@@ -563,11 +598,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       'pnpm wf start -- existing-packed',
     ]) {
       expect(
-        parsePreTool(
-          runAgyHumanGateHook(repoPacked, nonStandardStart, {
+        evaluateHumanGate(
+          makeHookPayload(repoPacked, nonStandardStart, {
             lastUserInput: '기획시작',
             modelName: 'gemini-4-neon-xhigh',
-          }).stdout,
+          }),
+          baseDeps,
         )?.decision,
         nonStandardStart,
       ).toBe('force_ask');
@@ -577,59 +613,77 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
   it('타 작업트리·상대 Cwd·빈/비문자열 Cwd·외부 junction 스크립트·CLAUDE_PROJECT_DIR 불일치는 auto_approve하지 않는다', () => {
     const repo = makeRepo({ phase: 'planning', git: false, stubClaudeScripts: true });
     const otherDir = makeRepo({ phase: 'planning', git: false });
-    const agentsDir = path.join(repo, '.agents');
-    fs.mkdirSync(agentsDir, { recursive: true });
 
-    // 1) 상대 Cwd '.'는 훅 프로세스(.agents/)가 아니라 payload.cwd(repo) 기준으로 일치 → auto_approve
+    // 1) 상대 Cwd '.'는 payload.cwd(repo) 기준으로 일치 → auto_approve
     expect(
-      parsePreTool(
-        runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
           lastUserInput: '기획승인',
           modelName: 'gemini-4-neon-high',
           commandCwd: '.',
-          execCwd: agentsDir,
-        }).stdout,
+        }),
+        baseDeps,
       ),
     ).toEqual({ decision: 'auto_approve' });
 
-    // 2) 상대 Cwd '..'는 payload.cwd 기준 상위 디렉터리이므로 .agents/에서 실행되어도 거부
+    // 2) 상대 Cwd '..'는 payload.cwd 기준 상위 디렉터리이므로 거부
     expect(
-      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '기획승인',
-        modelName: 'gemini-4-neon-high',
-        commandCwd: '..',
-        execCwd: agentsDir,
-      }).stdout,
-    ).toBe('');
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+          commandCwd: '..',
+        }),
+        baseDeps,
+      ),
+    ).toBeNull();
 
     // 3) 명시적 빈 문자열·비문자열 Cwd는 payload.cwd로 폴백하지 않고 거부
     for (const badCwd of ['', 123, null]) {
       expect(
-        runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-          lastUserInput: '기획승인',
-          modelName: 'gemini-4-neon-high',
-          commandCwd: badCwd,
-        }).stdout,
+        evaluateHumanGate(
+          makeHookPayload(repo, 'pnpm wf approve-plan', {
+            lastUserInput: '기획승인',
+            modelName: 'gemini-4-neon-high',
+            commandCwd: badCwd,
+          }),
+          baseDeps,
+        ),
         String(badCwd),
-      ).toBe('');
+      ).toBeNull();
     }
 
     // 4) CLAUDE_PROJECT_DIR가 다른 체크아웃(절대·상대 `..`)을 가리키면 wf 자동 승인 거부
     expect(
-      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '기획승인',
-        modelName: 'gemini-4-neon-high',
-        envOverride: { CLAUDE_PROJECT_DIR: otherDir },
-      }).stdout,
-    ).toBe('');
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+        }),
+        { env: { CLAUDE_PROJECT_DIR: otherDir } },
+      ),
+    ).toBeNull();
     expect(
-      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '기획승인',
-        modelName: 'gemini-4-neon-high',
-        execCwd: agentsDir,
-        envOverride: { CLAUDE_PROJECT_DIR: '..' },
-      }).stdout,
-    ).toBe('');
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+        }),
+        { env: { CLAUDE_PROJECT_DIR: '..' } },
+      ),
+    ).toBeNull();
+    // Vitest 실행 위치와 다른 임시 저장소에서 상대 `.`이 `root` 기준으로 해석되는지 확인해
+    // `path.resolve(projectDir)`로 잘못 바뀌는 기준 디렉터리 회귀를 검출한다.
+    expect(path.resolve(process.cwd())).not.toBe(path.resolve(repo));
+    expect(
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+        }),
+        { env: { CLAUDE_PROJECT_DIR: '.' } },
+      ),
+    ).toEqual({ decision: 'auto_approve' });
 
     // 5) 외부 디렉터리를 가리키는 junction/심볼릭 링크 .claude/lib/gbrain-sync.mjs 차단
     const repoLink = makeRepo({ phase: 'done', git: false });
@@ -642,26 +696,35 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     expect(
-      runAgyHumanGateHook(repoLink, 'node .claude/lib/gbrain-sync.mjs', {
-        modelName: 'gemini-4-neon-medium',
-      }).stdout,
-    ).toBe('');
+      evaluateHumanGate(
+        makeHookPayload(repoLink, 'node .claude/lib/gbrain-sync.mjs', {
+          modelName: 'gemini-4-neon-medium',
+        }),
+        baseDeps,
+      ),
+    ).toBeNull();
 
     expect(
-      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '기획승인',
-        modelName: 'gemini-4-neon-high',
-        commandCwd: otherDir,
-      }).stdout,
-    ).toBe('');
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+          commandCwd: otherDir,
+        }),
+        baseDeps,
+      ),
+    ).toBeNull();
 
     expect(
-      runAgyHumanGateHook(repo, 'pnpm wf approve-plan', {
-        lastUserInput: '기획승인',
-        modelName: 'gemini-4-neon-high',
-        payloadCwd: otherDir,
-      }).stdout,
-    ).toBe('');
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+          payloadCwd: otherDir,
+        }),
+        baseDeps,
+      ),
+    ).toBeNull();
 
     for (const cmd of [
       'pnpm wf approve-plan && echo hi',
@@ -670,54 +733,40 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       './pnpm wf approve-plan',
     ]) {
       expect(
-        runAgyHumanGateHook(repo, cmd, {
-          lastUserInput: '기획승인',
-          modelName: 'gemini-4-neon-high',
-        }).stdout,
+        evaluateHumanGate(
+          makeHookPayload(repo, cmd, {
+            lastUserInput: '기획승인',
+            modelName: 'gemini-4-neon-high',
+          }),
+          baseDeps,
+        ),
         cmd,
-      ).toBe('');
+      ).toBeNull();
     }
   });
 
   it('pr-ready 현재 피처 브랜치의 단독 gh pr ready(번호 생략)만 auto_approve이고, gh pr merge는 항상 force_ask다', () => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'my-ux', git: true });
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'my-ux', git: false });
+    writeFakeGitHead(repo, 'refs/heads/feat/my-ux');
 
-    // 단독 gh pr ready → auto_approve
-    const readyRes = runAgyHumanGateHook(repo, 'gh pr ready', {
-      envOverride: { GH_REPO: undefined },
+    expect(evaluateHumanGate(makeHookPayload(repo, 'gh pr ready'), baseDeps)).toEqual({
+      decision: 'auto_approve',
     });
-    expect(readyRes.status).toBe(0);
-    expect(parsePreTool(readyRes.stdout)).toEqual({ decision: 'auto_approve' });
 
-    // 번호 지정·플래그·GH_REPO·타 브랜치·worktree(.git 파일) → 빈 stdout
+    // 번호 지정·플래그·GH_REPO·타 브랜치(.git/HEAD 실 파일)·worktree(.git 파일) → null
+    expect(evaluateHumanGate(makeHookPayload(repo, 'gh pr ready 113'), baseDeps)).toBeNull();
+    expect(evaluateHumanGate(makeHookPayload(repo, 'gh pr ready --undo'), baseDeps)).toBeNull();
     expect(
-      runAgyHumanGateHook(repo, 'gh pr ready 113', { envOverride: { GH_REPO: undefined } }).stdout,
-    ).toBe('');
-    expect(
-      runAgyHumanGateHook(repo, 'gh pr ready --undo', { envOverride: { GH_REPO: undefined } })
-        .stdout,
-    ).toBe('');
-    expect(
-      runAgyHumanGateHook(repo, 'gh pr ready', { envOverride: { GH_REPO: 'other/repo' } }).stdout,
-    ).toBe('');
+      evaluateHumanGate(makeHookPayload(repo, 'gh pr ready'), { env: { GH_REPO: 'other/repo' } }),
+    ).toBeNull();
 
-    const repoMain = makeRepo({
-      phase: 'pr-ready',
-      feature: 'my-ux',
-      checkout: 'main',
-      git: true,
-    });
-    writeStateRaw(repoMain, JSON.stringify({ phase: 'pr-ready', feature: 'my-ux' }));
-    expect(
-      runAgyHumanGateHook(repoMain, 'gh pr ready', { envOverride: { GH_REPO: undefined } }).stdout,
-    ).toBe('');
+    const repoMain = makeRepo({ phase: 'pr-ready', feature: 'my-ux', git: false });
+    writeFakeGitHead(repoMain, 'refs/heads/main');
+    expect(evaluateHumanGate(makeHookPayload(repoMain, 'gh pr ready'), baseDeps)).toBeNull();
 
-    // worktree 시뮬레이션 (.git 파일)
     const repoWt = makeRepo({ phase: 'pr-ready', feature: 'my-ux', git: false });
     fs.writeFileSync(path.join(repoWt, '.git'), 'gitdir: ../real/.git/worktrees/wt\n', 'utf8');
-    expect(
-      runAgyHumanGateHook(repoWt, 'gh pr ready', { envOverride: { GH_REPO: undefined } }).stdout,
-    ).toBe('');
+    expect(evaluateHumanGate(makeHookPayload(repoWt, 'gh pr ready'), baseDeps)).toBeNull();
 
     // gh pr merge: 단독 + 양쪽 체이닝 순서 모두 force_ask
     for (const cmd of [
@@ -725,45 +774,56 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       'gh pr ready; gh pr merge --squash',
       'gh pr merge --squash; gh pr ready',
     ]) {
-      const m = runAgyHumanGateHook(repo, cmd, { envOverride: { GH_REPO: undefined } });
-      expect(m.status, cmd).toBe(0);
-      expect(parsePreTool(m.stdout)?.decision, cmd).toBe('force_ask');
+      expect(evaluateHumanGate(makeHookPayload(repo, cmd), baseDeps)?.decision, cmd).toBe(
+        'force_ask',
+      );
     }
 
     // 미승인 wf와 체이닝 시 deny 우선
-    const chainedDeny = runAgyHumanGateHook(repo, 'pnpm wf approve-pr; gh pr merge --squash', {
-      lastUserInput: '머지해줘',
-      modelName: 'gemini-4-neon-medium',
-    });
-    expect(parsePreTool(chainedDeny.stdout)?.decision).toBe('deny');
+    expect(
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-pr; gh pr merge --squash', {
+          lastUserInput: '머지해줘',
+          modelName: 'gemini-4-neon-medium',
+        }),
+        baseDeps,
+      )?.decision,
+    ).toBe('deny');
 
     // 비게이트 전이(ready-impl)와 gh pr merge 체이닝 시에도 목표 레벨 미달이면 deny 우선
-    const nonGateTransitionDeny = runAgyHumanGateHook(
-      repo,
-      'pnpm wf ready-impl; gh pr merge --squash',
-      {
-        modelName: 'gemini-4-neon-medium',
-      },
-    );
-    expect(parsePreTool(nonGateTransitionDeny.stdout)?.decision).toBe('deny');
+    expect(
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf ready-impl; gh pr merge --squash', {
+          modelName: 'gemini-4-neon-medium',
+        }),
+        baseDeps,
+      )?.decision,
+    ).toBe('deny');
 
     // pr-ready 외 단계에서 gh pr ready / merge는 deny, 미등록 phase 원문은 정화
-    const repoUv = makeRepo({ phase: 'user-verification', feature: 'my-ux' });
-    expect(parsePreTool(runAgyHumanGateHook(repoUv, 'gh pr ready').stdout)?.decision).toBe('deny');
-    expect(parsePreTool(runAgyHumanGateHook(repoUv, 'gh pr merge --squash').stdout)?.decision).toBe(
+    const repoUv = makeRepo({ phase: 'user-verification', feature: 'my-ux', git: false });
+    expect(evaluateHumanGate(makeHookPayload(repoUv, 'gh pr ready'), baseDeps)?.decision).toBe(
       'deny',
     );
+    expect(
+      evaluateHumanGate(makeHookPayload(repoUv, 'gh pr merge --squash'), baseDeps)?.decision,
+    ).toBe('deny');
     const repoUnknownPr = makeRepo({ phase: 'done', git: false });
     writeStateRaw(repoUnknownPr, JSON.stringify({ phase: 'evil\nsecret-leak' }));
-    const unknownPrDeny = parsePreTool(
-      runAgyHumanGateHook(repoUnknownPr, 'gh pr merge --squash').stdout,
+    const unknownPrDeny = evaluateHumanGate(
+      makeHookPayload(repoUnknownPr, 'gh pr merge --squash'),
+      baseDeps,
     );
     expect(unknownPrDeny?.decision).toBe('deny');
-    expect(unknownPrDeny?.reason).toContain('(알 수 없는 phase)');
-    expect(unknownPrDeny?.reason).not.toContain('secret-leak');
+    expect(unknownPrDeny && 'reason' in unknownPrDeny ? unknownPrDeny.reason : '').toContain(
+      '(알 수 없는 phase)',
+    );
+    expect(unknownPrDeny && 'reason' in unknownPrDeny ? unknownPrDeny.reason : '').not.toContain(
+      'secret-leak',
+    );
   });
 
-  it('pr-ready·done 단독 gbrain-sync만 auto_approve하고, 비허용 인자·단계·fixture 부재는 빈 stdout이다', () => {
+  it('pr-ready·done 단독 gbrain-sync만 auto_approve하고, 비허용 인자·단계·fixture 부재는 null이다', () => {
     for (const phase of ['pr-ready', 'done'] as const) {
       const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
       for (const cmd of [
@@ -772,8 +832,9 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
         'node .claude/lib/gbrain-sync.mjs --source monster',
         'node .claude/lib/gbrain-sync.mjs --dry-run --source monster',
       ]) {
-        const res = runAgyHumanGateHook(repo, cmd);
-        expect(parsePreTool(res.stdout), `${phase}: ${cmd}`).toEqual({ decision: 'auto_approve' });
+        expect(evaluateHumanGate(makeHookPayload(repo, cmd), baseDeps), `${phase}: ${cmd}`).toEqual(
+          { decision: 'auto_approve' },
+        );
       }
       for (const bad of [
         'node .claude/lib/gbrain-sync.mjs --source=monster',
@@ -782,16 +843,61 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
         'node -r ./evil.js .claude/lib/gbrain-sync.mjs',
         'node .claude/lib/gbrain-sync.mjs && echo hi',
       ]) {
-        expect(runAgyHumanGateHook(repo, bad).stdout, bad).toBe('');
+        expect(evaluateHumanGate(makeHookPayload(repo, bad), baseDeps), bad).toBeNull();
       }
     }
 
-    // fixture 부재 · 비허용 단계
     const repoNoStub = makeRepo({ phase: 'done', git: false, stubClaudeScripts: false });
-    expect(runAgyHumanGateHook(repoNoStub, 'node .claude/lib/gbrain-sync.mjs').stdout).toBe('');
+    expect(
+      evaluateHumanGate(makeHookPayload(repoNoStub, 'node .claude/lib/gbrain-sync.mjs'), baseDeps),
+    ).toBeNull();
 
     const repoImpl = makeRepo({ phase: 'implementation', git: false, stubClaudeScripts: true });
-    expect(runAgyHumanGateHook(repoImpl, 'node .claude/lib/gbrain-sync.mjs').stdout).toBe('');
+    expect(
+      evaluateHumanGate(makeHookPayload(repoImpl, 'node .claude/lib/gbrain-sync.mjs'), baseDeps),
+    ).toBeNull();
+  });
+
+  it('대표 프로세스 E2E 스모크: .agents/ cwd 배선·레벨 미달 차단·실 git gh pr ready/merge/폴백', () => {
+    const planRepo = makeRepo({ phase: 'planning', git: false, stubClaudeScripts: true });
+    const agentsDir = path.join(planRepo, '.agents');
+    fs.mkdirSync(agentsDir, { recursive: true });
+
+    // 1) .agents/ 작업 디렉터리에서 상대 Cwd '.' 배선 검증
+    const approved = runAgyHumanGateHook(planRepo, 'pnpm wf approve-plan', {
+      lastUserInput: '기획승인',
+      modelName: 'gemini-4-neon-high',
+      commandCwd: '.',
+      execCwd: agentsDir,
+      envOverride: { CLAUDE_PROJECT_DIR: undefined },
+    });
+    expect(approved.status).toBe(0);
+    expect(parsePreTool(approved.stdout)).toEqual({ decision: 'auto_approve' });
+
+    // 2) 목표 레벨 미달 차단 배선
+    const denied = runAgyHumanGateHook(planRepo, 'pnpm wf approve-plan', {
+      lastUserInput: '기획승인',
+      modelName: 'gemini-4-neon-medium',
+    });
+    expect(denied.status).toBe(0);
+    expect(parsePreTool(denied.stdout)?.decision).toBe('deny');
+
+    // 3~5) 실제 git 저장소 .git/HEAD 통과 · force_ask 직렬화 · 빈 stdout 폴백
+    const gitRepo = makeRepo({ phase: 'pr-ready', feature: 'my-ux', git: true });
+    const cleanEnv = { GH_REPO: undefined, CLAUDE_PROJECT_DIR: undefined };
+    const readyRes = runAgyHumanGateHook(gitRepo, 'gh pr ready', { envOverride: cleanEnv });
+    expect(readyRes.status).toBe(0);
+    expect(parsePreTool(readyRes.stdout)).toEqual({ decision: 'auto_approve' });
+
+    const mergeRes = runAgyHumanGateHook(gitRepo, 'gh pr merge --squash --subject "feat: 제목"', {
+      envOverride: cleanEnv,
+    });
+    expect(mergeRes.status).toBe(0);
+    expect(parsePreTool(mergeRes.stdout)?.decision).toBe('force_ask');
+
+    const fallbackRes = runAgyHumanGateHook(gitRepo, 'gh pr ready 113', { envOverride: cleanEnv });
+    expect(fallbackRes.status).toBe(0);
+    expect(fallbackRes.stdout).toBe('');
   });
 });
 
