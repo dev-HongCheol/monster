@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applicableGates, collectChangeSet, csoBaseUsable } from '../../.claude/lib/change-set.mjs';
 import { EDITABLE_PHASES, TEST_EDITABLE_PHASES } from '../../.claude/lib/phases.mjs';
 import { cleanupSandboxes, git, makeRepo } from './helpers/WfSandbox';
@@ -120,9 +120,23 @@ function tsFilesUnder(dir: string): string[] {
 // W1 — 변경 집합과 적용 판정
 // ---------------------------------------------------------------------------
 
-describe.sequential('W1 — collectChangeSet: 변경 집합', SANDBOX, () => {
-  // 빈 변경 집합 및 순수 "추적하지 않는 .meta만" 조건을 먼저 본 뒤 파일 변경 테스트를 이어 실행한다.
+describe('W1 — collectChangeSet: 변경 집합', SANDBOX, () => {
   const repo = sharedRepo(() => makeRepo({ git: true }));
+  const UNTRACKED_FILES = [
+    'docs/new.md',
+    'docs/moved.md',
+    'docs/staged.md',
+    'docs/새 문서 초안.md',
+    'game/assets/art/a.png.meta',
+  ];
+
+  afterEach(() => {
+    // 선택 실행·셔플에서도 순서에 흔들리지 않도록 작업 트리·인덱스와 미추적 임시 파일을 복원한다.
+    git(repo(), 'reset', '--hard', '--quiet', 'HEAD');
+    for (const rel of UNTRACKED_FILES) {
+      fs.rmSync(path.join(repo(), rel), { force: true });
+    }
+  });
 
   it('기준은 origin/main과 갈라진 커밋이고, 상태 파일만 바뀐 저장소의 변경 집합은 비어 있다', () => {
     const cs = measured(collectChangeSet(repo()));
@@ -133,20 +147,16 @@ describe.sequential('W1 — collectChangeSet: 변경 집합', SANDBOX, () => {
   it('상태 파일과 추적하지 않는 *.meta는 변경 집합에서 빠지고 적용 판정 4종도 false다', () => {
     // 상태 파일은 도구가 스스로 쓰는 파일이라 넣으면 모든 슬라이스가 `/cso`를 하게 되고,
     // 추적하지 않는 `.meta`는 Cocos가 만든 것이지 개발자가 바꾼 것이 아니다.
-    const metaPath = path.join(repo(), 'game/assets/art/a.png.meta');
-    try {
-      write(repo(), '.claude/workflow-state.json', '{"phase":"verification"}\n');
-      write(repo(), 'game/assets/art/a.png.meta');
-      const cs = measured(collectChangeSet(repo()));
-      const paths = cs.items.map((i: { path: string }) => i.path);
-      expect(paths).not.toContain('.claude/workflow-state.json');
-      expect(paths).not.toContain('game/assets/art/a.png.meta');
-      const gates = applicableGates(cs);
-      for (const name of ['meta', 'fullTypecheck', 'cso', 'qa'] as const) {
-        expect(gates[name].applies, name).toBe(false);
-      }
-    } finally {
-      fs.rmSync(metaPath, { force: true });
+    write(repo(), '.claude/workflow-state.json', '{"phase":"verification"}\n');
+    write(repo(), 'game/assets/art/a.png.meta');
+    const cs = measured(collectChangeSet(repo()));
+    expect(cs.items).toEqual([]);
+    const paths = cs.items.map((i: { path: string }) => i.path);
+    expect(paths).not.toContain('.claude/workflow-state.json');
+    expect(paths).not.toContain('game/assets/art/a.png.meta');
+    const gates = applicableGates(cs);
+    for (const name of ['meta', 'fullTypecheck', 'cso', 'qa'] as const) {
+      expect(gates[name].applies, name).toBe(false);
     }
   });
 

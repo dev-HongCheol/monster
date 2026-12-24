@@ -232,12 +232,12 @@
 `game/**` 변경이 없으므로 QA 문서 대신 검증 단계에서 아래 항목을 확인한다.
 
 1. [x] 파일 크기 2단 기준 실측 확인:
-   - `WorkflowDiet` 5분할 파일(`WorkflowDiet.test.ts`, `WorkflowVerify.test.ts`, `WorkflowTransition.test.ts`, `WorkflowStatusAndPr.test.ts`, `EditGateHook.test.ts`)이 모두 **550줄 이하 및 UTF-8 25,000 B 이하**인지 확인한다. (실측: 475L/20,348B · 437L/18,024B · 460L/19,091B · 335L/13,204B · 240L/8,687B)
-   - 나머지 수정·신설 파일(`WfCliCostTrim.test.ts`, `ClaudeMdSplit.test.ts`, `CanonGate.test.ts`, `CanonDoc.test.ts`, `WfGateAndHookPolish.test.ts`)이 모두 **800줄 이하 및 UTF-8 40,960 B 이하**인지 확인한다. (실측: 512L/20,716B · 715L/32,101B · 268L/11,014B · 549L/22,641B · 762L/29,332B)
-2. [x] `git diff --name-only origin/main` 기준 `.claude/**` · `.agents/**` · `game/**` · `tests/**/helpers/**` · `tests/**/fixtures/**` 변경이 **0건**(`CSO_PATHS` 해당 없음)인지 확인한다. (자동 제외 상태 파일 `.claude/workflow-state.json` 외 전부 `tests/workflow/*.test.ts` 및 계획 문서)
-3. [x] 공유 저장소 정리·복원 검증: `WfCliCostTrim` · `ClaudeMdSplit` · `CanonGate` · `WorkflowDiet` 5분할 파일 전부 `afterAll(cleanupSandboxes)`를 사용하며, `sharedLinksRepo` 정리 후 기준 추적 문서(`2026-01-01-demo-plan.md`)가 보존되고 파괴적 Git·파일 변경 테스트가 `try/finally` 또는 `beforeEach` 복원으로 순서 비의존 동작하는지 확인한다.
-4. [x] 테스트 계약 유실 대조: `WorkflowDiet` 5분할 합계 · `WfCliCostTrim`(32건, `qaProvisional: true` 포함) · `ClaudeMdSplit`+`CanonGate`(`misc-foo` 포함) · `WfGateAndHookPolish`(`qaDoc: false` + `qa_skip_reason` 및 `pass cso → invalidate` 연속 실행 이관)의 기존 단언이 누락 없이 통과하고, `EditGateHook.test.ts`의 프로세스 스모크 7건(`done` 차단 · `qa-setup` 게임 코드 차단 · `GATE_HOOK_IMPORT_ONLY=1` 포함)이 모두 통과하는지 확인한다. (2,203건 → **2,205건**, 정확히 `+2건` 일치)
-5. [x] 변경 후 전체 `vitest` 연속 **3회** 유효 JSON 실측을 수행해 변경 전 3회 중앙값(`18.16초` / 누적 `82.32초`)과 대조하고, 파일별 중앙값 상위 5개 · 3.0초 초과 잔여 파일 · 병목 원인 분해를 이 계획 문서에 기록한 뒤 §3.5 결정 트리에 따라 `F130` 최종 판정을 확정한다. (§7 기록 완료 — **벽시계 중앙값 14.91초 ≤ 15.0초 → `F130` 폐기 확정**)
+   - `WorkflowDiet` 5분할 파일(`WorkflowDiet.test.ts`, `WorkflowVerify.test.ts`, `WorkflowTransition.test.ts`, `WorkflowStatusAndPr.test.ts`, `EditGateHook.test.ts`)이 모두 **550줄 이하 및 UTF-8 25,000 B 이하**인지 확인한다. (최종 실측: 485L/20,567B · 437L/18,024B · 460L/19,091B · 335L/13,204B · 240L/8,687B)
+   - 나머지 수정·신설 파일(`WfCliCostTrim.test.ts`, `ClaudeMdSplit.test.ts`, `CanonGate.test.ts`, `CanonDoc.test.ts`, `WfGateAndHookPolish.test.ts`)이 모두 **800줄 이하 및 UTF-8 40,960 B 이하**인지 확인한다. (최종 실측: 514L/20,733B · 707L/32,066B · 268L/11,014B · 549L/22,641B · 762L/29,332B)
+2. [x] `git diff --name-only origin/main` 기준 `.claude/**` · `.agents/**` · `game/**` · `tests/**/helpers/**` · `tests/**/fixtures/**` 변경이 **0건**(`CSO_PATHS` 해당 없음)인지 확인한다. (자동 제외 상태 파일 `.claude/workflow-state.json` 외 전부 `tests/workflow/*.test.ts` 및 계획·리뷰 문서)
+3. [x] 공유 저장소 정리·복원 검증: `WfCliCostTrim` · `ClaudeMdSplit` · `CanonGate` · `WorkflowDiet` 5분할 파일 전부 `afterAll(cleanupSandboxes)`를 사용하며, `sharedLinksRepo` 정리 후 기준 추적 문서(`2026-01-01-demo-plan.md`)가 보존되고 파괴적 Git·파일 변경 테스트가 `try/finally` 또는 `beforeEach`/`afterEach` 복원으로 순서 비의존 동작하는지 확인한다. (1차 리뷰 I1·I2 반영: `ClaudeMdSplit` 반복 배달 단일 `it` 통합, `WorkflowDiet` W1 `#1` `afterEach` Git 작업 트리·인덱스·미추적 파일 복원 및 `--sequence.shuffle` 7/7 통과)
+4. [x] 테스트 계약 유실 대조: `WorkflowDiet` 5분할 합계 · `WfCliCostTrim`(32건, `qaProvisional: true` 포함) · `ClaudeMdSplit`+`CanonGate`(`misc-foo` 포함) · `WfGateAndHookPolish`(`qaDoc: false` + `qa_skip_reason` 및 `pass cso → invalidate` 연속 실행 이관)의 기존 단언이 누락 없이 통과하고, `EditGateHook.test.ts`의 프로세스 스모크 7건(`done` 차단 · `qa-setup` 게임 코드 차단 · `GATE_HOOK_IMPORT_ONLY=1` 포함)이 모두 통과하는지 확인한다. (기준선 2,203건 → 1차 2,205건 → I1 통합 후 **2,204건**, 정확히 `+1건` 일치)
+5. [x] 변경 후 전체 `vitest` 연속 **3회** 유효 JSON 실측을 수행해 변경 전 3회 중앙값(`18.16초` / 누적 `82.32초`)과 대조하고, 파일별 중앙값 상위 5개 · 3.0초 초과 잔여 파일 · 병목 원인 분해를 이 계획 문서에 기록한 뒤 §3.5 결정 트리에 따라 `F130` 최종 판정을 확정한다. (§7 기록 완료 — **최종 벽시계 중앙값 13.46초 ≤ 15.0초 → `F130` 폐기 확정**)
 6. [ ] `pnpm wf start-verification` 전체 통과(`biome` · `tsc` · 전체 `vitest` · `WorkflowDiet` W1 가드 · `TestsFolderRefactor` 4영역 가드) 후 `node .claude/workflow.mjs canon-skip "기존 워크플로 테스트 병목 최적화·분할 및 F130 재평가 전용으로 정본 명세 변경 없음"`을 기록한다.
 7. [ ] `pr-ready` 스쿼시 머지 후 `node .claude/lib/gbrain-sync.mjs` 실행 및 `sources_status`로 신규 5개 테스트 파일 색인 반영을 확인한다.
 
@@ -256,58 +256,60 @@
 
 ## 7. 변경 후 3회 중앙값 실측 및 `F130` 최종 판정 (2026-12-24)
 
-### 7.1 변경 전/후 3회 연속 유효 JSON 실측 대조
+### 7.1 변경 전/후 3회 연속 유효 JSON 실측 대조 (1차 리뷰 I1·I2 반영 후 최신 재실측 기준)
 
-| 지표 | 변경 전 기준선 (`09f30b3`, 65개 파일 · 2,203건) | 변경 후 (70개 파일 · 2,205건, 실패 0건 · `success=true`) | 변화 |
-|---|---|---|---|
-| 벽시계 1·2·3회 (`Stopwatch`) | `17.66초` / `18.16초` / `18.23초` | `14.91초` / `14.99초` / `13.45초` | 3회 전부 ≤ 15.0초 |
-| **벽시계 3회 중앙값** | **18.16초** | **14.91초** | **-3.25초 (-17.9%)** |
-| 파일 누적 합 3회 중앙값 (`tests/workflow/`) | 82.32초 (77.58초) | 96.60초 (90.77초) [96.60 / 101.02 / 81.81] | 병렬 워커 동시 실행에 따른 개별 파일 대기 증가 |
-| 최장 단일 파일 중앙값 | `WorkflowDiet.test.ts` **16.27초** | `WorkflowTransition.test.ts` **8.75초** | **-7.52초 (-46.2%)** |
-| 3.0초 초과 단일 파일 수 | 12개 (전부 `tests/workflow/`) | 16개 (전부 `tests/workflow/`) | 직렬 대파일 분할로 병렬 분산 |
-
-> 참고: 파일 누적 합이 중앙값 기준 82.32초 → 96.60초로 증가한 것은 5개 분할 파일의 워커들이 동시에 Node/Git 자식 프로세스를 띄우며 각 파일의 경합 벽시계가 늘어난 현상이다(3회차 `81.81초`는 경합이 적었을 때 13.45초에 완료). 전체 벽시계는 최장 직렬 병목이 16.27초 → 8.75초로 반감되면서 18.16초 → **14.91초**로 확실히 단축되었다.
-
-### 7.2 이번 슬라이스 대상 10개 파일 3회 중앙값
-
-| 파일 | 변경 후 중앙값 `[1회, 2회, 3회]` | 변경 전 참고 |
-|---|---|---|
-| `tests/workflow/WorkflowDiet.test.ts` | **3.86초** `[4.07, 3.86, 3.40]` | 16.27초 (5분할 합계에서 축소) |
-| `tests/workflow/WorkflowVerify.test.ts` | **6.47초** `[6.47, 6.48, 5.29]` | (신규 분리) |
-| `tests/workflow/WorkflowTransition.test.ts` | **8.75초** `[8.75, 9.28, 7.23]` | (신규 분리) |
-| `tests/workflow/WorkflowStatusAndPr.test.ts` | **5.18초** `[5.18, 5.40, 4.33]` | (신규 분리) |
-| `tests/workflow/EditGateHook.test.ts` | **1.20초** `[1.20, 1.86, 1.08]` | (신규 분리, W8 단위화) |
-| `tests/workflow/WfCliCostTrim.test.ts` | **6.50초** `[6.50, 6.88, 5.78]` | 9.47초 (**-2.97초**) |
-| `tests/workflow/ClaudeMdSplit.test.ts` | **4.33초** `[4.33, 6.01, 3.65]` | 9.00초 (2분할 축소) |
-| `tests/workflow/CanonGate.test.ts` | **4.15초** `[4.15, 5.32, 3.47]` | (신규 분리) |
-| `tests/workflow/CanonDoc.test.ts` | **0.03초** `[0.03, 0.02, 0.03]` | 주석 1줄 갱신 |
-| `tests/workflow/WfGateAndHookPolish.test.ts` | **3.35초** `[3.35, 3.44, 2.85]` | 5.12초 (**-1.77초**) |
-
-### 7.3 3.0초 초과 잔여 파일(16개) 및 호출 원인 분해
-
-| 순위 | 파일 | 3회 중앙값 `[1, 2, 3]` | 정적 호출 수 (`runWf` / `git:true` / `git()` / 훅) | 지배 원인 · 후속 조치 |
+| 지표 | 변경 전 기준선 (`09f30b3`, 65개 파일 · 2,203건) | 1차 실측 (`bd1ae38`, 70개 파일 · 2,205건) | 최종 재실측 (I1·I2 반영, 70개 파일 · 2,204건) | 기준선 대비 최종 변화 |
 |---|---|---|---|---|
-| 1 | `WorkflowTransition.test.ts` | 8.75초 `[8.75, 9.28, 7.23]` | `17 / 3 / 13 / 0` | `runWf` + `git` 혼합 — 필요 시 추후 별도 점검 |
-| 2 | `WfCliCostTrim.test.ts` | 6.50초 `[6.50, 6.88, 5.78]` | `19 / 3 / 2 / 0` | `runWf` 19회(직접 실행 E2E) — 현재 15초 이하로 허용 |
-| 3 | `WorkflowVerify.test.ts` | 6.47초 `[6.47, 6.48, 5.29]` | `6 / 2 / 0 / 0` | 통합 검사 E2E(`verify` 3-phase 루프 포함 런타임 8회) |
-| 4 | `WorkflowStatusAndPr.test.ts` | 5.18초 `[5.18, 5.40, 4.33]` | `10 / 2 / 8 / 0` | `runWf` + `git` 혼합 |
-| 5 | `WfReviewerAndOps.test.ts` | 4.86초 `[4.86, 4.92, 4.21]` | `18 / 2 / 0 / 0` | `runWf` 18회 |
-| 6 | `GeminiCoexistenceCore.test.ts` | 4.39초 `[4.55, 4.39, 3.53]` | `0 / 0 / 0 / 16` | 훅 프로세스 16회 (`F183c-4` 분할 대상) |
-| 7 | `AgyChatHumanGates.test.ts` | 4.38초 `[5.21, 4.38, 3.77]` | `0 / 1 / 0 / 13` | 훅 프로세스 13회 |
-| 8 | `ClaudeMdSplit.test.ts` | 4.33초 `[4.33, 6.01, 3.65]` | `25 / 0 / 0 / 0` | `runWf` 25회(배달·누락 E2E) |
-| 9 | `BacklogTwoTier.test.ts` | 4.27초 `[4.65, 4.27, 4.15]` | `0 / 5 / 0 / 6` | `git:true` 5회 + 훅 6회 (`F183c-4` 분할 대상) |
-| 10 | `GeminiThinkingContextGuard.test.ts` | 4.17초 `[4.85, 4.17, 3.73]` | `0 / 0 / 0 / 28` | 훅 프로세스 28회 |
-| 11 | `CanonGate.test.ts` | 4.15초 `[4.15, 5.32, 3.47]` | `21 / 0 / 0 / 0` | `runWf` 21회 |
-| 12 | `DocsHygiene.test.ts` | 4.14초 `[4.14, 4.66, 3.46]` | `2 / 4 / 3 / 0` | `git:true` 4회 + 문서 실물 검사 |
-| 13 | `WfAgyHookPrPolishA.test.ts` | 4.05초 `[4.05, 5.21, 3.36]` | `0 / 1 / 0 / 26` | 훅 프로세스 26회 |
-| 14 | `AgyHookUxPolish.test.ts` | 3.95초 `[4.76, 3.95, 3.89]` | `0 / 1 / 0 / 12` | 훅 프로세스 12회 (`F183c-4` 분할 대상) |
-| 15 | `WorkflowDiet.test.ts` | 3.86초 `[4.07, 3.86, 3.40]` | `0 / 3 / 16 / 0` | `git:true` 3회 + `git()` 16회 |
-| 16 | `WfGateAndHookPolish.test.ts` | 3.35초 `[3.35, 3.44, 2.85]` | `0 / 3 / 2 / 8` | `git:true` 3회 + 훅 8회 |
+| 벽시계 1·2·3회 (`Stopwatch`) | `17.66` / `18.16` / `18.23초` | `14.91` / `14.99` / `13.45초` | `14.90` / `13.46` / `13.42초` | 3회 전부 ≤ 15.0초 |
+| **벽시계 3회 중앙값** | **18.16초** | **14.91초** | **13.46초** | **-4.70초 (-25.9%)** |
+| 파일 누적 합 3회 중앙값 (`tests/workflow/`) | 82.32초 (77.58초) | 96.60초 (90.77초) | 85.32초 (79.28초) `[85.32 / 85.72 / 84.27]` | +3.00초 (+3.6%) |
+| 최장 단일 파일 중앙값 | `WorkflowDiet.test.ts` **16.27초** | `WorkflowTransition.test.ts` **8.75초** | `WorkflowTransition.test.ts` **7.40초** | **-8.87초 (-54.5%)** |
+| 3.0초 초과 단일 파일 수 | 12개 (전부 `tests/workflow/`) | 16개 (전부 `tests/workflow/`) | 16개 (전부 `tests/workflow/`) | 직렬 대파일 분할로 병렬 분산 |
+
+> 참고: 파일 누적 합이 중앙값 기준 82.32초 → 85.32초로 소폭 증가한 원인은 워커별 CPU/디스크 대기를 직접 프로파일링하지 않았으므로 확정 단정할 수 없으며, 병렬 워커 동시 실행에 따른 경합 및 공유 저장소 정리 훅(`git reset --hard` 등) 추가 비용의 영향으로 추정한다. 반면 전체 벽시계는 최장 직렬 병목이 16.27초 → 7.40초로 크게 줄며 18.16초 → **13.46초**로 단축되었다(유효 3회 모두 `exit=0`, `success=true`, `numFailedTests=0`).
+
+### 7.2 이번 슬라이스 대상 10개 파일 3회 중앙값 (최종 재실측)
+
+| 파일 | 최종 중앙값 `[1회, 2회, 3회]` | 변경 전 참고 |
+|---|---|---|
+| `tests/workflow/WorkflowDiet.test.ts` | **4.10초** `[5.51, 4.10, 4.02]` | 16.27초 (5분할 축소 · I2 `reset --hard` 반영) |
+| `tests/workflow/WorkflowVerify.test.ts` | **5.30초** `[5.30, 5.47, 5.29]` | (신규 분리) |
+| `tests/workflow/WorkflowTransition.test.ts` | **7.40초** `[7.40, 7.47, 7.33]` | (신규 분리) |
+| `tests/workflow/WorkflowStatusAndPr.test.ts` | **4.36초** `[4.32, 4.69, 4.36]` | (신규 분리) |
+| `tests/workflow/EditGateHook.test.ts` | **1.12초** `[1.16, 1.12, 1.07]` | (신규 분리, W8 단위화) |
+| `tests/workflow/WfCliCostTrim.test.ts` | **5.86초** `[5.57, 5.93, 5.86]` | 9.47초 (**-3.61초**) |
+| `tests/workflow/ClaudeMdSplit.test.ts` | **3.72초** `[3.72, 4.24, 3.61]` | 9.00초 (2분할 축소) |
+| `tests/workflow/CanonGate.test.ts` | **3.84초** `[3.51, 3.84, 3.88]` | (신규 분리) |
+| `tests/workflow/CanonDoc.test.ts` | **0.02초** `[0.02, 0.02, 0.04]` | 주석 1줄 갱신 |
+| `tests/workflow/WfGateAndHookPolish.test.ts` | **3.10초** `[3.37, 2.84, 3.10]` | 5.12초 (**-2.02초**) |
+
+### 7.3 3.0초 초과 잔여 파일(16개) — 정적 호출 지점 및 반복·훅 구조 분해
+
+> 주의: 아래 표의 숫자는 소스 정규식 기반 **정적 호출 지점 수**이며, 반복문(`for`) · `it.each` · `afterEach` 훅 · 헬퍼 래퍼가 포함된 **실제 런타임 실행 횟수**와 다르다. 시간 비중 프로파일링을 수행하지 않았으므로 「주요 비용 요인(추정)」은 관찰 근거에 따른 추정으로 구분한다.
+
+| 순위 | 파일 | 최종 중앙값 `[1, 2, 3]` | 정적 호출 지점 (`runWf` / `git:true` / `git()` / 훅) | 반복 구조 (`it.each` / `for` / `afterEach`) · 주요 비용 요인(추정) |
+|---|---|---|---|---|
+| 1 | `WorkflowTransition.test.ts` | 7.40초 `[7.40, 7.47, 7.33]` | `17 / 3 / 13 / 0` | `2 / 1 / 0` — `pass ts/lint` 2회 반복 포함 `runWf` 최소 18회 + `git` 혼합 (추정) |
+| 2 | `WfCliCostTrim.test.ts` | 5.86초 `[5.57, 5.93, 5.86]` | `19 / 3 / 2 / 0` | `1 / 1 / 1` — `runWf` 다수 + `afterEach` `git reset --hard` 반복(10회) + 파일별 `git add` (추정) |
+| 3 | `WorkflowVerify.test.ts` | 5.30초 `[5.30, 5.47, 5.29]` | `6 / 2 / 0 / 0` | `2 / 3 / 0` — `verify` 3-phase 루프 포함 런타임 `runWf` 8회 및 가짜 통합 검사 E2E (추정) |
+| 4 | `WorkflowStatusAndPr.test.ts` | 4.36초 `[4.32, 4.69, 4.36]` | `10 / 2 / 8 / 0` | `0 / 0 / 0` — `runWf` + `git` 혼합 (추정) |
+| 5 | `WfReviewerAndOps.test.ts` | 4.31초 `[4.31, 4.33, 4.22]` | `18 / 2 / 0 / 0` | `0 / 5 / 1` — `runWf` 다수 (추정) |
+| 6 | `AgyHookUxPolish.test.ts` | 4.29초 `[4.54, 3.49, 4.29]` | `0 / 1 / 0 / 12` | `5 / 23 / 1` — `it.each`/`for` 반복에 따른 훅 기동 다수 (`F183c-4` 분할 대상, 추정) |
+| 7 | `WorkflowDiet.test.ts` | 4.10초 `[5.51, 4.10, 4.02]` | `0 / 3 / 17 / 0` | `2 / 6 / 1` — `git:true` 3회 + `afterEach` `git reset --hard` 반복(7회) (추정) |
+| 8 | `DocsHygiene.test.ts` | 3.85초 `[4.20, 3.85, 3.66]` | `2 / 4 / 3 / 0` | `0 / 0 / 1` — `git:true` 4회 + 실물 문서 검사 (추정) |
+| 9 | `BacklogTwoTier.test.ts` | 3.84초 `[3.77, 4.03, 3.84]` | `0 / 5 / 0 / 6` | `1 / 9 / 1` — `:820–825` `it.each`로 실제 Git 저장소 생성·훅 기동이 정적 건수보다 증가 (`F183c-4` 분할 대상, 추정) |
+| 10 | `CanonGate.test.ts` | 3.84초 `[3.51, 3.84, 3.88]` | `21 / 0 / 0 / 0` | `0 / 2 / 0` — `runWf` 21회 (추정) |
+| 11 | `WfAgyHookPrPolishA.test.ts` | 3.80초 `[3.47, 3.80, 4.53]` | `0 / 1 / 0 / 26` | `0 / 13 / 1` — 훅 기동 다수 (추정) |
+| 12 | `ClaudeMdSplit.test.ts` | 3.72초 `[3.72, 4.24, 3.61]` | `25 / 0 / 0 / 0` | `0 / 2 / 0` — `runWf` 25회 (추정) |
+| 13 | `GeminiCoexistenceCore.test.ts` | 3.65초 `[3.45, 3.65, 3.69]` | `0 / 0 / 0 / 16` | `5 / 13 / 0` — `it.each`/`for` 반복 포함 훅 기동 다수 (`F183c-4` 분할 대상, 추정) |
+| 14 | `AgyChatHumanGates.test.ts` | 3.57초 `[3.57, 4.05, 3.57]` | `0 / 1 / 0 / 13` | `10 / 0 / 1` — `it.each` 반복 포함 훅 기동 다수 (추정) |
+| 15 | `GeminiThinkingContextGuard.test.ts` | 3.50초 `[3.37, 4.51, 3.50]` | `0 / 0 / 0 / 28` | `2 / 6 / 0` — `:358,374–376,497` 반복 포함 런타임 훅 기동 최소 35회 (추정) |
+| 16 | `WfGateAndHookPolish.test.ts` | 3.10초 `[3.37, 2.84, 3.10]` | `0 / 3 / 2 / 8` | `2 / 6 / 0` — `git:true` + 훅 혼합 (추정) |
 
 ### 7.4 `F130` 최종 판정
 
-- **판정:** §3.5 결정 트리의 첫 번째 분기(**벽시계 3회 중앙값 14.91초 ≤ 15.0초**)에 따라 **`F130` 폐기 확정**.
-- **근거:** 프로덕션 CLI(`.claude/workflow.mjs`)의 대규모 리팩터링(`process.exit` 제거 · `deliverAfterDispatch` 분리 · 보안 경계 `/cso` 재검토) 없이 테스트 병목 분할과 공유 저장소 정리만으로 연속 3회 모두 15초 경고선을 하회(`14.91 / 14.99 / 13.45초`)했다.
+- **판정:** §3.5 결정 트리의 첫 번째 분기(**최종 벽시계 3회 중앙값 13.46초 ≤ 15.0초**, 15초 경고선 대비 여유 **1.54초**)에 따라 **`F130` 폐기 확정**.
+- **근거:** 프로덕션 CLI(`.claude/workflow.mjs`)의 대규모 리팩터링(`process.exit` 제거 · `deliverAfterDispatch` 분리 · 보안 경계 `/cso` 재검토) 없이 테스트 병목 분할과 공유 저장소 정리만으로 1차(`14.91초`)·최종(`13.46초`) 모두 연속 3회 전부 15초 경고선을 하회했다.
 - **후속 상태 확정(`pr-ready`):**
   - [`backlog-implement.md`](../backlog-implement.md): `F130` 행 제거
   - [`backlog-implement-archive.md`](../backlog-implement-archive.md): `F183c-3` 완료 1줄 및 `F130` 폐기 1줄(변경 전/후 3회 중앙값 포함) 이관

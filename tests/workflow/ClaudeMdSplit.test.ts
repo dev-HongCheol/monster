@@ -241,30 +241,23 @@ describe('배달 — 전이 시점', () => {
   });
 });
 
-describe.sequential('배달 — 반복 배달 차등', () => {
-  let invalidateBox = '';
-
-  beforeAll(() => {
-    invalidateBox = makeSandbox({ phase: 'verification', docsDelivered: [] });
-  });
-
-  it('invalidate가 verification 문서를 재배달한다', () => {
-    const { status, stdout } = runWf(invalidateBox, ['invalidate']);
-
-    expect(status).toBe(0);
-    expect(stdout).toContain('BODY-verification');
-    expect(readState(invalidateBox).docs_delivered).toEqual(['verification']);
-  });
-
-  it('같은 phase 두 번째부터는 제목과 재출력 안내만 낸다', () => {
+describe('배달 — 반복 배달 차등', () => {
+  it('invalidate 첫 배달은 전문을 내고, 같은 phase 두 번째부터는 제목과 재출력 안내만 낸다', () => {
     // invalidate는 한 슬라이스에서 여러 번 돈다. 매번 전문을 쏟으면 사람에게는 벽이고
     // 에이전트에게는 둔감화다. 절차를 다시 돌라는 신호(제목 = 게이트 목록)는 유지한다.
-    const { stdout } = runWf(invalidateBox, ['invalidate']);
+    const invalidateBox = makeSandbox({ phase: 'verification', docsDelivered: [] });
+    const first = runWf(invalidateBox, ['invalidate']);
 
-    expect(stdout).toContain('## 첫 게이트');
-    expect(stdout).toContain('## 둘째 게이트');
-    expect(stdout).toContain('전문: pnpm wf steps verification');
-    expect(stdout).not.toContain('BODY-verification');
+    expect(first.status).toBe(0);
+    expect(first.stdout).toContain('BODY-verification');
+    expect(readState(invalidateBox).docs_delivered).toEqual(['verification']);
+
+    const second = runWf(invalidateBox, ['invalidate']);
+    expect(second.status).toBe(0);
+    expect(second.stdout).toContain('## 첫 게이트');
+    expect(second.stdout).toContain('## 둘째 게이트');
+    expect(second.stdout).toContain('전문: pnpm wf steps verification');
+    expect(second.stdout).not.toContain('BODY-verification');
   });
 
   it('phase를 벗어났다가 돌아오면 다시 전문을 낸다', () => {
