@@ -8,7 +8,6 @@
  *   `invalidate` 시 `cso_done` 초기화 및 `cso_commit` 보존.
  * - `shell-parser-agy.mjs` & `human-gates-agy.mjs` 불변 거부 경계: 비따옴표 `=` 차단(macOS `zsh` `EQUALS` 확장),
  *   `gh pr merge` `force_ask` 유지, 비허용 `git` 명령 빈 stdout 폴백.
- * - CSO 정본·루트 규칙 문서 정합성(`verification.md`, `workflow/README.md`, `ops-skill-routing.md`, `CLAUDE.md`).
  */
 
 import fs from 'node:fs';
@@ -41,8 +40,6 @@ import {
 } from './helpers/WfSandbox';
 
 afterAll(cleanupSandboxes);
-
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 function writeRepoFile(repo: string, rel: string, body = '# stub\n'): string {
   const abs = path.join(repo, rel);
@@ -385,41 +382,7 @@ describe('shell-parser-agy.mjs & human-gates-agy.mjs — 불변 거부 경계', 
 });
 
 // ---------------------------------------------------------------------------
-// 4. CSO 정본·루트 규칙 문서 정합성
-// ---------------------------------------------------------------------------
-
-describe('문서 정합성 — /cso 요청 시 선택 전환', () => {
-  it('verification.md · workflow/README.md · ops-skill-routing.md · CLAUDE.md가 /cso 선택 정책을 반영한다', () => {
-    const verification = fs.readFileSync(
-      path.join(REPO_ROOT, 'docs/development/workflow/verification.md'),
-      'utf8',
-    );
-    expect(verification).toContain('## 선택 — 보안 (`pass cso`, 요청 시만)');
-    expect(verification).toContain('## 필수 게이트 — 코드 리뷰 (`pass review`)');
-
-    const wfReadme = fs.readFileSync(
-      path.join(REPO_ROOT, 'docs/development/workflow/README.md'),
-      'utf8',
-    );
-    expect(wfReadme).toContain('요청 시 선택');
-
-    const routing = fs.readFileSync(
-      path.join(REPO_ROOT, 'docs/development/spec/ops-skill-routing.md'),
-      'utf8',
-    );
-    expect(routing).toContain('요청 시');
-
-    const claudeMd = fs.readFileSync(path.join(REPO_ROOT, 'CLAUDE.md'), 'utf8');
-    expect(claudeMd).not.toContain('둘 다 통과하면');
-
-    const geminiMd = fs.readFileSync(path.join(REPO_ROOT, 'GEMINI.md'), 'utf8');
-    expect(geminiMd).toContain('로컬 `git` 쓰기');
-    expect(geminiMd).toContain('GIT_ASKPASS');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. 2단계 — PR승인 이후 한정 git 자동 승인 · 실경로 · 환경변수 · 플랫폼 셸 프로브
+// 4. 2단계 — PR승인 이후 한정 git 자동 승인 · 실경로 · 환경변수 · 플랫폼 셸 프로브
 // ---------------------------------------------------------------------------
 
 describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 보안 경계', () => {

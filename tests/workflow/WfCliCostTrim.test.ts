@@ -4,7 +4,6 @@
  * - `wf status`가 상태 파일 raw JSON 대신 핵심 요약 줄을 출력하고 기존 계약 줄을 유지한다.
  * - `wf check-links`가 vitest 없이 `.claude/lib/link-check.mjs`·`git.mjs`를 직접 실행한다.
  * - `wf check-qa`와 `pass review`가 vitest 없이 `.claude/lib/qa-doc.mjs`를 직접 실행한다.
- * - `ops-skill-routing.md`와 `GEMINI.md` 5번 규칙이 변경된 실행 방식을 반영한다.
  */
 
 import fs from 'node:fs';
@@ -340,34 +339,11 @@ describe('wf check-qa 및 pass review — vitest 없는 직접 실행', () => {
   });
 });
 
-describe('실물 정합성 — 공용 모듈·정본·GEMINI.md', () => {
+describe('실물 정합성 — 공용 판정 모듈 존재', () => {
   it('공용 판정 모듈 3종이 .claude/lib/에 존재한다', () => {
     expect(fs.existsSync(STATUS_MOD)).toBe(true);
     expect(fs.existsSync(LINK_CHECK_MOD)).toBe(true);
     expect(fs.existsSync(QA_DOC_MOD)).toBe(true);
-  });
-
-  it('ops-skill-routing.md가 check-links·check-qa 직접 실행 방식을 안내한다', () => {
-    const doc = fs.readFileSync(
-      path.join(ROOT, 'docs/development/spec/ops-skill-routing.md'),
-      'utf8',
-    );
-    expect(doc).toContain('.claude/lib/');
-    expect(doc).toMatch(/check-links.*check-qa.*직접 실행/);
-  });
-
-  it('GEMINI.md 5번 규칙에서 check-links·check-qa가 샌드박스 유지 목록에 있고 24,000B 이하이다', () => {
-    const geminiPath = path.join(ROOT, 'GEMINI.md');
-    const raw = fs.readFileSync(geminiPath);
-    expect(raw.byteLength).toBeLessThanOrEqual(24000);
-    const text = raw.toString('utf8');
-    const keepLine = text.split('\n').find((l) => l.includes('샌드박스 유지(무확인)')) ?? '';
-    const bypassLine =
-      text.split('\n').find((l) => l.includes('Windows 전용 바로 `BypassSandbox: true`')) ?? '';
-    expect(keepLine).toContain('check-links');
-    expect(keepLine).toContain('check-qa');
-    expect(bypassLine).not.toContain('check-links');
-    expect(bypassLine).not.toContain('check-qa');
   });
 });
 

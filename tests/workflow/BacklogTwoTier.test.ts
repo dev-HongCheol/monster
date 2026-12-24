@@ -3,8 +3,7 @@
  *
  * 1. 순수 파서·규칙 단위 테스트: `next-up.md` 2,048B 상한, `§1` 7행 상한,
  *    볼드·하이픈 ID 추출 및 플레이스홀더(`—`) 무시, `§0↔§1`·`Hot↔Cold` 중복 검출.
- * 2. 실물 문서 불변식 가드: `docs/development/next-up.md` 존재·크기·구조·중복 0건,
- *    진입·정본·절차 문서 7종의 2계층 참조 정합성.
+ * 2. 실물 문서 불변식 가드: `docs/development/next-up.md` 존재·크기·구조·중복 0건.
  * 3. Antigravity `pr-ready` 훅 회귀 테스트: `docs/development/next-up.md`의
  *    단독·복합 `git add` 자동 승인과 비허용 단계·대소문자·미존재·하드 링크 fail-closed 차단.
  */
@@ -457,21 +456,6 @@ function findDuplicateBacklogIds(
   return hits;
 }
 
-/** 특정 마크다운 제목(`headingPrefix`)부터 다음 동급 이상 제목 전까지의 절 본문을 잘라낸다. */
-function extractSection(markdown: string, headingPrefix: string): string {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const start = lines.findIndex((line) => line.startsWith(headingPrefix));
-  if (start === -1) return '';
-  const levelMatch = /^(#+)\s/.exec(headingPrefix);
-  const level = levelMatch ? levelMatch[1].length : 2;
-  const endRel = lines.slice(start + 1).findIndex((line) => {
-    const m = /^(#+)\s/.exec(line);
-    return m !== null && m[1].length <= level;
-  });
-  const end = endRel === -1 ? lines.length : start + 1 + endRel;
-  return lines.slice(start, end).join('\n');
-}
-
 function parseDecision(stdout: string): { decision?: string; reason?: string } | null {
   if (stdout === '') return null;
   return JSON.parse(stdout) as { decision?: string; reason?: string };
@@ -807,60 +791,6 @@ describe('백로그 2계층 실물 문서 불변식 가드', () => {
     );
     const report = duplicates.map((hit) => `${hit.id}: ${hit.locations.join(', ')}`).join('\n');
     expect(report).toBe('');
-  });
-
-  it('진입·정본·절차 문서 7종이 2계층 백로그 규칙으로 정합하게 맞물린다', () => {
-    const claudeMd = read('CLAUDE.md');
-    const nextWorkRow = claudeMd
-      .split(/\r?\n/)
-      .find((line) => line.startsWith('| 다음에 뭘 하나 |'));
-    expect(nextWorkRow).toContain('docs/development/next-up.md');
-    const recommendSection = extractSection(claudeMd, '### 작업 시작과 사람 게이트');
-    expect(recommendSection).toContain('next-up.md');
-    expect(recommendSection).toContain('§0');
-
-    const docsRef = read('docs/development/spec/docs-references.md');
-    const backlogLayerRow = docsRef
-      .split(/\r?\n/)
-      .find((line) => line.startsWith('| **백로그** |'));
-    expect(backlogLayerRow).toContain('next-up.md');
-
-    const backlogRules = extractSection(
-      read('docs/development/backlog.md'),
-      '## 사용법 / 운영 규칙',
-    );
-    expect(backlogRules).toContain('next-up.md');
-    expect(backlogRules).toContain('2KB');
-    expect(backlogRules).toContain('7개');
-    expect(backlogRules).toContain('단일 위치');
-    expect(backlogRules).toContain('origin/main:docs/development/next-up.md');
-
-    const planningBacklog = extractSection(
-      read('docs/development/workflow/planning.md'),
-      '## 백로그 확인 (필수)',
-    );
-    expect(planningBacklog).toContain('next-up.md');
-    expect(planningBacklog).toContain('키워드');
-
-    const implOutOfSlice = extractSection(
-      read('docs/development/workflow/implementation.md'),
-      '## 슬라이스 밖 항목이 보이면',
-    );
-    expect(implOutOfSlice).toContain('next-up.md');
-    expect(implOutOfSlice).toContain('backlog.md');
-
-    const uvCleanup = extractSection(
-      read('docs/development/workflow/user-verification.md'),
-      '### 1. 문서 정리',
-    );
-    expect(uvCleanup).toContain('next-up.md');
-
-    const prReadyStatus = extractSection(
-      read('docs/development/workflow/pr-ready.md'),
-      '## 1. 상태 표시 확정',
-    );
-    expect(prReadyStatus).toContain('next-up.md');
-    expect(prReadyStatus).toContain('§0');
   });
 });
 

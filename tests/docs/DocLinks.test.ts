@@ -306,11 +306,10 @@ describe('레포 전체 회귀망', () => {
     expect(report).toBe('');
   });
 
-  it('wf check-links가 .claude/lib/link-check.mjs를 직접 import하고 구 사본은 없다', () => {
+  it('wf check-links가 .claude/lib/link-check.mjs를 직접 import한다', () => {
     const src = fs.readFileSync(path.join(ROOT, '.claude/workflow.mjs'), 'utf8');
     expect(src).toContain('from "./lib/link-check.mjs"');
     expect(src).toContain('findBrokenLinks(docs, tracked)');
-    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/LinkCheck.ts'))).toBe(false);
   });
 
   it('표시 텍스트가 파일명이면 가리키는 파일과 같은 이름이다', () => {

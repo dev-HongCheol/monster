@@ -4,7 +4,6 @@
  * 1. `.claude/lib/reviewer.mjs` 순수 단위 테스트 (인자 파싱·상태 반영·한 줄 포맷·제어문자 차단)
  * 2. `.claude/lib/vitest-compact.mjs` 순수 단위 테스트 (경로 화이트리스트·스트림 결합·노이즈 필터·40줄 절단·notRun)
  * 3. `.claude/workflow.mjs` 샌드박스 E2E (`set-reviewer`, `status`, `start-verification`, `ready-impl`, `check-links`, `check-qa`)
- * 4. 운영 정본 3종(`ops-environment.md`·`ops-skill-routing.md`·`ops-gbrain.md`) 및 `GEMINI.md`·`workflow/README.md` 실물 정합성
  */
 
 import fs from 'node:fs';
@@ -56,13 +55,6 @@ function writeFileRel(repo: string, rel: string, content = ''): void {
 function lastLine(text: string): string {
   const lines = text.trimEnd().split(/\r?\n/);
   return lines[lines.length - 1] ?? '';
-}
-
-function expandGeminiIncludes(markdown: string, baseDir: string): string {
-  return markdown.replace(/@\[[^\]]*\]\(([^)]+)\)/g, (_match, rel: string) => {
-    const target = path.resolve(baseDir, rel);
-    return fs.readFileSync(target, 'utf8');
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -650,67 +642,5 @@ describe('workflow.mjs — set-reviewer · status · runVitest E2E', () => {
     expect(rTrav.stderr).toContain('허용되지 않는 테스트 경로');
     expect(rTrav.stderr).toContain('vitest를 실행하지 못해 RED를 확인할 수 없습니다');
     expect(stateOf(repoTrav).phase).toBe('qa-setup');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4. 운영 정본 3종 · GEMINI.md · workflow/README.md 실물 정합성
-// ---------------------------------------------------------------------------
-
-describe('운영 정본 3종 · GEMINI.md · workflow/README.md 실물 정합성', () => {
-  it('ops-environment.md가 Antigravity 설치·Context7 3.8 ID·gstack 다이어트를 반영한다', () => {
-    const doc = fs.readFileSync(
-      path.join(ROOT, 'docs', 'development', 'spec', 'ops-environment.md'),
-      'utf8',
-    );
-    expect(doc).toContain('/websites/cocos_creator_manual_en/3.8');
-    expect(doc).toContain('https://mcp.context7.com/mcp');
-    expect(doc).toContain('setup --host agy');
-    expect(doc).toContain('skills-disabled/');
-    expect(doc).toContain('agy plugin import claude');
-    for (const heading of ['## 1.', '## 2.', '## 3.', '## 4.', '## 5.', '## 6.']) {
-      expect(doc).toContain(heading);
-    }
-  });
-
-  it('ops-skill-routing.md가 리뷰어 스위칭·자동 폴백·스킬 다이어트·Vitest 경량 규칙을 반영한다', () => {
-    const doc = fs.readFileSync(
-      path.join(ROOT, 'docs', 'development', 'spec', 'ops-skill-routing.md'),
-      'utf8',
-    );
-    expect(doc).toContain('set-reviewer');
-    expect(doc).toContain('"" | codex exec');
-    expect(doc).toContain('[!WARNING]');
-    expect(doc).toContain('# 🔄');
-    expect(doc).toContain('--reporter=dot');
-    expect(doc).toContain('systematic-debugging');
-  });
-
-  it('ops-gbrain.md가 Antigravity MCP 등록·다중 세션 잠금 누락·재연결 안내를 반영하고 절 번호를 보존한다', () => {
-    const doc = fs.readFileSync(
-      path.join(ROOT, 'docs', 'development', 'spec', 'ops-gbrain.md'),
-      'utf8',
-    );
-    expect(doc).toContain('### 4.8');
-    expect(doc).toContain('agy mcp add gbrain');
-    expect(doc).toContain('### 5.10');
-    expect(doc).toContain('[!CAUTION]');
-    expect(doc).toContain('### 6.2');
-    for (const heading of ['## 1.', '## 3.', '## 4.', '## 5.', '## 6.', '## 8.']) {
-      expect(doc).toContain(heading);
-    }
-  });
-
-  it('GEMINI.md와 workflow/README.md가 set-reviewer·--reporter=dot을 반영하고 GEMINI.md가 24,000B 상한 이내다', () => {
-    const gemini = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
-    const wfReadme = fs.readFileSync(
-      path.join(ROOT, 'docs', 'development', 'workflow', 'README.md'),
-      'utf8',
-    );
-    expect(gemini).toContain('set-reviewer');
-    expect(gemini).toContain('--reporter=dot');
-    expect(wfReadme).toContain('set-reviewer');
-    const expanded = expandGeminiIncludes(gemini, ROOT);
-    expect(Buffer.byteLength(expanded, 'utf8')).toBeLessThanOrEqual(24_000);
   });
 });

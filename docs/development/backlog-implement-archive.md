@@ -10,6 +10,10 @@
 
 ---
 
+### 문서 산문 grep·일회성 마이그레이션·중복 크기 단언 전수 정리 (`F183c-1`) (2026-12-24)
+
+- **F183c-1** 문서 산문 grep·일회성 마이그레이션·중복 크기 단언 전수 정리 → **완료**(`feat/f183c-prose-grep-and-test-split` PR #160, 2026-12-24). `tests/workflow/ContextTrimGuidelines.test.ts` 삭제 및 11개 테스트 파일의 문서 산문 grep·구 표현/구 사본 부재·중복 `GEMINI.md` 24 KB 단언과 고아 헬퍼·미사용 import·관련 주석을 정리하고, `AgyHookUxPolish.test.ts`의 `PHASE_MIN_EFFORT` 표 대조를 `최소 생각 레벨` 열 인덱스(5번째 열) 기준으로 보강했다. 1~5차 GPT 독립 코드 리뷰(`Ready to merge: Yes`) 과정에서 `ClaudeMdSplit.test.ts`의 `alwaysReadDocs()`에 `splitGfmRow()` 기반 GFM 표 열 수 일치·`정본` 열 추출과 회귀 테스트 6종을 추가하고(`M1`·`M3` 보류), `code-conventions.md` 금지 카탈로그 (1) 1줄 현행화 및 `next-up.md` `§0` 4분할(`F183c-2`·`F183c-3`·`F183c-4`) 반영을 마쳤다. 출처: [`sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md`](sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md) · [`../qa/f183c-prose-grep-and-test-split-review-issues.md`](../qa/f183c-prose-grep-and-test-split-review-issues.md)
+
 ### `thinking-gate-agy.mjs` 평가·캐시 분리 및 `AgyHookUxPolish` §5 정리 (`F183b-3`) (2026-12-24)
 
 - **F183b-3** `thinking-gate-agy.mjs` 평가·캐시 분리 및 `AgyHookUxPolish` §5 정리 → **완료**(`feat/f183b-3-thinking-gate-di` PR #159, 2026-12-24). `.agents/hooks/thinking-gate-agy.mjs`에서 `evaluatePreToolUse`·`evaluatePreInvocation`과 `writeAllStdout`·`commitPreInvocation`·`executeHookInvocation`을 분리해 UTF-8 전체 출력 완료 후 캐시 커밋, 부분 출력 실패 시 JSON 손상 차단, `readStdin` `error` 이벤트 fail-closed, 배타적 임시 파일(`openSync('wx', 0o600)`) 소유권 추적, `tmpDir` 절대 경로 격리, 3단 실행 모드 가드(타 훅 최우선 양보 포함)를 적용했다. `WfSandbox.ts`에서 `prepareAgyThinkingGateInvocation`을 추출·export해 전 경로 검증과 절대 경로 `transcriptPath` 주입 및 `runLinkedAgyHook('thinking-gate-agy')`를 지원하고, `AgyHookUxPolish.test.ts` §5 기동을 39회→7회(-82.1%)로 축소했다(`3.53s`→`1.91s`, 최종 수정본 `1.92s`). `human-gates-agy.mjs`·`.claude/hooks/gate-scripts.mjs` 구형 `isDirectExecution()` 3단 가드 통일은 `F184`로 분리 등재, 15초 재측정 및 `F130` 판정은 `next-up.md` `§0` `F183c`에 유지. 출처: [`sessions/2026-12-24-f183b-3-thinking-gate-di-plan.md`](sessions/2026-12-24-f183b-3-thinking-gate-di-plan.md) · [`../qa/f183b-3-thinking-gate-di-review-issues.md`](../qa/f183b-3-thinking-gate-di-review-issues.md)

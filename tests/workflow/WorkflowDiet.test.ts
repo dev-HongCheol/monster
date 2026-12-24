@@ -509,16 +509,6 @@ describe('W4 — 판정 코드는 .claude/lib/ 한 곳에만 있다', () => {
     }
   });
 
-  it('테스트용 복사본이 없다 — CanonDoc.ts · WorkflowSteps.ts', () => {
-    // 복사본이 남아 있으면 「규칙을 바꾸면 두 곳을 함께 고친다」는 주석이 다시 필요해진다(F78).
-    expect(fs.existsSync(path.join(ROOT, 'tests/helpers/CanonDoc.ts'))).toBe(false);
-    expect(fs.existsSync(path.join(ROOT, 'tests/helpers/WorkflowSteps.ts'))).toBe(false);
-    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/CanonDoc.ts'))).toBe(false);
-    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/WorkflowSteps.ts'))).toBe(false);
-    expect(fs.existsSync(path.join(ROOT, 'tests/workflow/helpers/CanonDoc.ts'))).toBe(false);
-    expect(fs.existsSync(path.join(ROOT, 'tests/workflow/helpers/WorkflowSteps.ts'))).toBe(false);
-  });
-
   it.each([
     ['EDITABLE_PHASES', EDITABLE_PHASES],
     ['TEST_EDITABLE_PHASES', TEST_EDITABLE_PHASES],
