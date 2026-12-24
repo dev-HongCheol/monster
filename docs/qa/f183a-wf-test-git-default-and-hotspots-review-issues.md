@@ -1,8 +1,8 @@
 # 코드 리뷰 이슈 기록 — `f183a-wf-test-git-default-and-hotspots`
 
 - **리뷰 대상 브랜치:** `feat/f183a-wf-test-git-default-and-hotspots`
-- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, 1차 `high`)
-- **최종 리뷰 커밋:** `8f1dffa` (`BASE=09071ac`)
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, 1차 `high` · 2차 `medium`)
+- **최종 리뷰 커밋:** `0f84972` (`BASE=09071ac`)
 - **계획 문서:** [`2026-12-24-f183a-wf-test-git-default-and-hotspots-plan.md`](../development/sessions/2026-12-24-f183a-wf-test-git-default-and-hotspots-plan.md)
 
 ---
@@ -53,3 +53,29 @@
 ### 5. 1차 종합 판정
 
 - **병합 가능 여부 (Ready to merge):** `With fixes` (I1 수정 후 재리뷰 진행)
+
+---
+
+## 2차 재리뷰 (`0f84972`, 2026-12-24, `gpt-6.3-astra` `medium`)
+
+### 1. 검토 범위
+
+- **전체 범위:** `09071acd7a5775546115d1d1806cf4185ca6cd70..0f84972df3e4947c005d9b803a2be637329aa6cf` (변경 파일 17개 전체, 847줄 추가·249줄 삭제)
+- **집중 재검토:** `8f1dffa..0f84972` 수정분 5개 파일
+- **제외 대상 및 `.meta`:** `pnpm-lock.yaml`·바이너리·에셋·`.meta` 변경 0건
+- **직접 검증:** `git diff --check` 통과, 잘못된 옵션 7건 직접 실행 시 `mkdtempSync` 호출 0회 확인
+
+### 2. 1차 지적 해소 확인
+
+| 1차 지적 | 재검토 결과 | 확인 근거 |
+|---|---|---|
+| I1 | 수정 확인 | `WfGateAndHookPolish.test.ts:55-58,419-555` — 잔여 9곳 모두 `expectFallback`으로 전환해 종료 코드 0과 빈 stdout을 함께 검증 |
+| M1 | 수정 확인 | `WfSandbox.ts:277-286` — 커밋 구조와 빈 변경 집합 설명에 `git: true` 조건 명시 |
+| M2 | 수정 확인 | `WfSandbox.test.ts:117-130` — 임시 폴더 생성 호출 0회 단언 및 `finally`에서 spy 복원 |
+| M3 | 수정 확인 | 계획 문서 §7 — 기준선 단일 실측과 구현 후 3회 중앙값의 비교 한계 명시 |
+
+### 3. 신규 이슈 및 판정
+
+- **Critical / Important / Minor:** 신규 이슈 없음.
+- **병합 가능 여부 (Ready to merge):** `Yes` — 1차 지적 4건이 모두 반영됐으며 병합을 막을 추가 결함 없음.
+- **미검증·잔여 위험·롤백:** 읽기 전용 리뷰 환경에서는 전체 Vitest를 실행하지 않았으므로 직후 `pnpm wf pass review` 통합 검사에서 최신 커밋 전체(66개 파일)를 실행 검증한다. 성능 절감폭은 기준선 단일 실측과 구현 후 3회 중앙값의 비교 참고치다. 되돌리기가 필요하면 본 PR의 스쿼시 커밋을 `git revert`로 단일 복원할 수 있다.

@@ -236,7 +236,7 @@
 5. [x] 문서·백로그 불변식 확인: `ClaudeMdSplit.test.ts`(의무 독서 ≤ 38,000자, 절차 문서 ≤ 13,575자), `BacklogTwoTier.test.ts`(`next-up.md` 1,486B ≤ 2,048B, `§1` 2행 ≤ 7행, 중복 0건), `DocsReferences.test.ts`, `CanonDoc.test.ts`, `pnpm wf check-links`(417개 문서 깨진 링크 0건) 통과.
 6. [x] `pnpm wf start-verification` 통과(`biome` · `tsc` · `vitest` 전체 66개 파일 2,205건 통과 및 `verification` 진입) 및 `pnpm wf status`의 적용 판정(`cso: 선택(요청 시 · tests/workflow/helpers/WfSandbox.ts)`, `qa: 해당 없음`) 확인.
 7. [x] `verification` 진입 후 정본 1개(`docs/development/spec/code-conventions.md`)를 `pnpm wf canon-done`으로 기록하고 `pnpm wf status`에서 반영을 확인한다.
-8. [ ] 독립 코드 리뷰 수행, 결과 문서(`docs/qa/f183a-wf-test-git-default-and-hotspots-review-issues.md`) 기록, 지적 반영 후 `pnpm wf pass review` 통과.
+8. [x] 독립 코드 리뷰 수행(1차 `With fixes` I1·M1~M3 수정 후 2차 `Ready to merge: Yes`), 결과 문서(`docs/qa/f183a-wf-test-git-default-and-hotspots-review-issues.md`) 기록, `pnpm wf pass review` 통과.
 
 ---
 
