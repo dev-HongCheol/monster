@@ -422,14 +422,27 @@ describe('배달 — 누락 처리', () => {
  * 들어오게 하려는 것이다 — 목록을 손으로 들면 표시만 붙이고 목록을 잊는 경로가 생긴다.
  */
 function alwaysReadDocs(claudeMd: string): string[] {
+  const lines = claudeMd.split(/\r?\n/);
+  const headingIdx = lines.findIndex((line) => line.trim() === '## Knowledge Base');
+  if (headingIdx === -1) return [];
+
+  const nextHeadingRel = lines.slice(headingIdx + 1).findIndex((line) => /^##\s+/.test(line));
+  const sectionEnd = nextHeadingRel === -1 ? lines.length : headingIdx + 1 + nextHeadingRel;
+  const sectionLines = lines.slice(headingIdx + 1, sectionEnd);
+
+  const isTableRow = (line: string) => {
+    const trimmed = line.trim();
+    return trimmed.startsWith('|') && trimmed.endsWith('|');
+  };
+  const headerIdx = sectionLines.findIndex(
+    (line, idx) =>
+      isTableRow(line) && /^\|(?:\s*:?-{3,}:?\s*\|)+$/.test((sectionLines[idx + 1] ?? '').trim()),
+  );
+  if (headerIdx === -1) return [];
+
   const found: string[] = [];
-  let inKnowledgeBase = false;
-  for (const line of claudeMd.split(/\r?\n/)) {
-    if (/^##\s+/.test(line)) {
-      inKnowledgeBase = line.trim() === '## Knowledge Base';
-      continue;
-    }
-    if (!inKnowledgeBase || !line.startsWith('|')) continue;
+  for (const line of sectionLines.slice(headerIdx + 2)) {
+    if (!isTableRow(line)) break;
     if (!line.includes('항상 읽는다')) continue;
     const m = /`(docs\/[^`]+\.md)`/.exec(line);
     if (m) found.push(m[1]);

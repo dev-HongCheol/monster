@@ -3,7 +3,7 @@
 - **브랜치:** `feat/f183c-prose-grep-and-test-split`
 - **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `medium`)
 - **BASE:** `bc1b6042329065d24b50f1f15c97cbf92cb9b366`
-- **최신 HEAD:** `887da845f192112ebcdd9de33d8c3d39bef77c0b` (2차 재리뷰 기준, I1 보강 수정본 재리뷰 예정)
+- **최신 HEAD:** `a69aba13789c61374fb3dbda4d39dc8a7f04ff08` (3차 재리뷰 기준, I1 연속 표 범위 수정본 재리뷰 예정)
 - **계획:** [`2026-12-24-f183c-prose-grep-and-test-split-plan.md`](../development/sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md)
 
 ## 1차 리뷰 (`bc1b604..179312f`)
@@ -35,3 +35,14 @@
 
 - **I1 재검토 (Important, 수정됨):** `tests/workflow/ClaudeMdSplit.test.ts:424-431, 495-497` — `alwaysReadDocs()`가 `CLAUDE.md` 전체에서 `항상 읽는다` 줄을 검색해, `## Knowledge Base` 표에서 필수 참조 행을 제거하고 표 밖으로 옮겨도 통과하는 공백이 확인됨.
   - **조치:** `alwaysReadDocs()`의 추출 범위를 `## Knowledge Base` 절의 마크다운 표 행(`^\|`)으로 제한하고 기존 `expect(targets).toContain('docs/development/spec/docs-references.md')` 단언을 유지함(기존 JSDoc 의도와도 일치).
+
+## 3차 재리뷰 (`887da84..a69aba1`, 전체 `bc1b604..a69aba1`)
+
+- **검토 범위:** 수정분 2개 파일(+19 / -2), 전체 18개 파일(+311 / -539), `.meta` 변경 없음.
+- **판정:** `With fixes` (Critical 0 · Important 1 · 신규 Minor 0 · M1 기존 보류 유지 · M2 수정 완료).
+- **강점:** 다른 절 이동·일반 산문·다른 실재 정본 대체 사례가 모두 차단됨.
+
+### 이슈 및 조치
+
+- **I1 재검토 (Important, 수정됨):** `tests/workflow/ClaudeMdSplit.test.ts:426-435, 501-503` — `line.startsWith('|')`만으로는 같은 절에서 표 종료 후 독립 파이프 행으로 이동하거나 필수 행 직전에 빈 줄을 삽입한 사례를 거짓 통과시킴.
+  - **조치:** `alwaysReadDocs()`가 `## Knowledge Base` 절 안에서 표 헤더와 GFM 구분선(`^\|(?:\s*:?-{3,}:?\s*\|)+$`)을 확인한 뒤 연속된 표 본문 행만 순회하고, 빈 줄이나 표가 아닌 줄을 만나면 즉시 `break`하도록 보강함(기존 `expect(targets).toContain('docs/development/spec/docs-references.md')` 단언 유지).
