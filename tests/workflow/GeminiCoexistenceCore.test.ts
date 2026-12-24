@@ -3,9 +3,9 @@
  *
  * 계획서 §3.1의 6개 계약과 1차 독립 코드 리뷰 지적 사항(P0~P3)을 실제 훅 프로세스와
  * 순수 판정 함수로 검증한다.
- * - `gate-scripts-agy.mjs`: 6개 phase × 11경로 66쌍 `editDenialReasonForFile` 단위 매트릭스 +
- *   6개 phase 전수 대표 10쌍 Claude/Antigravity 2훅 동치 스모크, 허용 시 빈 stdout, `.agents/` 하위 실행·경로 해석,
- *   빈 `Path` 폴백, 심볼릭 링크/junction 실경로 정규화, fail-closed 예외 처리
+ * - `gate-scripts-agy.mjs`: 6개 phase × 11경로 66쌍 단위 검증 + 6개 phase 전수 대표 7쌍 Claude/Antigravity
+ *   2훅 동치 스모크, 허용 시 빈 stdout, `.agents/` 하위 실행·경로 해석, 빈 `Path` 폴백, 심볼릭 링크/junction
+ *   실경로 정규화, fail-closed 예외 처리, 직접 실행 가드·링크 실행·import 검증
  * - `human-gates-agy.mjs`: 사람 게이트 4종 미승인 `deny`·채팅 키워드 승인 시 빈 stdout(대소문자·따옴표·공백 경로·리다이렉션·백틱 포함),
  *   일반 명령 빈 stdout, stdin 파싱 실패 시 `force_ask`
  * - `session-check-agy.mjs`: 정상 무경고, `.gbrain-lock/lock` 디렉터리 락 타 세션 점유 경고,
@@ -465,6 +465,37 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
         label,
       ).toBe('indeterminate');
     }
+    // 링크 소실(TOCTOU): hookFile은 정상 해석되고 진입 linkEntry에서만 실패할 때도 native→fallback 순서로 시도 후 indeterminate
+    for (const [label, nativeErr, fallbackErr] of [
+      ['linkEntry 양쪽 ENOENT', 'ENOENT', 'ENOENT'],
+      ['linkEntry 양쪽 ENOTDIR', 'ENOTDIR', 'ENOTDIR'],
+      ['linkEntry 혼합 ENOENT+EPERM', 'ENOENT', 'EPERM'],
+    ] as const) {
+      const calls: string[] = [];
+      expect(
+        resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+          ...base,
+          argv: ['node', linkEntry],
+          realpathNative: (p) => {
+            calls.push(`native:${p}`);
+            if (p === linkEntry) throw errWith(nativeErr);
+            return p;
+          },
+          realpath: (p) => {
+            calls.push(`fallback:${p}`);
+            if (p === linkEntry) throw errWith(fallbackErr);
+            return p;
+          },
+        }),
+        label,
+      ).toBe('indeterminate');
+      expect(calls, `${label} call order`).toEqual([
+        `native:${hookFile}`,
+        `native:${linkEntry}`,
+        `fallback:${hookFile}`,
+        `fallback:${linkEntry}`,
+      ]);
+    }
     expect(
       resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
         ...base,
@@ -551,6 +582,13 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
       }),
     ).toThrow(/허용되지 않은 directPrefix/);
 
+    // 미등록 productDir 거부 (runLinkedAgyHook 및 runAgySessionCheckHook 공통 경계)
+    expect(() =>
+      runLinkedAgyHook(repo, 'session-check-agy', 'direct', {
+        session: { productDir: '../../escape' as 'antigravity-cli' },
+      }),
+    ).toThrow(/허용되지 않은 productDir/);
+
     // ..로 샌드박스를 이탈하는 repo · cwd
     expect(() =>
       runLinkedAgyHook(path.join(sandbox, '..', 'outside-repo'), 'gate-scripts-agy', 'import-eval'),
@@ -558,6 +596,13 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
     expect(() => runAgyGateHook(repo, { cwd: path.join(sandbox, '..', 'outside-cwd') })).toThrow(
       /임시 폴더 밖/,
     );
+
+    // 심볼릭 링크 뒤 .. 조합 거부 (`path.join`은 `..`를 먼저 상쇄하므로 원문 구분자로 전달해 POSIX 괴리 경로를 재현한다)
+    const linkInside = path.join(sandbox, 'link-inside-repo');
+    fs.symlinkSync(repo, linkInside, process.platform === 'win32' ? 'junction' : 'dir');
+    expect(() =>
+      runAgyGateHook(repo, { cwd: `${linkInside}${path.sep}..${path.sep}repo` }),
+    ).toThrow(/심볼릭 링크 뒤의 \.\. 경로/);
 
     // 이미 존재하는 외부 cwd 거부
     const externalDir = fs.mkdtempSync(path.join(path.dirname(sandbox), 'wf-ext-cwd-'));
@@ -906,7 +951,7 @@ describe('session-check-agy.mjs — 세션 시작 점검', () => {
     );
     expect(ideOut).toBeNull();
 
-    // 4) detectProductDir 충돌(transcriptPath 우선) 및 미등록 제품 경로 null → 전체 폴백
+    // 4) detectProductDir 충돌(transcriptPath 우선) 및 미등록 제품 경로 → 3개 제품 폴더 폴백으로 최종 무경고(null)
     expect(
       detectProductDir({
         transcriptPath: '/home/u/.gemini/antigravity-ide/brain/t.jsonl',
@@ -918,8 +963,17 @@ describe('session-check-agy.mjs — 세션 시작 점검', () => {
         transcriptPath: '/home/u/.gemini/other/brain/t.jsonl',
       }),
     ).toBeNull();
+    const fallbackOut = evaluateSessionCheck(
+      {
+        workspacePaths: [implRepo],
+        cwd: implRepo,
+        transcriptPath: path.join(ideHome, '.gemini', 'other', 'brain', 'transcript.jsonl'),
+      },
+      { homeDir: ideHome, nowMs, readLockContent: () => null },
+    );
+    expect(fallbackOut).toBeNull();
 
-    // 5) workspacePaths[0] vs cwd 우선순위 + 페이로드 동명 필드 무시
+    // 5) workspacePaths[0] vs cwd 우선순위 + 페이로드 동명 필드 무시 (실제 DI에서만 오래된 활성 락 경고 발생)
     const missingHome = fs.mkdtempSync(path.join(sandbox, 'missing-home-'));
     const priorityBanner = extractBanner(
       evaluateSessionCheck(
@@ -934,11 +988,18 @@ describe('session-check-agy.mjs — 세션 시작 점검', () => {
           isProcessAlive: () => false,
           existsSync: () => true,
         },
-        { homeDir: missingHome, nowMs, readLockContent: () => null },
+        {
+          homeDir: missingHome,
+          nowMs,
+          readLockContent: () => baseLock(nowMs - 120_000),
+          isProcessAlive: () => true,
+        },
       ),
     );
     expect(priorityBanner).toContain('phase=planning');
     expect(priorityBanner).toContain('gstack');
+    expect(priorityBanner).toContain('gbrain');
+    expect(priorityBanner).toContain('PID 4321');
 
     // 6) 4종 phase 입력 → 3종 배너 출력 차이
     const phaseBanners = {
@@ -1014,18 +1075,30 @@ describe('session-check-agy.mjs — 세션 시작 점검', () => {
       ['ENOTDIR', 'ENOTDIR'],
       ['ENOENT', 'EPERM'],
     ] as const) {
+      const calls: string[] = [];
       expect(
         resolveSessionExecutionMode('file:///repo/.agents/hooks/session-check-agy.mjs', {
           ...base,
           argv: ['node', linkEntry],
-          realpathNative: () => {
-            throw errWith(nativeErr);
+          realpathNative: (p) => {
+            calls.push(`native:${p}`);
+            if (p === linkEntry) throw errWith(nativeErr);
+            return p;
           },
-          realpath: () => {
-            throw errWith(fallbackErr);
+          realpath: (p) => {
+            calls.push(`fallback:${p}`);
+            if (p === linkEntry) throw errWith(fallbackErr);
+            return p;
           },
         }),
+        `${nativeErr}+${fallbackErr}`,
       ).toBe('indeterminate');
+      expect(calls).toEqual([
+        `native:${hookFile}`,
+        `native:${linkEntry}`,
+        `fallback:${hookFile}`,
+        `fallback:${linkEntry}`,
+      ]);
     }
 
     const runMain = vi.fn();

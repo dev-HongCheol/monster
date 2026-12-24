@@ -200,6 +200,7 @@ describe('Claude Code · Antigravity 훅 — .meta 상시 차단', SANDBOX, () =
       expectMetaDenialMessage(claudeReason, relPath);
       const parsed = parseAgyGate(agy.stdout);
       expect(parsed?.decision, `${phase} / ${relPath}`).toBe('deny');
+      expectMetaDenialMessage(parsed?.reason ?? null, relPath);
       expect(parsed?.reason, `${phase} / ${relPath}`).toBe(claudeReason);
     }
   });
@@ -292,6 +293,7 @@ describe('Claude Code · Antigravity 훅 — .meta 상시 차단', SANDBOX, () =
     const parsed = parseAgyGate(agy.stdout);
     expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
     expect(parsed?.decision).toBe('deny');
+    expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/art.meta');
     expect(parsed?.reason).toBe(claudeReason);
   });
 
@@ -370,6 +372,7 @@ describe('Claude Code · Antigravity 훅 — .meta 상시 차단', SANDBOX, () =
     expect(agy.status).toBe(0);
     expectMetaDenialMessage(claudeReason, 'game/assets/link-outside/a.meta');
     expect(parsed?.decision).toBe('deny');
+    expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/link-outside/a.meta');
     expect(parsed?.reason).toBe(claudeReason);
   });
 
@@ -543,6 +546,7 @@ describe('Claude Code · Antigravity 훅 — .meta 상시 차단', SANDBOX, () =
       const parsed = parseAgyGate(agy.stdout);
       expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
       expect(parsed?.decision).toBe('deny');
+      expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/art.meta');
       expect(parsed?.reason).toBe(claudeReason);
     }
 
@@ -894,6 +898,7 @@ describe('Claude Code · Antigravity 훅 — .meta 상시 차단', SANDBOX, () =
     const brokenAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
     expectMetaDenialMessage(brokenClaude, target);
     expect(brokenAgy?.decision).toBe('deny');
+    expectMetaDenialMessage(brokenAgy?.reason ?? null, target);
     expect(brokenAgy?.reason).toBe(brokenClaude);
 
     fs.rmSync(statePath);
