@@ -54,6 +54,7 @@ import {
 import {
   cleanupSandboxes,
   makeRepo,
+  prepareAgyThinkingGateInvocation,
   probeDirectCommandArgvInPlatformShell,
   runAgyHumanGateHook,
   runAgySessionCheckHook,
@@ -2057,23 +2058,30 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     expect(invErrOut).toHaveLength(1);
     expect(parsePreInvocation(invErrOut[0])?.terminationBehavior).toBe('terminate');
 
-    // 8) I2 회귀: 상대 transcriptPath + 다른 execCwd 조합에서도 검증 완료 절대 경로가 주입됨
+    // 8) I2-R1 회귀: 동일 드라이브 상대 transcriptPath + 깊이가 다른 execCwd 조합에서도 검증 완료 절대 경로가 주입됨 (프로세스 0회)
     const txRepo = makeRepo({ phase: 'done', git: false });
-    const txSubDir = path.join(txRepo, 'sub-cwd');
+    const txParentCwd = path.join(txRepo, 'parent-cwd');
+    const txSubDir = path.join(txRepo, 'nested', 'sub-cwd');
+    fs.mkdirSync(txParentCwd, { recursive: true });
     fs.mkdirSync(txSubDir, { recursive: true });
     const txAbs = writeTranscriptTokens(txRepo, 'tx-rel.jsonl', 360_000);
-    const txRelFromProcess = path.relative(process.cwd(), txAbs);
-    const relTxRes = runAgyThinkingGateHook(txRepo, {
-      execCwd: txSubDir,
-      modelName: 'gemini-4-neon-xhigh',
-      conversationId: 'conv-rel-tx',
-      transcriptPath: txRelFromProcess,
-    });
-    expect(relTxRes.status).toBe(0);
-    expect(relTxRes.stderr).toBe('');
-    expect(
-      parsePreInvocation(relTxRes.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
-    ).toContain('[!CAUTION]');
+    const prevCwd = process.cwd();
+    try {
+      process.chdir(txParentCwd);
+      const txRel = path.relative(process.cwd(), txAbs);
+      expect(path.isAbsolute(txRel)).toBe(false);
+      expect(path.resolve(txSubDir, txRel)).not.toBe(path.resolve(process.cwd(), txRel));
+      const prepared = prepareAgyThinkingGateInvocation(txRepo, {
+        execCwd: txSubDir,
+        modelName: 'gemini-4-neon-xhigh',
+        conversationId: 'conv-rel-tx',
+        transcriptPath: txRel,
+      });
+      const preparedPayload = JSON.parse(prepared.input) as { transcriptPath?: string };
+      expect(preparedPayload.transcriptPath).toBe(fs.realpathSync.native(txAbs));
+    } finally {
+      process.chdir(prevCwd);
+    }
   });
 
   it('§5-7: 실행 모드 3단 가드 · 타 훅 최우선 양보 단위 및 대표 실프로세스 스모크(7회)', async () => {

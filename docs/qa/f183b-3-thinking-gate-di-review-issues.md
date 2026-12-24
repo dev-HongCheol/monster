@@ -2,8 +2,8 @@
 
 - **리뷰어:** `gpt` (`codex exec`, `-m gpt-6.3-astra -c model_reasoning_effort=high`)
 - **1차 리뷰 커밋:** `0d2e8f45026100b1b1eeb0751b5a9783537b4f45..f3d310484d3f7407fcb477467ebe5e7e4e9f21a4`
-- **최신 리뷰 커밋:** `f3d3104` (수정 후 재리뷰 예정)
-- **판정 (1차):** `With fixes`
+- **최신 리뷰 커밋:** `6bacbf3` (I2-R1·M3 수정 후 3차 재리뷰 예정)
+- **판정 (1차):** `With fixes` · **판정 (2차):** `With fixes` (C1·I1·I3·I4·M1·M2 해소, I2 구현 해소·테스트 1건 보완)
 
 ## 1차 리뷰 이슈 (2026-12-24)
 
@@ -46,3 +46,12 @@
 
 - 강점: 평가/커밋 분리 및 차단 시 조회 생략, 배타적 임시 파일 소유권 관리, 알려진 타 훅 최우선 양보, `PR승인` 2차 호출 거짓 초록 해소, `AgyHookUxPolish.test.ts` 중앙값 `3.53s → 1.91s` 단축.
 - `.meta` 확인: 변경 없음. 제외 대상(`pnpm-lock.yaml`, 바이너리·이미지·모델 에셋) 변경 없음.
+
+## 2차 재리뷰 (`f3d3104..6bacbf3`, 2026-12-24)
+
+- **리뷰어:** `gpt` (`codex exec`, `-m gpt-6.3-astra -c model_reasoning_effort=medium`)
+- **해소 확인:** C1 · I1 · I3 · I4 · M1 · M2 해소, I2 구현 해소.
+- **I2-R1 (수정됨 — 3차 재리뷰 대기):** Windows에서 `process.cwd()`(`F:\`)와 `os.tmpdir()`(`C:\`)의 드라이브가 달라 `path.relative()`가 절대 경로를 반환해 상대 경로 회귀 테스트가 결함을 탐지하지 못함.
+  - 수정: `prepareAgyThinkingGateInvocation`을 `export`하고, 동일 드라이브 샌드박스 내 `parent-cwd`로 `process.chdir`해 실제 상대 경로(`!path.isAbsolute`)와 두 기준 경로의 불일치를 단언한 뒤 `prepared.input`의 `transcriptPath`가 `fs.realpathSync.native(txAbs)`임을 프로세스 기동 없이 검증(`try/finally`로 `cwd` 복구).
+- **M3 (수정됨 — 3차 재리뷰 대기):** §5-6에 실프로세스 호출 1회가 추가돼 §5 기동이 7회→8회로 늘었음.
+  - 수정: I2-R1을 `prepareAgyThinkingGateInvocation` 단위 검증으로 전환해 §5 프로세스 기동 횟수를 계획대로 **7회(파일 전체 14회, -82.1%)**로 복원.

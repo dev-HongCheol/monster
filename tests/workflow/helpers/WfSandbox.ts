@@ -1215,7 +1215,7 @@ function envWithIsolatedTmp(baseEnv: NodeJS.ProcessEnv, tmpDir: string): NodeJS.
  * 외부 링크·끊어진 링크·`..` 이탈을 실행 전 차단한다.
  * `opts.rawStdin`은 파싱 실패·악성 JSON 시험용으로 의도적으로 열린 별도 테스트 경계다.
  */
-function prepareAgyThinkingGateInvocation(
+export function prepareAgyThinkingGateInvocation(
   repo: string,
   opts: AgyThinkingGateOptions = {},
 ): { cwd: string; env: NodeJS.ProcessEnv; input: string; tmpDir: string; eventArgs: string[] } {
