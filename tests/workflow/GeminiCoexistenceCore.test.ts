@@ -16,6 +16,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { evaluateHumanGate } from '../../.agents/hooks/human-gates-agy.mjs';
+import { extractWorkflowGateCommands, GATE_RULES } from '../../.agents/hooks/shell-parser-agy.mjs';
 import { editDenialReasonForFile } from '../../.claude/hooks/gate-scripts.mjs';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
 import {
@@ -286,6 +288,23 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
 // ---------------------------------------------------------------------------
 
 describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
+  const baseDeps = { env: {} };
+
+  function makeHookPayload(
+    repo: string,
+    commandLine: string,
+    opts: { lastUserInput?: unknown; modelName?: string } = {},
+  ): Record<string, unknown> {
+    const payload: Record<string, unknown> = {
+      workspacePaths: [repo],
+      cwd: repo,
+      toolCall: { name: 'run_command', args: { CommandLine: commandLine } },
+    };
+    if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
+    if (opts.modelName !== undefined) payload.modelName = opts.modelName;
+    return payload;
+  }
+
   it.each([
     'pnpm wf start demo',
     'pnpm wf approve-plan',
@@ -304,14 +323,31 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
     'pnpm wf approve-pr>out.txt',
     '`pnpm wf approve-pr`',
     'git status; pnpm wf approve-pr',
-  ])('승인 키워드 없는 사람 승인 명령(%s)에 deny를 반환한다', (cmd) => {
+  ])('승인 키워드 없는 사람 승인 명령(%s)은 xhigh 격리에서 사람 게이트 고유 사유로 deny된다', (cmd) => {
     const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, cmd);
+    const [expectedGate] = extractWorkflowGateCommands(cmd);
+    expect(expectedGate, cmd).toBeTruthy();
 
-    expect(res.status).toBe(0);
-    const parsed = JSON.parse(res.stdout) as { decision: string; reason?: string };
-    expect(parsed.decision).toBe('deny');
-    expect(parsed.reason).toBeTruthy();
+    const decision = evaluateHumanGate(
+      makeHookPayload(repo, cmd, { modelName: 'gemini-4-neon-xhigh' }),
+      baseDeps,
+    );
+    expect(decision?.decision).toBe('deny');
+    const reason = decision && 'reason' in decision ? decision.reason : '';
+    expect(reason).toBe(GATE_RULES[expectedGate].denyReason);
+    expect(reason).not.toContain('최소 생각 레벨');
+  });
+
+  it('미승인 사람 게이트와 생각 레벨 미달이 동시 성립하면 1순위 사람 게이트 사유가 우선한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const decision = evaluateHumanGate(
+      makeHookPayload(repo, 'pnpm wf approve-plan', { modelName: 'gemini-4-neon-medium' }),
+      baseDeps,
+    );
+    expect(decision?.decision).toBe('deny');
+    const reason = decision && 'reason' in decision ? decision.reason : '';
+    expect(reason).toBe(GATE_RULES['approve-plan'].denyReason);
+    expect(reason).not.toContain('최소 생각 레벨');
   });
 
   it.each([
@@ -321,19 +357,9 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
     ['user-verification', 'pnpm wf rework', '리워크', 'gemini-4-neon-high'],
   ] as const)('올바른 출발 phase=%s, 단독 승인(%s → %s), 목표 레벨 충족 시 auto_approve를 반환한다', (phase, cmd, input, modelName) => {
     const repo = makeRepo({ phase, git: false });
-    const res = runAgyHumanGateHook(repo, cmd, { lastUserInput: input, modelName });
-
-    expect(res.status).toBe(0);
-    expect(JSON.parse(res.stdout)).toEqual({ decision: 'auto_approve' });
-  });
-
-  it('stdin 파싱 실패 시 안전하게 force_ask를 반환한다', () => {
-    const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, '', '{broken');
-
-    expect(res.status).toBe(0);
-    const parsed = JSON.parse(res.stdout) as { decision: string; reason?: string };
-    expect(parsed.decision).toBe('force_ask');
+    expect(
+      evaluateHumanGate(makeHookPayload(repo, cmd, { lastUserInput: input, modelName }), baseDeps),
+    ).toEqual({ decision: 'auto_approve' });
   });
 
   it.each([
@@ -346,12 +372,41 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
     'node .claude/workflow.mjs ready-impl',
     'git status',
     'pnpm test:run',
-  ])('일반 명령(%s)에는 빈 stdout과 종료 코드 0으로 통과한다', (cmd) => {
+  ])('일반 명령(%s)은 null(빈 stdout 통과)을 반환한다', (cmd) => {
     const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyHumanGateHook(repo, cmd, { modelName: 'gemini-4-neon-high' });
+    expect(
+      evaluateHumanGate(makeHookPayload(repo, cmd, { modelName: 'gemini-4-neon-high' }), baseDeps),
+    ).toBeNull();
+  });
 
-    expect(res.status).toBe(0);
-    expect(res.stdout).toBe('');
+  it('대표 프로세스 E2E 스모크: 미승인 deny(xhigh 격리)·승인 auto_approve·깨진 stdin force_ask·일반 명령 빈 stdout', () => {
+    const planRepo = makeRepo({ phase: 'planning', git: false });
+
+    const denied = runAgyHumanGateHook(planRepo, 'pnpm wf approve-pr', {
+      modelName: 'gemini-4-neon-xhigh',
+    });
+    expect(denied.status).toBe(0);
+    const deniedParsed = JSON.parse(denied.stdout) as { decision: string; reason?: string };
+    expect(deniedParsed.decision).toBe('deny');
+    expect(deniedParsed.reason).toContain('PR승인');
+
+    const approved = runAgyHumanGateHook(planRepo, 'pnpm wf approve-plan', {
+      lastUserInput: '기획승인',
+      modelName: 'gemini-4-neon-high',
+      envOverride: { CLAUDE_PROJECT_DIR: undefined },
+    });
+    expect(approved.status).toBe(0);
+    expect(JSON.parse(approved.stdout)).toEqual({ decision: 'auto_approve' });
+
+    const broken = runAgyHumanGateHook(planRepo, '', '{broken');
+    expect(broken.status).toBe(0);
+    expect((JSON.parse(broken.stdout) as { decision: string }).decision).toBe('force_ask');
+
+    const normal = runAgyHumanGateHook(planRepo, 'git status', {
+      modelName: 'gemini-4-neon-high',
+    });
+    expect(normal.status).toBe(0);
+    expect(normal.stdout).toBe('');
   });
 });
 

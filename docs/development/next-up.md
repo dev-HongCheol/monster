@@ -7,8 +7,9 @@
 
 | ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |
 |---|---|---|---|---|
-| F183b | 열림 | F183a | Antigravity 훅 DI 분리 및 훅 E2E 2차 정리 | `.agents/hooks/` 4종 순수 평가·DI 분리 + `WfGateAndHookPolish`·`AgyHookUxPolish`·`HookBlockAssetMeta` 프로세스 축소 (`high` 권장) |
-| F183c | 열림 | F183b | 산문 grep 정리·대형 테스트 분할·F130 재평가 | 산문 grep 개별 판정 + 800줄/40,960 B 초과 테스트 관심사 분할 + 15초 재측정 후 `F130` 판정 |
+| F183b-2 | 열림 | F183b-1 | gate-scripts-agy·session-check-agy 가드·DI 분리 | `isDirectExecution` 폴백·fail-closed + `GateDenyError` 지연 평가 + `WfSandbox` 링크 실행 + `HookBlockAssetMeta`·`GeminiCoexistenceCore` 정리 (`high` 권장) |
+| F183b-3 | 열림 | F183b-2 | thinking-gate-agy 평가·캐시 분리 및 E2E 정리 | `evaluatePreInvocation` 출력→캐시 순서 보존·`tmpDir` DI + `AgyHookUxPolish` §5 정리 (`high` 권장) |
+| F183c | 열림 | F183b-3 | 산문 grep 정리·대형 테스트 분할·F130 재평가 | 산문 grep 개별 판정 + 800줄/40,960 B 초과 테스트·도우미 분할 + 15초 재측정 후 `F130` 판정 |
 
 ## 1. 지금 추천 작업 — 활성 대기열 (상한 7개)
 

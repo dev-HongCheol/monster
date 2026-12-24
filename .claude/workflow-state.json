@@ -1,15 +1,11 @@
 {
-  "feature": "f182-test-ownership-and-ready-impl",
+  "feature": "f183b-agy-hook-di-and-e2e",
   "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
-  "canon_updated": [
-    "docs/development/spec/code-conventions.md",
-    "docs/development/workflow/README.md",
-    "docs/development/workflow/qa-setup.md"
-  ],
-  "canon_skip_reason": null,
+  "canon_updated": [],
+  "canon_skip_reason": "기존 human-gates-agy.mjs CLI 계약 및 보안 불변식 변경 없이 테스트용 DI 진입점만 분리한 내부 리팩터링",
   "qa_doc_fingerprint": null,
   "verification": {
     "cso_done": false,
@@ -20,6 +16,6 @@
   "docs_delivered": [
     "verification"
   ],
-  "reviewer": "gpt",
-  "qa_skip_reason": "워크플로 게이트·테스트 규율 문서 변경 전용(game/** 변경 없음)"
+  "qa_skip_reason": "human-gates-agy DI 분리 및 워크플로 테스트 정리 전용(game/** 변경 없음)",
+  "reviewer": "gpt"
 }
