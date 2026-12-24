@@ -2,7 +2,7 @@
  * 정본(canon) 문서 생성기의 순수 로직 가드.
  *
  * CLI(`pnpm wf canon`)가 이 함수들로 슬러그를 검증하고 본문·인덱스 행을 만든다. 게이트 쪽
- * E2E는 `ClaudeMdSplit.test.ts`가 든다 — 샌드박스 하네스가 거기 있다.
+ * E2E는 `CanonGate.test.ts`가 든다 — 샌드박스 하네스가 거기 있다.
  */
 
 import fs from 'node:fs';

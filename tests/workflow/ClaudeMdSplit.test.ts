@@ -11,7 +11,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PHASES } from '../../.claude/lib/phases.mjs';
 import { findStepDocIssues } from '../../.claude/lib/workflow-steps.mjs';
 import {
@@ -107,7 +107,7 @@ describe('절차 문서 실물 게이트', () => {
 // 4.4 배달 로직 — 샌드박스 E2E
 // ---------------------------------------------------------------------------
 
-afterEach(cleanupSandboxes);
+afterAll(cleanupSandboxes);
 
 /**
  * git 저장소 없는 폴더로 만든다. 이 파일의 테스트는 변경 집합이나 `cso_commit`을 확인하지 않으므로
@@ -128,36 +128,38 @@ function pathLine(phase: string): string {
 }
 
 describe('배달 — 전이 시점', () => {
-  it('전이에 성공하면 새 phase 문서를 배달한다', () => {
-    const box = makeSandbox({ phase: 'planning' });
-    const { status, stdout } = runWf(box, ['approve-plan']);
+  describe('approve-plan 성공 배달', () => {
+    let box = '';
+    let result = { status: -1 as number | null, stdout: '', stderr: '' };
 
-    expect(status).toBe(0);
-    expect(stdout).toContain('BODY-qa-setup');
-    expect(readState(box).phase).toBe('qa-setup');
-  });
+    beforeAll(() => {
+      box = makeSandbox({ phase: 'planning' });
+      result = runWf(box, ['approve-plan']);
+    });
 
-  it('경로와 재출력 안내가 본문보다 먼저 나오고, 상태 줄이 본문 뒤에 한 번 더 나온다', () => {
-    // 배달물이 자체 `#` 제목을 가진 마크다운이라, 구분자가 없으면 문서 제목이 CLI가 하는
-    // 말처럼 읽힌다. 또 vitest·tsc 출력 뒤에 배달되는 커맨드가 있어 본문이 잘릴 수 있는데,
-    // 경로가 먼저 나오면 잘려도 회복된다.
-    const box = makeSandbox({ phase: 'planning' });
-    const { stdout } = runWf(box, ['approve-plan']);
+    it('전이에 성공하면 새 phase 문서를 배달한다', () => {
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain('BODY-qa-setup');
+      expect(readState(box).phase).toBe('qa-setup');
+    });
 
-    const at = (needle: string): number => stdout.indexOf(needle);
-    const statusLine = '✓ approve-plan → phase=qa-setup';
-    expect(at(pathLine('qa-setup'))).toBeGreaterThanOrEqual(0);
-    expect(at(pathLine('qa-setup'))).toBeLessThan(at('BODY-qa-setup'));
-    expect(at('pnpm wf steps qa-setup')).toBeLessThan(at('BODY-qa-setup'));
-    // 앞의 것은 커맨드 자신이 찍은 줄(뒤에 확인 내역이 붙는다), 뒤의 것이 배달이 다시 찍는 줄이다.
-    expect(stdout.split(statusLine).length - 1).toBe(2);
-    expect(stdout.lastIndexOf(statusLine)).toBeGreaterThan(at('BODY-qa-setup'));
-  });
+    it('경로와 재출력 안내가 본문보다 먼저 나오고, 상태 줄이 본문 뒤에 한 번 더 나온다', () => {
+      // 배달물이 자체 `#` 제목을 가진 마크다운이라, 구분자가 없으면 문서 제목이 CLI가 하는
+      // 말처럼 읽힌다. 또 vitest·tsc 출력 뒤에 배달되는 커맨드가 있어 본문이 잘릴 수 있는데,
+      // 경로가 먼저 나오면 잘려도 회복된다.
+      const at = (needle: string): number => result.stdout.indexOf(needle);
+      const statusLine = '✓ approve-plan → phase=qa-setup';
+      expect(at(pathLine('qa-setup'))).toBeGreaterThanOrEqual(0);
+      expect(at(pathLine('qa-setup'))).toBeLessThan(at('BODY-qa-setup'));
+      expect(at('pnpm wf steps qa-setup')).toBeLessThan(at('BODY-qa-setup'));
+      // 앞의 것은 커맨드 자신이 찍은 줄(뒤에 확인 내역이 붙는다), 뒤의 것이 배달이 다시 찍는 줄이다.
+      expect(result.stdout.split(statusLine).length - 1).toBe(2);
+      expect(result.stdout.lastIndexOf(statusLine)).toBeGreaterThan(at('BODY-qa-setup'));
+    });
 
-  it('배달 기록을 docs_delivered에 남긴다', () => {
-    const box = makeSandbox({ phase: 'planning' });
-    runWf(box, ['approve-plan']);
-    expect(readState(box).docs_delivered).toEqual(['qa-setup']);
+    it('배달 기록을 docs_delivered에 남긴다', () => {
+      expect(readState(box).docs_delivered).toEqual(['qa-setup']);
+    });
   });
 
   it('전이가 실패하면 배달하지 않는다', () => {
@@ -239,20 +241,25 @@ describe('배달 — 전이 시점', () => {
   });
 });
 
-describe('배달 — 반복 배달 차등', () => {
+describe.sequential('배달 — 반복 배달 차등', () => {
+  let invalidateBox = '';
+
+  beforeAll(() => {
+    invalidateBox = makeSandbox({ phase: 'verification', docsDelivered: [] });
+  });
+
   it('invalidate가 verification 문서를 재배달한다', () => {
-    const box = makeSandbox({ phase: 'verification', docsDelivered: [] });
-    const { status, stdout } = runWf(box, ['invalidate']);
+    const { status, stdout } = runWf(invalidateBox, ['invalidate']);
 
     expect(status).toBe(0);
     expect(stdout).toContain('BODY-verification');
+    expect(readState(invalidateBox).docs_delivered).toEqual(['verification']);
   });
 
   it('같은 phase 두 번째부터는 제목과 재출력 안내만 낸다', () => {
     // invalidate는 한 슬라이스에서 여러 번 돈다. 매번 전문을 쏟으면 사람에게는 벽이고
     // 에이전트에게는 둔감화다. 절차를 다시 돌라는 신호(제목 = 게이트 목록)는 유지한다.
-    const box = makeSandbox({ phase: 'verification', docsDelivered: ['verification'] });
-    const { stdout } = runWf(box, ['invalidate']);
+    const { stdout } = runWf(invalidateBox, ['invalidate']);
 
     expect(stdout).toContain('## 첫 게이트');
     expect(stdout).toContain('## 둘째 게이트');
@@ -282,21 +289,40 @@ describe('배달 — 반복 배달 차등', () => {
 });
 
 describe('배달 — 읽기 전용 재출력', () => {
+  let box = '';
+  let initialState = '';
+  const statePath = () => path.join(box, '.claude/workflow-state.json');
+
+  beforeAll(() => {
+    box = makeSandbox({ phase: 'verification', docsDelivered: ['verification'] });
+    initialState = fs.readFileSync(statePath(), 'utf8');
+  });
+
+  beforeEach(() => {
+    fs.writeFileSync(statePath(), initialState);
+  });
+
+  function setPhase(phase: string, docsDelivered: string[] = []): void {
+    const s = JSON.parse(initialState);
+    fs.writeFileSync(
+      statePath(),
+      `${JSON.stringify({ ...s, phase, docs_delivered: docsDelivered }, null, 2)}\n`,
+    );
+  }
+
   it('steps는 상태를 바꾸지 않고 전문을 낸다', () => {
-    const box = makeSandbox({ phase: 'verification', docsDelivered: ['verification'] });
-    const statePath = path.join(box, '.claude/workflow-state.json');
-    const before = fs.readFileSync(statePath, 'utf8');
+    const before = fs.readFileSync(statePath(), 'utf8');
 
     const { status, stdout } = runWf(box, ['steps']);
 
     expect(status).toBe(0);
     // 읽기 전용 재출력이므로 차등 배달 규칙을 타지 않는다 — 다시 보려고 친 명령이다.
     expect(stdout).toContain('BODY-verification');
-    expect(fs.readFileSync(statePath, 'utf8')).toBe(before);
+    expect(fs.readFileSync(statePath(), 'utf8')).toBe(before);
   });
 
   it('steps <phase>는 인자로 받은 phase의 문서를 낸다', () => {
-    const box = makeSandbox({ phase: 'planning' });
+    setPhase('planning');
     const { status, stdout } = runWf(box, ['steps', 'pr-ready']);
 
     expect(status).toBe(0);
@@ -305,8 +331,7 @@ describe('배달 — 읽기 전용 재출력', () => {
 
   it('status는 경로 한 줄만 내고 본문은 내지 않는다', () => {
     // 압축 이후 "나 어디 있지"를 묻는 정본 커맨드라, 절차 문서의 존재가 여기서 신호로 온다.
-    // 부재는 스스로를 알리지 않으므로 "모르면 읽어라"는 방아쇠가 될 수 없다.
-    const box = makeSandbox({ phase: 'implementation' });
+    setPhase('implementation');
     const { status, stdout } = runWf(box, ['status']);
 
     expect(status).toBe(0);
@@ -315,7 +340,7 @@ describe('배달 — 읽기 전용 재출력', () => {
   });
 
   it('status는 done phase에서 절차 경로를 말하지 않는다', () => {
-    const box = makeSandbox({ phase: 'done' });
+    setPhase('done');
     const { status, stdout, stderr } = runWf(box, ['status']);
 
     expect(status).toBe(0);
@@ -325,7 +350,20 @@ describe('배달 — 읽기 전용 재출력', () => {
 });
 
 describe('배달 — 누락 처리', () => {
-  it('문서가 없어도 전이를 막지 않고 경고만 한다', () => {
+  let defaultBox = '';
+  let defaultState = '';
+  const defaultStatePath = () => path.join(defaultBox, '.claude/workflow-state.json');
+
+  beforeAll(() => {
+    defaultBox = makeSandbox({ phase: 'planning' });
+    defaultState = fs.readFileSync(defaultStatePath(), 'utf8');
+  });
+
+  beforeEach(() => {
+    fs.writeFileSync(defaultStatePath(), defaultState);
+  });
+
+  it('파일만 없어도 전이를 막지 않고 경고하며 원인을 구분해 말한다', () => {
     // 막으면 문서 하나 누락으로 워크플로가 멈추는데 빠져나올 경로가 없다.
     const box = makeSandbox({ phase: 'planning', omitDoc: 'qa-setup' });
     const { status, stderr } = runWf(box, ['approve-plan']);
@@ -334,13 +372,10 @@ describe('배달 — 누락 처리', () => {
     expect(readState(box).phase).toBe('qa-setup');
     expect(stderr).toContain('⚠ [배달]');
     expect(stderr).toContain('docs/development/workflow/qa-setup.md');
+    expect(stderr).toContain('디렉터리는 있으나 이 파일만 없음');
   });
 
-  it('파일만 없는 경우와 디렉터리가 없는 경우를 구분해 말한다', () => {
-    // 고치는 방법이 다르고 코드가 쉽게 구별할 수 있다.
-    const onlyFile = makeSandbox({ phase: 'planning', omitDoc: 'qa-setup' });
-    expect(runWf(onlyFile, ['approve-plan']).stderr).toContain('디렉터리는 있으나 이 파일만 없음');
-
+  it('디렉터리 자체가 없으면 파일만 없는 경우와 구분해 말한다', () => {
     const noDir = makeSandbox({ phase: 'planning', omitDir: true });
     expect(runWf(noDir, ['approve-plan']).stderr).toContain('절차 문서 디렉터리 자체가 없음');
   });
@@ -370,17 +405,15 @@ describe('배달 — 누락 처리', () => {
 
   it('steps <phase>는 상태 파일이 없어도 돈다', () => {
     // 절차를 잃어버렸을 때 치는 커맨드다. 상태까지 잃은 상황에서 안 돌면 쓸모가 없다.
-    const box = makeSandbox({ phase: 'planning' });
-    fs.rmSync(path.join(box, '.claude/workflow-state.json'));
-    const { status, stdout } = runWf(box, ['steps', 'verification']);
+    fs.rmSync(defaultStatePath());
+    const { status, stdout } = runWf(defaultBox, ['steps', 'verification']);
 
     expect(status).toBe(0);
     expect(stdout).toContain('BODY-verification');
   });
 
   it('check-docs가 단독으로 돈다 — 정합하면 0, 누락이면 1', () => {
-    const ok = makeSandbox({ phase: 'planning' });
-    expect(runWf(ok, ['check-docs']).status).toBe(0);
+    expect(runWf(defaultBox, ['check-docs']).status).toBe(0);
 
     const broken = makeSandbox({ phase: 'planning', omitDoc: 'verification' });
     const r = runWf(broken, ['check-docs']);
@@ -402,8 +435,7 @@ describe('배달 — 누락 처리', () => {
     // 치명적 판정을 런타임 로드 시점에 두지 않는다 — 그 자리는 status·check-meta·도움말까지
     // 모든 경로가 지나므로, 거기서 죽이면 오타 하나로 진단 수단까지 잃고 훅이 상태 파일
     // 편집을 막아 사람이 갇힌다.
-    const box = makeSandbox({ phase: 'planning' });
-    const { status, stdout } = runWf(box, []);
+    const { status, stdout } = runWf(defaultBox, []);
 
     expect(status).toBe(0);
     expect(stdout).toContain('steps');
@@ -677,233 +709,5 @@ describe('절차 문서 글자 수 상한', () => {
             '같은 변경에서 줄일 문장을 먼저 찾는다. 그래도 넘으면 계획 문서에 이유를 적고 상한을 올린다.',
           ].join('\n');
     expect(report).toBe('');
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 4.4 정본 선언 게이트 — 샌드박스 E2E
-// ---------------------------------------------------------------------------
-
-/**
- * canon 테스트용 인덱스 — **실물과 같이 「분류 접두사」 표가 「목록」보다 앞에 온다.**
- * 표가 하나뿐인 픽스처를 쓰면 "파일의 첫 구분선에 넣는" 버그가 초록불로 지나간다.
- */
-const SPEC_README = `# 정본
-
-## 분류 접두사 — 닫힌 집합
-
-| 접두사 | 범위 |
-|---|---|
-| \`code-\` | 코드 작성 규약 |
-
-## 목록
-
-| 문서 | 답하는 질문 |
-|---|---|
-`;
-
-describe('정본 선언 게이트', () => {
-  it('선언이 없으면 판단 검사가 다 차도 전이를 막는다', () => {
-    const box = makeSandbox({ phase: 'verification', allChecksClean: true });
-    const { status, stderr } = runWf(box, ['pass', 'review']);
-
-    expect(status).toBe(1);
-    expect(stderr).toContain('정본 갱신 여부가 선언되지 않았습니다');
-    expect(readState(box).phase).toBe('verification');
-  });
-
-  it('막힌 뒤에도 pass 플래그는 보존된다 — 선언하고 다시 치면 곧장 전이', () => {
-    const box = makeSandbox({ phase: 'verification', allChecksClean: true });
-    runWf(box, ['pass', 'review']);
-    expect(readState(box).verification.code_review_clean).toBe(true);
-
-    runWf(box, ['canon-skip', '코드 동작만 바뀌어 JSDoc이 정본이다']);
-    expect(runWf(box, ['pass', 'review']).status).toBe(0);
-    expect(readState(box).phase).toBe('user-verification');
-  });
-
-  it('canon-done은 실재하는 경로만 받는다', () => {
-    const box = makeSandbox({ phase: 'verification', allChecksClean: true });
-    const missing = runWf(box, ['canon-done', 'docs/development/spec/없는문서.md']);
-
-    expect(missing.status).toBe(1);
-    expect(missing.stderr).toContain('그런 파일이 없습니다');
-    expect(readState(box).canon_updated).toEqual([]);
-  });
-
-  it('canon-done이 기록하면 전이가 열린다', () => {
-    const box = makeSandbox({ phase: 'verification', allChecksClean: true });
-    fs.mkdirSync(path.join(box, 'docs/development/spec'), { recursive: true });
-    fs.writeFileSync(path.join(box, 'docs/development/spec/code-foo.md'), '# foo');
-
-    expect(runWf(box, ['canon-done', 'docs/development/spec/code-foo.md']).status).toBe(0);
-    // 경로는 항상 슬래시로 저장된다 — Windows 구분자가 들어가면 머신마다 갈린다.
-    expect(readState(box).canon_updated).toEqual(['docs/development/spec/code-foo.md']);
-    expect(runWf(box, ['pass', 'review']).status).toBe(0);
-  });
-
-  it('canon-skip은 사유가 없으면 거부한다', () => {
-    const box = makeSandbox({ phase: 'verification', allChecksClean: true });
-    expect(runWf(box, ['canon-skip']).status).toBe(1);
-    expect(readState(box).canon_skip_reason).toBeNull();
-  });
-
-  it('invalidate가 정본 선언을 함께 지운다', () => {
-    // 코드가 바뀌면 "명세도 바뀌었나"라는 판단이 낡는다. 남겨 두면 초기 구현 기준으로
-    // 한 번 선언한 뒤의 모든 변경이 게이트를 그냥 통과한다.
-    const box = makeSandbox({
-      phase: 'verification',
-      allChecksClean: true,
-      canonSkipReason: '바꾼 명세 없음',
-    });
-    runWf(box, ['invalidate']);
-
-    const s = readState(box);
-    expect(s.canon_skip_reason).toBeNull();
-    expect(s.canon_updated).toEqual([]);
-  });
-
-  it('canon은 접두사 집합 밖의 슬러그를 거부한다', () => {
-    const box = makeSandbox({ phase: 'implementation' });
-    const { status, stderr } = runWf(box, ['canon', 'misc-foo', '제목', '질문']);
-
-    expect(status).toBe(1);
-    expect(stderr).toContain('허용되지 않은 분류 접두사');
-  });
-
-  it('canon은 인덱스가 없으면 문서를 만들지 않는다', () => {
-    // 등재 없이 문서만 생기면 폴더를 훑어 무엇이 있는지 보려는 목적이 깨진다.
-    const box = makeSandbox({ phase: 'implementation' });
-    const { status } = runWf(box, ['canon', 'code-foo', '제목', '질문']);
-
-    expect(status).toBe(1);
-    expect(fs.existsSync(path.join(box, 'docs/development/spec/code-foo.md'))).toBe(false);
-  });
-
-  it('canon이 문서를 만들고 인덱스에 등재하고 갱신을 기록한다', () => {
-    const box = makeSandbox({ phase: 'implementation' });
-    fs.mkdirSync(path.join(box, 'docs/development/spec'), { recursive: true });
-    fs.writeFileSync(path.join(box, 'docs/development/spec/README.md'), SPEC_README);
-
-    expect(runWf(box, ['canon', 'game-combat', '판정 규칙', '무엇이 무엇에 맞나']).status).toBe(0);
-
-    const doc = fs.readFileSync(path.join(box, 'docs/development/spec/game-combat.md'), 'utf8');
-    expect(doc).toContain('# 판정 규칙');
-    expect(doc).toContain('> 무엇이 무엇에 맞나');
-    // 머리말이 CLI 쪽에서도 나오는지 고정한다 — 이 표시가 "새로 만들지 말고 고쳐라"를
-    // 읽는 사람에게 알리는 자리다(코드리뷰 5차).
-    expect(doc).toContain('- **상태:** CONFIRMED');
-
-    const readme = fs.readFileSync(path.join(box, 'docs/development/spec/README.md'), 'utf8');
-    expect(readme).toContain('[`game-combat.md`](game-combat.md)');
-
-    expect(readState(box).canon_updated).toEqual(['docs/development/spec/game-combat.md']);
-  });
-
-  it('--design은 디자인 폴더에 쓰고 목록 표에 등재한다', () => {
-    // 코드리뷰 4차 전까지 이 분기는 커버리지가 0이었고, 실물 두 표 README에서 행이
-    // 「분류 접두사」 표로 들어가는 결함이 여기 살아 있었다.
-    const box = makeSandbox({ phase: 'implementation' });
-    fs.mkdirSync(path.join(box, 'docs/design/spec'), { recursive: true });
-    // 뒤에 와야 할 행을 미리 넣어 CLI 쪽 정렬까지 여기서 고정한다.
-    fs.writeFileSync(
-      path.join(box, 'docs/design/spec/README.md'),
-      `${SPEC_README}| [\`ui-zzz.md\`](ui-zzz.md) | 나중 것 |\n`,
-    );
-
-    const r = runWf(box, ['canon', 'ui-flow', '화면 흐름', '화면이 어떻게 이어지나', '--design']);
-    expect(r.status).toBe(0);
-    expect(fs.existsSync(path.join(box, 'docs/design/spec/ui-flow.md'))).toBe(true);
-    expect(fs.existsSync(path.join(box, 'docs/development/spec/ui-flow.md'))).toBe(false);
-
-    const readme = fs.readFileSync(path.join(box, 'docs/design/spec/README.md'), 'utf8');
-    const lines = readme.split('\n');
-    expect(lines.findIndex((l) => l.includes('ui-flow.md'))).toBeGreaterThan(
-      lines.findIndex((l) => l.trim() === '## 목록'),
-    );
-    expect(lines.findIndex((l) => l.includes('ui-flow.md'))).toBeLessThan(
-      lines.findIndex((l) => l.includes('ui-zzz.md')),
-    );
-    expect(readState(box).canon_updated).toEqual(['docs/design/spec/ui-flow.md']);
-  });
-
-  it('--design은 개발 접두사를, 개발 쪽은 디자인 접두사를 거부한다', () => {
-    const box = makeSandbox({ phase: 'implementation' });
-    for (const dir of ['docs/design/spec', 'docs/development/spec']) {
-      fs.mkdirSync(path.join(box, dir), { recursive: true });
-      fs.writeFileSync(path.join(box, dir, 'README.md'), SPEC_README);
-    }
-    expect(runWf(box, ['canon', 'code-x', 'T', 'Q', '--design']).status).toBe(1);
-    expect(runWf(box, ['canon', 'art-x', 'T', 'Q']).status).toBe(1);
-  });
-
-  it('canon-done은 레포 밖 경로를 거부한다', () => {
-    // /cso가 잡은 결함이다. 파일을 쓰지는 않지만 밖을 가리키는 경로는 타 머신에서 의미가 없고,
-    // 존재 검사를 넣은 목적(아무 경로로 게이트만 통과시키는 것을 막는다)이 그대로 샜다.
-    const box = makeSandbox({ phase: 'verification', allChecksClean: true });
-    const outside = path.join(box, '..', `outside-${path.basename(box)}.txt`);
-    fs.writeFileSync(outside, 'x');
-    try {
-      const { status, stderr } = runWf(box, ['canon-done', `../${path.basename(outside)}`]);
-      expect(status).toBe(1);
-      expect(stderr).toContain('레포 밖 경로');
-
-      // **절대 경로도 막는다.** Windows에서 드라이브가 다르면 path.relative가 `../`가 아니라
-      // 절대 경로를 그대로 돌려주므로 위 상대 경로 케이스만으로는 그 절반이 비어 있다
-      // (샌드박스는 임시 드라이브, 이 레포는 F: — 코드리뷰 5차 NEW-1).
-      // POSIX는 루트가 하나라 `../`로 떨어지지만, 어느 쪽이든 거부되는 것이 계약이다.
-      expect(runWf(box, ['canon-done', path.join(ROOT, 'package.json')]).status).toBe(1);
-
-      // 디렉터리도 정본이 아니다.
-      expect(runWf(box, ['canon-done', 'docs']).status).toBe(1);
-
-      expect(readState(box).canon_updated).toEqual([]);
-    } finally {
-      fs.rmSync(outside, { force: true });
-    }
-  });
-
-  it('canon 재실행이 인덱스 행을 두 벌로 만들지 않는다', () => {
-    // M1로 쓰기 순서를 뒤집으면서 재실행이 **설계된 복구 경로**가 됐다. CLI 쪽 멱등 판정이
-    // 헬퍼와 갈라지면 그 복구가 중복 행을 낳는다(코드리뷰 5차 NEW-1).
-    const box = makeSandbox({ phase: 'implementation' });
-    const spec = path.join(box, 'docs/development/spec');
-    fs.mkdirSync(spec, { recursive: true });
-    fs.writeFileSync(path.join(spec, 'README.md'), SPEC_README);
-
-    expect(runWf(box, ['canon', 'code-x', '제목', '질문']).status).toBe(0);
-    // 인덱스만 쓰이고 문서 쓰기 직전에 죽은 상태를 만든다.
-    fs.rmSync(path.join(spec, 'code-x.md'));
-    expect(runWf(box, ['canon', 'code-x', '제목', '질문']).status).toBe(0);
-
-    const rows = fs.readFileSync(path.join(spec, 'README.md'), 'utf8').split('\n');
-    expect(rows.filter((l) => l.includes('code-x.md'))).toHaveLength(1);
-    expect(fs.existsSync(path.join(spec, 'code-x.md'))).toBe(true);
-  });
-
-  it('canon은 질문의 줄바꿈을 거부한다 — 인덱스에 가짜 행이 앉는다', () => {
-    const box = makeSandbox({ phase: 'implementation' });
-    fs.mkdirSync(path.join(box, 'docs/development/spec'), { recursive: true });
-    fs.writeFileSync(path.join(box, 'docs/development/spec/README.md'), SPEC_README);
-
-    const injected = 'Q |\n| [`fake.md`](fake.md) | 가짜 행 |';
-    expect(runWf(box, ['canon', 'code-x', '제목', injected]).status).toBe(1);
-
-    const readme = fs.readFileSync(path.join(box, 'docs/development/spec/README.md'), 'utf8');
-    expect(readme).not.toContain('fake.md');
-  });
-
-  it('canon은 이미 있는 문서를 덮어쓰지 않는다', () => {
-    const box = makeSandbox({ phase: 'implementation' });
-    fs.mkdirSync(path.join(box, 'docs/development/spec'), { recursive: true });
-    fs.writeFileSync(path.join(box, 'docs/development/spec/README.md'), SPEC_README);
-    fs.writeFileSync(path.join(box, 'docs/development/spec/game-combat.md'), '기존 내용');
-
-    const { status, stderr } = runWf(box, ['canon', 'game-combat', '판정', '질문']);
-    expect(status).toBe(1);
-    expect(stderr).toContain('정본은 새로 만들지 않고 고칩니다');
-    expect(fs.readFileSync(path.join(box, 'docs/development/spec/game-combat.md'), 'utf8')).toBe(
-      '기존 내용',
-    );
   });
 });

@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { runCompactVitest, validateJsonRedReport } from '../../.claude/lib/vitest-compact.mjs';
 import { ROOT } from '../docs/helpers/DocFs';
 import { cleanupSandboxes, git, makeRepo, runWf, runWfFromSubdir } from './helpers/WfSandbox';
@@ -44,7 +44,7 @@ function readState(repo: string): Record<string, unknown> {
   return JSON.parse(fs.readFileSync(path.join(repo, '.claude/workflow-state.json'), 'utf8'));
 }
 
-afterEach(cleanupSandboxes);
+afterAll(cleanupSandboxes);
 
 describe('formatStatusSummary — 상태 요약 순수 포매터', () => {
   it('정상 상태와 ts_check_scope·정본 갱신(3개 이하)을 요약 줄로 만든다', async () => {
@@ -155,42 +155,70 @@ describe('wf status — raw JSON 제거 및 계약 줄 유지', () => {
 });
 
 describe('wf check-links — vitest 없는 직접 실행', () => {
+  let sharedLinksRepo = '';
+  const createdFiles: string[] = [];
+  const TEMP_DIRS = ['docs/decisions', 'docs/development/spec'];
+
+  beforeAll(() => {
+    sharedLinksRepo = makeRepo({ phase: 'verification', git: true });
+  });
+
+  afterEach(() => {
+    git(sharedLinksRepo, 'reset', '--hard', '--quiet', 'HEAD');
+    // git add 이전 실패로 남을 수 있는 개별 임시 파일만 지우고 기준 추적 폴더(sessions)는 유지한다.
+    while (createdFiles.length > 0) {
+      const rel = createdFiles.pop() as string;
+      fs.rmSync(path.join(sharedLinksRepo, rel), { force: true });
+    }
+    for (const dirRel of TEMP_DIRS) {
+      const dirAbs = path.join(sharedLinksRepo, dirRel);
+      if (fs.existsSync(dirAbs) && fs.readdirSync(dirAbs).length === 0) {
+        fs.rmSync(dirAbs, { recursive: true, force: true });
+      }
+    }
+    expect(
+      fs.existsSync(
+        path.join(sharedLinksRepo, 'docs/development/sessions/2026-01-01-demo-plan.md'),
+      ),
+    ).toBe(true);
+  });
+
+  function stageTempFile(rel: string, content: string): void {
+    createdFiles.push(rel);
+    writeTracked(sharedLinksRepo, rel, content);
+  }
+
   it('정상 저장소는 직접 실행으로 통과한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    const res = runWf(repo, ['check-links']);
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout).toContain('▶ 마크다운 링크·앵커 검사 (직접 실행)');
     expect(res.stdout).toMatch(/✓ 깨진 링크 없음 \(문서 \d+개 검사\)/);
   });
 
   it('깨진 링크를 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, 'docs/a.md', '# A\n\n[깨진](./missing.md)\n');
-    const res = runWf(repo, ['check-links']);
+    stageTempFile('docs/a.md', '# A\n\n[깨진](./missing.md)\n');
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('docs/a.md:3');
     expect(res.stderr).toContain('./missing.md');
   });
 
   it('표시 텍스트(.md 파일명) 불일치를 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, 'docs/real.md', '# Real\n');
-    writeTracked(repo, 'docs/a.md', '# A\n\n[`wrong.md`](./real.md)\n');
-    const res = runWf(repo, ['check-links']);
+    stageTempFile('docs/real.md', '# Real\n');
+    stageTempFile('docs/a.md', '# A\n\n[`wrong.md`](./real.md)\n');
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('표시=wrong.md');
     expect(res.stderr).toContain('대상=./real.md');
   });
 
   it('정본에서 sessions/·decisions/로 나가는 역참조를 독립적으로 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, 'docs/development/sessions/2026-01-01-note.md', '# Note\n');
-    writeTracked(
-      repo,
+    stageTempFile('docs/development/sessions/2026-01-01-note.md', '# Note\n');
+    stageTempFile(
       'docs/development/spec/code-demo.md',
       '# Spec\n\n[2026-01-01-note.md](../sessions/2026-01-01-note.md)\n',
     );
-    const res = runWf(repo, ['check-links']);
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('정본→sessions/·decisions/ 역참조');
     expect(res.stderr).not.toContain('표시 텍스트(.md 파일명) 불일치');
@@ -199,21 +227,20 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('저장소 하위 디렉터리에서 실행해도 최상위 기준으로 전체 문서를 검사한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, 'docs/a.md', '# A\n\n[깨진](./missing.md)\n');
-    const res = runWfFromSubdir(repo, 'docs/development/workflow', ['check-links']);
+    stageTempFile('docs/a.md', '# A\n\n[깨진](./missing.md)\n');
+    const res = runWfFromSubdir(sharedLinksRepo, 'docs/development/workflow', ['check-links']);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('docs/a.md:3');
   });
 
   it('루트 내부의 정상 .. 접두사 파일명(..notes.md)은 오탐 차단하지 않는다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, '..notes.md', '# Dotdot\n');
-    const res = runWf(repo, ['check-links']);
+    stageTempFile('..notes.md', '# Dotdot\n');
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status, res.stderr).toBe(0);
   });
 
   it('심볼릭 링크·정션으로 저장소 밖을 가리키는 문서 경로를 차단한다', () => {
+    // Windows 정션에 git reset --hard가 닿지 않도록 별도 저장소로 격리한다.
     const repo = makeRepo({ phase: 'verification', git: true });
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-outside-links-'));
     try {
@@ -232,9 +259,8 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('폐지된 docs/decisions/ 추적 파일을 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, 'docs/decisions/legacy.md', '# Legacy\n');
-    const res = runWf(repo, ['check-links']);
+    stageTempFile('docs/decisions/legacy.md', '# Legacy\n');
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('docs/decisions/legacy.md');
   });
@@ -247,26 +273,37 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('삭제 후 git rm 미스테이징된 추적 .md 파일(ENOENT)을 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification', git: true });
-    writeTracked(repo, 'docs/temp.md', '# Temp\n');
-    fs.rmSync(path.join(repo, 'docs/temp.md'));
-    const res = runWf(repo, ['check-links']);
+    stageTempFile('docs/temp.md', '# Temp\n');
+    fs.rmSync(path.join(sharedLinksRepo, 'docs/temp.md'));
+    const res = runWf(sharedLinksRepo, ['check-links']);
     expect(res.status).toBe(1);
     expect(res.stderr).toContain('docs/temp.md');
   });
 });
 
 describe('wf check-qa 및 pass review — vitest 없는 직접 실행', () => {
+  let sharedQaRepo = '';
+  let originalQaDoc = '';
+
+  beforeAll(() => {
+    sharedQaRepo = makeRepo({ phase: 'verification' });
+    originalQaDoc = fs.readFileSync(path.join(sharedQaRepo, 'docs/qa/demo-test.md'), 'utf8');
+  });
+
+  beforeEach(() => {
+    writeFile(sharedQaRepo, 'docs/qa/demo-test.md', originalQaDoc);
+  });
+
   it('기본 보강 스텁 QA 문서는 자동 검증 절을 포함하고 통과한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
-    const doc = fs.readFileSync(path.join(repo, 'docs/qa/demo-test.md'), 'utf8');
+    const doc = fs.readFileSync(path.join(sharedQaRepo, 'docs/qa/demo-test.md'), 'utf8');
     expect(doc).toContain('## 4. 자동 검증');
-    const res = runWf(repo, ['check-qa']);
+    const res = runWf(sharedQaRepo, ['check-qa']);
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout).toContain('QA 문서 확정됨');
   });
 
   it('qaProvisional: true QA 문서를 종료 코드 1로 차단한다', () => {
+    // 도우미의 qaProvisional 스텁 생성 계약 자체를 검증하므로 별도 저장소로 유지한다.
     const repo = makeRepo({ phase: 'verification', qaProvisional: true });
     const res = runWf(repo, ['check-qa']);
     expect(res.status).toBe(1);
@@ -274,25 +311,22 @@ describe('wf check-qa 및 pass review — vitest 없는 직접 실행', () => {
   });
 
   it('자동 검증 절 누락·미체크 항목·통과 근거 누락을 각각 차단한다', () => {
-    const repoNoAuto = makeRepo({ phase: 'verification' });
-    writeFile(repoNoAuto, 'docs/qa/demo-test.md', '# QA\n\n## 프리팹 (확정)\n');
-    const r1 = runWf(repoNoAuto, ['check-qa']);
+    writeFile(sharedQaRepo, 'docs/qa/demo-test.md', '# QA\n\n## 프리팹 (확정)\n');
+    const r1 = runWf(sharedQaRepo, ['check-qa']);
     expect(r1.status).toBe(1);
     expect(r1.stderr).toContain('자동 검증 절이 없다');
 
-    const repoUnchecked = makeRepo({ phase: 'verification' });
     writeFile(
-      repoUnchecked,
+      sharedQaRepo,
       'docs/qa/demo-test.md',
       '# QA\n\n## 4. 자동 검증\n- [ ] 미완료\n**통과 근거:** 1/1\n',
     );
-    const r2 = runWf(repoUnchecked, ['check-qa']);
+    const r2 = runWf(sharedQaRepo, ['check-qa']);
     expect(r2.status).toBe(1);
     expect(r2.stderr).toContain('미체크가 1건 남았다');
 
-    const repoNoEvidence = makeRepo({ phase: 'verification' });
-    writeFile(repoNoEvidence, 'docs/qa/demo-test.md', '# QA\n\n## 4. 자동 검증\n- [x] 완료\n');
-    const r3 = runWf(repoNoEvidence, ['check-qa']);
+    writeFile(sharedQaRepo, 'docs/qa/demo-test.md', '# QA\n\n## 4. 자동 검증\n- [x] 완료\n');
+    const r3 = runWf(sharedQaRepo, ['check-qa']);
     expect(r3.status).toBe(1);
     expect(r3.stderr).toContain('통과 근거가 없다');
   });
@@ -318,15 +352,15 @@ describe('wf check-qa 및 pass review — vitest 없는 직접 실행', () => {
   });
 
   it('invalidate 이후 QA 문서 지문이 바뀌지 않으면 pass review가 차단한다', () => {
+    // 지문 비교 계약 전용이므로 git: false를 사용한다(gameChange 계약은 WorkflowVerify.test.ts가 검증).
     const repo = makeRepo({
       phase: 'verification',
-      git: true,
-      gameChange: true,
+      git: false,
       allChecksClean: true,
       canonSkipReason: '테스트',
     });
     expect(runWf(repo, ['invalidate']).status).toBe(0);
-    // invalidate가 지운 판단 플래그 중 cso와 정본을 다시 채운 뒤, 문서는 건드리지 않고 pass review를 친다.
+    // invalidate가 지운 판단 플래그 중 정본을 다시 채운 뒤, 문서는 건드리지 않고 pass review를 친다.
     const state = readState(repo);
     state.canon_skip_reason = '테스트';
     fs.writeFileSync(
