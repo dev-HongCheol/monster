@@ -1,6 +1,6 @@
 {
   "feature": "f183b-agy-hook-di-and-e2e",
-  "phase": "verification",
+  "phase": "user-verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -8,14 +8,15 @@
   "canon_skip_reason": "기존 human-gates-agy.mjs CLI 계약 및 보안 불변식 변경 없이 테스트용 DI 진입점만 분리한 내부 리팩터링",
   "qa_doc_fingerprint": null,
   "verification": {
-    "cso_done": false,
+    "cso_done": true,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": false
+    "code_review_clean": true
   },
   "docs_delivered": [
-    "verification"
+    "user-verification"
   ],
   "qa_skip_reason": "human-gates-agy DI 분리 및 워크플로 테스트 정리 전용(game/** 변경 없음)",
-  "reviewer": "gpt"
+  "reviewer": "gpt",
+  "cso_commit": "fe50889c5a4580c89180155f0807b75e0441b94b"
 }
