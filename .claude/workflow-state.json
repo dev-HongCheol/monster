@@ -1,22 +1,21 @@
 {
-  "feature": "f183b-agy-hook-di-and-e2e",
-  "phase": "user-verification",
+  "feature": "f183b-2-gate-session-di",
+  "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [],
-  "canon_skip_reason": "기존 human-gates-agy.mjs CLI 계약 및 보안 불변식 변경 없이 테스트용 DI 진입점만 분리한 내부 리팩터링",
+  "canon_skip_reason": "기존 gate-scripts-agy·session-check-agy의 정상 페이로드 및 테스트 CLI 계약을 보존하며 직접 실행 가드와 DI 진입점을 분리하는 내부 리팩터링(정본 명세 변경 없음)",
   "qa_doc_fingerprint": null,
   "verification": {
-    "cso_done": true,
+    "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": true
+    "code_review_clean": false
   },
   "docs_delivered": [
-    "user-verification"
+    "verification"
   ],
-  "qa_skip_reason": "human-gates-agy DI 분리 및 워크플로 테스트 정리 전용(game/** 변경 없음)",
-  "reviewer": "gpt",
-  "cso_commit": "fe50889c5a4580c89180155f0807b75e0441b94b"
+  "qa_skip_reason": "gate-scripts-agy·session-check-agy 가드·DI 분리 및 워크플로 테스트 정리 전용(game/** 변경 없음)",
+  "reviewer": "gpt"
 }

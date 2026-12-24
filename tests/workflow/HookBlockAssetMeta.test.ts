@@ -10,6 +10,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
+  evaluateGateScripts,
+  GateDenyError,
+  loadPhase,
+} from '../../.agents/hooks/gate-scripts-agy.mjs';
+import {
   assertSafeWindowsPathChain,
   editablePhasesFor,
   editDenialReason,
@@ -141,16 +146,53 @@ describe('editDenialReason — game/assets/**/*.meta 상시 차단', () => {
   });
 });
 
+/** `evaluateGateScripts`에 넘길 최소 `PreToolUse` 페이로드를 조립한다. */
+function makeGatePayload(
+  repo: string,
+  filePath: string,
+  opts: {
+    toolName?: string;
+    pathKey?: 'Path' | 'TargetFile' | 'file_path';
+    argsOverride?: Record<string, unknown>;
+    workspacePaths?: string[];
+  } = {},
+): Record<string, unknown> {
+  return {
+    toolCall: {
+      name: opts.toolName ?? 'edit_file',
+      args: opts.argsOverride ?? { [opts.pathKey ?? 'Path']: filePath },
+    },
+    workspacePaths: opts.workspacePaths ?? [repo],
+  };
+}
+
 // ---------------------------------------------------------------------------
-// 4. Claude Code 훅 · Antigravity 훅 프로세스 검증
+// 4. Claude Code 훅 · Antigravity 훅 검증 (단위 전환 + 대표 프로세스 스모크)
 // ---------------------------------------------------------------------------
 
-describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', SANDBOX, () => {
+describe('Claude Code · Antigravity 훅 — .meta 상시 차단', SANDBOX, () => {
   it.each(
     ALL_PHASES,
-  )('phase=%s에서 파일·디렉터리 .meta를 두 훅 모두 동일한 사유로 차단한다', (phase) => {
+  )('단위: phase=%s에서 파일·디렉터리 .meta를 loadPhase 호출 없이 차단한다', (phase) => {
     const repo = makeRepo({ phase, git: false });
+    const phaseSpy = vi.fn(() => phase);
     for (const relPath of ['game/assets/scripts/logic/Foo.ts.meta', 'game/assets/art.meta']) {
+      const decision = evaluateGateScripts(makeGatePayload(repo, relPath), {
+        loadPhase: phaseSpy,
+      });
+      expect(decision?.decision, `${phase} / ${relPath}`).toBe('deny');
+      expectMetaDenialMessage(decision?.reason ?? null, relPath);
+    }
+    expect(phaseSpy).not.toHaveBeenCalled();
+  });
+
+  it('대표 2훅 동치 스모크: 파일·디렉터리 .meta를 Claude와 Antigravity 프로세스 모두 동일 사유로 차단한다', () => {
+    const smokeCases = [
+      { phase: 'implementation', relPath: 'game/assets/scripts/logic/Foo.ts.meta' },
+      { phase: 'planning', relPath: 'game/assets/art.meta' },
+    ];
+    for (const { phase, relPath } of smokeCases) {
+      const repo = makeRepo({ phase, git: false });
       const claudeReason = runGateHook(repo, relPath);
       const agy = runAgyGateHook(repo, { filePath: relPath });
 
@@ -180,11 +222,25 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     { toolName: 'write_to_file' as const, pathKey: 'TargetFile' as const },
     { toolName: 'replace_file_content' as const, pathKey: 'TargetFile' as const },
     { toolName: 'multi_replace_file_content' as const, pathKey: 'file_path' as const },
-  ])('Antigravity $toolName($pathKey) 도구도 .meta 편집을 차단한다', ({ toolName, pathKey }) => {
+  ])('단위: Antigravity $toolName($pathKey) 도구도 .meta 편집을 차단한다', ({
+    toolName,
+    pathKey,
+  }) => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const decision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/Foo.ts.meta', { toolName, pathKey }),
+      { loadPhase: () => 'implementation' },
+    );
+
+    expect(decision?.decision).toBe('deny');
+    expectMetaDenialMessage(decision?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+  });
+
+  it('대표 스모크: Antigravity write_to_file(TargetFile) 프로세스도 .meta 편집을 차단한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const res = runAgyGateHook(repo, {
-      toolName,
-      pathKey,
+      toolName: 'write_to_file',
+      pathKey: 'TargetFile',
       filePath: 'game/assets/scripts/Foo.ts.meta',
     });
 
@@ -194,7 +250,7 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expectMetaDenialMessage(parsed?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
   });
 
-  it('절대 경로·.. 경로·대소문자 변형·플랫폼 구분자를 두 훅 모두 차단한다', () => {
+  it('절대 경로·.. 경로·대소문자 변형·플랫폼 구분자를 단위 및 대표 2훅 스모크로 차단한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const cases: Array<{ input: string; expectedRel: string }> = [
       {
@@ -222,17 +278,24 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     }
 
     for (const tc of cases) {
-      const claudeReason = runGateHook(repo, tc.input);
-      const agy = runAgyGateHook(repo, { filePath: tc.input });
-      const parsed = parseAgyGate(agy.stdout);
-
-      expectMetaDenialMessage(claudeReason, tc.expectedRel);
-      expect(parsed?.decision, tc.input).toBe('deny');
-      expect(parsed?.reason, tc.input).toBe(claudeReason);
+      const commonReason = editDenialReasonForFile(repo, tc.input, () => 'implementation');
+      const decision = evaluateGateScripts(makeGatePayload(repo, tc.input));
+      expectMetaDenialMessage(commonReason, tc.expectedRel);
+      expect(decision?.decision, tc.input).toBe('deny');
+      expectMetaDenialMessage(decision?.reason ?? null, tc.expectedRel);
+      expect(decision?.reason, tc.input).toBe(commonReason);
     }
+
+    const smokeTarget = 'game/assets/scripts/../art.meta';
+    const claudeReason = runGateHook(repo, smokeTarget);
+    const agy = runAgyGateHook(repo, { filePath: smokeTarget });
+    const parsed = parseAgyGate(agy.stdout);
+    expectMetaDenialMessage(claudeReason, 'game/assets/art.meta');
+    expect(parsed?.decision).toBe('deny');
+    expect(parsed?.reason).toBe(claudeReason);
   });
 
-  it('심볼릭 링크·junction 우회(밖→안, 안→안, 안→밖)를 두 훅 모두 차단한다', () => {
+  it('심볼릭 링크·junction 우회(밖→안, 안→안, 안→밖)를 전수 단위 및 대표 2훅 스모크로 차단한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const alias = createRepoLinkAlias(repo);
     const assetsDir = path.join(repo, 'game', 'assets');
@@ -277,34 +340,40 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     ];
 
     for (const tc of cases) {
-      const claudeReason = runGateHook(repo, tc.target);
-      const agy = runAgyGateHook(repo, {
-        filePath: tc.target,
-        workspacePaths: [repo],
-        clearClaudeProjectDir: true,
-      });
-      const parsed = parseAgyGate(agy.stdout);
-
-      expect(agy.status, tc.label).toBe(0);
-      expectMetaDenialMessage(claudeReason, tc.expectedRel);
-      expect(parsed?.decision, tc.label).toBe('deny');
-      expect(parsed?.reason, tc.label).toBe(claudeReason);
+      const commonReason = editDenialReasonForFile(repo, tc.target, () => 'implementation');
+      const decision = evaluateGateScripts(
+        makeGatePayload(repo, tc.target, { workspacePaths: [repo] }),
+      );
+      expectMetaDenialMessage(commonReason, tc.expectedRel);
+      expect(decision?.decision, tc.label).toBe('deny');
+      expectMetaDenialMessage(decision?.reason ?? null, tc.expectedRel);
+      expect(decision?.reason, tc.label).toBe(commonReason);
     }
 
     // 반대 방향: workspacePaths가 루트 별칭이고 대상이 실경로 아래 안→밖 링크인 조합도 차단한다.
     const reverseTarget = path.join(repo, 'game', 'assets', 'link-outside', 'b.meta');
-    const reverseAgy = runAgyGateHook(repo, {
-      filePath: reverseTarget,
-      workspacePaths: [alias],
+    const reverseDecision = evaluateGateScripts(
+      makeGatePayload(repo, reverseTarget, { workspacePaths: [alias] }),
+    );
+    expect(reverseDecision?.decision).toBe('deny');
+    expectMetaDenialMessage(reverseDecision?.reason ?? null, 'game/assets/link-outside/b.meta');
+
+    // 대표 2훅 동치 스모크: 루트 별칭 + 저장소 안→밖 링크 조합
+    const smokeTarget = path.join(alias, 'game', 'assets', 'link-outside', 'a.meta');
+    const claudeReason = runGateHook(repo, smokeTarget);
+    const agy = runAgyGateHook(repo, {
+      filePath: smokeTarget,
+      workspacePaths: [repo],
       clearClaudeProjectDir: true,
     });
-    const reverseParsed = parseAgyGate(reverseAgy.stdout);
-    expect(reverseAgy.status).toBe(0);
-    expect(reverseParsed?.decision).toBe('deny');
-    expectMetaDenialMessage(reverseParsed?.reason ?? null, 'game/assets/link-outside/b.meta');
+    const parsed = parseAgyGate(agy.stdout);
+    expect(agy.status).toBe(0);
+    expectMetaDenialMessage(claudeReason, 'game/assets/link-outside/a.meta');
+    expect(parsed?.decision).toBe('deny');
+    expect(parsed?.reason).toBe(claudeReason);
   });
 
-  it('끊어진 심볼릭 링크·junction과 기존 .meta의 하드 링크를 두 훅 모두 fail-closed로 차단한다', () => {
+  it('끊어진 심볼릭 링크·junction과 기존 .meta의 하드 링크를 단위 및 대표 2훅 스모크로 fail-closed 차단한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
     const docsDir = path.join(repo, 'docs');
     const assetsDir = path.join(repo, 'game', 'assets');
@@ -323,15 +392,21 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     fs.linkSync(existingMeta, path.join(docsDir, 'meta-hardlink.md'));
 
     for (const target of ['docs/dangling-dir/new.ts.meta', 'docs/meta-hardlink.md']) {
-      const claudeReason = runGateHook(repo, target);
-      const agy = runAgyGateHook(repo, { filePath: target });
-      const parsed = parseAgyGate(agy.stdout);
-
-      expect(claudeReason, `Claude deny: ${target}`).toContain('실제 경로를 확정할 수 없어 차단');
-      expect(agy.status, `Agy exit: ${target}`).toBe(0);
-      expect(parsed?.decision, `Agy deny: ${target}`).toBe('deny');
-      expect(parsed?.reason, `Agy reason: ${target}`).toBe(claudeReason);
+      const commonReason = editDenialReasonForFile(repo, target, () => 'implementation');
+      const decision = evaluateGateScripts(makeGatePayload(repo, target));
+      expect(commonReason, `common deny: ${target}`).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(decision?.decision, `eval deny: ${target}`).toBe('deny');
+      expect(decision?.reason, `eval reason: ${target}`).toBe(commonReason);
     }
+
+    const smokeTarget = 'docs/meta-hardlink.md';
+    const claudeReason = runGateHook(repo, smokeTarget);
+    const agy = runAgyGateHook(repo, { filePath: smokeTarget });
+    const parsed = parseAgyGate(agy.stdout);
+    expect(claudeReason).toContain('실제 경로를 확정할 수 없어 차단');
+    expect(agy.status).toBe(0);
+    expect(parsed?.decision).toBe('deny');
+    expect(parsed?.reason).toBe(claudeReason);
   });
 
   it('끊어진 파일 심볼릭 링크와 Windows UNC·모호 경로는 파일시스템 조회 없이 또는 즉시 차단한다', () => {
@@ -438,7 +513,7 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     );
     expectMetaDenialMessage(posixReason, 'game/assets/art.meta');
 
-    // 2) 실제 임시 저장소와 두 훅 프로세스 검증
+    // 2) 실제 임시 저장소 단위 검증 + 대표 2훅 스모크
     const repo = makeRepo({ phase: 'implementation', git: false });
     const scriptsDir = path.join(repo, 'game', 'assets', 'scripts');
     const docsDir = path.join(repo, 'docs');
@@ -456,12 +531,13 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
       expect(claudeReason).toBeNull();
       expect(agy.status).toBe(0);
       expect(agy.stdout).toBe('');
-      // 반면 링크 안쪽의 실제 .meta 대상은 두 훅 모두 차단한다.
+      // 반면 링크 안쪽의 실제 .meta 대상은 단위로 전수 차단한다.
       const insideLink = 'docs/link-to-scripts/New.ts.meta';
-      expectMetaDenialMessage(runGateHook(repo, insideLink), 'game/assets/scripts/New.ts.meta');
-      expect(parseAgyGate(runAgyGateHook(repo, { filePath: insideLink }).stdout)?.decision).toBe(
-        'deny',
-      );
+      const insideCommon = editDenialReasonForFile(repo, insideLink, () => 'implementation');
+      const insideDecision = evaluateGateScripts(makeGatePayload(repo, insideLink));
+      expectMetaDenialMessage(insideCommon, 'game/assets/scripts/New.ts.meta');
+      expect(insideDecision?.decision).toBe('deny');
+      expectMetaDenialMessage(insideDecision?.reason ?? null, 'game/assets/scripts/New.ts.meta');
     } else {
       // POSIX 커널은 심볼릭 링크를 먼저 해석한 뒤 ..로 올라가 game/assets/art.meta를 연다.
       const parsed = parseAgyGate(agy.stdout);
@@ -471,34 +547,53 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     }
 
     // 링크 없는 일반 폴더의 .. 경로(docs/sub/../note.md)는 OS 무관하게 허용한다.
-    expect(runGateHook(repo, 'docs/sub/../note.md')).toBeNull();
-    expect(runAgyGateHook(repo, { filePath: 'docs/sub/../note.md' }).stdout).toBe('');
+    expect(editDenialReasonForFile(repo, 'docs/sub/../note.md', () => 'implementation')).toBeNull();
+    expect(evaluateGateScripts(makeGatePayload(repo, 'docs/sub/../note.md'))).toBeNull();
   });
 
-  it('공백만으로 된 경로와 비어 있는 경로도 판정기를 건너뛰지 않고 차단한다', () => {
+  it('공백/빈 경로·배열 JSON 차단 및 복수 키 최초 차단(정확히 2회 호출)을 검증한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
 
-    // 1) 두 훅 프로세스에서 빈 경로·누락 경로는 fail-closed 차단한다.
+    // 1) 빈 경로·누락 경로·배열 JSON 형식 오류 차단
+    const emptyDecision = evaluateGateScripts(makeGatePayload(repo, '', { argsOverride: {} }));
+    expect(emptyDecision?.decision).toBe('deny');
+    expect(emptyDecision?.reason).toContain('파일 경로를 확인할 수 없어 차단');
+
+    const arrayDecision = evaluateGateScripts([]);
+    expect(arrayDecision?.decision).toBe('deny');
+    expect(arrayDecision?.reason).toContain('입력 형식이 올바르지 않아 차단');
+
+    // 대표 2훅 동치 스모크: 빈 경로
     expect(runGateHook(repo, '')).toContain('파일 경로를 확인할 수 없어 차단');
     const emptyAgy = parseAgyGate(runAgyGateHook(repo, { argsOverride: {} }).stdout);
     expect(emptyAgy?.decision).toBe('deny');
     expect(emptyAgy?.reason).toContain('파일 경로를 확인할 수 없어 차단');
 
-    // 1-b) Antigravity에서 허용되는 Path와 보호 대상 TargetFile이 함께 오면 모든 후보를 검사해 차단한다.
-    const multiAgy = parseAgyGate(
-      runAgyGateHook(repo, {
+    // 2) 복수 키(Path + TargetFile + file_path)에서 순서대로 검사하다 첫 차단(2번째)에서 즉시 중단한다.
+    const checkedPaths: string[] = [];
+    const editSpy = vi.fn(
+      (root: string, targetPath: string, getPhase: () => string | undefined) => {
+        checkedPaths.push(targetPath);
+        return editDenialReasonForFile(root, targetPath, getPhase);
+      },
+    );
+    const multiDecision = evaluateGateScripts(
+      makeGatePayload(repo, '', {
         toolName: 'replace_file_content',
         argsOverride: {
           Path: 'docs/note.md',
           TargetFile: 'game/assets/scripts/Foo.ts.meta',
+          file_path: '.claude/workflow-state.json',
         },
-      }).stdout,
+      }),
+      { editDenialReasonForFile: editSpy },
     );
-    expect(multiAgy?.decision).toBe('deny');
-    expectMetaDenialMessage(multiAgy?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+    expect(multiDecision?.decision).toBe('deny');
+    expectMetaDenialMessage(multiDecision?.reason ?? null, 'game/assets/scripts/Foo.ts.meta');
+    expect(editSpy).toHaveBeenCalledTimes(2);
+    expect(checkedPaths).toEqual(['docs/note.md', 'game/assets/scripts/Foo.ts.meta']);
 
-    // 2) 공백만으로 된 경로(" ")를 버리지 않고 공통 판정기에 넘긴다.
-    //    POSIX에서 " "가 보호 대상 .meta를 가리키는 링크라면 실경로 검사로 차단된다.
+    // 3) 공백만으로 된 경로(" ")를 버리지 않고 공통 판정기에 넘긴다.
     const posixSpaceReason = editDenialReasonForFile('/repo', ' ', () => 'implementation', {
       pathApi: path.posix,
       lstat: (() => ({})) as unknown as typeof fs.lstatSync,
@@ -511,12 +606,11 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expectMetaDenialMessage(posixSpaceReason, 'game/assets/space.meta');
 
     if (process.platform === 'win32') {
-      // Windows에서는 공백만으로 된 경로가 끝 공백 모호 경로로 즉시 차단된다.
-      const spaceClaude = runGateHook(repo, ' ');
-      const spaceAgy = parseAgyGate(runAgyGateHook(repo, { filePath: ' ' }).stdout);
-      expect(spaceClaude).toContain('실제 경로를 확정할 수 없어 차단');
-      expect(spaceAgy?.decision).toBe('deny');
-      expect(spaceAgy?.reason).toBe(spaceClaude);
+      const spaceCommon = editDenialReasonForFile(repo, ' ', () => 'implementation');
+      const spaceDecision = evaluateGateScripts(makeGatePayload(repo, ' '));
+      expect(spaceCommon).toContain('실제 경로를 확정할 수 없어 차단');
+      expect(spaceDecision?.decision).toBe('deny');
+      expect(spaceDecision?.reason).toBe(spaceCommon);
     }
   });
 
@@ -644,7 +738,7 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expect(rootRelLstat).not.toContain(rootRelTarget);
 
     // Windows 호스트에서는 두 훅의 loadPhase가 상태 파일 경로 체인 오류(순환 junction)를
-    // existsSync/readFileSync 전에 차단하는지 실제 프로세스로 확인한다.
+    // existsSync/readFileSync 전에 차단하는지 단위와 실제 프로세스로 확인한다.
     if (process.platform === 'win32') {
       const repo = makeRepo({ phase: 'implementation', git: false });
       const claudeDir = path.join(repo, '.claude');
@@ -657,6 +751,14 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
       fs.symlinkSync(loopB, loopA, 'junction');
       fs.symlinkSync(loopA, claudeDir, 'junction');
 
+      const unitDecision = evaluateGateScripts(
+        makeGatePayload(repo, 'game/assets/scripts/Player.ts'),
+      );
+      expect(unitDecision?.decision).toBe('deny');
+      expect(unitDecision?.reason).toContain(
+        'workflow-state.json 경로를 안전하게 확인할 수 없어 차단',
+      );
+
       const claudeReason = runGateHook(repo, 'game/assets/scripts/Player.ts');
       const agy = parseAgyGate(
         runAgyGateHook(repo, { filePath: 'game/assets/scripts/Player.ts' }).stdout,
@@ -667,11 +769,126 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     }
   });
 
-  it('workflow-state.json이 손상되거나 없어도 상태 파일 오류 대신 .meta 사유로 차단한다', () => {
+  it('GateDenyError 지연 평가 · 후속 I/O 0회 · 통합 전파 · 위장 예외 분리를 검증한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
+
+    // 1) 지연 평가: 상태 파일·.meta·일반 문서는 loadPhase 0회, 잠긴 코드는 1회
+    for (const noLoadPath of [
+      '.claude/workflow-state.json',
+      'game/assets/scripts/a.ts.meta',
+      'docs/note.md',
+    ]) {
+      const phaseSpy = vi.fn(() => 'planning');
+      evaluateGateScripts(makeGatePayload(repo, noLoadPath), { loadPhase: phaseSpy });
+      expect(phaseSpy, `no loadPhase: ${noLoadPath}`).not.toHaveBeenCalled();
+    }
+    const lockedSpy = vi.fn(() => 'planning');
+    const lockedDecision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/Player.ts'),
+      { loadPhase: lockedSpy },
+    );
+    expect(lockedSpy).toHaveBeenCalledTimes(1);
+    expect(lockedDecision?.decision).toBe('deny');
+    expect(lockedDecision?.reason).toContain('phase="planning"');
+
+    // 2) loadPhase 후속 I/O 0회: 경로 체인 실패 시 existsSync·readFileSync 0회, 부재 시 readFileSync 0회
+    const existsOnChainFail = vi.fn(() => true);
+    const readOnChainFail = vi.fn(() => '{"phase":"implementation"}');
+    expect(() =>
+      loadPhase(repo, {
+        assertSafePathChain: () => {
+          throw new Error('unsafe-chain');
+        },
+        existsSync: existsOnChainFail,
+        readFileSync: readOnChainFail,
+      }),
+    ).toThrow(GateDenyError);
+    expect(existsOnChainFail).not.toHaveBeenCalled();
+    expect(readOnChainFail).not.toHaveBeenCalled();
+
+    const readOnMissing = vi.fn(() => '{"phase":"implementation"}');
+    expect(() =>
+      loadPhase(repo, {
+        assertSafePathChain: () => undefined,
+        existsSync: () => false,
+        readFileSync: readOnMissing,
+      }),
+    ).toThrow(GateDenyError);
+    expect(readOnMissing).not.toHaveBeenCalled();
+
+    // 3) 통합 전파: 실제 loadPhase → 실제 editDenialReasonForFile → evaluateGateScripts
+    const ioCases = [
+      {
+        label: '경로 체인 오류',
+        io: {
+          assertSafePathChain: () => {
+            throw new Error('unsafe');
+          },
+          existsSync: () => true,
+          readFileSync: () => '{"phase":"implementation"}',
+        },
+        expected: 'workflow-state.json 경로를 안전하게 확인할 수 없어 차단',
+      },
+      {
+        label: '파일 부재',
+        io: {
+          assertSafePathChain: () => undefined,
+          existsSync: () => false,
+          readFileSync: () => '{"phase":"implementation"}',
+        },
+        expected: 'workflow-state.json 없음',
+      },
+      {
+        label: 'JSON 파싱 실패',
+        io: {
+          assertSafePathChain: () => undefined,
+          existsSync: () => true,
+          readFileSync: () => '{broken',
+        },
+        expected: 'workflow-state.json 파싱 실패로 차단',
+      },
+    ];
+    for (const tc of ioCases) {
+      const decision = evaluateGateScripts(makeGatePayload(repo, 'game/assets/scripts/Player.ts'), {
+        loadPhase: (r) => loadPhase(r, tc.io),
+      });
+      expect(decision?.decision, tc.label).toBe('deny');
+      expect(decision?.reason, tc.label).toContain(tc.expected);
+    }
+
+    // 4) 일반 Error 및 name='GateDenyError' 위장 Error는 원본 문구를 노출하지 않고 고정 안전 사유를 반환한다.
+    const internalErrDecision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/Player.ts'),
+      {
+        loadPhase: () => {
+          throw new Error('internal-db-secret');
+        },
+      },
+    );
+    expect(internalErrDecision).toEqual({
+      decision: 'deny',
+      reason: '⛔ [GATE] 훅 처리 중 예기치 않은 오류가 발생해 차단합니다.',
+    });
+    expect(internalErrDecision?.reason).not.toContain('internal-db-secret');
+
+    const forgedErr = Object.assign(new Error('forged-secret'), { name: 'GateDenyError' });
+    const forgedDecision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/Player.ts'),
+      {
+        loadPhase: () => {
+          throw forgedErr;
+        },
+      },
+    );
+    expect(forgedDecision).toEqual({
+      decision: 'deny',
+      reason: '⛔ [GATE] 훅 처리 중 예기치 않은 오류가 발생해 차단합니다.',
+    });
+    expect(forgedDecision?.reason).not.toContain('forged-secret');
+
+    // 5) 손상·부재 상태 파일에서도 .meta 사유가 우선한다 (단위 + 손상 대표 2훅 스모크).
     const statePath = path.join(repo, '.claude', 'workflow-state.json');
     const target = 'game/assets/scripts/a.ts.meta';
-
     fs.writeFileSync(statePath, '{broken');
     const brokenClaude = runGateHook(repo, target);
     const brokenAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
@@ -680,14 +897,12 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     expect(brokenAgy?.reason).toBe(brokenClaude);
 
     fs.rmSync(statePath);
-    const missingClaude = runGateHook(repo, target);
-    const missingAgy = parseAgyGate(runAgyGateHook(repo, { filePath: target }).stdout);
-    expectMetaDenialMessage(missingClaude, target);
-    expect(missingAgy?.decision).toBe('deny');
-    expect(missingAgy?.reason).toBe(missingClaude);
+    const missingUnit = evaluateGateScripts(makeGatePayload(repo, target));
+    expect(missingUnit?.decision).toBe('deny');
+    expectMetaDenialMessage(missingUnit?.reason ?? null, target);
   });
 
-  it('비대상 .meta와 game/assets 아래 비코드 파일은 두 훅 모두 허용한다', () => {
+  it('비대상 .meta와 game/assets 아래 비코드 파일은 전수 단위 및 대표 2훅 스모크에서 허용한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
     const outsideTarget = path.join(path.dirname(repo), 'other-repo', 'game', 'assets', 'a.meta');
     const allowedPaths = [
@@ -700,11 +915,18 @@ describe('Claude Code · Antigravity 훅 프로세스 — .meta 상시 차단', 
     ];
 
     for (const target of allowedPaths) {
-      expect(runGateHook(repo, target), `Claude allow: ${target}`).toBeNull();
-      const agy = runAgyGateHook(repo, { filePath: target });
-      expect(agy.status, `Agy exit: ${target}`).toBe(0);
-      expect(agy.stdout, `Agy allow: ${target}`).toBe('');
+      expect(
+        editDenialReasonForFile(repo, target, () => 'planning'),
+        `common: ${target}`,
+      ).toBeNull();
+      expect(evaluateGateScripts(makeGatePayload(repo, target)), `eval: ${target}`).toBeNull();
     }
+
+    const smokeTarget = 'game/assets.meta';
+    expect(runGateHook(repo, smokeTarget)).toBeNull();
+    const agy = runAgyGateHook(repo, { filePath: smokeTarget });
+    expect(agy.status).toBe(0);
+    expect(agy.stdout).toBe('');
   });
 });
 

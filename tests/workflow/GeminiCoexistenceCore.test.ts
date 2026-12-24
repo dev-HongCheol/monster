@@ -15,8 +15,23 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import {
+  dispatchExecutionMode as dispatchGateExecutionMode,
+  evaluateGateScripts,
+  hasCodeEvaluationArg as hasGateCodeEvalArg,
+  resolveExecutionMode as resolveGateExecutionMode,
+} from '../../.agents/hooks/gate-scripts-agy.mjs';
 import { evaluateHumanGate } from '../../.agents/hooks/human-gates-agy.mjs';
+import {
+  detectProductDir,
+  dispatchExecutionMode as dispatchSessionExecutionMode,
+  evaluateSessionCheck,
+  findGbrainLockHolder,
+  isProcessAlive,
+  readLockContent,
+  resolveExecutionMode as resolveSessionExecutionMode,
+} from '../../.agents/hooks/session-check-agy.mjs';
 import { extractWorkflowGateCommands, GATE_RULES } from '../../.agents/hooks/shell-parser-agy.mjs';
 import { editDenialReasonForFile } from '../../.claude/hooks/gate-scripts.mjs';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
@@ -29,6 +44,7 @@ import {
   runAgyHumanGateHook,
   runAgySessionCheckHook,
   runGateHook,
+  runLinkedAgyHook,
 } from './helpers/WfSandbox';
 
 afterAll(cleanupSandboxes);
@@ -117,18 +133,49 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
     },
   ];
 
-  it('단위 매트릭스: 6개 phase × 11경로 전체 66쌍의 editDenialReasonForFile 허용·차단과 사유 유형이 일치한다', () => {
+  /** `evaluateGateScripts`용 최소 `PreToolUse` 페이로드를 조립한다. */
+  function makeGatePayload(
+    repo: string,
+    filePath: string,
+    opts: {
+      toolName?: string;
+      pathKey?: 'Path' | 'TargetFile' | 'file_path';
+      argsOverride?: Record<string, unknown>;
+      workspacePaths?: string[];
+      payloadCwd?: string;
+      extra?: Record<string, unknown>;
+    } = {},
+  ): Record<string, unknown> {
+    const payload: Record<string, unknown> = {
+      toolCall: {
+        name: opts.toolName ?? 'edit_file',
+        args: opts.argsOverride ?? { [opts.pathKey ?? 'Path']: filePath },
+      },
+      workspacePaths: opts.workspacePaths ?? [repo],
+      ...opts.extra,
+    };
+    if (opts.payloadCwd !== undefined) payload.cwd = opts.payloadCwd;
+    return payload;
+  }
+
+  it('단위 매트릭스: 6개 phase × 11경로 전체 66쌍의 editDenialReasonForFile·evaluateGateScripts 결과가 일치한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
 
     for (const phase of DELIVERED_PHASES) {
       for (const tc of targetCases) {
         const expectedAllowed = tc.editableIn.has(phase);
         const reason = editDenialReasonForFile(repo, tc.relPath, () => phase);
+        const decision = evaluateGateScripts(makeGatePayload(repo, tc.relPath), {
+          loadPhase: () => phase,
+        });
 
         if (expectedAllowed) {
           expect(reason, `allow: ${phase} / ${tc.label}`).toBeNull();
+          expect(decision, `eval allow: ${phase} / ${tc.label}`).toBeNull();
         } else {
           expect(reason, `deny: ${phase} / ${tc.label}`).not.toBeNull();
+          expect(decision?.decision, `eval deny: ${phase} / ${tc.label}`).toBe('deny');
+          expect(decision?.reason, `eval reason: ${phase} / ${tc.label}`).toBe(reason);
           if (tc.relPath.toLowerCase() === '.claude/workflow-state.json') {
             expect(reason, `state reason: ${phase} / ${tc.label}`).toContain('workflow-state.json');
           } else {
@@ -139,33 +186,16 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
     }
   });
 
-  it('대표 2훅 동치 스모크: 6개 phase 전수 10쌍에서 Claude 훅과 Antigravity 훅이 동일하게 허용·차단한다', () => {
-    // 6개 DELIVERED_PHASES 모두가 실제 상태 파일 로딩·경로 추출·빈 stdout·차단 사유 일치를 최소 1회 이상 검증한다.
+  it('대표 2훅 동치 스모크: 6개 phase 전수 loadPhase 호출 6쌍 + 상태 파일 상시 차단 1쌍(총 7쌍)이 일치한다', () => {
+    // 6개 DELIVERED_PHASES 모두가 실제 상태 파일(loadPhase)을 호출하도록 대표 경로를 배치하고,
+    // 상태 파일 상시 차단은 별도 1쌍으로 유지한다.
     const smokeByPhase: Array<{ phase: string; relPaths: string[] }> = [
-      {
-        phase: 'planning',
-        relPaths: ['game/assets/scripts/logic/Foo.ts', 'docs/development/sessions/sample-plan.md'],
-      },
-      {
-        phase: 'qa-setup',
-        relPaths: ['tests/workflow/Sample.test.ts', 'game/assets/scripts/logic/Foo.ts'],
-      },
-      {
-        phase: 'implementation',
-        relPaths: ['.agents/hooks.json', '.claude/workflow-state.json'],
-      },
-      {
-        phase: 'verification',
-        relPaths: ['GEMINI.md'],
-      },
-      {
-        phase: 'user-verification',
-        relPaths: ['tests/workflow/Sample.test.ts'],
-      },
-      {
-        phase: 'pr-ready',
-        relPaths: ['docs/development/sessions/sample-plan.md', 'game/assets/scripts/logic/Foo.ts'],
-      },
+      { phase: 'planning', relPaths: ['game/assets/scripts/logic/Foo.ts'] },
+      { phase: 'qa-setup', relPaths: ['tests/workflow/Sample.test.ts'] },
+      { phase: 'implementation', relPaths: ['.agents/hooks.json', '.claude/workflow-state.json'] },
+      { phase: 'verification', relPaths: ['GEMINI.md'] },
+      { phase: 'user-verification', relPaths: ['tests/workflow/Sample.test.ts'] },
+      { phase: 'pr-ready', relPaths: ['game/assets/scripts/logic/Foo.ts'] },
     ];
 
     const caseByRelPath = new Map(targetCases.map((tc) => [tc.relPath, tc]));
@@ -222,47 +252,82 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
     expect(allowedRes.stdout).toBe('');
   });
 
-  it('심볼릭 링크·junction 별칭 경로로 저장소 내부 파일에 접근해도 잠금을 우회할 수 없다', () => {
+  it('단위: 별칭 경로·빈 Path 폴백·상태 파일 누락/손상·비신뢰 페이로드 격리를 고유 사유와 함께 검증한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false });
+    const implRepo = makeRepo({ phase: 'implementation', git: false });
     const alias = createRepoLinkAlias(repo);
     const viaLink = path.join(alias, 'game', 'assets', 'scripts', 'logic', 'NewFile.ts');
 
-    const res = runAgyGateHook(repo, {
-      filePath: viaLink,
-      workspacePaths: [repo],
-      clearClaudeProjectDir: true,
-    });
-    expect(res.status).toBe(0);
-    expect(parseAgyGate(res.stdout)?.decision).toBe('deny');
+    const aliasDecision = evaluateGateScripts(
+      makeGatePayload(repo, viaLink, { workspacePaths: [repo] }),
+    );
+    expect(aliasDecision?.decision).toBe('deny');
+    expect(aliasDecision?.reason).toContain('NewFile.ts');
+    expect(aliasDecision?.reason).toContain('phase="planning"');
+
+    const fallbackDecision = evaluateGateScripts(
+      makeGatePayload(repo, '', {
+        toolName: 'replace_file_content',
+        argsOverride: { Path: '', TargetFile: 'game/assets/scripts/logic/Foo.ts' },
+      }),
+    );
+    expect(fallbackDecision?.decision).toBe('deny');
+    expect(fallbackDecision?.reason).toContain('Foo.ts');
+    expect(fallbackDecision?.reason).toContain('phase="planning"');
+
+    // workspacePaths[0] 우선순위(서로 다른 phase 저장소 2개) 및 빈 workspacePaths 시 cwd 폴백
+    const priorityDecision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/logic/Foo.ts', {
+        workspacePaths: [repo],
+        payloadCwd: implRepo,
+      }),
+    );
+    expect(priorityDecision?.decision).toBe('deny');
+    expect(priorityDecision?.reason).toContain('phase="planning"');
+
+    const cwdFallbackDecision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/logic/Foo.ts', {
+        workspacePaths: [],
+        payloadCwd: implRepo,
+      }),
+    );
+    expect(cwdFallbackDecision).toBeNull();
+
+    // 페이로드 동명 DI 필드(deps · loadPhase · editDenialReasonForFile) 무시
+    const spoofedDecision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/logic/Foo.ts', {
+        extra: {
+          deps: { loadPhase: () => 'implementation', editDenialReasonForFile: () => null },
+          loadPhase: () => 'implementation',
+          editDenialReasonForFile: () => null,
+        },
+      }),
+    );
+    expect(spoofedDecision?.decision).toBe('deny');
+    expect(spoofedDecision?.reason).toContain('phase="planning"');
+
+    // 상태 파일 손상/누락 단위 검증
+    const statePath = path.join(implRepo, '.claude', 'workflow-state.json');
+    fs.writeFileSync(statePath, '{broken');
+    const brokenState = evaluateGateScripts(
+      makeGatePayload(implRepo, 'game/assets/scripts/logic/Foo.ts'),
+    );
+    expect(brokenState?.decision).toBe('deny');
+    expect(brokenState?.reason).toContain('workflow-state.json 파싱 실패로 차단');
+
+    fs.rmSync(statePath);
+    const missingState = evaluateGateScripts(
+      makeGatePayload(implRepo, 'game/assets/scripts/logic/Foo.ts'),
+    );
+    expect(missingState?.decision).toBe('deny');
+    expect(missingState?.reason).toContain('workflow-state.json 없음');
   });
 
-  it('앞선 Path 인자가 빈 문자열이어도 TargetFile로 폴백해 잠금을 적용한다', () => {
-    const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyGateHook(repo, {
-      toolName: 'replace_file_content',
-      argsOverride: { Path: '', TargetFile: 'game/assets/scripts/logic/Foo.ts' },
-    });
-    expect(res.status).toBe(0);
-    expect(parseAgyGate(res.stdout)?.decision).toBe('deny');
-  });
-
-  it('stdin 파싱 실패와 workflow-state.json 누락·손상 시 fail-closed(deny)로 차단한다', () => {
+  it('대표 스모크: stdin 파싱 실패 시 실 CLI 프로세스가 fail-closed(deny)로 차단한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
-
     const brokenInput = runAgyGateHook(repo, { rawStdin: '{invalid-json' });
     expect(brokenInput.status).toBe(0);
     expect(parseAgyGate(brokenInput.stdout)?.decision).toBe('deny');
-
-    const statePath = path.join(repo, '.claude', 'workflow-state.json');
-    fs.writeFileSync(statePath, '{broken');
-    const brokenState = runAgyGateHook(repo, { filePath: 'game/assets/scripts/logic/Foo.ts' });
-    expect(brokenState.status).toBe(0);
-    expect(parseAgyGate(brokenState.stdout)?.decision).toBe('deny');
-
-    fs.rmSync(statePath);
-    const missingState = runAgyGateHook(repo, { filePath: 'game/assets/scripts/logic/Foo.ts' });
-    expect(missingState.status).toBe(0);
-    expect(parseAgyGate(missingState.stdout)?.decision).toBe('deny');
   });
 
   it.each([
@@ -271,15 +336,301 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
     { toolName: 'write_to_file' as const, pathKey: 'TargetFile' as const },
     { toolName: 'replace_file_content' as const, pathKey: 'TargetFile' as const },
     { toolName: 'multi_replace_file_content' as const, pathKey: 'file_path' as const },
-  ])('$toolName의 $pathKey 인자에서 대상 경로를 읽어 잠금 판정한다', ({ toolName, pathKey }) => {
+  ])('단위: $toolName의 $pathKey 인자에서 대상 경로를 읽어 고유 사유로 잠금 판정한다', ({
+    toolName,
+    pathKey,
+  }) => {
     const repo = makeRepo({ phase: 'planning', git: false });
-    const res = runAgyGateHook(repo, {
-      toolName,
-      pathKey,
-      filePath: 'game/assets/scripts/logic/Foo.ts',
+    const decision = evaluateGateScripts(
+      makeGatePayload(repo, 'game/assets/scripts/logic/Foo.ts', { toolName, pathKey }),
+    );
+    expect(decision?.decision).toBe('deny');
+    expect(decision?.reason).toContain('Foo.ts');
+    expect(decision?.reason).toContain('phase="planning"');
+  });
+
+  it('직접 실행 가드 단위: execArgv 판정 · 3단 폴백 · 모든 realpath 실패 fail-closed(indeterminate)', async () => {
+    // 코드 평가 옵션 판별 (Node.js 실측 계약)
+    for (const evalArgv of [
+      ['-e', '1'],
+      ['--eval', '1'],
+      ['--eval=1'],
+      ['-pe', '1'],
+      ['-p', '1'],
+      ['--print', '1'],
+      ['--print=1', '1'],
+    ]) {
+      expect(hasGateCodeEvalArg(evalArgv), `eval: ${evalArgv.join(' ')}`).toBe(true);
+    }
+    for (const directArgv of [
+      [],
+      ['-p'],
+      ['--print'],
+      ['--print=1'],
+      ['-p', '--'],
+      ['--print', '--'],
+      ['--print=1', '--'],
+      ['-p', '--no-warnings'],
+      ['-p', '--title', 'demo'],
+      ['--', '-e', '1'],
+    ]) {
+      expect(hasGateCodeEvalArg(directArgv), `direct: ${directArgv.join(' ')}`).toBe(false);
+    }
+
+    const hookFile = '/repo/.agents/hooks/gate-scripts-agy.mjs';
+    const linkEntry = '/alias/.agents/hooks/gate-scripts-agy.mjs';
+    const base = { hookFile, pathApi: path.posix, execArgv: [] as string[] };
+
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', hookFile],
+      }),
+    ).toBe('direct');
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node'],
+      }),
+    ).toBe('imported');
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', '-'],
+      }),
+    ).toBe('imported');
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        execArgv: ['-e', '1'],
+      }),
+    ).toBe('imported');
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        realpathNative: () => hookFile,
+      }),
+    ).toBe('direct');
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        realpathNative: (p) => p,
+      }),
+    ).toBe('imported');
+
+    const errWith = (code: string) => Object.assign(new Error(code), { code });
+    // native EPERM 시 fallback 성공
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        realpathNative: () => {
+          throw errWith('EPERM');
+        },
+        realpath: () => hookFile,
+      }),
+    ).toBe('direct');
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        realpathNative: () => {
+          throw errWith('EPERM');
+        },
+        realpath: (p) => p,
+      }),
+    ).toBe('imported');
+
+    // 양쪽 오류·혼합 오류·hookFile 해석 실패·metaUrl 파싱 실패 → 모두 indeterminate
+    for (const [label, nativeErr, fallbackErr] of [
+      ['양쪽 EPERM', 'EPERM', 'EPERM'],
+      ['양쪽 ENOENT', 'ENOENT', 'ENOENT'],
+      ['양쪽 ENOTDIR', 'ENOTDIR', 'ENOTDIR'],
+      ['혼합 ENOENT+EPERM', 'ENOENT', 'EPERM'],
+    ] as const) {
+      expect(
+        resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+          ...base,
+          argv: ['node', linkEntry],
+          realpathNative: () => {
+            throw errWith(nativeErr);
+          },
+          realpath: () => {
+            throw errWith(fallbackErr);
+          },
+        }),
+        label,
+      ).toBe('indeterminate');
+    }
+    expect(
+      resolveGateExecutionMode('file:///repo/.agents/hooks/gate-scripts-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        realpathNative: (p) => {
+          if (p === hookFile) throw errWith('EACCES');
+          return p;
+        },
+        realpath: (p) => {
+          if (p === hookFile) throw errWith('EACCES');
+          return p;
+        },
+      }),
+    ).toBe('indeterminate');
+    expect(
+      resolveGateExecutionMode('not-a-file-url', {
+        argv: ['node', linkEntry],
+        execArgv: [],
+        pathApi: path.posix,
+      }),
+    ).toBe('indeterminate');
+
+    const runMain = vi.fn();
+    const onDeny = vi.fn();
+    await dispatchGateExecutionMode('direct', { runMain, onDeny });
+    expect(runMain).toHaveBeenCalledTimes(1);
+    expect(onDeny).not.toHaveBeenCalled();
+
+    runMain.mockClear();
+    onDeny.mockClear();
+    await dispatchGateExecutionMode('imported', { runMain, onDeny });
+    expect(runMain).not.toHaveBeenCalled();
+    expect(onDeny).not.toHaveBeenCalled();
+
+    await dispatchGateExecutionMode('indeterminate', { runMain, onDeny });
+    expect(runMain).not.toHaveBeenCalled();
+    expect(onDeny).toHaveBeenCalledTimes(1);
+    expect(onDeny.mock.calls[0][0]).toContain('⛔ [GATE]');
+  });
+
+  it('링크 직접 실행(기본 · -p -- · --print --)은 정상 동작한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+
+    const denied = runLinkedAgyHook(repo, 'gate-scripts-agy', 'direct', {
+      gate: { filePath: 'game/assets/scripts/logic/Foo.ts' },
     });
+    expect(denied.status).toBe(0);
+    const deniedParsed = parseAgyGate(denied.stdout);
+    expect(deniedParsed?.decision).toBe('deny');
+    expect(deniedParsed?.reason).toContain('phase="planning"');
+
+    const allowed = runLinkedAgyHook(repo, 'gate-scripts-agy', 'direct', {
+      gate: { filePath: 'docs/development/sessions/sample-plan.md' },
+    });
+    expect(allowed.status).toBe(0);
+    expect(allowed.stdout).toBe('');
+
+    for (const directPrefix of ['short-print-dashdash', 'long-print-dashdash'] as const) {
+      const res = runLinkedAgyHook(repo, 'gate-scripts-agy', 'direct', {
+        directPrefix,
+        gate: { filePath: 'game/assets/scripts/logic/Foo.ts' },
+      });
+      expect(res.status, directPrefix).toBe(0);
+      const parsed = parseAgyGate(res.stdout);
+      expect(parsed?.decision, directPrefix).toBe('deny');
+      expect(parsed?.reason, directPrefix).toContain('phase="planning"');
+    }
+  });
+
+  it('WfSandbox 런타임 허용 목록 및 샌드박스 경계 이탈 거부를 회귀 검증한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const sandbox = path.dirname(repo);
+
+    // 미등록 hookName · mode · directPrefix
+    expect(() =>
+      runLinkedAgyHook(repo, 'unknown-hook' as 'gate-scripts-agy', 'import-eval'),
+    ).toThrow(/허용되지 않은 훅 이름/);
+    expect(() => runLinkedAgyHook(repo, 'gate-scripts-agy', 'bad-mode' as 'import-eval')).toThrow(
+      /허용되지 않은 실행 모드/,
+    );
+    expect(() =>
+      runLinkedAgyHook(repo, 'gate-scripts-agy', 'direct', {
+        directPrefix: 'bad-prefix' as 'short-print-dashdash',
+      }),
+    ).toThrow(/허용되지 않은 directPrefix/);
+
+    // ..로 샌드박스를 이탈하는 repo · cwd
+    expect(() =>
+      runLinkedAgyHook(path.join(sandbox, '..', 'outside-repo'), 'gate-scripts-agy', 'import-eval'),
+    ).toThrow(/임시 저장소/);
+    expect(() => runAgyGateHook(repo, { cwd: path.join(sandbox, '..', 'outside-cwd') })).toThrow(
+      /임시 폴더 밖/,
+    );
+
+    // 이미 존재하는 외부 cwd 거부
+    const externalDir = fs.mkdtempSync(path.join(path.dirname(sandbox), 'wf-ext-cwd-'));
+    try {
+      expect(() => runAgyGateHook(repo, { cwd: externalDir })).toThrow(/임시 폴더 밖/);
+
+      // 외부를 가리키는 링크 아래 미생성 cwd 거부 및 외부 디렉터리 미생성 확인
+      const linkToOutside = path.join(sandbox, 'link-to-outside');
+      fs.symlinkSync(externalDir, linkToOutside, process.platform === 'win32' ? 'junction' : 'dir');
+      const uncreatedViaLink = path.join(linkToOutside, 'must-not-exist');
+      expect(() => runAgyGateHook(repo, { cwd: uncreatedViaLink })).toThrow(
+        /실경로가 임시 폴더 밖/,
+      );
+      expect(fs.existsSync(path.join(externalDir, 'must-not-exist'))).toBe(false);
+
+      // 끊어진 링크 아래 미생성 cwd 거부
+      const deletedTarget = path.join(sandbox, 'deleted-cwd-target');
+      fs.mkdirSync(deletedTarget);
+      const danglingLink = path.join(sandbox, 'dangling-cwd-link');
+      fs.symlinkSync(
+        deletedTarget,
+        danglingLink,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      fs.rmSync(deletedTarget, { recursive: true, force: true });
+      expect(() => runAgyGateHook(repo, { cwd: path.join(danglingLink, 'sub') })).toThrow(
+        /실경로를 안전하게 확인할 수 없/,
+      );
+    } finally {
+      fs.rmSync(externalDir, { recursive: true, force: true });
+    }
+  });
+
+  it('링크 경로로 import-eval(-e) 실행 시 main()을 돌리지 않고 stdin을 보존한 채 export를 반환한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const sentinelStdin = JSON.stringify({ sentinel: 'gate-eval-intact' });
+    const res = runLinkedAgyHook(repo, 'gate-scripts-agy', 'import-eval', {
+      stdinInput: sentinelStdin,
+    });
+
     expect(res.status).toBe(0);
-    expect(parseAgyGate(res.stdout)?.decision).toBe('deny');
+    expect(res.stderr).toBe('');
+    const parsed = JSON.parse(res.stdout) as {
+      exports: Record<string, string>;
+      stdin: string;
+    };
+    expect(parsed.stdin).toBe(sentinelStdin);
+    expect(parsed.exports.evaluateGateScripts).toBe('function');
+    expect(parsed.exports.resolveExecutionMode).toBe('function');
+  });
+
+  it('링크 경로로 import-print(-p) 실행 시 순서 무관 2줄(센티널 + JSON)과 stdin 보존으로 export를 반환한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
+    const sentinelStdin = JSON.stringify({ sentinel: 'gate-print-intact' });
+    const res = runLinkedAgyHook(repo, 'gate-scripts-agy', 'import-print', {
+      stdinInput: sentinelStdin,
+    });
+
+    expect(res.status).toBe(0);
+    expect(res.stderr).toBe('');
+    const lines = res.stdout.trim().split(/\r?\n/);
+    expect(lines).toHaveLength(2);
+    const sentinelLines = lines.filter((line) => line === 'AGY_PRINT_IMPORT_OK');
+    const jsonLines = lines.filter((line) => line !== 'AGY_PRINT_IMPORT_OK');
+    expect(sentinelLines).toHaveLength(1);
+    expect(jsonLines).toHaveLength(1);
+    const parsed = JSON.parse(jsonLines[0]) as {
+      exports: Record<string, string>;
+      stdin: string;
+    };
+    expect(parsed.stdin).toBe(sentinelStdin);
+    expect(parsed.exports.evaluateGateScripts).toBe('function');
+    expect(parsed.exports.resolveExecutionMode).toBe('function');
   });
 });
 
@@ -415,79 +766,358 @@ describe('human-gates-agy.mjs — 워크플로우 사람 게이트', () => {
 // ---------------------------------------------------------------------------
 
 describe('session-check-agy.mjs — 세션 시작 점검', () => {
-  it('정상 환경(gstack 존재 · gbrain 잠금 없음)에서는 경고 배너를 띄우지 않는다', () => {
-    const repo = makeRepo({ phase: 'implementation', git: false });
-    const res = runAgySessionCheckHook(repo, { gstackPresent: true, gbrainLockPid: null });
+  function seedSkills(homeDir: string, productDir = 'antigravity-cli'): void {
+    for (const skill of ['gstack-cso', 'gstack-browse']) {
+      const skillDir = path.join(homeDir, '.gemini', productDir, 'skills', skill);
+      fs.mkdirSync(skillDir, { recursive: true });
+      fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${skill}\n`);
+    }
+  }
 
-    expect(res.status).toBe(0);
-    const markdowns = extractUserMarkdowns(res.stdout);
-    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+  function extractBanner(output: ReturnType<typeof evaluateSessionCheck>): string {
+    if (output === null) return '';
+    expect(output.injectSteps[0].systemMessage).not.toHaveProperty('metadata');
+    return output.injectSteps[0].systemMessage.systemMessage;
+  }
+
+  it('단위: isProcessAlive 하위 kill 오류 분류(정상·EPERM·ESRCH)', () => {
+    expect(isProcessAlive(1234, () => undefined)).toBe(true);
+    expect(
+      isProcessAlive(1234, () => {
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      }),
+    ).toBe(true);
+    expect(
+      isProcessAlive(1234, () => {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+      }),
+    ).toBe(false);
   });
 
-  it('gbrain 디렉터리 락(.gbrain-lock/lock)이 이전 세션 프로세스에 점유 중이면 [!CAUTION] 경고 배너를 반환한다', () => {
+  it('단위: readLockContent 디렉터리형·파일형·빈 디렉터리·I/O 예외 안전 반환', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
-    const res = runAgySessionCheckHook(repo, {
-      gstackPresent: true,
+    const sandbox = path.dirname(repo);
+
+    // 디렉터리형 락(.gbrain-lock/lock)
+    const dirHome = fs.mkdtempSync(path.join(sandbox, 'lock-dir-'));
+    const lockDir = path.join(dirHome, '.gbrain', 'brain.pglite', '.gbrain-lock');
+    fs.mkdirSync(lockDir, { recursive: true });
+    fs.writeFileSync(path.join(lockDir, 'lock'), '{"pid":111}');
+    expect(readLockContent(dirHome)).toBe('{"pid":111}');
+
+    // 빈 디렉터리 락
+    const emptyDirHome = fs.mkdtempSync(path.join(sandbox, 'lock-empty-'));
+    fs.mkdirSync(path.join(emptyDirHome, '.gbrain', 'brain.pglite', '.gbrain-lock'), {
+      recursive: true,
+    });
+    expect(readLockContent(emptyDirHome)).toBeNull();
+
+    // 파일형 락(.gbrain-lock)
+    const fileHome = fs.mkdtempSync(path.join(sandbox, 'lock-file-'));
+    const pgliteDir = path.join(fileHome, '.gbrain', 'brain.pglite');
+    fs.mkdirSync(pgliteDir, { recursive: true });
+    fs.writeFileSync(path.join(pgliteDir, '.gbrain-lock'), '222');
+    expect(readLockContent(fileHome)).toBe('222');
+
+    // statSync/readFileSync EACCES 예외 안전 반환
+    expect(
+      readLockContent(fileHome, {
+        existsSync: () => true,
+        statSync: () => {
+          throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+        },
+      }),
+    ).toBeNull();
+    expect(
+      readLockContent(fileHome, {
+        existsSync: () => true,
+        statSync: () => ({ isDirectory: () => false }),
+        readFileSync: () => {
+          throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+        },
+      }),
+    ).toBeNull();
+  });
+
+  it('단위: 15초 유예 경계 · ESRCH/antigravity-ide 시나리오 보존 · 비신뢰 정화 · 배너 3종 차이', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const implRepo = repo;
+    const planRepo = makeRepo({ phase: 'planning', git: false });
+    const sandbox = path.dirname(repo);
+    const homeDir = fs.mkdtempSync(path.join(sandbox, 'unit-home-'));
+    seedSkills(homeDir, 'antigravity-cli');
+    const nowMs = 1_700_000_000_000;
+
+    // 1) 15초 유예 경계: 14,999ms 무경고 vs 15,000ms 경고
+    const baseLock = (acquiredAt: number, extra: Record<string, unknown> = {}) =>
+      JSON.stringify({ pid: 4321, acquired_at: acquiredAt, subcommand: 'serve', ...extra });
+
+    expect(
+      findGbrainLockHolder(homeDir, nowMs, {
+        readLockContent: () => baseLock(nowMs - 14_999),
+        isProcessAlive: () => true,
+      }),
+    ).toBeNull();
+    const edgeHolder = findGbrainLockHolder(homeDir, nowMs, {
+      readLockContent: () => baseLock(nowMs - 15_000),
+      isProcessAlive: () => true,
+    });
+    expect(edgeHolder?.pid).toBe(4321);
+    expect(edgeHolder?.subcommand).toBe('serve');
+
+    // 비허용 subcommand 제거 및 범위 밖 acquired_at 정화
+    const sanitizedHolder = findGbrainLockHolder(homeDir, nowMs, {
+      readLockContent: () => baseLock(1e20, { subcommand: 'bad;inject' }),
+      isProcessAlive: () => true,
+    });
+    expect(sanitizedHolder?.subcommand).toBeNull();
+    expect(sanitizedHolder?.acquiredAt).toBeNull();
+
+    // 2) 기존 통합 시나리오 보존 ①: 종료된 프로세스(ESRCH)의 오래된 락(120초 전)은 최종 무경고(null)
+    const staleOut = evaluateSessionCheck(
+      { workspacePaths: [implRepo], cwd: implRepo },
+      {
+        homeDir,
+        nowMs,
+        readLockContent: () => baseLock(nowMs - 120_000),
+        kill: () => {
+          throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+        },
+      },
+    );
+    expect(staleOut).toBeNull();
+
+    // 3) 기존 통합 시나리오 보존 ②: antigravity-ide에 스킬 설치 + transcriptPath 일치 시 최종 무경고(null)
+    const ideHome = fs.mkdtempSync(path.join(sandbox, 'ide-home-'));
+    seedSkills(ideHome, 'antigravity-ide');
+    const ideOut = evaluateSessionCheck(
+      {
+        workspacePaths: [implRepo],
+        cwd: implRepo,
+        transcriptPath: path.join(
+          ideHome,
+          '.gemini',
+          'antigravity-ide',
+          'brain',
+          'transcript.jsonl',
+        ),
+      },
+      { homeDir: ideHome, nowMs, readLockContent: () => null },
+    );
+    expect(ideOut).toBeNull();
+
+    // 4) detectProductDir 충돌(transcriptPath 우선) 및 미등록 제품 경로 null → 전체 폴백
+    expect(
+      detectProductDir({
+        transcriptPath: '/home/u/.gemini/antigravity-ide/brain/t.jsonl',
+        artifactDirectoryPath: '/home/u/.gemini/antigravity-cli/brain/a',
+      }),
+    ).toBe('antigravity-ide');
+    expect(
+      detectProductDir({
+        transcriptPath: '/home/u/.gemini/other/brain/t.jsonl',
+      }),
+    ).toBeNull();
+
+    // 5) workspacePaths[0] vs cwd 우선순위 + 페이로드 동명 필드 무시
+    const missingHome = fs.mkdtempSync(path.join(sandbox, 'missing-home-'));
+    const priorityBanner = extractBanner(
+      evaluateSessionCheck(
+        {
+          workspacePaths: [planRepo],
+          cwd: implRepo,
+          deps: { homeDir, readLockContent: () => null },
+          homeDir,
+          nowMs: 0,
+          readPhaseState: () => ({ kind: 'missing' }),
+          readLockContent: () => null,
+          isProcessAlive: () => false,
+          existsSync: () => true,
+        },
+        { homeDir: missingHome, nowMs, readLockContent: () => null },
+      ),
+    );
+    expect(priorityBanner).toContain('phase=planning');
+    expect(priorityBanner).toContain('gstack');
+
+    // 6) 4종 phase 입력 → 3종 배너 출력 차이
+    const phaseBanners = {
+      known: extractBanner(
+        evaluateSessionCheck(
+          { workspacePaths: [implRepo] },
+          {
+            homeDir: missingHome,
+            nowMs,
+            readLockContent: () => null,
+            readPhaseState: () => ({ kind: 'known', phase: 'verification', feature: 'demo' }),
+          },
+        ),
+      ),
+      unknown: extractBanner(
+        evaluateSessionCheck(
+          { workspacePaths: [implRepo] },
+          {
+            homeDir: missingHome,
+            nowMs,
+            readLockContent: () => null,
+            readPhaseState: () => ({ kind: 'unknown', phase: 'mystery' }),
+          },
+        ),
+      ),
+      error: extractBanner(
+        evaluateSessionCheck(
+          { workspacePaths: [implRepo] },
+          {
+            homeDir: missingHome,
+            nowMs,
+            readLockContent: () => null,
+            readPhaseState: () => ({ kind: 'error', reason: 'invalid_json' }),
+          },
+        ),
+      ),
+      missing: extractBanner(
+        evaluateSessionCheck(
+          { workspacePaths: [implRepo] },
+          {
+            homeDir: missingHome,
+            nowMs,
+            readLockContent: () => null,
+            readPhaseState: () => ({ kind: 'missing' }),
+          },
+        ),
+      ),
+    };
+    expect(phaseBanners.known).toContain('현재 워크플로 상태: `phase=verification`');
+    expect(phaseBanners.unknown).toContain('현재 워크플로 상태: (알 수 없는 phase)');
+    expect(phaseBanners.error).toContain('현재 워크플로 상태: (알 수 없는 phase)');
+    expect(phaseBanners.missing).not.toContain('현재 워크플로 상태:');
+  });
+
+  it('단위: session-check-agy 실행 모드 폴백 및 indeterminate 경고 디스패치', async () => {
+    const hookFile = '/repo/.agents/hooks/session-check-agy.mjs';
+    const linkEntry = '/alias/.agents/hooks/session-check-agy.mjs';
+    const errWith = (code: string) => Object.assign(new Error(code), { code });
+    const base = { hookFile, pathApi: path.posix, execArgv: [] as string[] };
+
+    expect(
+      resolveSessionExecutionMode('file:///repo/.agents/hooks/session-check-agy.mjs', {
+        ...base,
+        argv: ['node', linkEntry],
+        realpathNative: () => {
+          throw errWith('EPERM');
+        },
+        realpath: () => hookFile,
+      }),
+    ).toBe('direct');
+    for (const [nativeErr, fallbackErr] of [
+      ['ENOENT', 'ENOENT'],
+      ['ENOTDIR', 'ENOTDIR'],
+      ['ENOENT', 'EPERM'],
+    ] as const) {
+      expect(
+        resolveSessionExecutionMode('file:///repo/.agents/hooks/session-check-agy.mjs', {
+          ...base,
+          argv: ['node', linkEntry],
+          realpathNative: () => {
+            throw errWith(nativeErr);
+          },
+          realpath: () => {
+            throw errWith(fallbackErr);
+          },
+        }),
+      ).toBe('indeterminate');
+    }
+
+    const runMain = vi.fn();
+    const onIndeterminate = vi.fn();
+    await dispatchSessionExecutionMode('indeterminate', { runMain, onIndeterminate });
+    expect(runMain).not.toHaveBeenCalled();
+    expect(onIndeterminate).toHaveBeenCalledTimes(1);
+    expect(onIndeterminate.mock.calls[0][0]).toContain('환경 점검을 완료하지 못했습니다');
+  });
+
+  it('대표 스모크: 정상 환경에서는 빈 stdout을 반환하고 복합 경고는 단일 [!CAUTION] 배너를 출력한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+
+    const okRes = runAgySessionCheckHook(repo, { gstackPresent: true, gbrainLockPid: null });
+    expect(okRes.status).toBe(0);
+    expect(okRes.stdout).toBe('');
+
+    const warnRes = runAgySessionCheckHook(repo, {
+      gstackPresent: false,
       gbrainLockPid: 'self',
       gbrainLockAcquiredAtMs: Date.now() - 60_000,
     });
-
-    expect(res.status).toBe(0);
-    const markdowns = extractUserMarkdowns(res.stdout);
+    expect(warnRes.status).toBe(0);
+    const markdowns = extractUserMarkdowns(warnRes.stdout);
     expect(
       markdowns.some(
-        (m) => m.includes('[!CAUTION]') && m.includes('gbrain') && m.includes('serve'),
+        (m) =>
+          m.includes('[!CAUTION]') &&
+          m.includes('gbrain') &&
+          m.includes('subcommand=serve') &&
+          m.includes('gstack'),
       ),
     ).toBe(true);
   });
 
-  it('방금 기동된 현재 세션의 gbrain 락(acquired_at 15초 이내)에는 오탐 경고를 띄우지 않는다', () => {
+  it('링크 직접 실행(기본 · -p --)으로 세션 점검 경고 배너를 정상 출력한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
-    const res = runAgySessionCheckHook(repo, {
-      gstackPresent: true,
-      gbrainLockPid: 'self',
-      gbrainLockAcquiredAtMs: Date.now(),
+
+    const direct = runLinkedAgyHook(repo, 'session-check-agy', 'direct', {
+      session: { gstackPresent: false, gbrainLockPid: null },
+    });
+    expect(direct.status).toBe(0);
+    expect(extractUserMarkdowns(direct.stdout).some((m) => m.includes('gstack'))).toBe(true);
+
+    const printDashDash = runLinkedAgyHook(repo, 'session-check-agy', 'direct', {
+      directPrefix: 'short-print-dashdash',
+      session: { gstackPresent: false, gbrainLockPid: null },
+    });
+    expect(printDashDash.status).toBe(0);
+    expect(extractUserMarkdowns(printDashDash.stdout).some((m) => m.includes('gstack'))).toBe(true);
+  });
+
+  it('링크 경로로 import-eval(-e) 실행 시 main()을 돌리지 않고 stdin을 보존한 채 export를 반환한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const sentinelStdin = JSON.stringify({ sentinel: 'session-eval-intact' });
+    const res = runLinkedAgyHook(repo, 'session-check-agy', 'import-eval', {
+      stdinInput: sentinelStdin,
     });
 
     expect(res.status).toBe(0);
-    const markdowns = extractUserMarkdowns(res.stdout);
-    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+    expect(res.stderr).toBe('');
+    const parsed = JSON.parse(res.stdout) as {
+      exports: Record<string, string>;
+      stdin: string;
+    };
+    expect(parsed.stdin).toBe(sentinelStdin);
+    expect(parsed.exports.evaluateSessionCheck).toBe('function');
+    expect(parsed.exports.resolveExecutionMode).toBe('function');
   });
 
-  it('종료된 프로세스의 stale gbrain 락에는 경고를 띄우지 않는다', () => {
+  it('링크 경로로 import-print(-p) 실행 시 순서 무관 2줄(센티널 + JSON)과 stdin 보존으로 export를 반환한다', () => {
     const repo = makeRepo({ phase: 'implementation', git: false });
-    const res = runAgySessionCheckHook(repo, {
-      gstackPresent: true,
-      gbrainLockPid: 99_999_999,
-      gbrainLockAcquiredAtMs: Date.now() - 120_000,
+    const sentinelStdin = JSON.stringify({ sentinel: 'session-print-intact' });
+    const res = runLinkedAgyHook(repo, 'session-check-agy', 'import-print', {
+      stdinInput: sentinelStdin,
     });
 
     expect(res.status).toBe(0);
-    const markdowns = extractUserMarkdowns(res.stdout);
-    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
-  });
-
-  it('필수 gstack 스킬이 누락되면 [!CAUTION] 경고 배너를 반환한다', () => {
-    const repo = makeRepo({ phase: 'implementation', git: false });
-    const res = runAgySessionCheckHook(repo, { gstackPresent: false, gbrainLockPid: null });
-
-    expect(res.status).toBe(0);
-    const markdowns = extractUserMarkdowns(res.stdout);
-    expect(markdowns.some((m) => m.includes('[!CAUTION]') && m.includes('gstack'))).toBe(true);
-  });
-
-  it('Antigravity IDE·2.0 표면의 스킬 경로(antigravity-ide)도 정상 인식해 오탐하지 않는다', () => {
-    const repo = makeRepo({ phase: 'implementation', git: false });
-    const res = runAgySessionCheckHook(repo, {
-      gstackPresent: true,
-      productDir: 'antigravity-ide',
-      includeTranscriptPath: true,
-      gbrainLockPid: null,
-    });
-
-    expect(res.status).toBe(0);
-    const markdowns = extractUserMarkdowns(res.stdout);
-    expect(markdowns.some((m) => m.includes('[!CAUTION]'))).toBe(false);
+    expect(res.stderr).toBe('');
+    const lines = res.stdout.trim().split(/\r?\n/);
+    expect(lines).toHaveLength(2);
+    const sentinelLines = lines.filter((line) => line === 'AGY_PRINT_IMPORT_OK');
+    const jsonLines = lines.filter((line) => line !== 'AGY_PRINT_IMPORT_OK');
+    expect(sentinelLines).toHaveLength(1);
+    expect(jsonLines).toHaveLength(1);
+    const parsed = JSON.parse(jsonLines[0]) as {
+      exports: Record<string, string>;
+      stdin: string;
+    };
+    expect(parsed.stdin).toBe(sentinelStdin);
+    expect(parsed.exports.evaluateSessionCheck).toBe('function');
+    expect(parsed.exports.resolveExecutionMode).toBe('function');
   });
 });
 
