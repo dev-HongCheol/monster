@@ -15,7 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupSandboxes, git, makeRepo, runFakePnpm, runWf } from './helpers/WfSandbox';
 
 /** 임시 저장소를 쓰는 절의 시간 제한. */
@@ -114,10 +114,19 @@ describe('WfSandbox.makeRepo 기본값과 fail-fast 가드', SANDBOX, () => {
       opts: { git: false, csoApplicable: true },
       optionName: 'csoApplicable',
     },
-  ])('git: true 없이 git 전용 옵션($label)을 넘기면 즉시 예외다', ({ opts, optionName }) => {
-    expect(() => makeRepo(opts)).toThrow(
-      new RegExp(`${optionName}.*git: true|git: true.*${optionName}`),
-    );
+  ])('git: true 없이 git 전용 옵션($label)을 넘기면 임시 폴더를 만들지 않고 즉시 예외다', ({
+    opts,
+    optionName,
+  }) => {
+    const mkdtempSpy = vi.spyOn(fs, 'mkdtempSync');
+    try {
+      expect(() => makeRepo(opts)).toThrow(
+        new RegExp(`${optionName}.*git: true|git: true.*${optionName}`),
+      );
+      expect(mkdtempSpy).not.toHaveBeenCalled();
+    } finally {
+      mkdtempSpy.mockRestore();
+    }
   });
 
   it('gameChange: false와 csoApplicable: false는 비-git 모드에서 정상 허용한다', () => {

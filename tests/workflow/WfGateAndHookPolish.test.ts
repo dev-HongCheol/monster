@@ -416,16 +416,18 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       ),
     ).toEqual({ decision: 'auto_approve' });
     // 이미 추적 중인 기존 .meta 수정(단독·혼합 모두)은 거부한다.
-    expect(
-      runAgyHumanGateHook(repo, 'git add game/assets/scripts/Existing.ts.meta', opts).stdout,
-    ).toBe('');
-    expect(
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git add game/assets/scripts/Existing.ts.meta', opts),
+      '기존 추적 .meta 단독',
+    );
+    expectFallback(
       runAgyHumanGateHook(
         repo,
         'git add game/assets/scripts/NewLogic.ts.meta game/assets/scripts/Existing.ts.meta',
         opts,
-      ).stdout,
-    ).toBe('');
+      ),
+      '신규+기존 추적 .meta 혼합',
+    );
     expect(
       parsePreTool(
         runAgyHumanGateHook(repo, 'git commit -m "chore: Cocos 신규 에셋 .meta 커밋"', opts).stdout,
@@ -438,9 +440,10 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
     });
 
     // PR승인 단독 키워드가 없는 user-verification 턴에서는 폴백한다.
-    expect(
-      runAgyHumanGateHook(repo, 'git push origin feat/demo', { lastUserInput: '확인 중' }).stdout,
-    ).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git push origin feat/demo', { lastUserInput: '확인 중' }),
+      '미승인 user-verification 푸시',
+    );
   });
 
   it('타 슬라이스 세션 문서·짧은 슬러그 부분 문자열 오매칭·하위 폴더·잘못된 .meta 경로를 거부한다', () => {
@@ -480,7 +483,7 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       'docs/development/sessions/2026-12-05-other-plan.md',
       'docs/development/sessions/sub/2026-12-05-hook-plan.md',
     ]) {
-      expect(runAgyHumanGateHook(shortSlugRepo, `git add ${badDoc}`).stdout, badDoc).toBe('');
+      expectFallback(runAgyHumanGateHook(shortSlugRepo, `git add ${badDoc}`), badDoc);
     }
 
     const metaRepo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
@@ -493,10 +496,10 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       'game/assets/nul.ts.meta',
       'game/assets/[a-z].meta',
     ]) {
-      expect(
-        runAgyHumanGateHook(metaRepo, `git add "${badMeta}"`, { lastUserInput: 'PR승인' }).stdout,
+      expectFallback(
+        runAgyHumanGateHook(metaRepo, `git add "${badMeta}"`, { lastUserInput: 'PR승인' }),
         badMeta,
-      ).toBe('');
+      );
     }
   });
 
@@ -511,11 +514,12 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
         }).stdout,
       ),
     ).toEqual({ decision: 'auto_approve' });
-    expect(
+    expectFallback(
       runAgyHumanGateHook(caseRepo, 'git add game/assets/hero.ts.meta', {
         lastUserInput: 'PR승인',
-      }).stdout,
-    ).toBe('');
+      }),
+      '대소문자 변조 .meta',
+    );
 
     const repo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
     const backlogAbs = writeRepoFile(repo, 'docs/development/backlog.md');
@@ -524,11 +528,15 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
     const hardLinkAbs = path.join(repo, 'docs/development/sessions/2026-12-05-demo-plan.md');
     fs.mkdirSync(path.dirname(hardLinkAbs), { recursive: true });
     fs.linkSync(backlogAbs, hardLinkAbs);
-    expect(
-      runAgyHumanGateHook(repo, 'git add docs/development/sessions/2026-12-05-demo-plan.md').stdout,
-    ).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git add docs/development/sessions/2026-12-05-demo-plan.md'),
+      '하드 링크 대상 세션 문서',
+    );
     // 원본도 nlink === 2가 되었으므로 거부한다.
-    expect(runAgyHumanGateHook(repo, 'git add docs/development/backlog.md').stdout).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git add docs/development/backlog.md'),
+      '하드 링크 원본 백로그',
+    );
 
     // 디렉터리 심볼릭 링크/정션 거부
     const linkRepo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
@@ -541,11 +549,12 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       path.join(linkRepo, 'game/assets/linked'),
       process.platform === 'win32' ? 'junction' : 'dir',
     );
-    expect(
+    expectFallback(
       runAgyHumanGateHook(linkRepo, 'git add game/assets/linked/evil.ts.meta', {
         lastUserInput: 'PR승인',
-      }).stdout,
-    ).toBe('');
+      }),
+      '심볼릭 링크/정션 경유 .meta',
+    );
   });
 
   it('git add 64토큰 초과, 빈 메시지·200자 초과·"--" 커밋 메시지를 거부한다', () => {
