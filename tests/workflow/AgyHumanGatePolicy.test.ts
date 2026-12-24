@@ -4,7 +4,8 @@
  * 한정 `auto_approve` 3종(`wf` 게이트 4종 · `gh pr ready` · `gbrain-sync`),
  * `gh pr merge` `force_ask`, `wf start` 비허용 상태·기존 `feat/<slug>` 브랜치 `force_ask`,
  * `evaluateTransitionGuard` `deny` 우선, 타 작업트리·정션·`CLAUDE_PROJECT_DIR` 경계,
- * 대표 프로세스 E2E 스모크 5회를 검증한다.
+ * 대표 프로세스 E2E 스모크 5회, `BacklogTwoTier.test.ts`에서 합류한 `next-up.md` `pr-ready`
+ * `git add` 자동 승인 및 보안 경계 6건을 검증한다.
  */
 
 import fs from 'node:fs';
@@ -57,6 +58,13 @@ function writeFakeGitHead(repo: string, branchRef: string): void {
   const gitDir = path.join(repo, '.git');
   fs.mkdirSync(gitDir, { recursive: true });
   fs.writeFileSync(path.join(gitDir, 'HEAD'), `ref: ${branchRef}\n`, 'utf8');
+}
+
+function writeRepoFile(repo: string, relPath: string, content = '# temp\n'): string {
+  const abs = path.join(repo, relPath);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, 'utf8');
+  return abs;
 }
 
 // ---------------------------------------------------------------------------
@@ -530,5 +538,68 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     const fallbackRes = runAgyHumanGateHook(gitRepo, 'gh pr ready 113', { envOverride: cleanEnv });
     expect(fallbackRes.status).toBe(0);
     expect(fallbackRes.stdout).toBe('');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// BacklogTwoTier.test.ts 합류 — next-up.md pr-ready 자동 승인 및 보안 경계
+// ---------------------------------------------------------------------------
+
+describe('human-gates-agy.mjs — next-up.md pr-ready 자동 승인 및 보안 경계', () => {
+  it('pr-ready 단계 + feat/<feature> 브랜치에서 next-up.md 단독 및 기존 백로그 복합 git add를 auto_approve한다', () => {
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier', git: true });
+    writeRepoFile(repo, 'docs/development/next-up.md', '# next-up\n');
+    writeRepoFile(repo, 'docs/development/backlog.md', '# backlog\n');
+
+    const single = runAgyHumanGateHook(repo, 'git add docs/development/next-up.md');
+    expect(single.status).toBe(0);
+    expect(parsePreTool(single.stdout)).toEqual({ decision: 'auto_approve' });
+
+    const multi = runAgyHumanGateHook(
+      repo,
+      'git add docs/development/next-up.md docs/development/backlog.md',
+    );
+    expect(multi.status).toBe(0);
+    expect(parsePreTool(multi.stdout)).toEqual({ decision: 'auto_approve' });
+  });
+
+  it.each([
+    ['planning', undefined],
+    ['implementation', undefined],
+    ['user-verification', undefined],
+    ['user-verification', 'PR승인'],
+  ] as const)('비허용 단계(phase=%s, lastUserInput=%s)에서는 git add docs/development/next-up.md를 자동 승인하지 않는다', (phase, lastUserInput) => {
+    const repo = makeRepo({ phase, feature: 'backlog-two-tier', git: true });
+    writeRepoFile(repo, 'docs/development/next-up.md', '# next-up\n');
+
+    const res = runAgyHumanGateHook(repo, 'git add docs/development/next-up.md', {
+      lastUserInput,
+    });
+    expect(res.status).toBe(0);
+    expect(res.stdout).toBe('');
+  });
+
+  it('pr-ready 단계라도 대소문자 변형·미존재 파일·하드 링크(nlink > 1)는 fail-closed로 거부한다', () => {
+    // 1) 미존재 파일
+    const repoMissing = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier', git: true });
+    const missingRes = runAgyHumanGateHook(repoMissing, 'git add docs/development/next-up.md');
+    expect(missingRes.status).toBe(0);
+    expect(missingRes.stdout).toBe('');
+
+    // 2) 대소문자 변형
+    const repoCase = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier', git: true });
+    writeRepoFile(repoCase, 'docs/development/next-up.md', '# next-up\n');
+    const caseRes = runAgyHumanGateHook(repoCase, 'git add docs/development/Next-Up.md');
+    expect(caseRes.status).toBe(0);
+    expect(caseRes.stdout).toBe('');
+
+    // 3) 하드 링크(nlink > 1)
+    const repoHardLink = makeRepo({ phase: 'pr-ready', feature: 'backlog-two-tier', git: true });
+    const nextUpAbs = writeRepoFile(repoHardLink, 'docs/development/next-up.md', '# next-up\n');
+    const aliasAbs = path.join(repoHardLink, 'docs/development/next-up-alias.md');
+    fs.linkSync(nextUpAbs, aliasAbs);
+    const hardLinkRes = runAgyHumanGateHook(repoHardLink, 'git add docs/development/next-up.md');
+    expect(hardLinkRes.status).toBe(0);
+    expect(hardLinkRes.stdout).toBe('');
   });
 });
