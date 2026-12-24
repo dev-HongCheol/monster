@@ -157,9 +157,121 @@ export function stubDoc(phase: string): string {
   ].join('\n');
 }
 
-/** `dir`이 속한 임시 폴더. 임시 폴더 밖(예: 이 레포)이면 null이다. */
+/**
+ * `dir`이 속한 임시 폴더. 임시 폴더 밖(예: 이 레포)이면 null이다.
+ */
 function sandboxRootOf(dir: string): string | null {
   return sandboxes.find((s) => dir === s || dir.startsWith(s + path.sep)) ?? null;
+}
+
+/** `parent` 기준으로 `target`이 같은 경로이거나 그 하위 경로인지 확인한다. */
+function isSameOrInside(parent: string, target: string): boolean {
+  const rel = path.relative(parent, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
+/**
+ * 원본 경로에 `..`가 포함될 때 그 앞선 접두사가 심볼릭 링크/junction이면 예외로 거부한다.
+ * POSIX 커널은 링크를 먼저 푼 뒤 `..`를 적용하므로 `path.resolve` 결과와 실제 대상이 갈린다.
+ */
+function rejectSymlinkBeforeDotDot(candidatePath: string): void {
+  const parts = candidatePath.split(/[\\/]/);
+  if (!parts.includes('..')) return;
+  let prefix = '';
+  for (let i = 0; i < parts.length; i += 1) {
+    const part = parts[i];
+    if (part === '') {
+      if (i === 0) prefix = path.sep;
+      continue;
+    }
+    if (part === '..') {
+      if (prefix !== '') {
+        try {
+          if (fs.lstatSync(prefix).isSymbolicLink()) {
+            throw new Error(
+              `WfSandbox: 심볼릭 링크 뒤의 .. 경로는 허용하지 않는다: ${candidatePath} (link=${prefix})`,
+            );
+          }
+        } catch (err) {
+          const code = (err as NodeJS.ErrnoException | null)?.code;
+          if (code !== 'ENOENT') {
+            throw err instanceof Error && err.message.startsWith('WfSandbox:')
+              ? err
+              : new Error(
+                  `WfSandbox: 경로의 실경로를 안전하게 확인할 수 없다: ${candidatePath} (at=${prefix}, code=${String(code ?? err)})`,
+                );
+          }
+        }
+      }
+      prefix = path.resolve(prefix || '.', '..');
+      continue;
+    }
+    prefix = prefix === '' ? part : path.join(prefix, part);
+  }
+}
+
+/**
+ * 후보 경로가 지정 샌드박스 내부에 속하는지 논리 경로와 실경로(가장 가까운 실존 조상/자신)로 검증하고,
+ * 링크와 `..`가 제거된 검증 완료 경로를 돌려준다.
+ * `..`·링크 이탈뿐 아니라 `ENOENT`가 아닌 실경로 조회 오류(권한·끊어진 링크·루프 등)도 모두 예외로 거부한다.
+ *
+ * 재검증할 때는 이 함수가 반환한 실경로가 아니라 원본 논리 경로를 다시 넘겨야 한다.
+ * macOS `/var` 링크나 Windows 짧은 경로 환경에서는 샌드박스의 논리 경로와 실경로가 서로 달라
+ * 반환값을 다시 넣으면 정상 경로도 거부된다.
+ */
+export function assertPathWithinSandbox(sandbox: string, candidatePath: string): string {
+  rejectSymlinkBeforeDotDot(candidatePath);
+  const logicalSandbox = path.resolve(sandbox);
+  const logicalTarget = path.resolve(candidatePath);
+  if (!isSameOrInside(logicalSandbox, logicalTarget)) {
+    throw new Error(
+      `WfSandbox: 임시 폴더 밖 경로는 허용하지 않는다: ${candidatePath} (sandbox=${sandbox})`,
+    );
+  }
+  const realSandbox = fs.realpathSync.native(logicalSandbox);
+  let cursor = logicalTarget;
+  const missingTail: string[] = [];
+  while (true) {
+    try {
+      const realCursor = fs.realpathSync.native(cursor);
+      if (!isSameOrInside(realSandbox, realCursor)) {
+        throw new Error(
+          `WfSandbox: 실경로가 임시 폴더 밖을 가리킨다: ${candidatePath} -> ${realCursor}`,
+        );
+      }
+      return missingTail.length === 0 ? realCursor : path.join(realCursor, ...missingTail);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException | null)?.code;
+      if (code !== 'ENOENT') {
+        throw new Error(
+          `WfSandbox: 경로의 실경로를 안전하게 확인할 수 없다: ${candidatePath} (at=${cursor}, code=${String(code ?? err)})`,
+        );
+      }
+      // `realpath`가 ENOENT여도 `lstat`이 성공하면 끊어진 심볼릭 링크/junction이다.
+      // 부모로 올라가 미생성 경로로 취급하지 않고 즉시 거부한다.
+      try {
+        fs.lstatSync(cursor);
+        throw new Error(
+          `WfSandbox: 경로의 실경로를 안전하게 확인할 수 없다: ${candidatePath} (dangling link at=${cursor})`,
+        );
+      } catch (lstatErr) {
+        const lstatCode = (lstatErr as NodeJS.ErrnoException | null)?.code;
+        if (lstatCode !== 'ENOENT') {
+          throw lstatErr instanceof Error && lstatErr.message.startsWith('WfSandbox:')
+            ? lstatErr
+            : new Error(
+                `WfSandbox: 경로의 실경로를 안전하게 확인할 수 없다: ${candidatePath} (lstat at=${cursor}, code=${String(lstatCode ?? lstatErr)})`,
+              );
+        }
+      }
+      const parent = path.dirname(cursor);
+      if (parent === cursor) {
+        throw new Error(`WfSandbox: 실존 조상 경로를 찾을 수 없다: ${candidatePath}`);
+      }
+      missingTail.unshift(path.basename(cursor));
+      cursor = parent;
+    }
+  }
 }
 
 /**
@@ -600,20 +712,25 @@ export function createRepoLinkAlias(repo: string): string {
 }
 
 /**
- * Antigravity 편집 잠금 훅(`.agents/hooks/gate-scripts-agy.mjs`)을 실제 프로세스로 실행한다.
- *
- * @param repo `makeRepo`가 돌려준 임시 저장소 경로
- * @param opts stdin 페이로드와 프로세스 실행 환경 옵션
+ * Antigravity 편집 잠금 훅(`.agents/hooks/gate-scripts-agy.mjs`) 실행에 필요한 `cwd`·`env`·`input`을 준비한다.
+ * 이미 존재하는 `cwd`도 `assertPathWithinSandbox`를 통과시켜 샌드박스 이탈과 링크 우회를 차단한다.
  */
-export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResult {
-  const execCwd = path.resolve(opts.cwd ?? repo);
+function prepareAgyGateInvocation(
+  repo: string,
+  opts: AgyGateHookOptions,
+): { cwd: string; env: NodeJS.ProcessEnv; input: string } {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error('WfSandbox.runAgyGateHook: 임시 저장소에서만 실행할 수 있다.');
+  }
+  assertPathWithinSandbox(sandbox, repo);
+
+  // 반환된 실경로가 아니라 원본 논리 경로를 유지해 생성 후 재검증한다(링크 샌드박스 오탐 방지).
+  const rawCwd = opts.cwd ?? repo;
+  let execCwd = assertPathWithinSandbox(sandbox, rawCwd);
   if (!fs.existsSync(execCwd)) {
-    const sandbox = sandboxRootOf(repo);
-    const resolvedSandbox = sandbox ? path.resolve(sandbox) : null;
-    if (!resolvedSandbox || !execCwd.startsWith(resolvedSandbox + path.sep)) {
-      throw new Error(`WfSandbox.runAgyGateHook: 임시 폴더 밖 cwd는 생성할 수 없다: ${execCwd}`);
-    }
     fs.mkdirSync(execCwd, { recursive: true });
+    execCwd = assertPathWithinSandbox(sandbox, rawCwd);
   }
 
   const env: NodeJS.ProcessEnv = { ...envFor(repo) };
@@ -633,10 +750,25 @@ export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResul
   if (opts.payloadCwd !== undefined) payload.cwd = opts.payloadCwd;
   if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
 
-  const r = spawnSync(process.execPath, [AGY_GATE_HOOK], {
+  return {
     cwd: execCwd,
-    encoding: 'utf8',
+    env,
     input: opts.rawStdin ?? JSON.stringify(payload),
+  };
+}
+
+/**
+ * Antigravity 편집 잠금 훅(`.agents/hooks/gate-scripts-agy.mjs`)을 실제 프로세스로 실행한다.
+ *
+ * @param repo `makeRepo`가 돌려준 임시 저장소 경로
+ * @param opts stdin 페이로드와 프로세스 실행 환경 옵션
+ */
+export function runAgyGateHook(repo: string, opts: AgyGateHookOptions): RunResult {
+  const { cwd, env, input } = prepareAgyGateInvocation(repo, opts);
+  const r = spawnSync(process.execPath, [AGY_GATE_HOOK], {
+    cwd,
+    encoding: 'utf8',
+    input,
     env,
   });
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
@@ -797,29 +929,38 @@ export interface AgySessionCheckOptions {
   gbrainLockRaw?: Record<string, unknown>;
 }
 
+const ALLOWED_AGY_PRODUCT_DIRS: ReadonlySet<string> = new Set([
+  'antigravity-cli',
+  'antigravity',
+  'antigravity-ide',
+]);
+
 /**
- * Antigravity 세션 시작 점검 훅(`.agents/hooks/session-check-agy.mjs`)을 격리된 홈 디렉터리로 실행한다.
- *
- * 실제 장비의 `~/.gemini`와 `~/.gbrain` 상태에 영향을 받지 않도록 임시 폴더 아래에 가짜 홈을 만들어
- * `HOME`과 `USERPROFILE`로 주입한다. `gbrain` 락은 실물과 동일한 `.gbrain-lock/lock` 디렉터리 + JSON
- * 구조로 생성한다.
- *
- * @param repo `makeRepo`가 돌려준 임시 저장소 경로
- * @param opts `gstack` 존재 여부와 `gbrain` 잠금 파일 주입 옵션
+ * Antigravity 세션 시작 점검 훅(`.agents/hooks/session-check-agy.mjs`) 실행용 가짜 홈·환경·입력을 준비한다.
  */
-export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOptions = {}): RunResult {
+function prepareAgySessionCheckInvocation(
+  repo: string,
+  opts: AgySessionCheckOptions = {},
+): { cwd: string; env: NodeJS.ProcessEnv; input: string } {
   const sandbox = sandboxRootOf(repo);
   if (!sandbox) {
     throw new Error('WfSandbox.runAgySessionCheckHook: 임시 저장소에서만 실행할 수 있다.');
   }
-  const fakeHome = fs.mkdtempSync(path.join(sandbox, 'home-'));
+  const safeRepo = assertPathWithinSandbox(sandbox, repo);
   const productDir = opts.productDir ?? 'antigravity-cli';
+  if (!ALLOWED_AGY_PRODUCT_DIRS.has(productDir)) {
+    throw new Error(
+      `WfSandbox.runAgySessionCheckHook: 허용되지 않은 productDir다: ${String(productDir)}`,
+    );
+  }
+  const fakeHome = fs.mkdtempSync(path.join(sandbox, 'home-'));
 
   if (opts.gstackPresent !== false) {
     for (const skill of ['gstack-cso', 'gstack-browse']) {
       const skillDir = path.join(fakeHome, '.gemini', productDir, 'skills', skill);
-      fs.mkdirSync(skillDir, { recursive: true });
-      fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${skill}\n`);
+      const safeSkillDir = assertPathWithinSandbox(fakeHome, skillDir);
+      fs.mkdirSync(safeSkillDir, { recursive: true });
+      fs.writeFileSync(path.join(safeSkillDir, 'SKILL.md'), `# ${skill}\n`);
     }
   }
 
@@ -843,7 +984,7 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
 
   const payload: Record<string, unknown> = {
     workspacePaths: [repo],
-    cwd: repo,
+    cwd: safeRepo,
   };
   if (opts.includeTranscriptPath === true) {
     payload.transcriptPath = path.join(
@@ -854,16 +995,159 @@ export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOption
       'transcript.jsonl',
     );
   }
-  const r = spawnSync(process.execPath, [AGY_SESSION_CHECK_HOOK], {
-    cwd: repo,
-    encoding: 'utf8',
-    input: JSON.stringify(payload),
+  return {
+    cwd: safeRepo,
     env: {
       ...envFor(repo),
       HOME: fakeHome,
       USERPROFILE: fakeHome,
     },
+    input: JSON.stringify(payload),
+  };
+}
+
+/**
+ * Antigravity 세션 시작 점검 훅(`.agents/hooks/session-check-agy.mjs`)을 격리된 홈 디렉터리로 실행한다.
+ *
+ * 실제 장비의 `~/.gemini`와 `~/.gbrain` 상태에 영향을 받지 않도록 임시 폴더 아래에 가짜 홈을 만들어
+ * `HOME`과 `USERPROFILE`로 주입한다. `gbrain` 락은 실물과 동일한 `.gbrain-lock/lock` 디렉터리 + JSON
+ * 구조로 생성한다.
+ *
+ * @param repo `makeRepo`가 돌려준 임시 저장소 경로
+ * @param opts `gstack` 존재 여부와 `gbrain` 잠금 파일 주입 옵션
+ */
+export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOptions = {}): RunResult {
+  const { cwd, env, input } = prepareAgySessionCheckInvocation(repo, opts);
+  const r = spawnSync(process.execPath, [AGY_SESSION_CHECK_HOOK], {
+    cwd,
+    encoding: 'utf8',
+    input,
+    env,
   });
+  return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/** `runLinkedAgyHook`이 허용하는 Antigravity 훅 이름. */
+export type LinkedAgyHookName = 'gate-scripts-agy' | 'session-check-agy';
+/** `runLinkedAgyHook` 실행 모드. */
+export type LinkedAgyHookMode = 'direct' | 'import-eval' | 'import-print';
+/** 직접 실행 시 앞에 붙일 Node print 옵션 조합 (표현식 없는 직접 실행 회귀 검증용). */
+export type LinkedAgyDirectPrefix = 'short-print-dashdash' | 'long-print-dashdash';
+
+const LINKED_AGY_HOOK_PATHS = new Map<LinkedAgyHookName, readonly [string, string, string]>([
+  ['gate-scripts-agy', ['.agents', 'hooks', 'gate-scripts-agy.mjs']],
+  ['session-check-agy', ['.agents', 'hooks', 'session-check-agy.mjs']],
+]);
+
+const ALLOWED_LINKED_AGY_MODES: ReadonlySet<string> = new Set<LinkedAgyHookMode>([
+  'direct',
+  'import-eval',
+  'import-print',
+]);
+
+const DIRECT_PREFIX_ARGS = new Map<LinkedAgyDirectPrefix, readonly string[]>([
+  ['short-print-dashdash', ['-p', '--']],
+  ['long-print-dashdash', ['--print', '--']],
+]);
+
+/** `runLinkedAgyHook` 호출 옵션. */
+export interface LinkedAgyHookOptions {
+  /** `'direct'` 모드에서 엔트리 앞에 붙일 print 옵션 접두사. */
+  directPrefix?: LinkedAgyDirectPrefix;
+  /** `gate-scripts-agy` `'direct'` 모드 옵션. */
+  gate?: AgyGateHookOptions;
+  /** `session-check-agy` `'direct'` 모드 옵션. */
+  session?: AgySessionCheckOptions;
+  /** `'import-eval'`·`'import-print'` 모드에서 표준 입력 미소비 여부를 확인하기 위한 원문 문자열. */
+  stdinInput?: string;
+}
+
+/**
+ * 임시 샌드박스 안에 저장소 루트(`ROOT`)를 가리키는 디렉터리 링크를 만들어 Antigravity 훅의
+ * 링크 직접 실행(`direct`), 표현식 없는 print 직접 실행(`directPrefix`), 모듈 import(`-e`·`-p`)를 실행한다.
+ *
+ * import 모드에서는 격리된 빈 가짜 홈(`HOME`·`USERPROFILE`)을 주입하고 `sentinelStdin`을 모듈 import 직후
+ * 다시 읽어 `{ exports, stdin }` JSON을 출력함으로써 표준 입력 미소비와 가드 동작을 동시에 검증한다.
+ */
+export function runLinkedAgyHook(
+  repo: string,
+  hookName: LinkedAgyHookName,
+  mode: LinkedAgyHookMode,
+  opts: LinkedAgyHookOptions = {},
+): RunResult {
+  const sandbox = sandboxRootOf(repo);
+  if (!sandbox) {
+    throw new Error('WfSandbox.runLinkedAgyHook: 임시 저장소에서만 실행할 수 있다.');
+  }
+  const safeRepo = assertPathWithinSandbox(sandbox, repo);
+
+  const hookSegments = LINKED_AGY_HOOK_PATHS.get(hookName);
+  if (!hookSegments) {
+    throw new Error(`WfSandbox.runLinkedAgyHook: 허용되지 않은 훅 이름이다: ${String(hookName)}`);
+  }
+  if (!ALLOWED_LINKED_AGY_MODES.has(mode)) {
+    throw new Error(`WfSandbox.runLinkedAgyHook: 허용되지 않은 실행 모드다: ${String(mode)}`);
+  }
+  const directPrefixArgs =
+    opts.directPrefix !== undefined ? DIRECT_PREFIX_ARGS.get(opts.directPrefix) : undefined;
+  if (opts.directPrefix !== undefined && !directPrefixArgs) {
+    throw new Error(
+      `WfSandbox.runLinkedAgyHook: 허용되지 않은 directPrefix다: ${String(opts.directPrefix)}`,
+    );
+  }
+
+  const aliasParent = fs.mkdtempSync(path.join(sandbox, 'agy-link-'));
+  const alias = path.join(aliasParent, 'root');
+  fs.symlinkSync(ROOT, alias, process.platform === 'win32' ? 'junction' : 'dir');
+  const entry = path.join(alias, ...hookSegments);
+
+  if (mode === 'direct') {
+    const prefixArgs = directPrefixArgs !== undefined ? [...directPrefixArgs] : [];
+    const inv =
+      hookName === 'gate-scripts-agy'
+        ? prepareAgyGateInvocation(repo, opts.gate ?? {})
+        : prepareAgySessionCheckInvocation(repo, opts.session ?? {});
+    const r = spawnSync(process.execPath, [...prefixArgs, entry], {
+      cwd: inv.cwd,
+      encoding: 'utf8',
+      input: inv.input,
+      env: inv.env,
+      timeout: 15_000,
+    });
+    if (r.error) throw r.error;
+    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+  }
+
+  const fakeHome = fs.mkdtempSync(path.join(sandbox, 'import-home-'));
+  const env: NodeJS.ProcessEnv = { ...envFor(repo), HOME: fakeHome, USERPROFILE: fakeHome };
+  const stdinInput =
+    opts.stdinInput ?? JSON.stringify({ sentinel: 'import-stdin-intact', hook: hookName });
+
+  let args: string[];
+  if (mode === 'import-eval') {
+    const snippet = [
+      "import { readFileSync } from 'node:fs';",
+      "import { pathToFileURL } from 'node:url';",
+      'const hook = await import(pathToFileURL(process.argv[1]).href);',
+      "const stdin = readFileSync(0, 'utf8');",
+      'const exportsMap = Object.fromEntries(Object.entries(hook).map(([k, v]) => [k, typeof v]));',
+      'process.stdout.write(JSON.stringify({ exports: exportsMap, stdin }));',
+    ].join('\n');
+    args = ['--input-type=module', '-e', snippet, entry];
+  } else {
+    const expr =
+      "(import(require('node:url').pathToFileURL(process.argv[1]).href).then((hook) => { const stdin = require('node:fs').readFileSync(0, 'utf8'); const exportsMap = Object.fromEntries(Object.entries(hook).map(([k, v]) => [k, typeof v])); process.stdout.write(JSON.stringify({ exports: exportsMap, stdin }) + '\\n'); }), 'AGY_PRINT_IMPORT_OK')";
+    args = ['-p', expr, entry];
+  }
+
+  const r = spawnSync(process.execPath, args, {
+    cwd: safeRepo,
+    encoding: 'utf8',
+    input: stdinInput,
+    env,
+    timeout: 15_000,
+  });
+  if (r.error) throw r.error;
   return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
 }
 
