@@ -13,7 +13,7 @@
  * (`WorkflowDiet.test.ts`가 잰다), 여기 도우미가 할 수 있는 일이 좁아야 한다. 그래서 `git()`은 허용된 하위 명령만 받는다.
  *
  * `makeRepo()`의 기본값: phase `verification`, QA 문서 있음, 게임 변경 없음, `/cso` 해당 없음,
- * `HEAD`는 `feat/demo`, git 저장소 있음.
+ * git 저장소 없음(`git: false`). `git: true`일 때 `HEAD`는 `feat/demo`다.
  */
 
 import { spawnSync } from 'node:child_process';
@@ -101,7 +101,7 @@ export interface RepoOptions {
   csoApplicable?: boolean;
   /** `HEAD`를 `main`에 둔다. `main`에서 `reset --hard HEAD~1`을 하는 테스트가 쓴다 */
   checkout?: 'main';
-  /** false면 git 저장소 없이 폴더만 만든다. 기본 true */
+  /** true면 git 저장소를 초기화한다. 기본 false (git 저장소가 필요할 때만 git: true 지정) */
   git?: boolean;
   /** true면 `.claude/workflow.mjs`·`.claude/lib/gbrain-sync.mjs` 스텁 파일을 배치한다 (`node` 실경로 검증용) */
   stubClaudeScripts?: boolean;
@@ -274,16 +274,34 @@ function fastImport(repo: string, stream: string): void {
  * 가짜 `pnpm`을 저장소 안에 두지 않는 이유는 `*.cmd` 파일이 `/cso` 적용 경로에 해당해서, 모든 임시
  * 저장소에서 `/cso`를 해야 하는 것으로 판정되기 때문이다.
  *
- * 커밋은 세 개다. `c1`은 빈 README 하나, `c2`(기준 커밋)는 절차 문서·계획 문서·QA 문서·판정 테스트
- * 파일 자리·상태 파일, `c3`은 상태 파일을 지정한 phase에 맞게 고친 것이다. `main`과 `origin/main`은
+ * `git: true`일 때 커밋은 세 개다. `c1`은 빈 README 하나, `c2`(기준 커밋)는 절차 문서·계획 문서·QA 문서·판정
+ * 테스트 파일 자리·상태 파일, `c3`은 상태 파일을 지정한 phase에 맞게 고친 것이다. `main`과 `origin/main`은
  * `c2`, `feat/stale`은 `c1`, `feat/<feature>`는 `c3`이고 `HEAD`는 `feat/<feature>`에 둔다. 변경 집합
- * 테스트의 기준 커밋이 `c2`라서, 옵션 없이 만든 저장소의 변경 집합은 비어 있다(상태 파일은 변경
- * 집합에서 빠진다). 세 커밋은 파일 목록을 메모리에서 조립해 `fastImport`로 한 번에 만든다.
+ * 테스트의 기준 커밋이 `c2`라서, `git: true` 외 다른 변경 옵션 없이 만든 저장소의 변경 집합은 비어 있다
+ * (상태 파일은 변경 집합에서 빠진다). 세 커밋은 파일 목록을 메모리에서 조립해 `fastImport`로 한 번에 만든다.
  *
- * `git: false`면 저장소 없이 같은 파일만 폴더에 둔다. 변경 집합이나 `cso_commit`을 확인하지 않는
- * 테스트가 이 방식을 쓴다 — 전부 git 저장소로 만들면 Windows에서 전체 테스트 시간이 몇 초 는다.
+ * 기본값(`git: false`)은 git 저장소 없이 같은 파일만 폴더에 둔다. 변경 집합·`HEAD`·`cso_commit`처럼
+ * 실제 git 저장소가 필요한 테스트만 `git: true`를 명시한다 — 전부 git 저장소로 만들면 Windows에서
+ * 전체 테스트 시간이 크게 는다. `git: true` 없이 git 전용 옵션(`checkout`·`gameChange: true`·
+ * `csoApplicable: true`)을 넘기면 임시 폴더를 만들기 전에 예외를 던진다.
  */
 export function makeRepo(opts: RepoOptions = {}): string {
+  const feature = opts.feature ?? 'demo';
+  if (!/^[A-Za-z0-9._-]+$/.test(feature)) {
+    // 브랜치 이름과 fast-import 스트림의 경로에 그대로 들어간다.
+    throw new Error(`WfSandbox.makeRepo: feature에 쓸 수 없는 글자가 있다: ${feature}`);
+  }
+  const useGit = opts.git === true;
+  if (!useGit) {
+    const gitOnly: string[] = [];
+    if (opts.checkout !== undefined) gitOnly.push('checkout');
+    if (opts.gameChange === true) gitOnly.push('gameChange');
+    if (opts.csoApplicable === true) gitOnly.push('csoApplicable');
+    if (gitOnly.length > 0) {
+      throw new Error(`WfSandbox.makeRepo: ${gitOnly.join(', ')} 옵션은 git: true가 필요하다`);
+    }
+  }
+
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-sandbox-'));
   sandboxes.push(tmp);
   const repo = path.join(tmp, 'repo');
@@ -295,13 +313,6 @@ export function makeRepo(opts: RepoOptions = {}): string {
     path.join(tmp, 'gitconfig'),
     '[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n',
   );
-
-  const feature = opts.feature ?? 'demo';
-  if (!/^[A-Za-z0-9._-]+$/.test(feature)) {
-    // 브랜치 이름과 fast-import 스트림의 경로에 그대로 들어간다.
-    throw new Error(`WfSandbox.makeRepo: feature에 쓸 수 없는 글자가 있다: ${feature}`);
-  }
-  const useGit = opts.git !== false;
 
   const clean = opts.allChecksClean === true;
   const state: SandboxState = {

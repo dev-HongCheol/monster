@@ -51,6 +51,18 @@ function parsePreTool(stdout: string): PreToolDecision | null {
   return JSON.parse(stdout) as PreToolDecision;
 }
 
+/** 질문 턴 특유 차단 사유(`;;` · `질문 턴`)와 정상 종료 코드(0)를 함께 검증해 거짓 초록을 방지한다. */
+function expectQuestionBypassDeny(
+  res: { status: number | null; stdout: string },
+  label: string,
+): void {
+  expect(res.status, `${label}:exit`).toBe(0);
+  const out = parsePreTool(res.stdout);
+  expect(out?.decision, `${label}:decision`).toBe('deny');
+  expect(out?.reason, `${label}:reason`).toContain(';;');
+  expect(out?.reason, `${label}:reason`).toContain('질문 턴');
+}
+
 function parsePreInvocation(stdout: string): PreInvocationOutput | null {
   if (stdout === '') return null;
   return JSON.parse(stdout) as PreInvocationOutput;
@@ -297,7 +309,25 @@ describe('F176a — ;; 질문 프리픽스 예외 및 캐시 보존', () => {
     expect(isBypass(';; 이전 질문 <USER_REQUEST')).toBe(false);
   });
 
-  it('planning·implementation의 낮은·미확인 모델에서도 ;; 질문은 통과하고 배너·캐시를 건드리지 않는다', () => {
+  it('evaluateThinkingGuard 단위 매트릭스: 낮은·미확인 모델 × invocationNum 9조합 모두 question_bypass다', () => {
+    for (const modelName of ['Gemini Helium (Medium)', 'auto', undefined]) {
+      for (const invocationNum of [0, 1, undefined]) {
+        const verdict = evaluateThinkingGuard('planning', modelName, {
+          lastUserInput: wrapUserRequest(';; 현재 상태가 뭐야?'),
+          invocationNum,
+        });
+        expect(verdict.status, `${String(modelName)} / invNum=${String(invocationNum)}`).toBe(
+          'question_bypass',
+        );
+        if (verdict.status === 'question_bypass') {
+          expect(verdict.deferBanner).toBe(true);
+          expect(verdict.phase).toBe('planning');
+        }
+      }
+    }
+  });
+
+  it('planning의 낮은·미확인 모델 ;; 질문 대표 스모크는 통과하고 배너·캐시를 건드리지 않는다', () => {
     const repo = makeRepo({ phase: 'planning' });
     const conv = 'conv-question-bypass';
 
@@ -315,18 +345,20 @@ describe('F176a — ;; 질문 프리픽스 예외 및 캐시 보존', () => {
     const cachePath = cachePathFor(first.tmpDir, conv);
     const cacheBefore = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
 
-    // 낮은·미확인 모델 + invocationNum 0·1·undefined 모두 통과하고 배너와 캐시가 변하지 않는다.
-    for (const modelName of ['Gemini Helium (Medium)', 'auto', undefined]) {
-      for (const invocationNum of [0, 1, undefined]) {
-        const res = runAgyThinkingGateHook(repo, {
-          modelName,
-          conversationId: conv,
-          invocationNum,
-          lastUserInput: wrapUserRequest(';; 현재 상태가 뭐야?'),
-        });
-        expect(res.status).toBe(0);
-        expect(res.stdout, `${String(modelName)} / invNum=${String(invocationNum)}`).toBe('');
-      }
+    // 모델·호출 번호 모든 축 값을 최소 1회씩 실제 프로세스로 검증한다(9조합 전수는 위 단위 테스트가 보장).
+    for (const [modelName, invocationNum] of [
+      ['Gemini Helium (Medium)', 0],
+      ['auto', 1],
+      [undefined, undefined],
+    ] as const) {
+      const res = runAgyThinkingGateHook(repo, {
+        modelName,
+        conversationId: conv,
+        invocationNum,
+        lastUserInput: wrapUserRequest(';; 현재 상태가 뭐야?'),
+      });
+      expect(res.status).toBe(0);
+      expect(res.stdout, `${String(modelName)} / invNum=${String(invocationNum)}`).toBe('');
     }
 
     const cacheAfter = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
@@ -451,103 +483,72 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
     expect(metaOut?.reason).not.toContain('질문 턴');
   });
 
-  it.each([
-    ['qa-setup', 'pnpm wf ready-impl', 'Gemini Helium (Medium)'],
-    ['qa-setup', 'pnpm wf ready-impl', 'Gemini Helium (High)'],
-    ['implementation', 'pnpm wf start-verification', 'Gemini Helium (High)'],
-    ['verification', 'pnpm wf pass review', 'Gemini Helium (Medium)'],
-    ['verification', 'pnpm wf invalidate', 'Gemini Helium (Medium)'],
-    ['pr-ready', 'pnpm wf pr-done', 'Gemini Helium (Low)'],
-    ['done', 'pnpm wf start next-slice', 'Gemini Neon (XHigh)'],
-    ['planning', 'pnpm wf approve-plan', 'Gemini Helium (High)'],
-    ['user-verification', 'pnpm wf approve-pr', 'Gemini Helium (Medium)'],
-    ['user-verification', 'pnpm wf rework', 'Gemini Helium (High)'],
-    ['verification', 'corepack pnpm wf invalidate', 'Gemini Helium (Medium)'],
-  ] as const)('C1 회귀: ;; 질문 턴에서 %s 단계 %s (%s)는 두 PreToolUse 훅 모두 deny로 차단한다', (phase, cmd, modelName) => {
-    const repo = makeRepo({ phase });
-    const thinkingRes = runAgyThinkingGateHook(repo, {
-      hookEventName: 'PreToolUse',
-      modelName,
-      commandLine: cmd,
-      lastUserInput: wrapUserRequest(';; 상태 궁금해'),
-    });
-    expect(thinkingRes.status).toBe(0);
-    expect(parsePreTool(thinkingRes.stdout)?.decision, `thinking:${cmd}`).toBe('deny');
+  it(';; 질문 턴 명령 정책 단위 매트릭스: C1 11행 · C2 24행 · M3 1행 차단, 읽기 전용 17행 허용(총 53행 전수)', () => {
+    const c1Cases = [
+      ['qa-setup', 'pnpm wf ready-impl', 'Gemini Helium (Medium)'],
+      ['qa-setup', 'pnpm wf ready-impl', 'Gemini Helium (High)'],
+      ['implementation', 'pnpm wf start-verification', 'Gemini Helium (High)'],
+      ['verification', 'pnpm wf pass review', 'Gemini Helium (Medium)'],
+      ['verification', 'pnpm wf invalidate', 'Gemini Helium (Medium)'],
+      ['pr-ready', 'pnpm wf pr-done', 'Gemini Helium (Low)'],
+      ['done', 'pnpm wf start next-slice', 'Gemini Neon (XHigh)'],
+      ['planning', 'pnpm wf approve-plan', 'Gemini Helium (High)'],
+      ['user-verification', 'pnpm wf approve-pr', 'Gemini Helium (Medium)'],
+      ['user-verification', 'pnpm wf rework', 'Gemini Helium (High)'],
+      ['verification', 'corepack pnpm wf invalidate', 'Gemini Helium (Medium)'],
+    ] as const;
+    for (const [phase, cmd, modelName] of c1Cases) {
+      const verdict = evaluateThinkingGuard(phase, modelName, {
+        lastUserInput: wrapUserRequest(';; 상태 궁금해'),
+      });
+      expect(verdict.status, `C1 guard:${phase}/${cmd}/${modelName}`).toBe('question_bypass');
+      const denial = shellParser.getQuestionBypassCommandDenial(cmd);
+      expect(denial, `C1 cmd:${cmd}`).not.toBeNull();
+      expect(denial, `C1 reason:${cmd}`).toContain(';;');
+      expect(denial, `C1 reason:${cmd}`).toContain('질문 턴');
+    }
 
-    const humanRes = runAgyHumanGateHook(repo, cmd, {
-      modelName,
-      lastUserInput: wrapUserRequest(';; 상태 궁금해'),
-    });
-    expect(humanRes.status).toBe(0);
-    expect(parsePreTool(humanRes.stdout)?.decision, `human:${cmd}`).toBe('deny');
-  });
+    const c2Commands = [
+      'gh pr ready',
+      'gh pr merge --squash',
+      'git add docs/development/next-up.md',
+      'git commit -m "chore: test"',
+      'git push origin feat/demo',
+      'git branch new-branch',
+      'git branch --color review-demo',
+      'git branch --column review-demo',
+      'git branch --contains HEAD review-demo',
+      'git tag --color review-demo',
+      'git tag --column review-demo',
+      'git branch --set-upstream-to=origin/main',
+      'git update-index --add foo',
+      'git config user.name evil',
+      'git config set core.test --get',
+      'git -c core.pager=sh log',
+      'git grep -O sh foo',
+      'gh pr create --fill',
+      'Set-Content notes.md foo',
+      'rg --pre sh foo',
+      'echo "$(echo ok > notes.md)"',
+      'echo "$(echo "$(echo "$(echo "$(echo "$(pnpm wf invalidate)")")")")"',
+      'corepack pnpm wf status',
+      'node .claude/lib/gbrain-sync.mjs',
+    ] as const;
+    for (const cmd of c2Commands) {
+      const denial = shellParser.getQuestionBypassCommandDenial(cmd);
+      expect(denial, `C2 cmd:${cmd}`).not.toBeNull();
+      expect(denial, `C2 reason:${cmd}`).toContain(';;');
+      expect(denial, `C2 reason:${cmd}`).toContain('질문 턴');
+    }
 
-  it.each([
-    'gh pr ready',
-    'gh pr merge --squash',
-    'git add docs/development/next-up.md',
-    'git commit -m "chore: test"',
-    'git push origin feat/demo',
-    'git branch new-branch',
-    'git branch --color review-demo',
-    'git branch --column review-demo',
-    'git branch --contains HEAD review-demo',
-    'git tag --color review-demo',
-    'git tag --column review-demo',
-    'git branch --set-upstream-to=origin/main',
-    'git update-index --add foo',
-    'git config user.name evil',
-    'git config set core.test --get',
-    'git -c core.pager=sh log',
-    'git grep -O sh foo',
-    'gh pr create --fill',
-    'Set-Content notes.md foo',
-    'rg --pre sh foo',
-    'echo "$(echo ok > notes.md)"',
-    'echo "$(echo "$(echo "$(echo "$(echo "$(pnpm wf invalidate)")")")")"',
-    'corepack pnpm wf status',
-    'node .claude/lib/gbrain-sync.mjs',
-  ])('C2 회귀: pr-ready 단계 ;; 질문 턴에서 %s는 자동 승인되지 않고 deny로 차단된다', (cmd) => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
-    const humanRes = runAgyHumanGateHook(repo, cmd, {
-      modelName: 'Gemini Helium (Medium)',
-      lastUserInput: wrapUserRequest(';; 지금 머지 상태가 어때?'),
-    });
-    expect(humanRes.status).toBe(0);
-    expect(parsePreTool(humanRes.stdout)?.decision, `human:${cmd}`).toBe('deny');
+    // M3: 혼합 입력(`;; 기획시작`)은 승인으로 인정되지 않으며 질문 턴 명령 가드에 걸린다.
+    expect(parserModule.isQuestionBypassInput?.(wrapUserRequest(';; 기획시작'))).toBe(true);
+    expect(shellParser.resolveExplicitApproval(wrapUserRequest(';; 기획시작'))).toBeNull();
+    const m3Denial = shellParser.getQuestionBypassCommandDenial('pnpm wf start next-slice');
+    expect(m3Denial).toContain(';;');
+    expect(m3Denial).toContain('질문 턴');
 
-    const thinkingRes = runAgyThinkingGateHook(repo, {
-      hookEventName: 'PreToolUse',
-      modelName: 'Gemini Helium (Medium)',
-      commandLine: cmd,
-      lastUserInput: wrapUserRequest(';; 지금 머지 상태가 어때?'),
-    });
-    expect(thinkingRes.status).toBe(0);
-    expect(parsePreTool(thinkingRes.stdout)?.decision, `thinking:${cmd}`).toBe('deny');
-  });
-
-  it('M3 회귀: ;; 기획시작 혼합 입력에서도 wf start는 두 훅 모두 deny로 차단된다', () => {
-    const repo = makeRepo({ phase: 'done' });
-    const thinkingRes = runAgyThinkingGateHook(repo, {
-      hookEventName: 'PreToolUse',
-      modelName: 'Gemini Neon (XHigh)',
-      commandLine: 'pnpm wf start next-slice',
-      lastUserInput: wrapUserRequest(';; 기획시작'),
-    });
-    expect(thinkingRes.status).toBe(0);
-    expect(parsePreTool(thinkingRes.stdout)?.decision).toBe('deny');
-
-    const humanRes = runAgyHumanGateHook(repo, 'pnpm wf start next-slice', {
-      modelName: 'Gemini Neon (XHigh)',
-      lastUserInput: wrapUserRequest(';; 기획시작'),
-    });
-    expect(humanRes.status).toBe(0);
-    expect(parsePreTool(humanRes.stdout)?.decision).toBe('deny');
-  });
-
-  it(';; 질문 턴에서도 읽기 전용 wf·git 조회 명령은 차단 없이 통과한다', () => {
-    const repo = makeRepo({ phase: 'qa-setup' });
-    for (const cmd of [
+    const readOnlyCommands = [
       'pnpm wf status',
       'node .claude/workflow.mjs steps planning',
       'pnpm wf check-docs',
@@ -565,7 +566,86 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
       'git config get core.repositoryformatversion',
       'git log -- .claude/lib/gbrain-sync.mjs',
       'gh pr view',
-    ]) {
+    ] as const;
+    for (const cmd of readOnlyCommands) {
+      expect(shellParser.getQuestionBypassCommandDenial(cmd), `readonly:${cmd}`).toBeNull();
+    }
+  });
+
+  it('C1 대표 스모크: 전이 레벨을 충족하는 High 모델에서도 ;; 질문 턴 ready-impl은 두 훅 모두 질문 사유로 deny한다', () => {
+    // High 모델은 qa-setup → implementation(high) 전이 가드를 통과하므로, 질문 가드 제거 시 통과해 거짓 초록이 생기지 않는다.
+    const repo = makeRepo({ phase: 'qa-setup' });
+    const thinkingRes = runAgyThinkingGateHook(repo, {
+      hookEventName: 'PreToolUse',
+      modelName: 'Gemini Helium (High)',
+      commandLine: 'pnpm wf ready-impl',
+      lastUserInput: wrapUserRequest(';; 상태 궁금해'),
+    });
+    expectQuestionBypassDeny(thinkingRes, 'C1 thinking');
+
+    const humanRes = runAgyHumanGateHook(repo, 'pnpm wf ready-impl', {
+      modelName: 'Gemini Helium (High)',
+      lastUserInput: wrapUserRequest(';; 상태 궁금해'),
+    });
+    expectQuestionBypassDeny(humanRes, 'C1 human');
+  });
+
+  it('C2 대표 스모크: 실 git pr-ready 저장소에서 일반 입력은 auto_approve지만 ;; 질문 턴은 두 훅 모두 질문 사유로 deny한다', () => {
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
+    const nextUpAbs = path.join(repo, 'docs', 'development', 'next-up.md');
+    fs.mkdirSync(path.dirname(nextUpAbs), { recursive: true });
+    fs.writeFileSync(nextUpAbs, '# next-up\n', 'utf8');
+
+    // 대조군: 일반 입력에서는 두 명령 모두 human-gates-agy가 auto_approve로 통과시킨다.
+    const readyControl = runAgyHumanGateHook(repo, 'gh pr ready', {
+      envOverride: { GH_REPO: undefined },
+    });
+    expect(readyControl.status).toBe(0);
+    expect(parsePreTool(readyControl.stdout)).toEqual({ decision: 'auto_approve' });
+
+    const addControl = runAgyHumanGateHook(repo, 'git add docs/development/next-up.md');
+    expect(addControl.status).toBe(0);
+    expect(parsePreTool(addControl.stdout)).toEqual({ decision: 'auto_approve' });
+
+    // 같은 저장소에서 ;; 질문 턴으로 실행하면 자동 승인이 억제되고 두 훅 모두 질문 턴 특유 사유로 deny한다.
+    for (const cmd of ['gh pr ready', 'git add docs/development/next-up.md']) {
+      const humanRes = runAgyHumanGateHook(repo, cmd, {
+        modelName: 'Gemini Helium (Medium)',
+        lastUserInput: wrapUserRequest(';; 지금 머지 상태가 어때?'),
+        envOverride: { GH_REPO: undefined },
+      });
+      expectQuestionBypassDeny(humanRes, `C2 human:${cmd}`);
+
+      const thinkingRes = runAgyThinkingGateHook(repo, {
+        hookEventName: 'PreToolUse',
+        modelName: 'Gemini Helium (Medium)',
+        commandLine: cmd,
+        lastUserInput: wrapUserRequest(';; 지금 머지 상태가 어때?'),
+      });
+      expectQuestionBypassDeny(thinkingRes, `C2 thinking:${cmd}`);
+    }
+  });
+
+  it('M3 대표 스모크: ;; 기획시작 혼합 입력에서도 wf start는 두 훅 모두 질문 사유로 deny한다', () => {
+    const repo = makeRepo({ phase: 'done' });
+    const thinkingRes = runAgyThinkingGateHook(repo, {
+      hookEventName: 'PreToolUse',
+      modelName: 'Gemini Neon (XHigh)',
+      commandLine: 'pnpm wf start next-slice',
+      lastUserInput: wrapUserRequest(';; 기획시작'),
+    });
+    expectQuestionBypassDeny(thinkingRes, 'M3 thinking');
+
+    const humanRes = runAgyHumanGateHook(repo, 'pnpm wf start next-slice', {
+      modelName: 'Gemini Neon (XHigh)',
+      lastUserInput: wrapUserRequest(';; 기획시작'),
+    });
+    expectQuestionBypassDeny(humanRes, 'M3 human');
+  });
+
+  it('읽기 전용 대표 스모크: ;; 질문 턴에서 wf·git 조회 명령은 두 훅 모두 빈 stdout으로 통과한다', () => {
+    const repo = makeRepo({ phase: 'qa-setup' });
+    for (const cmd of ['pnpm wf status', 'git status']) {
       const humanRes = runAgyHumanGateHook(repo, cmd, {
         modelName: 'Gemini Helium (Medium)',
         lastUserInput: wrapUserRequest(';; 지금 단계 뭐야?'),

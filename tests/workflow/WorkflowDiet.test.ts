@@ -164,7 +164,7 @@ function tsFilesUnder(dir: string): string[] {
 describe('W1 — collectChangeSet: 변경 집합', SANDBOX, () => {
   // 저장소 하나를 돌려쓴다. 각 테스트가 더한 변경이 다음 테스트에 남지만, 단언이 전부 「이 항목을
   // 포함한다/포함하지 않는다」라서 서로 걸리지 않는다. 빈 변경 집합을 보는 첫 테스트만 맨 앞에 둔다.
-  const repo = sharedRepo(() => makeRepo());
+  const repo = sharedRepo(() => makeRepo({ git: true }));
 
   it('기준은 origin/main과 갈라진 커밋이고, 상태 파일만 바뀐 저장소의 변경 집합은 비어 있다', () => {
     const cs = measured(collectChangeSet(repo()));
@@ -247,7 +247,7 @@ describe('W1 — 변경 집합을 구할 수 없으면 모든 검사를 한다',
 
   // 저장소 하나를 돌려쓴다. origin/main 참조를 지우고 다시 만드는 순서라 세 테스트가 서로 걸리지
   // 않는다 — 하위 폴더 테스트는 origin/main을 보기 전에 끝난다.
-  const repo = sharedRepo(() => makeRepo());
+  const repo = sharedRepo(() => makeRepo({ git: true }));
 
   it('origin/main 참조가 없다 → git fetch origin main', () => {
     git(repo(), 'update-ref', '-d', 'refs/remotes/origin/main');
@@ -363,7 +363,7 @@ describe('W1 — applicableGates: 대표 변경 집합', () => {
   it('추적하지 않는 .meta만', SANDBOX, () => {
     // 표의 다른 줄과 달리 실제 저장소가 필요하다. 경로만 보면 `game/assets/**`에 해당하는데, 그 파일을
     // 변경 집합에서 빼는 것은 판정이 아니라 `collectChangeSet`이 git의 추적 여부로 하기 때문이다.
-    const repo = makeRepo();
+    const repo = makeRepo({ git: true });
     write(repo, 'game/assets/art/a.png.meta');
     const gates = applicableGates(collectChangeSet(repo));
     for (const name of ['meta', 'fullTypecheck', 'cso', 'qa'] as const) {
@@ -405,7 +405,7 @@ describe('W1 — 적용 경로의 폴더 경계', () => {
 
 describe('W1 — csoBaseUsable: cso_commit을 기준으로 쓸 수 있나', SANDBOX, () => {
   // 네 테스트가 저장소를 읽기만 하므로 하나를 돌려쓴다.
-  const repo = sharedRepo(() => makeRepo());
+  const repo = sharedRepo(() => makeRepo({ git: true }));
 
   it('값이 없으면 「기록 없음」이다', () => {
     expect(csoBaseUsable(null, repo())).toEqual({ usable: false, reason: '기록 없음' });
@@ -1063,9 +1063,9 @@ function readyRepo(opts: RepoOptions = {}): string {
 
 describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () => {
   /** `/cso`를 해야 하는 verification 저장소. 판단 검사 상태는 테스트마다 `patchState`로 정한다. */
-  const csoRepo = sharedRepo(() => makeRepo({ csoApplicable: true }));
+  const csoRepo = sharedRepo(() => makeRepo({ csoApplicable: true, git: true }));
   /** 아직 구현 전인 qa-setup 저장소(`game/**` 변경 없음). */
-  const qaSetupRepo = sharedRepo(() => makeRepo({ phase: 'qa-setup' }));
+  const qaSetupRepo = sharedRepo(() => makeRepo({ phase: 'qa-setup', git: true }));
 
   it('pass ts · pass lint는 안내와 함께 실패한다', () => {
     const repo = makeRepo({ git: false });
@@ -1078,7 +1078,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
   });
 
   it('/cso가 해당 없을 때 pass cso는 기준 커밋만 적고 cso_done은 거짓으로 둔다', () => {
-    const repo = makeRepo();
+    const repo = makeRepo({ git: true });
     const r = runWf(repo, ['pass', 'cso']);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('기준 커밋만 기록한다');
@@ -1117,7 +1117,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
   });
 
   it('cso 대상 변경이 있어도 기본 선택 모드에서는 pass cso 없이 pass review만으로 전이한다', () => {
-    const repo = makeRepo({ csoApplicable: true });
+    const repo = makeRepo({ csoApplicable: true, git: true });
     patchState(repo, { canon_skip_reason: '없음' });
     const r = runWf(repo, ['pass', 'review']);
     expect(r.status, r.stderr).toBe(0);
@@ -1139,7 +1139,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
   });
 
   it('skip-qa는 game/** 변경이 있으면 받지 않는다', () => {
-    const repo = makeRepo({ phase: 'implementation', gameChange: true });
+    const repo = makeRepo({ phase: 'implementation', gameChange: true, git: true });
     const r = runWf(repo, ['skip-qa', '문서만 바뀐다']);
     expect(r.status).toBe(1);
     expect(r.stderr).toContain('QA 문서가 필요하다: game/assets/scripts/x.ts');
@@ -1214,7 +1214,9 @@ describe('W2 — 옛 형식 상태 파일(새 값이 없다)', SANDBOX, () => {
 // 통합 검사까지 실제로 돌리는 테스트. Windows에서 한 건에 1~1.5초가 걸려 여섯 개 이하로 둔다(W2 §8).
 describe('W2 — E2E: 통합 검사를 실제로 돌린다', SANDBOX, () => {
   /** `/cso`를 해야 하는 implementation 저장소. 두 start-verification 테스트가 돌려쓴다. */
-  const implRepo = sharedRepo(() => makeRepo({ phase: 'implementation', csoApplicable: true }));
+  const implRepo = sharedRepo(() =>
+    makeRepo({ phase: 'implementation', csoApplicable: true, git: true }),
+  );
 
   it('start-verification 성공 — verification으로 넘어가고 기록용 값 셋을 적고, 전체 /cso를 안내한다', () => {
     const repo = implRepo();
@@ -1279,7 +1281,7 @@ describe('W2 — E2E: 통합 검사를 실제로 돌린다', SANDBOX, () => {
   });
 
   it('skip-qa 뒤 game/** 변경이 생기면 QA 문서 없이는 pass review가 넘어가지 않는다', () => {
-    const repo = readyRepo({ qaDoc: false, gameChange: true });
+    const repo = readyRepo({ qaDoc: false, gameChange: true, git: true });
     patchState(repo, { qa_skip_reason: '문서만' });
     const r = runWf(repo, ['pass', 'review']);
     expect(r.status).toBe(1);
@@ -1468,9 +1470,9 @@ function lastLine(text: string): string {
 
 describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
   /** `/cso`를 해야 하는 verification 저장소. status 테스트 둘이 돌려쓴다. */
-  const csoRepo = sharedRepo(() => makeRepo({ csoApplicable: true }));
+  const csoRepo = sharedRepo(() => makeRepo({ csoApplicable: true, git: true }));
   /** 변경이 없는 user-verification 저장소. approve-pr과 check-meta 테스트가 돌려쓴다. */
-  const uvRepo = sharedRepo(() => makeRepo({ phase: 'user-verification' }));
+  const uvRepo = sharedRepo(() => makeRepo({ phase: 'user-verification', git: true }));
 
   it('옛 형식 상태 파일로 status가 적용 판정 표와 「다음 /cso (요청 시): 전체 (기록 없음)」을 출력하고, approve-pr이 판정을 낸다', () => {
     const repo = csoRepo();

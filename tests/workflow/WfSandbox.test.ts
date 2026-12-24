@@ -15,7 +15,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanupSandboxes, git, makeRepo, runFakePnpm, runWf } from './helpers/WfSandbox';
 
 /** 임시 저장소를 쓰는 절의 시간 제한. */
@@ -50,13 +50,13 @@ describe('WfSandbox.git은 허용된 하위 명령만 받는다', SANDBOX, () =>
   });
 
   it('허용된 하위 명령은 출력을 돌려주고, HEAD는 feat/ 브랜치에 있다', () => {
-    const repo = makeRepo();
+    const repo = makeRepo({ git: true });
     expect(git(repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toMatch(/^feat\//);
   });
 
   it('기준 커밋 구조: origin/main과 main은 같고, feat/stale은 그보다 한 커밋 뒤다', () => {
     // `DocsHygiene.test.ts`의 「origin/main보다 커밋 하나 뒤」 상황이 그대로 나와야 한다.
-    const repo = makeRepo();
+    const repo = makeRepo({ git: true });
     const main = git(repo, 'rev-parse', 'main').trim();
     expect(git(repo, 'rev-parse', 'origin/main').trim()).toBe(main);
     expect(git(repo, 'rev-parse', 'feat/stale').trim()).toBe(
@@ -65,7 +65,7 @@ describe('WfSandbox.git은 허용된 하위 명령만 받는다', SANDBOX, () =>
   });
 
   it('checkout: main이면 HEAD가 main에 있다', () => {
-    const repo = makeRepo({ checkout: 'main' });
+    const repo = makeRepo({ git: true, checkout: 'main' });
     expect(git(repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
   });
 
@@ -77,6 +77,62 @@ describe('WfSandbox.git은 허용된 하위 명령만 받는다', SANDBOX, () =>
     );
     expect(state.phase).toBe('planning');
     expect(fs.existsSync(path.join(dir, 'docs/development/workflow/qa-setup.md'))).toBe(true);
+  });
+});
+
+describe('WfSandbox.makeRepo 기본값과 fail-fast 가드', SANDBOX, () => {
+  it('인자 생략 시 기본값은 git: false로 .git 없이 상태 파일과 절차 문서를 만든다', () => {
+    const dir = makeRepo();
+    expect(fs.existsSync(path.join(dir, '.git'))).toBe(false);
+    const state = JSON.parse(
+      fs.readFileSync(path.join(dir, '.claude/workflow-state.json'), 'utf8'),
+    );
+    expect(state.phase).toBe('verification');
+    expect(fs.existsSync(path.join(dir, 'docs/development/workflow/qa-setup.md'))).toBe(true);
+  });
+
+  it.each([
+    { label: 'checkout (git 생략)', opts: { checkout: 'main' as const }, optionName: 'checkout' },
+    {
+      label: 'checkout (git: false)',
+      opts: { git: false, checkout: 'main' as const },
+      optionName: 'checkout',
+    },
+    { label: 'gameChange (git 생략)', opts: { gameChange: true }, optionName: 'gameChange' },
+    {
+      label: 'gameChange (git: false)',
+      opts: { git: false, gameChange: true },
+      optionName: 'gameChange',
+    },
+    {
+      label: 'csoApplicable (git 생략)',
+      opts: { csoApplicable: true },
+      optionName: 'csoApplicable',
+    },
+    {
+      label: 'csoApplicable (git: false)',
+      opts: { git: false, csoApplicable: true },
+      optionName: 'csoApplicable',
+    },
+  ])('git: true 없이 git 전용 옵션($label)을 넘기면 임시 폴더를 만들지 않고 즉시 예외다', ({
+    opts,
+    optionName,
+  }) => {
+    const mkdtempSpy = vi.spyOn(fs, 'mkdtempSync');
+    try {
+      expect(() => makeRepo(opts)).toThrow(
+        new RegExp(`${optionName}.*git: true|git: true.*${optionName}`),
+      );
+      expect(mkdtempSpy).not.toHaveBeenCalled();
+    } finally {
+      mkdtempSpy.mockRestore();
+    }
+  });
+
+  it('gameChange: false와 csoApplicable: false는 비-git 모드에서 정상 허용한다', () => {
+    const dir = makeRepo({ gameChange: false, csoApplicable: false });
+    expect(fs.existsSync(path.join(dir, '.git'))).toBe(false);
+    expect(fs.existsSync(path.join(dir, '.claude/workflow-state.json'))).toBe(true);
   });
 });
 

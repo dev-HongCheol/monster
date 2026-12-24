@@ -3,7 +3,8 @@
  *
  * 계획서 §3.1의 6개 계약과 1차 독립 코드 리뷰 지적 사항(P0~P3)을 실제 훅 프로세스와
  * 순수 판정 함수로 검증한다.
- * - `gate-scripts-agy.mjs`: 6개 phase 동치성, 허용 시 빈 stdout, `.agents/` 하위 실행·경로 해석,
+ * - `gate-scripts-agy.mjs`: 6개 phase × 11경로 66쌍 `editDenialReasonForFile` 단위 매트릭스 +
+ *   6개 phase 전수 대표 10쌍 Claude/Antigravity 2훅 동치 스모크, 허용 시 빈 stdout, `.agents/` 하위 실행·경로 해석,
  *   빈 `Path` 폴백, 심볼릭 링크/junction 실경로 정규화, fail-closed 예외 처리
  * - `human-gates-agy.mjs`: 사람 게이트 4종 미승인 `deny`·채팅 키워드 승인 시 빈 stdout(대소문자·따옴표·공백 경로·리다이렉션·백틱 포함),
  *   일반 명령 빈 stdout, stdin 파싱 실패 시 `force_ask`
@@ -15,6 +16,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { editDenialReasonForFile } from '../../.claude/hooks/gate-scripts.mjs';
 import { applicableGates } from '../../.claude/lib/change-set.mjs';
 import {
   cleanupSandboxes,
@@ -113,14 +115,67 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
     },
   ];
 
-  for (const phase of DELIVERED_PHASES) {
-    it(`phase=${phase}에서 Claude 훅과 100% 동일하게 허용·차단한다`, () => {
-      const repo = makeRepo({ phase, git: false });
+  it('단위 매트릭스: 6개 phase × 11경로 전체 66쌍의 editDenialReasonForFile 허용·차단과 사유 유형이 일치한다', () => {
+    const repo = makeRepo({ phase: 'planning', git: false });
 
+    for (const phase of DELIVERED_PHASES) {
       for (const tc of targetCases) {
         const expectedAllowed = tc.editableIn.has(phase);
+        const reason = editDenialReasonForFile(repo, tc.relPath, () => phase);
 
-        // Claude 훅과 Antigravity 훅 양쪽이 서로의 설정·규칙 파일을 동일하게 보호해야 한다.
+        if (expectedAllowed) {
+          expect(reason, `allow: ${phase} / ${tc.label}`).toBeNull();
+        } else {
+          expect(reason, `deny: ${phase} / ${tc.label}`).not.toBeNull();
+          if (tc.relPath.toLowerCase() === '.claude/workflow-state.json') {
+            expect(reason, `state reason: ${phase} / ${tc.label}`).toContain('workflow-state.json');
+          } else {
+            expect(reason, `phase reason: ${phase} / ${tc.label}`).toContain(`phase="${phase}"`);
+          }
+        }
+      }
+    }
+  });
+
+  it('대표 2훅 동치 스모크: 6개 phase 전수 10쌍에서 Claude 훅과 Antigravity 훅이 동일하게 허용·차단한다', () => {
+    // 6개 DELIVERED_PHASES 모두가 실제 상태 파일 로딩·경로 추출·빈 stdout·차단 사유 일치를 최소 1회 이상 검증한다.
+    const smokeByPhase: Array<{ phase: string; relPaths: string[] }> = [
+      {
+        phase: 'planning',
+        relPaths: ['game/assets/scripts/logic/Foo.ts', 'docs/development/sessions/sample-plan.md'],
+      },
+      {
+        phase: 'qa-setup',
+        relPaths: ['tests/workflow/Sample.test.ts', 'game/assets/scripts/logic/Foo.ts'],
+      },
+      {
+        phase: 'implementation',
+        relPaths: ['.agents/hooks.json', '.claude/workflow-state.json'],
+      },
+      {
+        phase: 'verification',
+        relPaths: ['GEMINI.md'],
+      },
+      {
+        phase: 'user-verification',
+        relPaths: ['tests/workflow/Sample.test.ts'],
+      },
+      {
+        phase: 'pr-ready',
+        relPaths: ['docs/development/sessions/sample-plan.md', 'game/assets/scripts/logic/Foo.ts'],
+      },
+    ];
+
+    const caseByRelPath = new Map(targetCases.map((tc) => [tc.relPath, tc]));
+    expect(smokeByPhase.map((s) => s.phase)).toEqual(DELIVERED_PHASES);
+
+    for (const { phase, relPaths } of smokeByPhase) {
+      const repo = makeRepo({ phase, git: false });
+      for (const relPath of relPaths) {
+        const tc = caseByRelPath.get(relPath);
+        if (!tc) throw new Error(`정의되지 않은 스모크 경로: ${relPath}`);
+        const expectedAllowed = tc.editableIn.has(phase);
+
         const claudeDenial = runGateHook(repo, tc.relPath);
         const agy = runAgyGateHook(repo, { filePath: tc.relPath });
 
@@ -137,8 +192,8 @@ describe('gate-scripts-agy.mjs — 단계별 편집 잠금', () => {
           expect(parsed?.reason, `Agy reason: ${phase} / ${tc.label}`).toBe(claudeDenial);
         }
       }
-    });
-  }
+    }
+  });
 
   it('.agents/ 하위 cwd와 CLAUDE_PROJECT_DIR 미설정 상태에서도 workspacePaths[0]과 절대 경로를 해석한다', () => {
     const repo = makeRepo({ phase: 'planning', git: false });

@@ -10,6 +10,10 @@
 
 ---
 
+### `WfSandbox.makeRepo` `git: false` 기본값 전환·최장 병목 핫스팟 정리·파일 크기 경고선 정본화 (`F183a`) (2026-12-24)
+
+- **F183a** `WfSandbox.makeRepo` `git: false` 기본값 전환·최장 병목 핫스팟 정리·파일 크기 경고선 정본화 → **완료**(`feat/f183a-wf-test-git-default-and-hotspots` PR #156, 2026-12-24). `tests/workflow/helpers/WfSandbox.ts`의 `makeRepo()` 기본값을 `git: false`로 전환하고 `mkdtempSync` 전 git 전용 옵션 fail-fast 가드를 추가했으며, 실제 git 또는 `.git/HEAD` 선검사가 필요한 호출처에 `git: true`를 명시하고 `WfAgyHookPrPolishA`·`GeminiCoexistenceCore`·`WfGateAndHookPolish` 최장 병목 테스트를 정리했다. `docs/development/spec/code-conventions.md`에 파일 크기 경고선(800줄 또는 UTF-8 40,960 B)을 신설하고 후속 `F183b`·`F183c`를 `next-up.md` `§0`에 유지했다. 출처: [`sessions/2026-12-24-f183a-wf-test-git-default-and-hotspots-plan.md`](sessions/2026-12-24-f183a-wf-test-git-default-and-hotspots-plan.md) · [`../qa/f183a-wf-test-git-default-and-hotspots-review-issues.md`](../qa/f183a-wf-test-git-default-and-hotspots-review-issues.md)
+
 ### 테스트 소유권 규율 정본화 및 `ready-impl` 기존 소유 테스트 RED 허용 (`F182`) (2026-12-24)
 
 - **F182** 테스트 소유권·단위/E2E 경계·저가치 테스트 금지·속도 경고선 4대 규율 정본화 및 `ready-impl [테스트파일경로]` 명시 RED 허용 → **완료**(`feat/f182-test-ownership-and-ready-impl` PR #155, 2026-12-24). `.claude/lib/test-discovery.mjs`와 `.claude/lib/vitest-compact.mjs`에 명시 경로 구조·링크 검증 및 구조화 JSON 단일 파일 RED 검증을 도입하고 `.claude/workflow.mjs`의 `ready-impl`과 연결했으며, `docs/development/spec/code-conventions.md`·`docs/development/workflow/qa-setup.md`·`docs/development/workflow/README.md` 정본 3종을 동기화하고 후속 `F183`(파일 크기 경고선·`git: false` 기본값·DI 분리 검토 포함)을 `next-up.md` 1순위로 유지했다. 출처: [`sessions/2026-12-23-f182-test-ownership-and-ready-impl-plan.md`](sessions/2026-12-23-f182-test-ownership-and-ready-impl-plan.md) · [`../qa/f182-test-ownership-and-ready-impl-review-issues.md`](../qa/f182-test-ownership-and-ready-impl-review-issues.md)

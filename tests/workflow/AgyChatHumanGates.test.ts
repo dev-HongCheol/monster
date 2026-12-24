@@ -313,7 +313,7 @@ describe('human-gates-agy.mjs — 채팅 승인 & 조기 머지 차단 E2E', () 
     expect(r2.status).toBe(0);
     expect(parseDecision(r2.stdout)?.decision).toBe('force_ask');
 
-    const repoGit = makeRepo({ phase: 'pr-ready', feature: 'demo' });
+    const repoGit = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
     const r3 = runAgyHumanGateHook(repoGit, 'gh pr ready', {
       envOverride: { GH_REPO: undefined },
     });

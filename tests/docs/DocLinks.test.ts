@@ -343,7 +343,7 @@ describe('레포 전체 회귀망', () => {
     // `git ls-files` 기본 출력은 `core.quotepath=true`에서 비-ASCII 경로를 `"docs/decisions/\352..."`
     // 로 감싸 첫 문자가 `"`가 되므로 `startsWith('docs/decisions/')` 검사를 우회한다.
     // `-z` NUL 구분을 써서 실제 git 인덱스의 한글 경로도 원문 그대로 검출됨을 확인한다.
-    const repo = makeRepo();
+    const repo = makeRepo({ git: true });
     const koreanPath = 'docs/decisions/결정.md';
     const fullPath = path.join(repo, koreanPath);
     fs.mkdirSync(path.dirname(fullPath), { recursive: true });

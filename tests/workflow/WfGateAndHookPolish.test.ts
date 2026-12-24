@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseSingleDirectCommand } from '../../.agents/hooks/shell-parser-agy.mjs';
 import {
   csoGuideLine,
@@ -26,12 +26,13 @@ import {
   git,
   makeRepo,
   probeDirectCommandArgvInPlatformShell,
+  type RunResult,
   runAgyHumanGateHook,
   runWf,
   type SandboxState,
 } from './helpers/WfSandbox';
 
-afterEach(cleanupSandboxes);
+afterAll(cleanupSandboxes);
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -49,6 +50,11 @@ function stateOf(repo: string): SandboxState {
 function parsePreTool(stdout: string): { decision?: string; reason?: string } | null {
   if (stdout === '') return null;
   return JSON.parse(stdout) as { decision?: string; reason?: string };
+}
+
+function expectFallback(res: RunResult, label?: string): void {
+  expect(res.status, label).toBe(0);
+  expect(res.stdout, label).toBe('');
 }
 
 function gate(applies: boolean, matches: string[] = applies ? ['.claude/workflow.mjs'] : []) {
@@ -211,6 +217,7 @@ describe('workflow.mjs E2E — /cso 선택 전환 동작', () => {
   it('csoApplicable=true 저장소에서 pass cso 없이 pass review만으로 user-verification에 전이한다', () => {
     const repo = makeRepo({
       phase: 'verification',
+      git: true,
       csoApplicable: true,
       qaDoc: false,
       state: { qa_skip_reason: '도구 변경만' },
@@ -226,6 +233,7 @@ describe('workflow.mjs E2E — /cso 선택 전환 동작', () => {
   it('요청 시 pass cso 단독 실행은 cso_done=true와 cso_commit을 기록하고 verification에 머문다', () => {
     const repo = makeRepo({
       phase: 'verification',
+      git: true,
       csoApplicable: true,
       qaDoc: false,
       state: { qa_skip_reason: '도구 변경만' },
@@ -273,29 +281,44 @@ describe('shell-parser-agy.mjs & human-gates-agy.mjs — 불변 거부 경계', 
     expect(parsePreTool(r.stdout)?.decision).toBe('force_ask');
   });
 
-  it.each([
-    'git add -A',
-    'git add .claude/workflow-state.json',
-    'git commit --no-verify -m "docs: update"',
-    'git commit --amend -m "docs: update"',
-    'git push',
-    'git push origin main',
-    'git push origin feat/other',
-    'git push --force origin main',
-    'git -c core.editor=sh commit -m "docs: update"',
-  ])('비허용 git 명령(%s)은 자동 승인하지 않고 빈 stdout으로 폴백한다', (cmd) => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
-    const r = runAgyHumanGateHook(repo, cmd);
-    expect(r.status).toBe(0);
-    expect(r.stdout).toBe('');
+  describe('비허용 git 명령 자동 승인 거부 (읽기 전용 저장소 공유)', () => {
+    let readOnlyRepo = '';
+    beforeAll(() => {
+      readOnlyRepo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
+    });
+
+    it.each([
+      'git add -A',
+      'git add .claude/workflow-state.json',
+      'git commit --no-verify -m "docs: update"',
+      'git commit --amend -m "docs: update"',
+      'git push',
+      'git push origin main',
+      'git push origin feat/other',
+      'git push --force origin main',
+      'git -c core.editor=sh commit -m "docs: update"',
+    ])('비허용 git 명령(%s)은 자동 승인하지 않고 빈 stdout으로 폴백한다', (cmd) => {
+      expectFallback(runAgyHumanGateHook(readOnlyRepo, cmd), cmd);
+    });
   });
 
   it('main 브랜치나 pr-ready 외 단계의 git 명령은 빈 stdout으로 폴백한다', () => {
-    const mainRepo = makeRepo({ phase: 'pr-ready', feature: 'demo', checkout: 'main' });
-    expect(runAgyHumanGateHook(mainRepo, 'git push origin feat/demo').stdout).toBe('');
+    const mainRepo = makeRepo({ phase: 'pr-ready', feature: 'demo', checkout: 'main', git: true });
+    // checkout: 'main'은 c2 커밋의 phase: 'planning' 트리를 복원하므로, pr-ready로 되돌려 브랜치 불일치만 격리 검증한다.
+    const mainStatePath = path.join(mainRepo, '.claude', 'workflow-state.json');
+    fs.writeFileSync(
+      mainStatePath,
+      `${JSON.stringify({ ...stateOf(mainRepo), phase: 'pr-ready' }, null, 2)}\n`,
+      'utf8',
+    );
+    expect(stateOf(mainRepo).phase).toBe('pr-ready');
+    expectFallback(runAgyHumanGateHook(mainRepo, 'git push origin feat/demo'), 'main 브랜치');
 
-    const implRepo = makeRepo({ phase: 'implementation', feature: 'demo' });
-    expect(runAgyHumanGateHook(implRepo, 'git push origin feat/demo').stdout).toBe('');
+    const implRepo = makeRepo({ phase: 'implementation', feature: 'demo', git: true });
+    expectFallback(
+      runAgyHumanGateHook(implRepo, 'git push origin feat/demo'),
+      'implementation 단계',
+    );
   });
 });
 
@@ -339,7 +362,7 @@ describe('문서 정합성 — /cso 요청 시 선택 전환', () => {
 
 describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 보안 경계', () => {
   it('pr-ready 단계에서 현재 슬라이스 세션 문서와 백로그 5종의 git add · commit -m · push를 자동 승인한다', () => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'wf-gate-and-hook-polish' });
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'wf-gate-and-hook-polish', git: true });
     writeRepoFile(repo, 'docs/development/sessions/2026-12-05-wf-gate-and-hook-polish-plan.md');
     writeRepoFile(repo, 'docs/development/backlog.md');
     writeRepoFile(repo, 'docs/development/backlog-implement.md');
@@ -371,7 +394,7 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
   });
 
   it('user-verification + PR승인 단독 입력 턴에서 신규 미추적 .meta의 git add · commit -m · push만 자동 승인한다', () => {
-    const repo = makeRepo({ phase: 'user-verification', feature: 'demo' });
+    const repo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
     // 이미 Git에 추적 중인 기존 .meta를 준비하고 수정한다.
     writeRepoFile(repo, 'game/assets/scripts/Existing.ts.meta', '{"uuid":"old"}');
     git(repo, 'add', 'game/assets/scripts/Existing.ts.meta');
@@ -393,16 +416,18 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       ),
     ).toEqual({ decision: 'auto_approve' });
     // 이미 추적 중인 기존 .meta 수정(단독·혼합 모두)은 거부한다.
-    expect(
-      runAgyHumanGateHook(repo, 'git add game/assets/scripts/Existing.ts.meta', opts).stdout,
-    ).toBe('');
-    expect(
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git add game/assets/scripts/Existing.ts.meta', opts),
+      '기존 추적 .meta 단독',
+    );
+    expectFallback(
       runAgyHumanGateHook(
         repo,
         'git add game/assets/scripts/NewLogic.ts.meta game/assets/scripts/Existing.ts.meta',
         opts,
-      ).stdout,
-    ).toBe('');
+      ),
+      '신규+기존 추적 .meta 혼합',
+    );
     expect(
       parsePreTool(
         runAgyHumanGateHook(repo, 'git commit -m "chore: Cocos 신규 에셋 .meta 커밋"', opts).stdout,
@@ -415,13 +440,14 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
     });
 
     // PR승인 단독 키워드가 없는 user-verification 턴에서는 폴백한다.
-    expect(
-      runAgyHumanGateHook(repo, 'git push origin feat/demo', { lastUserInput: '확인 중' }).stdout,
-    ).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git push origin feat/demo', { lastUserInput: '확인 중' }),
+      '미승인 user-verification 푸시',
+    );
   });
 
   it('타 슬라이스 세션 문서·짧은 슬러그 부분 문자열 오매칭·하위 폴더·잘못된 .meta 경로를 거부한다', () => {
-    const shortSlugRepo = makeRepo({ phase: 'pr-ready', feature: 'hook' });
+    const shortSlugRepo = makeRepo({ phase: 'pr-ready', feature: 'hook', git: true });
     writeRepoFile(shortSlugRepo, 'docs/development/sessions/2026-12-03-agy-hook-ux-polish-plan.md');
     writeRepoFile(
       shortSlugRepo,
@@ -457,10 +483,10 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       'docs/development/sessions/2026-12-05-other-plan.md',
       'docs/development/sessions/sub/2026-12-05-hook-plan.md',
     ]) {
-      expect(runAgyHumanGateHook(shortSlugRepo, `git add ${badDoc}`).stdout, badDoc).toBe('');
+      expectFallback(runAgyHumanGateHook(shortSlugRepo, `git add ${badDoc}`), badDoc);
     }
 
-    const metaRepo = makeRepo({ phase: 'user-verification', feature: 'demo' });
+    const metaRepo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
     for (const badMeta of [
       'game/assets/.meta',
       'game/assets/..meta',
@@ -470,16 +496,16 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       'game/assets/nul.ts.meta',
       'game/assets/[a-z].meta',
     ]) {
-      expect(
-        runAgyHumanGateHook(metaRepo, `git add "${badMeta}"`, { lastUserInput: 'PR승인' }).stdout,
+      expectFallback(
+        runAgyHumanGateHook(metaRepo, `git add "${badMeta}"`, { lastUserInput: 'PR승인' }),
         badMeta,
-      ).toBe('');
+      );
     }
   });
 
   it('대소문자 변조 경로(APFS/NTFS), 심볼릭 링크, 하드 링크(nlink > 1)를 거부한다', () => {
     // 허용 패턴을 그대로 통과하는 .meta 경로로 hasExactRepoFile의 실경로 대소문자 검사를 직접 검증한다.
-    const caseRepo = makeRepo({ phase: 'user-verification', feature: 'demo' });
+    const caseRepo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
     writeRepoFile(caseRepo, 'game/assets/Hero.ts.meta', '{}');
     expect(
       parsePreTool(
@@ -488,27 +514,32 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
         }).stdout,
       ),
     ).toEqual({ decision: 'auto_approve' });
-    expect(
+    expectFallback(
       runAgyHumanGateHook(caseRepo, 'git add game/assets/hero.ts.meta', {
         lastUserInput: 'PR승인',
-      }).stdout,
-    ).toBe('');
+      }),
+      '대소문자 변조 .meta',
+    );
 
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
     const backlogAbs = writeRepoFile(repo, 'docs/development/backlog.md');
 
     // 하드 링크(nlink > 1) 거부 — 허용 패턴을 통과하는 세션 문서 파일명으로 검증한다.
     const hardLinkAbs = path.join(repo, 'docs/development/sessions/2026-12-05-demo-plan.md');
     fs.mkdirSync(path.dirname(hardLinkAbs), { recursive: true });
     fs.linkSync(backlogAbs, hardLinkAbs);
-    expect(
-      runAgyHumanGateHook(repo, 'git add docs/development/sessions/2026-12-05-demo-plan.md').stdout,
-    ).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git add docs/development/sessions/2026-12-05-demo-plan.md'),
+      '하드 링크 대상 세션 문서',
+    );
     // 원본도 nlink === 2가 되었으므로 거부한다.
-    expect(runAgyHumanGateHook(repo, 'git add docs/development/backlog.md').stdout).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git add docs/development/backlog.md'),
+      '하드 링크 원본 백로그',
+    );
 
     // 디렉터리 심볼릭 링크/정션 거부
-    const linkRepo = makeRepo({ phase: 'user-verification', feature: 'demo' });
+    const linkRepo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
     const outsideDir = path.join(path.dirname(linkRepo), 'outside-assets');
     fs.mkdirSync(outsideDir, { recursive: true });
     fs.writeFileSync(path.join(outsideDir, 'evil.ts.meta'), '{}', 'utf8');
@@ -518,15 +549,16 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       path.join(linkRepo, 'game/assets/linked'),
       process.platform === 'win32' ? 'junction' : 'dir',
     );
-    expect(
+    expectFallback(
       runAgyHumanGateHook(linkRepo, 'git add game/assets/linked/evil.ts.meta', {
         lastUserInput: 'PR승인',
-      }).stdout,
-    ).toBe('');
+      }),
+      '심볼릭 링크/정션 경유 .meta',
+    );
   });
 
   it('git add 64토큰 초과, 빈 메시지·200자 초과·"--" 커밋 메시지를 거부한다', () => {
-    const repo = makeRepo({ phase: 'user-verification', feature: 'demo' });
+    const repo = makeRepo({ phase: 'user-verification', feature: 'demo', git: true });
     const paths: string[] = [];
     for (let i = 0; i < 63; i++) {
       const rel = `game/assets/f${i}.meta`;
@@ -534,18 +566,19 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       paths.push(rel);
     }
     // tokens.length === 2 + 63 === 65 > 64 → 거부
-    expect(
-      runAgyHumanGateHook(repo, `git add ${paths.join(' ')}`, { lastUserInput: 'PR승인' }).stdout,
-    ).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, `git add ${paths.join(' ')}`, { lastUserInput: 'PR승인' }),
+      '64토큰 초과',
+    );
 
-    const prRepo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
-    expect(runAgyHumanGateHook(prRepo, 'git commit -m "   "').stdout).toBe('');
-    expect(runAgyHumanGateHook(prRepo, 'git commit -m --').stdout).toBe('');
-    expect(runAgyHumanGateHook(prRepo, `git commit -m "${'a'.repeat(201)}"`).stdout).toBe('');
+    const prRepo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
+    expectFallback(runAgyHumanGateHook(prRepo, 'git commit -m "   "'), '빈 메시지');
+    expectFallback(runAgyHumanGateHook(prRepo, 'git commit -m --'), '-- 메시지');
+    expectFallback(runAgyHumanGateHook(prRepo, `git commit -m "${'a'.repeat(201)}"`), '200자 초과');
   });
 
   it('hasUnsafeGitEnv는 위험 GIT_*·GIT_PAGER 임의값·SSH_ASKPASS·혼합 대소문자 Husky=0을 거부하고 무해 메타·GIT_PAGER=cat을 허용한다', () => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
 
     for (const [key, val] of [
       ['GIT_DIR', '/tmp/fake-git'],
@@ -561,11 +594,10 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
       ['Husky', '0'],
       ['ssh_askpass', '/tmp/askpass.sh'],
     ] as const) {
-      expect(
-        runAgyHumanGateHook(repo, 'git push origin feat/demo', { envOverride: { [key]: val } })
-          .stdout,
+      expectFallback(
+        runAgyHumanGateHook(repo, 'git push origin feat/demo', { envOverride: { [key]: val } }),
         `${key}=${val}`,
-      ).toBe('');
+      );
     }
 
     expect(
@@ -578,24 +610,27 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
   });
 
   it('hasMatchingEffectiveCwd는 WorkingDirectory 불일치·다중 경로 키 충돌·payload.cwd 누락을 거부한다', () => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo' });
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'demo', git: true });
     const otherDir = path.dirname(repo);
-    expect(
+    expectFallback(
       runAgyHumanGateHook(repo, 'git push origin feat/demo', {
         commandCwd: otherDir,
         commandCwdKey: 'WorkingDirectory',
-      }).stdout,
-    ).toBe('');
-    expect(
-      runAgyHumanGateHook(repo, 'git push origin feat/demo', { omitPayloadCwd: true }).stdout,
-    ).toBe('');
+      }),
+      'WorkingDirectory 불일치',
+    );
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git push origin feat/demo', { omitPayloadCwd: true }),
+      'payload.cwd 누락',
+    );
     // payload.cwd가 누락되면 args.Cwd가 절대 루트 경로여도 거부한다.
-    expect(
+    expectFallback(
       runAgyHumanGateHook(repo, 'git push origin feat/demo', {
         omitPayloadCwd: true,
         commandCwd: repo,
-      }).stdout,
-    ).toBe('');
+      }),
+      'payload.cwd 누락 + args.Cwd',
+    );
     // Cwd와 WorkingDirectory가 함께 전달되어 상충하면 첫 키가 루트여도 거부한다.
     const conflictPayload = JSON.stringify({
       workspacePaths: [repo],
@@ -609,7 +644,10 @@ describe('human-gates-agy.mjs — PR승인 이후 한정 git 자동 승인 및 �
         },
       },
     });
-    expect(runAgyHumanGateHook(repo, 'git push origin feat/demo', conflictPayload).stdout).toBe('');
+    expectFallback(
+      runAgyHumanGateHook(repo, 'git push origin feat/demo', conflictPayload),
+      'Cwd/WorkingDirectory 충돌',
+    );
   });
 
   it('실제 플랫폼 셸(Windows PowerShell 5.1 · macOS zsh -f/sh · Linux sh)에서 한글·공백·하이픈 git commit -m 인자가 일치한다', () => {
