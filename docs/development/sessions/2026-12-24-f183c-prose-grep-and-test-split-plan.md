@@ -5,7 +5,7 @@
 - **백로그:** `F183c` 분할 1차(`F183c-1`, 완료 시 [`backlog-implement-archive.md`](../backlog-implement-archive.md) 이관) · 확정 연속 후속 `F183c-2`(`WfSandbox.ts` 도우미 분할 및 `M3` `prepareAgyGateInvocation` 회귀 테스트 보강) · `F183c-3`(`WorkflowDiet` W8 중복 E2E 축소·분할, 잔여 병목 최적화, 15초 재측정 및 `F130` 판정) · `F183c-4`(잔여 800줄/40,960 B 초과 훅·백로그 테스트 관심사 분할)
 - **정본:** [`spec/code-conventions.md`](../spec/code-conventions.md) — `테스트 소유권과 가치 규율`의 저가치 테스트 금지 카탈로그에서 산문 grep 정리 완료 상태를 반영하고 코드 상수와 문서 표의 1:1 대조 허용을 명시한다
 - **독립 코드 리뷰어:** `gpt` (`medium` 권장, 2026-12-24 사용자 선택)
-- **상태:** 계획 중 (검토 대기)
+- **상태:** 완료 (PR #160, 2026-12-24)
 
 ---
 

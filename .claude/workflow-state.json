@@ -1,6 +1,6 @@
 {
   "feature": "f183c-prose-grep-and-test-split",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": true,
   "test_skip_reason": "신규 프로덕션 동작 추가 없는 기존 저가치 테스트 정리 및 정본 1줄 현행화(RED 테스트 대상 없음)",
   "ts_check_scope": "full",
@@ -16,7 +16,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "문서 산문 grep·일회성 마이그레이션·중복 크기 단언 정리 및 정본 1줄 현행화 전용(game/** 변경 없음)"
