@@ -672,6 +672,18 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
         { env: { CLAUDE_PROJECT_DIR: '..' } },
       ),
     ).toBeNull();
+    // Vitest 실행 위치와 다른 임시 저장소에서 상대 `.`이 `root` 기준으로 해석되는지 확인해
+    // `path.resolve(projectDir)`로 잘못 바뀌는 기준 디렉터리 회귀를 검출한다.
+    expect(path.resolve(process.cwd())).not.toBe(path.resolve(repo));
+    expect(
+      evaluateHumanGate(
+        makeHookPayload(repo, 'pnpm wf approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
+        }),
+        { env: { CLAUDE_PROJECT_DIR: '.' } },
+      ),
+    ).toEqual({ decision: 'auto_approve' });
 
     // 5) 외부 디렉터리를 가리키는 junction/심볼릭 링크 .claude/lib/gbrain-sync.mjs 차단
     const repoLink = makeRepo({ phase: 'done', git: false });
