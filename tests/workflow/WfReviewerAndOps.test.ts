@@ -588,7 +588,7 @@ describe('workflow.mjs — set-reviewer · status · runVitest E2E', () => {
   });
 
   it('approve-plan · start-verification · invalidate · rework를 거쳐도 reviewer가 유지된다', () => {
-    const repo = makeRepo({ phase: 'planning', planDoc: true, testSkipped: true });
+    const repo = makeRepo({ phase: 'planning', planDoc: true, testSkipped: true, git: true });
     expect(runWf(repo, ['set-reviewer', 'gemini', '--fallback', '토큰 소진']).status).toBe(0);
 
     expect(runWf(repo, ['approve-plan']).status).toBe(0);
@@ -614,7 +614,7 @@ describe('workflow.mjs — set-reviewer · status · runVitest E2E', () => {
   });
 
   it('check-links와 check-qa가 기본 샌드박스 저장소에서 정상 동작한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     const cl = runWf(repo, ['check-links']);
     expect(cl.status, cl.stderr).toBe(0);
     expect(cl.stdout).toContain('깨진 링크 없음');

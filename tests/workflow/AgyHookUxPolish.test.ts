@@ -496,7 +496,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ).toBe('force_ask');
 
     // 4) 출발은 done(main)이지만 대상 feat/demo 브랜치가 이미 존재
-    const repoBranchExists = makeRepo({ phase: 'done', feature: 'demo', checkout: 'main' });
+    const repoBranchExists = makeRepo({
+      phase: 'done',
+      feature: 'demo',
+      checkout: 'main',
+      git: true,
+    });
     writeStateRaw(repoBranchExists, JSON.stringify({ phase: 'done', feature: 'other' }));
     expect(
       parsePreTool(
@@ -508,7 +513,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     ).toBe('force_ask');
 
     // 5) packed-refs에 feat/packed-one 존재
-    const repoPacked = makeRepo({ phase: 'done', feature: 'demo', checkout: 'main' });
+    const repoPacked = makeRepo({
+      phase: 'done',
+      feature: 'demo',
+      checkout: 'main',
+      git: true,
+    });
     writeStateRaw(repoPacked, JSON.stringify({ phase: 'done', feature: 'demo' }));
     fs.writeFileSync(
       path.join(repoPacked, '.git', 'packed-refs'),
@@ -670,7 +680,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
   });
 
   it('pr-ready 현재 피처 브랜치의 단독 gh pr ready(번호 생략)만 auto_approve이고, gh pr merge는 항상 force_ask다', () => {
-    const repo = makeRepo({ phase: 'pr-ready', feature: 'my-ux' });
+    const repo = makeRepo({ phase: 'pr-ready', feature: 'my-ux', git: true });
 
     // 단독 gh pr ready → auto_approve
     const readyRes = runAgyHumanGateHook(repo, 'gh pr ready', {
@@ -691,7 +701,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       runAgyHumanGateHook(repo, 'gh pr ready', { envOverride: { GH_REPO: 'other/repo' } }).stdout,
     ).toBe('');
 
-    const repoMain = makeRepo({ phase: 'pr-ready', feature: 'my-ux', checkout: 'main' });
+    const repoMain = makeRepo({
+      phase: 'pr-ready',
+      feature: 'my-ux',
+      checkout: 'main',
+      git: true,
+    });
     writeStateRaw(repoMain, JSON.stringify({ phase: 'pr-ready', feature: 'my-ux' }));
     expect(
       runAgyHumanGateHook(repoMain, 'gh pr ready', { envOverride: { GH_REPO: undefined } }).stdout,

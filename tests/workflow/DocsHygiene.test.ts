@@ -182,7 +182,7 @@ describe('wf start — 기준점 가드', () => {
   it('이미 있는 브랜치가 origin/main보다 뒤처졌으면 막는다', () => {
     // 2026-08-19에 실제로 난 경로다. 브랜치가 예전에 만들어져 있으면 `wf start`가 그 낡은 지점으로
     // 그냥 전환했고, 계획이 최근 머지된 인프라가 없는 트리 위에 섰다.
-    const dir = makeRepo({ checkout: 'main' });
+    const dir = makeRepo({ checkout: 'main', git: true });
     const r = wfStart(dir, 'stale');
     expect(r.status).not.toBe(0);
     expect(r.stderr).toContain('origin/main보다 1커밋 뒤');
@@ -191,7 +191,7 @@ describe('wf start — 기준점 가드', () => {
 
   it('로컬 main이 뒤처졌으면 새 이름이어도 막는다', () => {
     // 이 경로로 두 번 샜고 백로그 ID 충돌로 남았다(F47·F48).
-    const dir = makeRepo({ checkout: 'main' });
+    const dir = makeRepo({ checkout: 'main', git: true });
     git(dir, 'reset', '--hard', '--quiet', 'HEAD~1');
     const r = wfStart(dir, 'brand-new');
     expect(r.status).not.toBe(0);
@@ -205,7 +205,7 @@ describe('wf start — 기준점 가드', () => {
     // **막는 쪽까지는 여기서 못 잰다.** 그 판정은 vitest를 띄우는데 샌드박스의 가짜 pnpm은 그 판정을
     // 항상 통과시킨다.
     // 이 테스트가 고정하는 것은 "기준값이 실제로 기록되는가"까지다.
-    const dir = makeRepo({ checkout: 'main' });
+    const dir = makeRepo({ checkout: 'main', git: true });
     fs.writeFileSync(
       path.join(dir, '.claude', 'workflow-state.json'),
       `${JSON.stringify({
@@ -234,7 +234,7 @@ describe('wf start — 기준점 가드', () => {
   });
 
   it('기준점이 origin/main을 담고 있으면 통과시킨다', () => {
-    const dir = makeRepo({ checkout: 'main' });
+    const dir = makeRepo({ checkout: 'main', git: true });
     const r = wfStart(dir, 'brand-new');
     expect(r.status, r.stderr).toBe(0);
     const state = JSON.parse(

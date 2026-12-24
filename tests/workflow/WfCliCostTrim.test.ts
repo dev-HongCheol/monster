@@ -130,6 +130,7 @@ describe('wf status — raw JSON 제거 및 계약 줄 유지', () => {
     const repo = makeRepo({
       feature: 'demo-trim',
       phase: 'pr-ready',
+      git: true,
       allChecksClean: true,
       docsDelivered: ['planning', 'qa-setup', 'implementation', 'verification', 'pr-ready'],
       canonUpdated: [
@@ -156,7 +157,7 @@ describe('wf status — raw JSON 제거 및 계약 줄 유지', () => {
 
 describe('wf check-links — vitest 없는 직접 실행', () => {
   it('정상 저장소는 직접 실행으로 통과한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     const res = runWf(repo, ['check-links']);
     expect(res.status, res.stderr).toBe(0);
     expect(res.stdout).toContain('▶ 마크다운 링크·앵커 검사 (직접 실행)');
@@ -164,7 +165,7 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('깨진 링크를 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, 'docs/a.md', '# A\n\n[깨진](./missing.md)\n');
     const res = runWf(repo, ['check-links']);
     expect(res.status).toBe(1);
@@ -173,7 +174,7 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('표시 텍스트(.md 파일명) 불일치를 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, 'docs/real.md', '# Real\n');
     writeTracked(repo, 'docs/a.md', '# A\n\n[`wrong.md`](./real.md)\n');
     const res = runWf(repo, ['check-links']);
@@ -183,7 +184,7 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('정본에서 sessions/·decisions/로 나가는 역참조를 독립적으로 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, 'docs/development/sessions/2026-01-01-note.md', '# Note\n');
     writeTracked(
       repo,
@@ -199,7 +200,7 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('저장소 하위 디렉터리에서 실행해도 최상위 기준으로 전체 문서를 검사한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, 'docs/a.md', '# A\n\n[깨진](./missing.md)\n');
     const res = runWfFromSubdir(repo, 'docs/development/workflow', ['check-links']);
     expect(res.status).toBe(1);
@@ -207,14 +208,14 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('루트 내부의 정상 .. 접두사 파일명(..notes.md)은 오탐 차단하지 않는다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, '..notes.md', '# Dotdot\n');
     const res = runWf(repo, ['check-links']);
     expect(res.status, res.stderr).toBe(0);
   });
 
   it('심볼릭 링크·정션으로 저장소 밖을 가리키는 문서 경로를 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-outside-links-'));
     try {
       // POSIX/macOS Git은 심볼릭 링크 경유 하위 경로의 git add를 거부하므로 정상 파일로 먼저 추적한 뒤 교체한다.
@@ -232,7 +233,7 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('폐지된 docs/decisions/ 추적 파일을 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, 'docs/decisions/legacy.md', '# Legacy\n');
     const res = runWf(repo, ['check-links']);
     expect(res.status).toBe(1);
@@ -247,7 +248,7 @@ describe('wf check-links — vitest 없는 직접 실행', () => {
   });
 
   it('삭제 후 git rm 미스테이징된 추적 .md 파일(ENOENT)을 종료 코드 1로 차단한다', () => {
-    const repo = makeRepo({ phase: 'verification' });
+    const repo = makeRepo({ phase: 'verification', git: true });
     writeTracked(repo, 'docs/temp.md', '# Temp\n');
     fs.rmSync(path.join(repo, 'docs/temp.md'));
     const res = runWf(repo, ['check-links']);
@@ -320,6 +321,7 @@ describe('wf check-qa 및 pass review — vitest 없는 직접 실행', () => {
   it('invalidate 이후 QA 문서 지문이 바뀌지 않으면 pass review가 차단한다', () => {
     const repo = makeRepo({
       phase: 'verification',
+      git: true,
       gameChange: true,
       allChecksClean: true,
       canonSkipReason: '테스트',
