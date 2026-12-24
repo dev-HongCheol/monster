@@ -18,6 +18,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { evaluateHumanGate } from '../../.agents/hooks/human-gates-agy.mjs';
 import {
@@ -35,11 +36,13 @@ import {
   evaluatePreInvocation,
   evaluatePreToolUse,
   evaluateThinkingGuard,
+  executeHookInvocation,
   GATE_START_PHASES,
   hasCodeEvaluationArg,
   PHASE_MIN_EFFORT,
   readCache,
   readPhaseState,
+  readStdin,
   resolveCachePath,
   resolveCliEvent,
   resolveEffectiveEvent,
@@ -1038,13 +1041,13 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
         modelName: 'gemini-4-neon-low',
       }),
     ).toBeNull();
-    expect(
-      evaluatePreToolUse({
-        toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
-        lastUserInput: ';;지금 상태 알려줘',
-        modelName: 'gemini-4-neon-low',
-      })?.decision,
-    ).toBe('deny');
+    const questionDeny = evaluatePreToolUse({
+      toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
+      lastUserInput: ';;지금 상태 알려줘',
+      modelName: 'gemini-4-neon-low',
+    });
+    expect(questionDeny?.decision).toBe('deny');
+    expect(questionDeny?.reason).toContain(';;');
   });
 
   it('planning + High + 기획승인: invocationNum 0·1 유예 통과(배너 보류), 2·누락 차단, qa-setup 전이 후 [!TIP] 주입', () => {
@@ -1580,7 +1583,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     });
   });
 
-  it('§5-6: UTF-8 출력 완료 · 임시 파일 소유권 · 예외 정책 · 비신뢰 경계 · WfSandbox 경로 검증', () => {
+  it('§5-6: UTF-8 출력 완료 · 임시 파일 소유권 · 예외 정책 · 비신뢰 경계 · WfSandbox 경로 검증', async () => {
     // 1) writeAllStdout 멀티바이트 분할 쓰기 완료 + 0바이트 반환 예외
     const sample = '한글 배너 출력 테스트 🚀';
     const expectedBuf = Buffer.from(sample, 'utf8');
@@ -1738,13 +1741,8 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
     );
     expect(rngCalls).toBe(0);
 
-    for (const scenario of ['rng', 'mkdir', 'eexist'] as const) {
+    for (const scenario of ['rng', 'mkdir'] as const) {
       let unlinks = 0;
-      const existingTmp = `${targetCache}.${process.pid}.01010101.tmp`;
-      if (scenario === 'eexist') {
-        fs.mkdirSync(path.dirname(existingTmp), { recursive: true });
-        fs.writeFileSync(existingTmp, 'keep-me', 'utf8');
-      }
       expect(() =>
         writeCache(
           targetCache,
@@ -1757,11 +1755,6 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
             mkdirSync: () => {
               if (scenario === 'mkdir') throw new Error('mkdir fail');
             },
-            openSync: () => {
-              const err = new Error('exists') as NodeJS.ErrnoException;
-              err.code = 'EEXIST';
-              throw err;
-            },
             unlinkSync: () => {
               unlinks += 1;
             },
@@ -1769,33 +1762,55 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
         ),
       ).not.toThrow();
       expect(unlinks, scenario).toBe(0);
-      if (scenario === 'eexist') {
-        expect(fs.readFileSync(existingTmp, 'utf8')).toBe('keep-me');
-      }
     }
 
-    let closed = 0;
-    let unlinkedWriteFail = 0;
+    // 실제 fs.openSync('wx', 0o600) 배타 생성 충돌 계약 검증 ('wx' -> 'w' 퇴행 시 즉시 실패)
+    const eexistTmp = `${targetCache}.${process.pid}.01010101.tmp`;
+    fs.mkdirSync(path.dirname(eexistTmp), { recursive: true });
+    fs.writeFileSync(eexistTmp, 'keep-me', 'utf8');
+    let eexistUnlinks = 0;
+    expect(() =>
+      writeCache(
+        targetCache,
+        { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 },
+        {
+          randomBytes: () => Buffer.alloc(4, 1),
+          unlinkSync: () => {
+            eexistUnlinks += 1;
+          },
+        },
+      ),
+    ).not.toThrow();
+    expect(eexistUnlinks).toBe(0);
+    expect(fs.readFileSync(eexistTmp, 'utf8')).toBe('keep-me');
+
+    // 쓰기 실패 시 closeSync -> unlinkSync 호출 순서 및 직접 생성한 임시 파일 경로 단언
+    const writeFailEvents: string[] = [];
+    const expectedWriteFailTmp = `${targetCache}.${process.pid}.02020202.tmp`;
     writeCache(
       targetCache,
       { v: 2, phase: 'planning', effort: 'xhigh', contextBand: 0 },
       {
         randomBytes: () => Buffer.alloc(4, 2),
         mkdirSync: () => {},
-        openSync: () => 99,
+        openSync: (p, flags, mode) => {
+          expect(p).toBe(expectedWriteFailTmp);
+          expect(flags).toBe('wx');
+          expect(mode).toBe(0o600);
+          return 99;
+        },
         writeFdSync: () => {
           throw new Error('disk full');
         },
-        closeSync: () => {
-          closed += 1;
+        closeSync: (fd) => {
+          writeFailEvents.push(`close:${fd}`);
         },
-        unlinkSync: () => {
-          unlinkedWriteFail += 1;
+        unlinkSync: (p) => {
+          writeFailEvents.push(`unlink:${p}`);
         },
       },
     );
-    expect(closed).toBe(1);
-    expect(unlinkedWriteFail).toBe(1);
+    expect(writeFailEvents).toEqual(['close:99', `unlink:${expectedWriteFailTmp}`]);
 
     // renameSync 실패 시 기존 캐시 원본 파일 보존 + unlinkSync 실패 비전파
     const realTarget = path.join(tmpDir, 'ownership', 'real.json');
@@ -1979,6 +1994,86 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     expect(() => runAgyThinkingGateHook(danglingRepo, {})).toThrow(/WfSandbox/);
+    // 7) C1/I1 회귀: PreToolUse 부분 출력 실패 시 두 번째 JSON 미출력 + readStdin 오류 fail-closed
+    const okStream = new PassThrough();
+    const okPromise = readStdin(okStream);
+    okStream.end('{"hello":"한글"}');
+    await expect(okPromise).resolves.toBe('{"hello":"한글"}');
+
+    const errStream = new PassThrough();
+    const errPromise = readStdin(errStream);
+    errStream.destroy(new Error('stdin read boom'));
+    await expect(errPromise).rejects.toThrow(/stdin read boom/);
+
+    // PreToolUse 부분 출력 후 EAGAIN → 두 번째 JSON을 붙이지 않고 예외 전파
+    const toolWrites: string[] = [];
+    await expect(
+      executeHookInvocation({
+        argv: ['node', 'thinking-gate-agy.mjs', '--event=PreToolUse'],
+        readInput: async () =>
+          JSON.stringify({
+            hookEventName: 'PreToolUse',
+            modelName: 'gemini-4-neon-medium',
+            toolCall: { name: 'run_command', args: { CommandLine: 'pnpm wf approve-plan' } },
+          }),
+        writeStdout: (text) => {
+          let first = true;
+          writeAllStdout(text, (remaining) => {
+            if (first) {
+              first = false;
+              const slice = remaining.subarray(0, 10);
+              toolWrites.push(slice.toString('utf8'));
+              return slice.length;
+            }
+            const err = new Error('EAGAIN') as NodeJS.ErrnoException;
+            err.code = 'EAGAIN';
+            throw err;
+          });
+        },
+      }),
+    ).rejects.toThrow(/EAGAIN/);
+    expect(toolWrites).toEqual(['{"decision']);
+
+    // stdin 오류 시 PreToolUse는 force_ask, PreInvocation은 terminate로 안전 실패
+    const toolErrOut: string[] = [];
+    await executeHookInvocation({
+      argv: ['node', 'thinking-gate-agy.mjs', '--event=PreToolUse'],
+      readInput: async () => {
+        throw new Error('stdin fail');
+      },
+      writeStdout: (text) => toolErrOut.push(text),
+    });
+    expect(toolErrOut).toHaveLength(1);
+    expect(parsePreTool(toolErrOut[0])?.decision).toBe('force_ask');
+
+    const invErrOut: string[] = [];
+    await executeHookInvocation({
+      argv: ['node', 'thinking-gate-agy.mjs', '--event=PreInvocation'],
+      readInput: async () => {
+        throw new Error('stdin fail');
+      },
+      writeStdout: (text) => invErrOut.push(text),
+    });
+    expect(invErrOut).toHaveLength(1);
+    expect(parsePreInvocation(invErrOut[0])?.terminationBehavior).toBe('terminate');
+
+    // 8) I2 회귀: 상대 transcriptPath + 다른 execCwd 조합에서도 검증 완료 절대 경로가 주입됨
+    const txRepo = makeRepo({ phase: 'done', git: false });
+    const txSubDir = path.join(txRepo, 'sub-cwd');
+    fs.mkdirSync(txSubDir, { recursive: true });
+    const txAbs = writeTranscriptTokens(txRepo, 'tx-rel.jsonl', 360_000);
+    const txRelFromProcess = path.relative(process.cwd(), txAbs);
+    const relTxRes = runAgyThinkingGateHook(txRepo, {
+      execCwd: txSubDir,
+      modelName: 'gemini-4-neon-xhigh',
+      conversationId: 'conv-rel-tx',
+      transcriptPath: txRelFromProcess,
+    });
+    expect(relTxRes.status).toBe(0);
+    expect(relTxRes.stderr).toBe('');
+    expect(
+      parsePreInvocation(relTxRes.stdout)?.injectSteps?.[0]?.systemMessage?.systemMessage,
+    ).toContain('[!CAUTION]');
   });
 
   it('§5-7: 실행 모드 3단 가드 · 타 훅 최우선 양보 단위 및 대표 실프로세스 스모크(7회)', async () => {
@@ -2038,34 +2133,91 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
         hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
       }),
     ).toBe('direct');
-    expect(
-      resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
-        argv: ['node', '/link/thinking-gate-agy.mjs'],
-        execArgv: [],
-        pathApi: path.posix,
-        hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+    const makeErr = (code: string): NodeJS.ErrnoException => {
+      const err = new Error(code) as NodeJS.ErrnoException;
+      err.code = code;
+      return err;
+    };
+    const modeCases: Array<{
+      name: string;
+      entry: string;
+      realpathNative: (p: string) => string;
+      realpath: (p: string) => string;
+      expected: 'direct' | 'imported' | 'indeterminate';
+    }> = [
+      {
+        name: '2단 realpathNative 일치 → direct',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: (p) =>
+          p.includes('/link/') ? '/repo/.agents/hooks/thinking-gate-agy.mjs' : p,
+        realpath: () => {
+          throw new Error('must not fallback');
+        },
+        expected: 'direct',
+      },
+      {
+        name: '2단 realpathNative 불일치 → imported',
+        entry: '/other/other-hook.mjs',
+        realpathNative: (p) => p,
+        realpath: () => {
+          throw new Error('must not fallback');
+        },
+        expected: 'imported',
+      },
+      {
+        name: '2단 EPERM → 3단 realpath 일치 → direct',
+        entry: '/link/thinking-gate-agy.mjs',
         realpathNative: () => {
-          const err = new Error('EPERM') as NodeJS.ErrnoException;
-          err.code = 'EPERM';
-          throw err;
+          throw makeErr('EPERM');
         },
         realpath: (p) => (p.includes('/link/') ? '/repo/.agents/hooks/thinking-gate-agy.mjs' : p),
-      }),
-    ).toBe('direct');
-    expect(
-      resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
-        argv: ['node', '/link/thinking-gate-agy.mjs'],
-        execArgv: [],
-        pathApi: path.posix,
-        hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+        expected: 'direct',
+      },
+      {
+        name: '2단 EPERM → 3단 realpath 불일치 → imported',
+        entry: '/other/other-hook.mjs',
         realpathNative: () => {
-          throw new Error('EPERM');
+          throw makeErr('EPERM');
+        },
+        realpath: (p) => p,
+        expected: 'imported',
+      },
+      {
+        name: '2·3단 모두 EPERM/ENOENT → indeterminate',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: () => {
+          throw makeErr('EPERM');
         },
         realpath: () => {
-          throw new Error('ENOENT');
+          throw makeErr('ENOENT');
         },
-      }),
-    ).toBe('indeterminate');
+        expected: 'indeterminate',
+      },
+      {
+        name: '2·3단 ENOTDIR 혼합 → indeterminate',
+        entry: '/link/thinking-gate-agy.mjs',
+        realpathNative: () => {
+          throw makeErr('ENOTDIR');
+        },
+        realpath: () => {
+          throw makeErr('EACCES');
+        },
+        expected: 'indeterminate',
+      },
+    ];
+    for (const tc of modeCases) {
+      expect(
+        resolveExecutionMode('file:///repo/.agents/hooks/thinking-gate-agy.mjs', {
+          argv: ['node', tc.entry],
+          execArgv: [],
+          pathApi: path.posix,
+          hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
+          realpathNative: tc.realpathNative,
+          realpath: tc.realpath,
+        }),
+        tc.name,
+      ).toBe(tc.expected);
+    }
     expect(
       resolveExecutionMode('not-a-file-url', {
         argv: ['node', '/link/thinking-gate-agy.mjs'],
@@ -2104,13 +2256,14 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       platform: 'linux',
     });
     expect(counts).toEqual({ main: 1, tool: 0, inv: 0 });
-    // ② 명시적 CLI 이벤트 차단
+    // ② 명시적 CLI 이벤트 차단 — 이벤트별 호출 직후 반대 처리기 미호출 단언 (I4)
     await dispatchExecutionMode('indeterminate', {
       ...handlers,
       argv: ['node', '/unknown/entry.mjs', '--event=PreToolUse'],
       hookFile: '/repo/.agents/hooks/thinking-gate-agy.mjs',
       platform: 'linux',
     });
+    expect(counts).toEqual({ main: 1, tool: 1, inv: 0 });
     await dispatchExecutionMode('indeterminate', {
       ...handlers,
       argv: ['node', '/unknown/entry.mjs', '--event=PreInvocation'],
@@ -2125,6 +2278,7 @@ describe('thinking-gate-agy.mjs — 단계별 가드 · 승인 턴 목표 판정
       hookFile: 'C:\\repo\\.agents\\hooks\\thinking-gate-agy.mjs',
       platform: 'win32',
     });
+    expect(counts).toEqual({ main: 1, tool: 1, inv: 2 });
     await dispatchExecutionMode('indeterminate', {
       ...handlers,
       argv: ['node', '/repo/.agents/hooks/other-hook.mjs'],

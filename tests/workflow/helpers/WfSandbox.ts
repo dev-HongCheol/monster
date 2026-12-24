@@ -1228,9 +1228,10 @@ function prepareAgyThinkingGateInvocation(
   // 반환된 실경로가 아니라 원본 논리 경로를 유지해 생성 후 재검증한다(링크 샌드박스 오탐 방지).
   const rawCwd = opts.execCwd ?? repo;
   let execCwd = assertPathWithinSandbox(sandbox, rawCwd);
-  if (opts.transcriptPath !== undefined) {
-    assertPathWithinSandbox(sandbox, opts.transcriptPath);
-  }
+  const safeTranscriptPath =
+    opts.transcriptPath !== undefined
+      ? assertPathWithinSandbox(sandbox, opts.transcriptPath)
+      : undefined;
   if (!fs.existsSync(execCwd)) {
     fs.mkdirSync(execCwd, { recursive: true });
     execCwd = assertPathWithinSandbox(sandbox, rawCwd);
@@ -1262,7 +1263,7 @@ function prepareAgyThinkingGateInvocation(
   if (opts.conversationId !== undefined) payload.conversationId = opts.conversationId;
   if (opts.invocationNum !== undefined) payload.invocationNum = opts.invocationNum;
   if (opts.lastUserInput !== undefined) payload.lastUserInput = opts.lastUserInput;
-  if (opts.transcriptPath !== undefined) payload.transcriptPath = opts.transcriptPath;
+  if (safeTranscriptPath !== undefined) payload.transcriptPath = safeTranscriptPath;
   if (eventName === 'PreToolUse') {
     payload.toolCall = {
       name: 'run_command',

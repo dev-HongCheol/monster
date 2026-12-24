@@ -672,17 +672,21 @@ export function classifyContextBand(ratio) {
 }
 
 /**
- * stdin 전체를 UTF-8 문자열로 읽는다.
+ * 입력 스트림 전체를 UTF-8 문자열로 읽는다.
+ * 비동기 `error` 이벤트를 거부로 연결해 최상단 `try/catch`가 fail-closed 응답을 내게 한다.
+ *
+ * @param {NodeJS.ReadableStream & { setEncoding?: (enc: BufferEncoding) => unknown }} [stream]
  * @returns {Promise<string>}
  */
-function readStdin() {
-  return new Promise((resolve) => {
+export function readStdin(stream = process.stdin) {
+  return new Promise((resolve, reject) => {
     let data = '';
-    process.stdin.setEncoding('utf8');
-    process.stdin.on('data', (chunk) => {
-      data += chunk;
+    stream.setEncoding?.('utf8');
+    stream.on('data', (chunk) => {
+      data += typeof chunk === 'string' ? chunk : chunk.toString('utf8');
     });
-    process.stdin.on('end', () => resolve(data));
+    stream.on('end', () => resolve(data));
+    stream.on('error', reject);
   });
 }
 
@@ -1477,13 +1481,37 @@ export async function dispatchExecutionMode(mode, handlers) {
   }
 }
 
-async function main() {
-  let effectiveEvent = resolveCliEvent(process.argv) ?? 'PreInvocation';
+/**
+ * 훅 1회 실행을 평가(`try/catch`)와 출력(`try/catch` 밖 1회)으로 완전히 분리해 수행한다.
+ * `PreToolUse`·`PreInvocation` 모두 일부 바이트 출력 후 쓰기가 실패했을 때 두 번째 JSON을
+ * 이어 붙여 stdout을 손상시키지 않고 즉시 예외를 전파한다.
+ *
+ * @param {{
+ *   argv?: readonly string[];
+ *   readInput?: () => Promise<string>;
+ *   writeStdout?: (text: string) => void;
+ *   evaluateTool?: (payload: unknown) => PreToolDecision | null;
+ *   evaluateInvocation?: (payload: unknown) => PreInvocationEvaluation;
+ *   commitInvocation?: (evaluation: PreInvocationEvaluation, io?: CommitPreInvocationIo) => void;
+ * }} [deps]
+ * @returns {Promise<void>}
+ */
+export async function executeHookInvocation(deps = {}) {
+  const argv = deps.argv ?? process.argv;
+  const readInput = deps.readInput ?? (() => readStdin());
+  const writeStdout = deps.writeStdout ?? ((text) => writeAllStdout(text));
+  const evaluateTool = deps.evaluateTool ?? evaluatePreToolUse;
+  const evaluateInvocation = deps.evaluateInvocation ?? evaluatePreInvocation;
+  const commitInvocation = deps.commitInvocation ?? commitPreInvocation;
+
+  let effectiveEvent = resolveCliEvent(argv) ?? 'PreInvocation';
+  /** @type {PreToolDecision | null} */
+  let pendingToolDecision = null;
   /** @type {PreInvocationEvaluation | null} */
   let pendingEvaluation = null;
 
   try {
-    const raw = await readStdin();
+    const raw = await readInput();
 
     /** @type {Record<string, unknown> | null} */
     let payload = null;
@@ -1498,45 +1526,52 @@ async function main() {
       }
     }
 
-    effectiveEvent = resolveEffectiveEvent(process.argv, payload);
+    effectiveEvent = resolveEffectiveEvent(argv, payload);
 
     if (effectiveEvent === 'PreToolUse') {
-      const decision = evaluatePreToolUse(payload);
-      if (decision !== null) {
-        writeAllStdout(JSON.stringify(decision));
-      }
-      process.exit(0);
+      pendingToolDecision = evaluateTool(payload);
+    } else {
+      // PreInvocation에서 stdin이 비었거나 깨졌더라도 활성 phase라면 fail-closed로 차단한다.
+      pendingEvaluation = evaluateInvocation(payload ?? {});
     }
-
-    // PreInvocation에서 stdin이 비었거나 깨졌더라도 활성 phase라면 fail-closed로 차단한다.
-    pendingEvaluation = evaluatePreInvocation(payload ?? {});
   } catch {
     if (effectiveEvent === 'PreToolUse') {
-      writeAllStdout(
-        JSON.stringify({
-          decision: 'force_ask',
-          reason: 'thinking-gate-agy: 내부 오류로 사람 확인을 요청합니다.',
-        }),
-      );
-      process.exit(0);
-    }
-    writeAllStdout(
-      JSON.stringify({
-        injectSteps: [
-          {
-            errorMessage: {
-              userMessage: '⛔ [thinking-gate] 내부 오류로 요청을 안전하게 차단합니다.',
+      pendingToolDecision = {
+        decision: 'force_ask',
+        reason: 'thinking-gate-agy: 내부 오류로 사람 확인을 요청합니다.',
+      };
+    } else {
+      pendingEvaluation = {
+        output: {
+          injectSteps: [
+            {
+              errorMessage: {
+                userMessage: '⛔ [thinking-gate] 내부 오류로 요청을 안전하게 차단합니다.',
+              },
             },
-          },
-        ],
-        terminationBehavior: 'terminate',
-      }),
-    );
-    process.exit(0);
+          ],
+          terminationBehavior: 'terminate',
+        },
+        pendingCache: null,
+      };
+    }
   }
 
-  // stdout 기록 실패가 캐시를 건드리지 않도록 최상단 try/catch 밖에서 커밋한다.
-  commitPreInvocation(pendingEvaluation);
+  // 평가와 출력을 분리해 부분 출력 실패 시 catch에서 두 번째 JSON이 이어 붙여지지 않게 한다.
+  if (effectiveEvent === 'PreToolUse') {
+    if (pendingToolDecision !== null) {
+      writeStdout(JSON.stringify(pendingToolDecision));
+    }
+    return;
+  }
+
+  if (pendingEvaluation !== null) {
+    commitInvocation(pendingEvaluation, { writeStdout });
+  }
+}
+
+async function main() {
+  await executeHookInvocation();
   process.exit(0);
 }
 

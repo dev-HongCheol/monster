@@ -3,7 +3,7 @@
 - **작성일:** 2026-12-24
 - **브랜치:** `feat/f183b-3-thinking-gate-di`
 - **백로그:** `F183b-3` (완료 시 [`next-up.md`](../next-up.md) `§0`에서 제거하고 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 이관) · 확정 연속 후속 `F183c`(산문 grep 정리·대형 테스트·도우미 분할·`M3` 보강·15초 재측정·`F130` 판정) · 보안 후속 `F184` 등재 예정(`human-gates-agy.mjs`·`.claude/hooks/gate-scripts.mjs` 구형 `isDirectExecution()`의 3단 실행 모드 가드 통일, `pr-ready`에서 [`backlog-implement.md`](../backlog-implement.md)에 등록)
-- **상태:** 계획 중 (1차 GPT 설계 리뷰 반영 완료 · `기획승인` 대기)
+- **상태:** 검증 중 (1차 GPT 설계 리뷰 반영·구현·성능 실측 완료 · 1차 GPT 코드 리뷰 수정 반영 중)
 - **독립 코드 리뷰어:** `gpt` 확정 (`codex exec`, `-m gpt-6.3-astra -c model_reasoning_effort=high`)
 - **정본:** 없음 — 기존 `thinking-gate-agy.mjs`의 `PreToolUse`·`PreInvocation` 정상 페이로드 및 CLI 계약(전이 차단 사유·`<hook-banner>`·`[hook-action]`·`v: 2` 캐시·종료 코드)을 보존하면서 평가 로직, 보류된 캐시 기록, `tmpDir` 의존성 주입(DI), 3단 실행 모드 가드를 분리하는 내부 리팩터링이므로 정본 명세 변경 없음
 
