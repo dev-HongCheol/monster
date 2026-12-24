@@ -7,8 +7,7 @@
 
 | ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |
 |---|---|---|---|---|
-| F183c-2 | 열림 | F183c-1 | WfSandbox.ts 도우미 분할 및 M3 회귀 보강 | `tests/workflow/helpers/WfSandbox.ts`(1,385줄) 관심사 분할(파사드 re-export 호환) + `prepareAgyGateInvocation` 논리 링크 샌드박스 직접 호출 회귀(`M3`) |
-| F183c-3 | 대기 | F183c-2 | WorkflowDiet·병목 E2E 축소 및 F130 재평가 | `WorkflowDiet` W8 중복 E2E 축소·분할 + `WfCliCostTrim`·`ClaudeMdSplit` 최적화 + 3회 중앙값 15초 재측정 후 `F130` 최종 판정 |
+| F183c-3 | 열림 | F183c-2 | WorkflowDiet·병목 E2E 축소 및 F130 재평가 | `WorkflowDiet` W8 중복 E2E 축소·분할 + `WfCliCostTrim`·`ClaudeMdSplit` 최적화 + 3회 중앙값 15초 재측정 후 `F130` 최종 판정 |
 | F183c-4 | 대기 | F183c-3 | 잔여 800줄 초과 훅·백로그 테스트 분할 | `AgyHookUxPolish`·`GeminiCoexistenceCore`·`HookBlockAssetMeta`·`BacklogTwoTier`·`WfGateAndHookPolish` 관심사 분할(착수 시 필요하면 `4a`·`4b` 재분할) |
 
 ## 1. 지금 추천 작업 — 활성 대기열 (상한 7개)

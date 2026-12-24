@@ -10,6 +10,10 @@
 
 ---
 
+### `WfSandbox.ts` 도우미 관심사 분할 및 `M3` 회귀 보강 (`F183c-2`) (2026-12-24)
+
+- **F183c-2** `WfSandbox.ts` 도우미 관심사 분할 및 `M3` 회귀 보강 → **완료**(`feat/f183c-2-wfsandbox-split` PR #161, 2026-12-24). `tests/workflow/helpers/WfSandbox.ts`(1,385줄 / 58,759 B)를 단방향 의존 4개 내부 모듈(`WfSandboxCore.ts` 542줄/23,556 B · `WfCliRunner.ts` 227줄/9,595 B · `WfAgyHooks.ts` 498줄/19,414 B · `WfAgyLinkedHook.ts` 163줄/6,720 B)과 32개 공개 심볼(런타임 20 + 타입 12) 명시적 re-export 파사드 `WfSandbox.ts`(50줄 / 1,458 B)로 분할해 기존 17개 테스트 파일 import 경로 호환을 유지했다. `prepareAgyGateInvocation`을 export하고 `WfSandbox.test.ts`에 파사드 API 경계 계약과 논리 링크 샌드박스 3중 전제 단언·TOCTOU 생성 후 재검증·`assertPathWithinSandbox` 이관분을 포함한 `M3` 회귀 테스트를 추가했으며(일시 변이 검증으로 `I5`·TOCTOU 탐지 입증), `GeminiCoexistenceCore.test.ts` 중복 블록을 제거하고 1차 GPT 독립 코드 리뷰 `Ready to merge: Yes`(Critical 0 · Important 0 · Minor 3 보류)를 받았다. 출처: [`sessions/2026-12-24-f183c-2-wfsandbox-split-plan.md`](sessions/2026-12-24-f183c-2-wfsandbox-split-plan.md) · [`../qa/f183c-2-wfsandbox-split-review-issues.md`](../qa/f183c-2-wfsandbox-split-review-issues.md)
+
 ### 문서 산문 grep·일회성 마이그레이션·중복 크기 단언 전수 정리 (`F183c-1`) (2026-12-24)
 
 - **F183c-1** 문서 산문 grep·일회성 마이그레이션·중복 크기 단언 전수 정리 → **완료**(`feat/f183c-prose-grep-and-test-split` PR #160, 2026-12-24). `tests/workflow/ContextTrimGuidelines.test.ts` 삭제 및 11개 테스트 파일의 문서 산문 grep·구 표현/구 사본 부재·중복 `GEMINI.md` 24 KB 단언과 고아 헬퍼·미사용 import·관련 주석을 정리하고, `AgyHookUxPolish.test.ts`의 `PHASE_MIN_EFFORT` 표 대조를 `최소 생각 레벨` 열 인덱스(5번째 열) 기준으로 보강했다. 1~5차 GPT 독립 코드 리뷰(`Ready to merge: Yes`) 과정에서 `ClaudeMdSplit.test.ts`의 `alwaysReadDocs()`에 `splitGfmRow()` 기반 GFM 표 열 수 일치·`정본` 열 추출과 회귀 테스트 6종을 추가하고(`M1`·`M3` 보류), `code-conventions.md` 금지 카탈로그 (1) 1줄 현행화 및 `next-up.md` `§0` 4분할(`F183c-2`·`F183c-3`·`F183c-4`) 반영을 마쳤다. 출처: [`sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md`](sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md) · [`../qa/f183c-prose-grep-and-test-split-review-issues.md`](../qa/f183c-prose-grep-and-test-split-review-issues.md)

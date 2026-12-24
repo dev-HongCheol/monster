@@ -14,9 +14,34 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanupSandboxes, git, makeRepo, runFakePnpm, runWf } from './helpers/WfSandbox';
+import type {
+  AgyGateHookOptions,
+  AgyHumanGateOptions,
+  AgySessionCheckOptions,
+  AgyThinkingGateOptions,
+  AllowedHumanGateEnvKey,
+  LinkedAgyDirectPrefix,
+  LinkedAgyHookMode,
+  LinkedAgyHookName,
+  LinkedAgyHookOptions,
+  RepoOptions,
+  RunResult,
+  SandboxState,
+} from './helpers/WfSandbox';
+import * as WfSandbox from './helpers/WfSandbox';
+import {
+  assertPathWithinSandbox,
+  cleanupSandboxes,
+  git,
+  makeRepo,
+  prepareAgyGateInvocation,
+  prepareAgyThinkingGateInvocation,
+  runFakePnpm,
+  runWf,
+} from './helpers/WfSandbox';
 
 /** 임시 저장소를 쓰는 절의 시간 제한. */
 const SANDBOX = { timeout: 30_000 };
@@ -181,5 +206,215 @@ describe('가짜 pnpm', SANDBOX, () => {
   it('exec가 아닌 호출은 실패로 끝난다 — 지원하지 않는 명령이 조용히 통과하지 않는다', () => {
     const repo = makeRepo();
     expect(runFakePnpm(repo, ['install']).status).not.toBe(0);
+  });
+});
+
+/** 공개 런타임 심볼 20개 목록 (사전순). 내부 전용 헬퍼 유출을 함께 차단한다. */
+const EXPECTED_PUBLIC_EXPORTS = [
+  'DELIVERED_PHASES',
+  'assertPathWithinSandbox',
+  'cleanupSandboxes',
+  'createRepoLinkAlias',
+  'git',
+  'makeRepo',
+  'prepareAgyGateInvocation',
+  'prepareAgyThinkingGateInvocation',
+  'probeDirectCommandArgvInPlatformShell',
+  'runAgyGateHook',
+  'runAgyHumanGateHook',
+  'runAgySessionCheckHook',
+  'runAgyThinkingGateHook',
+  'runFakePnpm',
+  'runGateHook',
+  'runLinkedAgyHook',
+  'runLinkedGateHook',
+  'runWf',
+  'runWfFromSubdir',
+  'stubDoc',
+];
+
+/** `WfSandbox.ts`가 재노출해야 하는 공개 타입 12개 전수 컴파일 계약. */
+type PublicTypeContract = {
+  sandboxState: SandboxState;
+  repoOptions: RepoOptions;
+  runResult: RunResult;
+  agyGateHookOptions: AgyGateHookOptions;
+  allowedHumanGateEnvKey: AllowedHumanGateEnvKey;
+  agyHumanGateOptions: AgyHumanGateOptions;
+  agySessionCheckOptions: AgySessionCheckOptions;
+  agyThinkingGateOptions: AgyThinkingGateOptions;
+  linkedAgyHookName: LinkedAgyHookName;
+  linkedAgyHookMode: LinkedAgyHookMode;
+  linkedAgyDirectPrefix: LinkedAgyDirectPrefix;
+  linkedAgyHookOptions: LinkedAgyHookOptions;
+};
+
+function linkDir(target: string, linkPath: string): void {
+  fs.symlinkSync(target, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+}
+
+interface LogicalSandboxFixture {
+  realBase: string;
+  realTmp: string;
+  logicalTmp: string;
+  outside: string;
+  logicalSandbox: string;
+  realSandbox: string;
+  linkedRepo: string;
+}
+
+/**
+ * `logical-tmp -> real-tmp` 디렉터리 링크를 `os.tmpdir()`로 일시 주입해
+ * `logicalSandbox !== realSandbox` 환경의 실제 `makeRepo()` 샌드박스를 만든다.
+ */
+function withLogicalSandbox(run: (fx: LogicalSandboxFixture) => void): void {
+  const realBase = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-logical-sb-'));
+  const realTmp = path.join(realBase, 'real-tmp');
+  const logicalTmp = path.join(realBase, 'logical-tmp');
+  const outside = path.join(realBase, 'outside');
+  fs.mkdirSync(realTmp, { recursive: true });
+  fs.mkdirSync(outside, { recursive: true });
+  linkDir(realTmp, logicalTmp);
+
+  const tmpdirSpy = vi.spyOn(os, 'tmpdir').mockReturnValue(logicalTmp);
+  try {
+    let linkedRepo: string;
+    try {
+      linkedRepo = makeRepo({ phase: 'planning', git: false });
+    } finally {
+      tmpdirSpy.mockRestore();
+    }
+
+    const logicalSandbox = path.dirname(linkedRepo);
+    const realSandbox = fs.realpathSync.native(logicalSandbox);
+
+    // 3중 전제 단언: 스파이 미적용·오타겟·실경로 동일 환경에서의 거짓 초록을 막는다.
+    expect(path.dirname(logicalSandbox)).toBe(path.resolve(logicalTmp));
+    expect(path.dirname(realSandbox)).toBe(fs.realpathSync.native(realTmp));
+    expect(path.resolve(logicalSandbox)).not.toBe(realSandbox);
+
+    run({ realBase, realTmp, logicalTmp, outside, logicalSandbox, realSandbox, linkedRepo });
+  } finally {
+    tmpdirSpy.mockRestore();
+    cleanupSandboxes();
+    fs.rmSync(realBase, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+}
+
+describe('WfSandbox 파사드 공개 API 경계', () => {
+  it('런타임 공개 심볼 20개만 정확히 노출하고 내부 헬퍼는 숨긴다', () => {
+    expect(Object.keys(WfSandbox).sort()).toEqual(EXPECTED_PUBLIC_EXPORTS);
+  });
+
+  it('공개 타입 12개 계약이 컴파일 시점에 유지된다', () => {
+    const _typeCheck: Partial<PublicTypeContract> = {};
+    expect(_typeCheck).toEqual({});
+  });
+});
+
+describe('WfSandbox 논리 링크 샌드박스 경계 (M3)', SANDBOX, () => {
+  it('prepareAgyGateInvocation은 미생성 하위 cwd · 재호출 · 생략 기본 경로에서 실경로를 반환한다', () => {
+    withLogicalSandbox(({ realSandbox, linkedRepo }) => {
+      const nestedLogical = path.join(linkedRepo, '.agents', 'nested');
+      const expectedNestedReal = path.join(realSandbox, 'repo', '.agents', 'nested');
+      expect(fs.existsSync(nestedLogical)).toBe(false);
+
+      const first = prepareAgyGateInvocation(linkedRepo, { cwd: nestedLogical });
+      expect(first.cwd).toBe(expectedNestedReal);
+      expect(fs.existsSync(expectedNestedReal)).toBe(true);
+      expect(first.env.CLAUDE_PROJECT_DIR).toBe(linkedRepo);
+
+      const second = prepareAgyGateInvocation(linkedRepo, { cwd: nestedLogical });
+      expect(second.cwd).toBe(expectedNestedReal);
+
+      const defaultCwd = prepareAgyGateInvocation(linkedRepo);
+      expect(defaultCwd.cwd).toBe(path.join(realSandbox, 'repo'));
+    });
+  });
+
+  it('prepareAgyGateInvocation은 외부 경로와 심볼릭 링크 뒤 .. 조합을 거부한다', () => {
+    withLogicalSandbox(({ logicalTmp, outside, linkedRepo }) => {
+      expect(() => prepareAgyGateInvocation(linkedRepo, { cwd: outside })).toThrow(/임시 폴더 밖/);
+      expect(() =>
+        prepareAgyGateInvocation(linkedRepo, {
+          cwd: `${logicalTmp}${path.sep}..${path.sep}real-tmp`,
+        }),
+      ).toThrow(/심볼릭 링크 뒤의 \.\. 경로/);
+    });
+  });
+
+  it('prepareAgyGateInvocation과 prepareAgyThinkingGateInvocation은 mkdirSync 직후 외부 링크 교체(TOCTOU)를 차단한다', () => {
+    withLogicalSandbox(({ outside, realSandbox, linkedRepo }) => {
+      const realMkdirSync = fs.mkdirSync.bind(fs);
+      const gateTarget = path.join(linkedRepo, 'toctou-gate');
+      const gateSpy = vi.spyOn(fs, 'mkdirSync').mockImplementationOnce(((target: fs.PathLike) => {
+        linkDir(outside, String(target));
+        return undefined;
+      }) as typeof fs.mkdirSync);
+      try {
+        expect(() => prepareAgyGateInvocation(linkedRepo, { cwd: gateTarget })).toThrow(
+          /실경로가 임시 폴더 밖/,
+        );
+      } finally {
+        gateSpy.mockRestore();
+      }
+
+      const thinkingTarget = path.join(linkedRepo, 'toctou-thinking');
+      const expectedThinkingReal = path.join(realSandbox, 'repo', 'toctou-thinking');
+      const thinkingSpy = vi.spyOn(fs, 'mkdirSync').mockImplementation(((
+        target: fs.PathLike,
+        options?: fs.MakeDirectoryOptions,
+      ) => {
+        if (path.resolve(String(target)) === path.resolve(expectedThinkingReal)) {
+          linkDir(outside, String(target));
+          return undefined;
+        }
+        return realMkdirSync(target, options);
+      }) as typeof fs.mkdirSync);
+      try {
+        expect(() =>
+          prepareAgyThinkingGateInvocation(linkedRepo, { execCwd: thinkingTarget }),
+        ).toThrow(/실경로가 임시 폴더 밖/);
+      } finally {
+        thinkingSpy.mockRestore();
+      }
+    });
+  });
+
+  it('prepareAgyThinkingGateInvocation은 논리 링크 샌드박스에서 cwd · tmpDir · HOME을 실경로로 해석한다', () => {
+    withLogicalSandbox(({ realSandbox, linkedRepo }) => {
+      const execCwdLogical = path.join(linkedRepo, '.agents-thinking');
+      const expectedExecCwdReal = path.join(realSandbox, 'repo', '.agents-thinking');
+      const expectedTmpReal = path.join(realSandbox, 'tmp-thinking-guard');
+      const expectedHomeReal = path.join(realSandbox, 'home-thinking-guard');
+
+      const first = prepareAgyThinkingGateInvocation(linkedRepo, { execCwd: execCwdLogical });
+      expect(first.cwd).toBe(expectedExecCwdReal);
+      expect(first.tmpDir).toBe(expectedTmpReal);
+      expect(first.env.HOME).toBe(expectedHomeReal);
+      expect(fs.existsSync(expectedExecCwdReal)).toBe(true);
+
+      const second = prepareAgyThinkingGateInvocation(linkedRepo, { execCwd: execCwdLogical });
+      expect(second.cwd).toBe(expectedExecCwdReal);
+      expect(second.tmpDir).toBe(expectedTmpReal);
+      expect(second.env.HOME).toBe(expectedHomeReal);
+    });
+  });
+
+  it('assertPathWithinSandbox는 미생성/생성 후 실경로를 반환하고 실경로 재입력 시 논리 샌드박스 밖으로 거부한다', () => {
+    withLogicalSandbox(({ logicalSandbox, realSandbox, linkedRepo }) => {
+      const logicalAgents = path.join(linkedRepo, '.agents');
+      const expectedRealAgents = path.join(realSandbox, 'repo', '.agents');
+
+      const beforeCreate = assertPathWithinSandbox(logicalSandbox, logicalAgents);
+      expect(beforeCreate).toBe(expectedRealAgents);
+
+      fs.mkdirSync(beforeCreate, { recursive: true });
+      const afterCreate = assertPathWithinSandbox(logicalSandbox, logicalAgents);
+      expect(afterCreate).toBe(expectedRealAgents);
+
+      // JSDoc 재검증 규약: 반환된 실경로를 논리 샌드박스에 재입력하면 정상 경로도 거부된다.
+      expect(() => assertPathWithinSandbox(logicalSandbox, afterCreate)).toThrow(/임시 폴더 밖/);
+    });
   });
 });
