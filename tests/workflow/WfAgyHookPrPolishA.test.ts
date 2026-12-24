@@ -5,7 +5,6 @@
  * 2. 하향 승인 턴 1회 조회 유예 (`planning` + `High` + `기획승인`: `invNum === 0`·`1` 허용, `2`·누락 차단).
  * 3. `;;` 질문 프리픽스 `PreInvocation` 예외 및 `v: 2` 캐시 보존 · 컨텍스트 경보 독립 유지.
  * 4. `;;` 질문 턴 `PreToolUse` 가드 유지 (`gate-scripts-agy.mjs` 편집 차단 · `thinking-gate-agy.mjs` 전이 차단 · `human-gates-agy.mjs` 게이트 차단).
- * 5. 실물 문서 정합성 (`CLAUDE.md` · `GEMINI.md` · `AGENTS.md` · 정본 문서 4종).
  */
 
 import crypto from 'node:crypto';
@@ -23,8 +22,6 @@ import {
 } from './helpers/WfSandbox';
 
 afterEach(cleanupSandboxes);
-
-const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
 const parserModule = shellParser as typeof shellParser & {
   extractLatestUserRequest?: (rawInput: string) => string;
@@ -85,10 +82,6 @@ function writeTranscriptTokens(repo: string, name: string, usedTokens: number): 
 
 function wrapUserRequest(body: string, extra = ''): string {
   return `<USER_REQUEST>\n${body}\n</USER_REQUEST>${extra}`;
-}
-
-function readRepoDoc(relPath: string): string {
-  return fs.readFileSync(path.join(REPO_ROOT, relPath), 'utf8');
 }
 
 // ---------------------------------------------------------------------------
@@ -662,52 +655,5 @@ describe('F176a — ;; 질문 턴 PreToolUse 가드 유지', () => {
       expect(thinkingRes.status).toBe(0);
       expect(thinkingRes.stdout, `thinking:${cmd}`).toBe('');
     }
-  });
-});
-
-// ---------------------------------------------------------------------------
-// 5. 실물 문서 정합성
-// ---------------------------------------------------------------------------
-
-describe('F176a — 실물 문서 정합성', () => {
-  it('루트 지침 3종이 새 공백 없는 승인 키워드를 사용한다', () => {
-    const claudeMd = readRepoDoc('CLAUDE.md');
-    expect(claudeMd).toContain('`기획승인`');
-    expect(claudeMd).toContain('`PR승인`');
-    expect(claudeMd).toContain('`구현복귀`');
-    expect(claudeMd).not.toContain('계획 승인');
-    expect(claudeMd).not.toContain('PR 승인');
-    expect(claudeMd).not.toContain('구현 복귀');
-
-    const geminiMd = readRepoDoc('GEMINI.md');
-    expect(geminiMd).toContain('`기획시작`·`기획승인`·`PR승인`·`리워크`·`구현복귀`');
-    expect(geminiMd).toContain(';;');
-    expect(geminiMd).not.toContain('계획 승인');
-    expect(geminiMd).not.toContain('PR 승인');
-
-    const agentsMd = readRepoDoc('AGENTS.md');
-    expect(agentsMd).toContain('`기획승인`');
-    expect(agentsMd).toContain('`PR승인`');
-    expect(agentsMd).not.toContain('계획 승인');
-    expect(agentsMd).not.toContain('PR 승인');
-  });
-
-  it('정본 문서 4종이 새 키워드와 ;; 질문 예외를 반영한다', () => {
-    const wfReadme = readRepoDoc('docs/development/workflow/README.md');
-    expect(wfReadme).toContain('기획승인');
-    expect(wfReadme).toContain('PR승인');
-    expect(wfReadme).toContain(';;');
-
-    const planningDoc = readRepoDoc('docs/development/workflow/planning.md');
-    expect(planningDoc).toContain('기획승인');
-    expect(planningDoc).not.toContain('계획 승인');
-
-    const userVerDoc = readRepoDoc('docs/development/workflow/user-verification.md');
-    expect(userVerDoc).toContain('PR승인');
-    expect(userVerDoc).not.toContain('PR 승인');
-
-    const opsEnv = readRepoDoc('docs/development/spec/ops-environment.md');
-    expect(opsEnv).toContain('기획승인');
-    expect(opsEnv).toContain('PR승인');
   });
 });

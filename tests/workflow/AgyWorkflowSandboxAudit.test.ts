@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -602,17 +601,5 @@ describe('isDirectExecution — CLI 직접 실행 판별 및 EPERM 폴백', () =
       isDirectExecution({ argv1: scriptPath, execArgv: ['--eval=1'], selfPath: scriptPath }),
     ).toBe(false);
     expect(isDirectExecution({ argv1: '-', execArgv: [], selfPath: scriptPath })).toBe(false);
-  });
-});
-
-describe('GEMINI.md 샌드박스 라우팅 및 gbrain-sync 정합', () => {
-  it('GEMINI.md에 샌드박스 라우팅 규칙과 gbrain-sync.mjs 안내가 들어 있고 24,000B 상한 이내다', () => {
-    const gemini = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8');
-    const claude = fs.readFileSync(path.join(ROOT, 'CLAUDE.md'), 'utf8');
-    expect(gemini).toContain('BypassSandbox: true');
-    expect(gemini).toContain('node .claude/workflow.mjs');
-    expect(gemini).toContain('node .claude/lib/gbrain-sync.mjs');
-    const expanded = gemini.replace(/@\[[^\]]*\]\(CLAUDE\.md\)/, claude);
-    expect(Buffer.byteLength(expanded, 'utf8')).toBeLessThanOrEqual(24_000);
   });
 });

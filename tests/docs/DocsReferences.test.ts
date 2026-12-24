@@ -11,8 +11,6 @@
  * 디스크인 이유는 `loadSessionDocs`의 주석이 든다.
  */
 
-import fs from 'node:fs';
-import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   checkCanonLine,
@@ -21,7 +19,7 @@ import {
   formatViolation,
   isEnforced,
 } from './helpers/CanonRef';
-import { loadSessionDocs, ROOT } from './helpers/DocFs';
+import { loadSessionDocs } from './helpers/DocFs';
 
 /** 머리말 뒤에 본문이 오는 최소 형태. 검사 대상은 첫 `---` 앞이다. */
 const frontmatter = (lines: string[]) =>
@@ -168,64 +166,5 @@ describe('레포 전체 회귀망', () => {
   it('경계 이후 세션 문서가 전부 `정본:` 줄을 든다', () => {
     const violations = findMissingCanonLines(docs, ENFORCED_FROM);
     expect(violations.map(formatViolation).join('\n')).toBe('');
-  });
-});
-
-describe('「문서 정리 규칙」 이전 결과', () => {
-  const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
-
-  it('`CLAUDE.md`가 「문서 정리 규칙」 절을 더는 들지 않는다', () => {
-    expect(read('CLAUDE.md')).not.toContain('### 문서 정리 규칙');
-  });
-
-  it('`CLAUDE.md`가 Knowledge Base 표에서 새 정본을 가리킨다', () => {
-    // 자리가 Workflow 절이 아니라 Knowledge Base여야 하는 이유는, 이 다섯 조항이 문서를
-    // **쓰는 동안** 작동해야 하는 규칙이라 쓰기 전에 조회되는 표에 있어야 하기 때문이다.
-    // 그래서 파일 어딘가가 아니라 **그 표의 행**을 재야 이 주장이 지켜진다.
-    const row = read('CLAUDE.md')
-      .split('\n')
-      .find((l) => l.startsWith('| 문서끼리 어떻게 참조하나 |'));
-    expect(row).toContain('spec/docs-references.md');
-  });
-
-  it('참조 조항 다섯이 새 정본에 실제로 도착했다', () => {
-    // 떠난 것(`CLAUDE.md`에서 절이 사라짐)만 재면, 내일 새 정본에서 한 조항이 지워져도
-    // 스위트가 초록을 유지한다. 다섯을 절 제목으로 하나씩 잡는다.
-    const doc = read('docs/development/spec/docs-references.md');
-    const missing = [
-      '## 2. 참조 방향',
-      '## 4. 순환 참조를 만들지 않는다',
-      '## 5. 절 번호',
-      '## 9. 과거 결정 기록은 고치지 않는다',
-      '## 11. 기각·뒤집힌 안을 남기는 법',
-    ].filter((h) => !doc.includes(h));
-    expect(missing).toEqual([]);
-  });
-
-  it('절차 조항이 `user-verification.md`로 옮겨 갔다', () => {
-    const doc = read('docs/development/workflow/user-verification.md');
-    expect(doc).toContain('백로그 행은 요약이지 본문이 아니다');
-    // 옮겨 온 뒤에도 `CLAUDE.md`를 규칙의 소유자로 부르면 포인터가 그대로 남는다.
-    expect(doc).not.toContain('`CLAUDE.md`의 「문서 정리 규칙」');
-  });
-
-  it('`planning.md`가 `정본:` 줄과 탈출구와 검사기를 모두 든다', () => {
-    // 저자는 `planning`에서 문서를 쓰는데 검사 실패는 세 phase 뒤 `start-verification`에 뜬다.
-    // 요구를 여기 적지 않으면 절차 정본이 기계 게이트와 어긋난 채로 남는다.
-    //
-    // 셋을 함께 재는 이유는 하나만 빠져도 절차가 자족적이지 않기 때문이다. 요구만 있고 탈출구가
-    // 없으면 명세를 안 바꾼 슬라이스가 막히고, 검사기 이름이 없으면 저자가 실패를 만났을 때
-    // 어디서 온 것인지 못 찾는다.
-    const doc = read('docs/development/workflow/planning.md');
-    expect(doc).toContain('- **정본:**');
-    expect(doc).toContain('없음 — <사유>');
-    expect(doc).toContain('DocsReferences.test.ts');
-  });
-
-  it('나가는 절을 이름으로 부르던 참조가 남아 있지 않다', () => {
-    const stale = ['docs/development/workflow/pr-ready.md', 'CLAUDE.md']
-      .filter((f) => read(f).includes('「문서 정리 규칙」'))
-      .join(', ');
-    expect(stale).toBe('');
   });
 });

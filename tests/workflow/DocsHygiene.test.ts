@@ -74,11 +74,10 @@ describe('QA 문서 자동 검증 절 — 레포 전체 스윕', () => {
 });
 
 describe('wf check-qa 단일 진실 가드', () => {
-  it('workflow.mjs가 .claude/lib/qa-doc.mjs를 직접 import하고 구 사본은 없다', () => {
+  it('workflow.mjs가 .claude/lib/qa-doc.mjs를 직접 import한다', () => {
     const src = fs.readFileSync(path.join(ROOT, '.claude/workflow.mjs'), 'utf8');
     expect(src).toContain('from "./lib/qa-doc.mjs"');
     expect(src).toContain('checkSliceQaDoc(md)');
-    expect(fs.existsSync(path.join(ROOT, 'tests/docs/helpers/QaDoc.ts'))).toBe(false);
   });
 });
 

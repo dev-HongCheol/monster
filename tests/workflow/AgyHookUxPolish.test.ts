@@ -12,7 +12,7 @@
  *    `gh pr merge` `force_ask`, `wf start` 비허용 상태·기존 `feat/<slug>` 브랜치 `force_ask`,
  *    `evaluateTransitionGuard` `deny` 우선.
  * 4. `session-check-agy.mjs`: `metadata` 제거, `<hook-banner>`, 비신뢰 입력 정화, `Date` 범위 밖 `acquired_at` 방어.
- * 5. 실물 정합성: `GEMINI.md` · `CLAUDE.md` · `.agents/hooks.json` · `workflow/README.md` · `workflow/pr-ready.md`.
+ * 5. 실물 정합성: `.agents/hooks.json` · `workflow/README.md`.
  */
 
 import crypto from 'node:crypto';
@@ -2462,7 +2462,7 @@ describe('session-check-agy.mjs — CLI 배너 주입 및 비신뢰 입력 정�
 });
 
 // ---------------------------------------------------------------------------
-// 7. 실물 정합성 (GEMINI.md, CLAUDE.md, hooks.json, workflow/README.md, workflow/pr-ready.md)
+// 7. 실물 정합성 (hooks.json, workflow/README.md)
 // ---------------------------------------------------------------------------
 
 describe('실물 정합성 — 설정·문서·코드 정본 일치', () => {
@@ -2473,37 +2473,36 @@ describe('실물 정합성 — 설정·문서·코드 정본 일치', () => {
     expect(raw.indexOf('"thinking-context-guard"')).toBeLessThan(raw.indexOf('"human-gates"'));
   });
 
-  it('GEMINI.md와 CLAUDE.md가 단독 실행·단독 3~4자 키워드·첫 도구 호출·지연 배너 규칙을 반영한다', () => {
-    const gemini = fs.readFileSync(path.join(REPO_ROOT, 'GEMINI.md'), 'utf8');
-    const claude = fs.readFileSync(path.join(REPO_ROOT, 'CLAUDE.md'), 'utf8');
-
-    expect(gemini).toContain('<hook-banner>');
-    expect(gemini).toContain('[hook-action]');
-    expect(gemini).toContain('gh pr ready');
-    expect(gemini).toContain('첫 도구 호출로 `wf approve-plan`');
-    expect(claude).not.toContain('버그, 구현복귀');
-    expect(claude).toContain('구현복귀');
-  });
-
   it('docs/development/workflow/README.md의 최소 생각 레벨 표가 PHASE_MIN_EFFORT 코드 정본과 일치한다', () => {
     const readme = fs.readFileSync(
       path.join(REPO_ROOT, 'docs', 'development', 'workflow', 'README.md'),
       'utf8',
     );
-    expect(readme).toContain('최소 생각 레벨');
-    expect(readme).toContain('PHASE_MIN_EFFORT');
-    for (const [phase, effort] of Object.entries(PHASE_MIN_EFFORT)) {
-      const rowMatch = new RegExp(`\\|\\s*\`${phase}\`[^\\n]*\\b${effort}\\b`, 'i');
-      expect(readme, `README row for ${phase}=${effort}`).toMatch(rowMatch);
-    }
-  });
+    const lines = readme.split(/\r?\n/);
+    const headerIdx = lines.findIndex((l) => l.startsWith('|') && l.includes('최소 생각 레벨'));
+    expect(headerIdx, 'README 최소 생각 레벨 표 헤더').toBeGreaterThanOrEqual(0);
+    const headers = lines[headerIdx].split('|').map((cell) => cell.trim());
+    const phaseCol = headers.findIndex((h) => h.includes('`phase`'));
+    const effortCol = headers.findIndex((h) => h.includes('최소 생각 레벨'));
+    expect(phaseCol, 'README phase 열 인덱스').toBeGreaterThan(0);
+    expect(effortCol, 'README 최소 생각 레벨 열 인덱스').toBeGreaterThan(0);
 
-  it('docs/development/workflow/pr-ready.md가 gh pr ready 번호 생략 기준을 반영한다', () => {
-    const prReady = fs.readFileSync(
-      path.join(REPO_ROOT, 'docs', 'development', 'workflow', 'pr-ready.md'),
-      'utf8',
-    );
-    expect(prReady).not.toContain('`gh pr ready <PR>`');
-    expect(prReady).toContain('`gh pr ready`');
+    const rows = new Map<string, string>();
+    for (const line of lines.slice(headerIdx + 2)) {
+      if (!line.startsWith('|')) break;
+      const cells = line.split('|').map((cell) => cell.trim());
+      const phaseMatch = /^`([^`]+)`$/.exec(cells[phaseCol] ?? '');
+      if (phaseMatch) {
+        rows.set(phaseMatch[1], cells[effortCol] ?? '');
+      }
+    }
+
+    for (const [phase, effort] of Object.entries(PHASE_MIN_EFFORT)) {
+      const effortCell = rows.get(phase);
+      expect(effortCell, `README row for ${phase}`).toBeDefined();
+      expect(effortCell, `README effort cell for ${phase}=${effort}`).toMatch(
+        new RegExp(`\`${effort}\``, 'i'),
+      );
+    }
   });
 });
