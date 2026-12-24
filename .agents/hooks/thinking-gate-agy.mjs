@@ -134,8 +134,63 @@ const CACHE_DIR_NAME = 'monster-agy-thinking-guard';
 const CACHE_SCHEMA_VERSION = 2;
 /** 하향 승인 턴(`planning` → `qa-setup` 등)에서 상태 조회 1회 후 전이할 수 있게 유예하는 최대 `invocationNum`. */
 const MAX_DOWNGRADE_APPROVAL_INVOCATION = 1;
+/** `indeterminate` 실행 모드에서 `--event` 유무와 무관하게 최우선 양보할 알려진 타 훅 엔트리 파일명. */
+const KNOWN_IMPORTER_HOOK_BASENAMES = new Set(['human-gates-agy.mjs', 'session-check-agy.mjs']);
 
 /**
+ * @typedef {'direct' | 'imported' | 'indeterminate'} ExecutionMode
+ * @typedef {{
+ *   argv?: readonly string[];
+ *   execArgv?: readonly string[];
+ *   pathApi?: typeof path;
+ *   hookFile?: string;
+ *   realpathNative?: (p: string) => string;
+ *   realpath?: (p: string) => string;
+ * }} ExecutionModeDeps
+ * @typedef {{
+ *   argv?: readonly string[];
+ *   hookFile?: string;
+ *   platform?: NodeJS.Platform;
+ *   runMain: () => Promise<void> | void;
+ *   onIndeterminatePreToolUse: (reason: string) => unknown;
+ *   onIndeterminatePreInvocation: (userMessage: string) => unknown;
+ * }} DispatchExecutionHandlers
+ * @typedef {{
+ *   readFileSync?: (p: string, enc: BufferEncoding) => string;
+ * }} ReadCacheIo
+ * @typedef {{
+ *   randomBytes?: (size: number) => Buffer;
+ *   mkdirSync?: (p: string, opts: { recursive: true; mode: number }) => unknown;
+ *   openSync?: (p: string, flags: string, mode: number) => number;
+ *   writeFdSync?: (fd: number, data: string) => void;
+ *   closeSync?: (fd: number) => void;
+ *   renameSync?: (oldPath: string, newPath: string) => void;
+ *   unlinkSync?: (p: string) => void;
+ * }} WriteCacheIo
+ * @typedef {{ decision: 'deny' | 'force_ask'; reason: string }} PreToolDecision
+ * @typedef {{ cachePath: string; state: GuardCache }} PendingCacheWrite
+ * @typedef {{
+ *   injectSteps: [{ errorMessage: { userMessage: string } }];
+ *   terminationBehavior: 'terminate';
+ * }} PreInvocationBlockOutput
+ * @typedef {{
+ *   injectSteps: [{ systemMessage: { systemMessage: string } }];
+ * }} PreInvocationBannerOutput
+ * @typedef {PreInvocationBlockOutput | PreInvocationBannerOutput} PreInvocationOutput
+ * @typedef {{
+ *   output: PreInvocationOutput | null;
+ *   pendingCache: PendingCacheWrite | null;
+ * }} PreInvocationEvaluation
+ * @typedef {{
+ *   tmpDir?: string;
+ *   readPhaseState?: (root: string) => PhaseState;
+ *   extractLatestTranscriptTokens?: typeof extractLatestTranscriptTokens;
+ *   readCache?: (cachePath: string | null) => { cache: GuardCache; needsResetCommit: boolean };
+ * }} PreInvocationDeps
+ * @typedef {{
+ *   writeStdout?: (text: string) => void;
+ *   writeCache?: (cachePath: string | null, state: GuardCache) => void;
+ * }} CommitPreInvocationIo
  * @typedef {{
  *   v: 2;
  *   phase: string | null;
@@ -702,14 +757,27 @@ export function readPhaseState(root) {
 
 /**
  * `conversationId`를 SHA-256 해시 기반 파일 경로로 변환해 경로 순회를 원천 차단한다.
+ * `tmpDir`을 생략(`undefined`)할 때만 `os.tmpdir()`을 쓰며, 명시된 `tmpDir`이 비문자열·공백·
+ * 상대 경로이면 실제 장비 임시 폴더를 오염시키지 않도록 `null`을 반환한다.
  *
  * @param {unknown} conversationId
+ * @param {string} [tmpDir]
  * @returns {string | null}
  */
-function resolveCachePath(conversationId) {
+export function resolveCachePath(conversationId, tmpDir) {
   if (typeof conversationId !== 'string' || conversationId.trim() === '') return null;
+  /** @type {string} */
+  let baseDir;
+  if (tmpDir === undefined) {
+    baseDir = os.tmpdir();
+  } else {
+    if (typeof tmpDir !== 'string' || tmpDir.trim() === '' || !path.isAbsolute(tmpDir)) {
+      return null;
+    }
+    baseDir = tmpDir;
+  }
   const hash = crypto.createHash('sha256').update(conversationId).digest('hex').slice(0, 24);
-  return path.join(os.tmpdir(), CACHE_DIR_NAME, `${hash}.json`);
+  return path.join(baseDir, CACHE_DIR_NAME, `${hash}.json`);
 }
 
 /**
@@ -718,18 +786,23 @@ function resolveCachePath(conversationId) {
  * 모두 초기화하고 `needsResetCommit: true`를 반환해 무출력 턴에서도 초기화가 커밋되게 한다.
  *
  * @param {string | null} cachePath
+ * @param {ReadCacheIo} [io]
  * @returns {{ cache: GuardCache; needsResetCommit: boolean }}
  */
-function readCache(cachePath) {
+export function readCache(cachePath, io = {}) {
   /** @type {GuardCache} */
   const empty = { v: CACHE_SCHEMA_VERSION, phase: null, effort: null, contextBand: 0 };
   if (cachePath === null) return { cache: empty, needsResetCommit: false };
 
+  const readFile = io.readFileSync ?? ((p, enc) => fs.readFileSync(p, enc));
   let raw = '';
   try {
-    raw = fs.readFileSync(cachePath, 'utf8');
+    raw = readFile(cachePath, 'utf8');
   } catch (err) {
-    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? /** @type {{ code?: unknown }} */ (err).code
+        : undefined;
     return { cache: empty, needsResetCommit: code !== 'ENOENT' };
   }
 
@@ -772,26 +845,83 @@ function readCache(cachePath) {
 }
 
 /**
- * 대화별 캐시를 `0o700` 디렉터리와 임시 파일 원자적 치환(`renameSync`)으로 안전하게 기록한다.
- * 동시 호출 시 부분 쓰기로 캐시가 깨지는 현상을 막고, 파일시스템 오류가 나더라도 훅 실행은 유지한다.
+ * 열린 파일 디스크립터에 UTF-8 전체 바이트가 기록될 때까지 반복 `writeSync`한다.
+ * @param {number} fd
+ * @param {string} data
+ */
+function writeAllFd(fd, data) {
+  const buf = Buffer.from(data, 'utf8');
+  let offset = 0;
+  while (offset < buf.length) {
+    const written = fs.writeSync(fd, buf, offset, buf.length - offset);
+    if (written <= 0) {
+      throw new Error('thinking-gate-agy: 임시 캐시 파일 기록이 0바이트로 중단되었습니다.');
+    }
+    offset += written;
+  }
+}
+
+/**
+ * 대화별 캐시를 `0o700` 디렉터리와 배타적 임시 파일(`openSync('wx', 0o600)`) 원자적 치환으로 기록한다.
+ * `randomBytes`·`mkdirSync`·배타 생성 충돌(`EEXIST`) 실패에서는 `unlinkSync`를 호출하지 않고,
+ * 직접 생성에 성공한 임시 파일만 정리한다. 원자적 치환은 단일 쓰기의 부분 기록·손상만 막으며
+ * 동시 실행되는 서로 다른 훅 프로세스 간 갱신 유실은 방지하지 않는다(최종 커밋 승리).
  *
  * @param {string | null} cachePath
  * @param {GuardCache} state
+ * @param {WriteCacheIo} [io]
  */
-function writeCache(cachePath, state) {
+export function writeCache(cachePath, state, io = {}) {
   if (cachePath === null) return;
+  const getRandomBytes = io.randomBytes ?? ((size) => crypto.randomBytes(size));
+  const mkdir = io.mkdirSync ?? ((p, opts) => fs.mkdirSync(p, opts));
+  const openFile = io.openSync ?? ((p, flags, mode) => fs.openSync(p, flags, mode));
+  const writeFd = io.writeFdSync ?? writeAllFd;
+  const closeFile = io.closeSync ?? ((fd) => fs.closeSync(fd));
+  const renameFile = io.renameSync ?? ((oldPath, newPath) => fs.renameSync(oldPath, newPath));
+  const unlinkFile = io.unlinkSync ?? ((p) => fs.unlinkSync(p));
+
   const dir = path.dirname(cachePath);
-  const tmpPath = `${cachePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  /** @type {string | null} */
+  let createdTmpPath = null;
   try {
-    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(tmpPath, JSON.stringify(state), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmpPath, cachePath);
-  } catch {
+    const tmpPath = `${cachePath}.${process.pid}.${getRandomBytes(4).toString('hex')}.tmp`;
+    mkdir(dir, { recursive: true, mode: 0o700 });
+    const fd = openFile(tmpPath, 'wx', 0o600);
+    createdTmpPath = tmpPath;
     try {
-      fs.unlinkSync(tmpPath);
-    } catch {
-      // 임시 파일 정리 실패는 무시한다.
+      writeFd(fd, JSON.stringify(state));
+    } finally {
+      closeFile(fd);
     }
+    renameFile(tmpPath, cachePath);
+  } catch {
+    if (createdTmpPath !== null) {
+      try {
+        unlinkFile(createdTmpPath);
+      } catch {
+        // 직접 생성한 임시 파일 정리 실패는 훅 실행을 막지 않는다.
+      }
+    }
+  }
+}
+
+/**
+ * UTF-8 버퍼의 전체 바이트가 표준 출력에 기록될 때까지 반복 `writeSync`한다.
+ * 0바이트 이하 반환이나 `EPIPE` 오류가 나면 즉시 예외를 던져 보류된 캐시 커밋을 중단한다.
+ *
+ * @param {string} text
+ * @param {(chunk: Buffer) => number} [writeSyncFn]
+ */
+export function writeAllStdout(text, writeSyncFn = (chunk) => fs.writeSync(1, chunk)) {
+  const buf = Buffer.from(text, 'utf8');
+  let offset = 0;
+  while (offset < buf.length) {
+    const written = writeSyncFn(buf.subarray(offset));
+    if (typeof written !== 'number' || !Number.isFinite(written) || written <= 0) {
+      throw new Error('thinking-gate-agy: stdout 기록이 0바이트 이하로 중단되었습니다.');
+    }
+    offset += written;
   }
 }
 
@@ -924,13 +1054,22 @@ function formatPreInvocationBlockMessage(verdict) {
 }
 
 /**
- * `PreToolUse`(`run_command`) 이벤트를 처리한다.
+ * `PreToolUse`(`run_command`) 페이로드를 평가해 차단/확인 결정 또는 통과(`null`)를 반환한다.
+ * 최상위가 비객체·`null`·배열이면 기존과 동일하게 `force_ask`를 반환하고,
+ * 유효 객체 내부의 `toolCall.args.CommandLine` 누락·비문자열은 빈 명령으로 간주해 통과(`null`)한다.
  *
- * @param {Record<string, unknown>} payload
- * @returns {never}
+ * @param {unknown} payload
+ * @returns {PreToolDecision | null}
  */
-function handlePreToolUse(payload) {
-  const toolCall = payload.toolCall;
+export function evaluatePreToolUse(payload) {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) {
+    return {
+      decision: 'force_ask',
+      reason: 'thinking-gate-agy: PreToolUse 입력 파싱에 실패해 사람 확인을 요청합니다.',
+    };
+  }
+  const record = /** @type {Record<string, unknown>} */ (payload);
+  const toolCall = record.toolCall;
   const args =
     typeof toolCall === 'object' && toolCall !== null
       ? /** @type {Record<string, unknown>} */ (toolCall).args
@@ -942,56 +1081,74 @@ function handlePreToolUse(payload) {
       ? /** @type {string} */ (/** @type {Record<string, unknown>} */ (args).CommandLine)
       : '';
 
-  if (isQuestionBypassInput(payload.lastUserInput)) {
+  if (isQuestionBypassInput(record.lastUserInput)) {
     const questionDenyReason = getQuestionBypassCommandDenial(commandLine);
     if (questionDenyReason !== null) {
-      fs.writeSync(1, JSON.stringify({ decision: 'deny', reason: questionDenyReason }));
-      process.exit(0);
+      return { decision: 'deny', reason: questionDenyReason };
     }
   }
 
-  const blocked = evaluateTransitionGuard(commandLine, payload.modelName);
+  const blocked = evaluateTransitionGuard(commandLine, record.modelName);
   if (blocked !== null) {
-    fs.writeSync(
-      1,
-      JSON.stringify({ decision: 'deny', reason: formatTransitionDenyReason(blocked) }),
-    );
-    process.exit(0);
+    return { decision: 'deny', reason: formatTransitionDenyReason(blocked) };
   }
 
-  // 통과 시에는 반드시 빈 stdout + 종료 코드 0으로 종료한다.
-  process.exit(0);
+  return null;
 }
 
 /**
- * `PreInvocation` 이벤트를 처리한다.
+ * `PreInvocation` 페이로드를 파일 쓰기 없이 평가해 응답(`output`)과 보류된 캐시 변경(`pendingCache`)만 반환한다.
+ * `deps`는 테스트 DI 전용이며, 비신뢰 `payload` 내부의 동명 필드는 일절 참조하지 않는다.
+ * 보조 기능(`readCache`·`extractLatestTranscriptTokens`)의 예외는 안전 강등하고,
+ * 핵심 평가(`readPhaseState`)의 예외는 삼키지 않고 전파한다(`main()` 최상단에서 fail-closed 처리).
  *
- * @param {Record<string, unknown>} payload
- * @returns {never}
+ * @param {unknown} payload
+ * @param {PreInvocationDeps} [deps]
+ * @returns {PreInvocationEvaluation}
  */
-function handlePreInvocation(payload) {
-  const root = resolveRoot(payload);
-  const phaseState = readPhaseState(root);
-  const thinkingVerdict = evaluateThinkingGuard(phaseState, payload.modelName, {
-    lastUserInput: payload.lastUserInput,
-    invocationNum: payload.invocationNum,
+export function evaluatePreInvocation(payload, deps = {}) {
+  const normalized =
+    typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+      ? /** @type {Record<string, unknown>} */ (payload)
+      : {};
+  const tmpDir = deps.tmpDir;
+  const readPhase = deps.readPhaseState ?? readPhaseState;
+  const extractTokens = deps.extractLatestTranscriptTokens ?? extractLatestTranscriptTokens;
+  const loadCache = deps.readCache ?? readCache;
+
+  const root = resolveRoot(normalized);
+  const phaseState = readPhase(root);
+  const thinkingVerdict = evaluateThinkingGuard(phaseState, normalized.modelName, {
+    lastUserInput: normalized.lastUserInput,
+    invocationNum: normalized.invocationNum,
   });
 
-  // 1. 하한 미달 또는 추론 수준 미확인 → 캐시 생략 없이 매번 즉시 차단
+  // 1. 하한 미달 또는 추론 수준 미확인 → 캐시 조회·토큰 읽기 없이 매번 즉시 차단
   if (thinkingVerdict.status === 'block') {
     const userMessage = formatPreInvocationBlockMessage(thinkingVerdict);
-    fs.writeSync(
-      1,
-      JSON.stringify({
+    return {
+      output: {
         injectSteps: [{ errorMessage: { userMessage } }],
         terminationBehavior: 'terminate',
-      }),
-    );
-    process.exit(0);
+      },
+      pendingCache: null,
+    };
   }
 
-  const cachePath = resolveCachePath(payload.conversationId);
-  const { cache: cached, needsResetCommit } = readCache(cachePath);
+  const cachePath = resolveCachePath(normalized.conversationId, tmpDir);
+  /** @type {GuardCache} */
+  const emptyCache = { v: CACHE_SCHEMA_VERSION, phase: null, effort: null, contextBand: 0 };
+  /** @type {GuardCache} */
+  let cached = emptyCache;
+  let needsResetCommit = false;
+  try {
+    const loaded = loadCache(cachePath);
+    cached = loaded.cache;
+    needsResetCommit = loaded.needsResetCommit;
+  } catch {
+    cached = emptyCache;
+    needsResetCommit = true;
+  }
   /** @type {GuardCache} */
   const nextCache = { ...cached };
   let cacheDirty = needsResetCommit;
@@ -1069,12 +1226,18 @@ function handlePreInvocation(payload) {
   }
 
   // 3. 컨텍스트 사용량 감시 (25% · 30% · 35%) — 승인 턴에서도 독립 판정·커밋
-  const tokenInfo = extractLatestTranscriptTokens(payload.transcriptPath);
+  /** @type {{ usedTokens: number; source: 'transcript_tokens' | 'file_size_fallback' } | null} */
+  let tokenInfo = null;
+  try {
+    tokenInfo = extractTokens(normalized.transcriptPath);
+  } catch {
+    tokenInfo = null;
+  }
   if (tokenInfo !== null) {
-    const windowTokens = resolveContextWindowTokens(payload.modelName);
+    const windowTokens = resolveContextWindowTokens(normalized.modelName);
     const ratio = tokenInfo.usedTokens / windowTokens;
     const band = classifyContextBand(ratio);
-    const invocationNum = normalizeInvocationNum(payload.invocationNum);
+    const invocationNum = normalizeInvocationNum(normalized.invocationNum);
 
     if (band < cached.contextBand) {
       // `/compact` 등으로 컨텍스트 구간이 내려오면 무출력 상태에서도 캐시를 커밋해 재상승 경보를 보존한다.
@@ -1095,17 +1258,14 @@ function handlePreInvocation(payload) {
     }
   }
 
+  const pendingCache = cacheDirty && cachePath !== null ? { cachePath, state: nextCache } : null;
   if (bannerEntries.length === 0) {
-    if (cacheDirty) {
-      writeCache(cachePath, nextCache);
-    }
-    process.exit(0);
+    return { output: null, pendingCache };
   }
 
   const systemMessage = buildHookBannerSystemMessage(bannerEntries, actionTexts);
-  fs.writeSync(
-    1,
-    JSON.stringify({
+  return {
+    output: {
       injectSteps: [
         {
           systemMessage: {
@@ -1113,12 +1273,28 @@ function handlePreInvocation(payload) {
           },
         },
       ],
-    }),
-  );
-  if (cacheDirty) {
-    writeCache(cachePath, nextCache);
+    },
+    pendingCache,
+  };
+}
+
+/**
+ * `evaluatePreInvocation` 결과를 UTF-8 전체 바이트 출력 완료 후에만 캐시에 커밋한다.
+ * `writeStdout` 실패(`EPIPE`·0바이트 기록)를 `try/catch`로 감싸지 않아 미출력 배너가 캐시에 저장되지 않는다.
+ *
+ * @param {PreInvocationEvaluation} evaluation
+ * @param {CommitPreInvocationIo} [io]
+ */
+export function commitPreInvocation(evaluation, io = {}) {
+  const writeStdout = io.writeStdout ?? ((text) => writeAllStdout(text));
+  const persistCache = io.writeCache ?? ((p, state) => writeCache(p, state));
+
+  if (evaluation.output !== null) {
+    writeStdout(JSON.stringify(evaluation.output));
   }
-  process.exit(0);
+  if (evaluation.pendingCache !== null) {
+    persistCache(evaluation.pendingCache.cachePath, evaluation.pendingCache.state);
+  }
 }
 
 /**
@@ -1128,7 +1304,7 @@ function handlePreInvocation(payload) {
  * @param {readonly string[]} argv
  * @returns {'PreToolUse' | 'PreInvocation' | null}
  */
-function resolveCliEvent(argv) {
+export function resolveCliEvent(argv) {
   for (let i = 2; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--event=PreToolUse') return 'PreToolUse';
@@ -1142,70 +1318,241 @@ function resolveCliEvent(argv) {
 }
 
 /**
- * 스크립트가 직접 실행된 경우인지 판별한다.
- * `-e`/`-p` 평가 실행과 테스트 import 시에는 `main()`을 실행하지 않는다.
+ * 신뢰된 CLI 인자(`--event`)를 비신뢰 `payload.hookEventName`보다 우선해 유효 이벤트를 정한다.
  *
+ * @param {readonly string[]} argv
+ * @param {unknown} payload
+ * @returns {'PreToolUse' | 'PreInvocation'}
+ */
+export function resolveEffectiveEvent(argv, payload) {
+  const cliEvent = resolveCliEvent(argv);
+  if (cliEvent !== null) return cliEvent;
+  if (
+    typeof payload === 'object' &&
+    payload !== null &&
+    !Array.isArray(payload) &&
+    /** @type {Record<string, unknown>} */ (payload).hookEventName === 'PreToolUse'
+  ) {
+    return 'PreToolUse';
+  }
+  return 'PreInvocation';
+}
+
+/**
+ * Node.js `execArgv`에 실제 코드 평가 옵션이 들어 있는지 판별한다.
+ * `-p`·`--print`·`--print=...`는 바로 다음 원소가 `-`로 시작하지 않는 코드 인자일 때만 평가 모드로
+ * 인정한다 — `node -p -- <entry>`·`node --print -- <entry>`·`node -p --no-warnings <entry>`는
+ * 표현식 없이 `<entry>`를 직접 실행하므로 여기서 `true`를 반환하면 가드가 무력화된다.
+ *
+ * @param {readonly string[]} execArgv
  * @returns {boolean}
  */
-function isDirectExecution() {
-  const entryFile = process.argv[1];
-  if (!entryFile || entryFile === '-') return false;
+export function hasCodeEvaluationArg(execArgv) {
+  for (let i = 0; i < execArgv.length; i += 1) {
+    const arg = execArgv[i];
+    if (arg === '--') return false;
+    if (arg === '-e' || arg === '--eval' || arg.startsWith('--eval=')) return true;
+    if (/^-[ep]*e[ep]*$/.test(arg)) return true;
+    if (arg === '-p' || arg === '--print' || arg.startsWith('--print=')) {
+      const next = execArgv[i + 1];
+      if (typeof next === 'string' && !next.startsWith('-')) return true;
+    }
+  }
+  return false;
+}
 
-  const codeInArguments = process.execArgv.some((argument) =>
-    /^(?:--(?:eval|print)(?:=|$)|-[ep]+$)/.test(argument),
-  );
-  if (codeInArguments) return false;
+/**
+ * 현재 모듈이 CLI 엔트리로 직접 실행 중인지 3단 폴백(`path.resolve` → `realpathSync.native` →
+ * `realpathSync`)으로 판별한다.
+ * 명시적 비직접 실행 근거(`argv[1]` 부재/`'-'`·코드 평가 `execArgv`)가 없는데 2·3단 `realpath`
+ * 비교가 모두 실패하면 오류 종류와 무관하게 `'indeterminate'`를 반환한다.
+ *
+ * @param {string} [metaUrl]
+ * @param {ExecutionModeDeps} [deps]
+ * @returns {ExecutionMode}
+ */
+export function resolveExecutionMode(metaUrl = import.meta.url, deps = {}) {
+  const argv = deps.argv ?? process.argv;
+  const execArgv = deps.execArgv ?? process.execArgv;
+  const entryFile = argv[1];
+  if (!entryFile || entryFile === '-' || hasCodeEvaluationArg(execArgv)) {
+    return 'imported';
+  }
 
-  const hookFile = fileURLToPath(import.meta.url);
-  if (path.relative(hookFile, entryFile) === '') return true;
+  const pathApi = deps.pathApi ?? path;
+  /** @type {string} */
+  let hookFile;
+  if (deps.hookFile !== undefined) {
+    hookFile = deps.hookFile;
+  } else {
+    try {
+      hookFile = fileURLToPath(metaUrl);
+    } catch {
+      return 'indeterminate';
+    }
+  }
 
-  try {
-    return (
-      path.relative(fs.realpathSync.native(hookFile), fs.realpathSync.native(entryFile)) === ''
+  const resolvedHook = pathApi.resolve(hookFile);
+  const resolvedEntry = pathApi.resolve(entryFile);
+  if (pathApi.relative(resolvedHook, resolvedEntry) === '') {
+    return 'direct';
+  }
+
+  const realpathNative = deps.realpathNative ?? fs.realpathSync.native;
+  const realpathFallback = deps.realpath ?? fs.realpathSync;
+  for (const resolveReal of [realpathNative, realpathFallback]) {
+    try {
+      const realHook = resolveReal(resolvedHook);
+      const realEntry = resolveReal(resolvedEntry);
+      return pathApi.relative(realHook, realEntry) === '' ? 'direct' : 'imported';
+    } catch {
+      // 다음 단계 폴백으로 재시도하고, 두 단계 모두 실패하면 indeterminate로 끝낸다.
+    }
+  }
+  return 'indeterminate';
+}
+
+/**
+ * 실행 모드에 따라 `main()` 실행, 판별 불가 차단(`indeterminate`), import 무동작 중 하나를 선택한다.
+ * `'indeterminate'`에서는 ① 알려진 타 훅 엔트리(`human-gates-agy.mjs`·`session-check-agy.mjs`)를
+ * `--event` 유무와 무관하게 최우선 양보하고, ② 명시적 `--event` CLI 인자를 차단하며,
+ * ③ `--event`가 없을 때 동일 파일명 직접 실행만 차단한다.
+ *
+ * @param {ExecutionMode} mode
+ * @param {DispatchExecutionHandlers} handlers
+ * @returns {Promise<void>}
+ */
+export async function dispatchExecutionMode(mode, handlers) {
+  if (mode === 'direct') {
+    await handlers.runMain();
+    return;
+  }
+  if (mode !== 'indeterminate') {
+    return;
+  }
+
+  const argv = handlers.argv ?? process.argv;
+  const platform = handlers.platform ?? process.platform;
+  const baseOf = (/** @type {string} */ p) => {
+    const base = platform === 'win32' ? path.win32.basename(p) : path.posix.basename(p);
+    return platform === 'win32' ? base.toLowerCase() : base;
+  };
+  const entryFile = argv[1] ?? '';
+  const entryBase = entryFile !== '' ? baseOf(entryFile) : '';
+
+  // 1. 알려진 타 훅 엔트리 최우선 양보 (--event 혼입 교차 오염 방지)
+  if (entryBase !== '' && KNOWN_IMPORTER_HOOK_BASENAMES.has(entryBase)) {
+    return;
+  }
+
+  // 2. 명시적 CLI 이벤트 차단
+  const cliEvent = resolveCliEvent(argv);
+  if (cliEvent === 'PreToolUse') {
+    handlers.onIndeterminatePreToolUse(
+      'thinking-gate-agy: 실행 경로를 안전하게 확인할 수 없어 명령 실행을 차단합니다.',
     );
-  } catch {
-    return false;
+    return;
+  }
+  if (cliEvent === 'PreInvocation') {
+    handlers.onIndeterminatePreInvocation(
+      '⛔ [thinking-gate] 실행 경로(indeterminate)를 안전하게 확인할 수 없어 요청을 차단합니다.',
+    );
+    return;
+  }
+
+  // 3. --event 부재 시 동일 파일명 직접 실행 차단, 미등록 타 엔트리는 양보
+  let hookFile = handlers.hookFile;
+  if (hookFile === undefined) {
+    try {
+      hookFile = fileURLToPath(import.meta.url);
+    } catch {
+      hookFile = '';
+    }
+  }
+  const hookBase = hookFile !== '' ? baseOf(hookFile) : '';
+  if (entryBase !== '' && hookBase !== '' && entryBase === hookBase) {
+    handlers.onIndeterminatePreInvocation(
+      '⛔ [thinking-gate] 실행 경로(indeterminate)를 안전하게 확인할 수 없어 요청을 차단합니다.',
+    );
   }
 }
 
 async function main() {
-  const cliEvent = resolveCliEvent(process.argv);
-  const raw = await readStdin();
+  let effectiveEvent = resolveCliEvent(process.argv) ?? 'PreInvocation';
+  /** @type {PreInvocationEvaluation | null} */
+  let pendingEvaluation = null;
 
-  /** @type {Record<string, unknown> | null} */
-  let payload = null;
-  if (raw.trim() !== '') {
-    try {
-      const parsed = JSON.parse(raw);
-      if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
-        payload = /** @type {Record<string, unknown>} */ (parsed);
+  try {
+    const raw = await readStdin();
+
+    /** @type {Record<string, unknown> | null} */
+    let payload = null;
+    if (raw.trim() !== '') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+          payload = /** @type {Record<string, unknown>} */ (parsed);
+        }
+      } catch {
+        payload = null;
       }
-    } catch {
-      payload = null;
     }
-  }
 
-  const effectiveEvent =
-    cliEvent ?? (payload?.hookEventName === 'PreToolUse' ? 'PreToolUse' : 'PreInvocation');
+    effectiveEvent = resolveEffectiveEvent(process.argv, payload);
 
-  if (effectiveEvent === 'PreToolUse') {
-    if (payload === null) {
-      fs.writeSync(
-        1,
+    if (effectiveEvent === 'PreToolUse') {
+      const decision = evaluatePreToolUse(payload);
+      if (decision !== null) {
+        writeAllStdout(JSON.stringify(decision));
+      }
+      process.exit(0);
+    }
+
+    // PreInvocation에서 stdin이 비었거나 깨졌더라도 활성 phase라면 fail-closed로 차단한다.
+    pendingEvaluation = evaluatePreInvocation(payload ?? {});
+  } catch {
+    if (effectiveEvent === 'PreToolUse') {
+      writeAllStdout(
         JSON.stringify({
           decision: 'force_ask',
-          reason: 'thinking-gate-agy: PreToolUse 입력 파싱에 실패해 사람 확인을 요청합니다.',
+          reason: 'thinking-gate-agy: 내부 오류로 사람 확인을 요청합니다.',
         }),
       );
       process.exit(0);
     }
-    handlePreToolUse(payload);
+    writeAllStdout(
+      JSON.stringify({
+        injectSteps: [
+          {
+            errorMessage: {
+              userMessage: '⛔ [thinking-gate] 내부 오류로 요청을 안전하게 차단합니다.',
+            },
+          },
+        ],
+        terminationBehavior: 'terminate',
+      }),
+    );
+    process.exit(0);
   }
 
-  // PreInvocation에서 stdin이 비었거나 깨졌더라도 활성 phase라면 fail-closed로 차단한다.
-  handlePreInvocation(payload ?? {});
+  // stdout 기록 실패가 캐시를 건드리지 않도록 최상단 try/catch 밖에서 커밋한다.
+  commitPreInvocation(pendingEvaluation);
+  process.exit(0);
 }
 
-if (isDirectExecution()) {
-  await main();
-}
+await dispatchExecutionMode(resolveExecutionMode(), {
+  runMain: main,
+  onIndeterminatePreToolUse: (reason) => {
+    writeAllStdout(JSON.stringify({ decision: 'deny', reason }));
+    process.exit(0);
+  },
+  onIndeterminatePreInvocation: (userMessage) => {
+    writeAllStdout(
+      JSON.stringify({
+        injectSteps: [{ errorMessage: { userMessage } }],
+        terminationBehavior: 'terminate',
+      }),
+    );
+    process.exit(0);
+  },
+});
