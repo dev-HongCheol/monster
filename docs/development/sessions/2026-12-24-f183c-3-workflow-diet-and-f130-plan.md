@@ -1,7 +1,7 @@
 # `WorkflowDiet`·병목 E2E 축소·분할 및 `F130` 재평가 (`F183c-3`)
 
 - **작성일:** 2026-12-24
-- **상태:** 계획 검토 중
+- **상태:** 완료 (PR #162, 2026-12-24)
 - **브랜치:** `feat/f183c-3-workflow-diet-and-f130`
 - **백로그:** `F183c-3` (완료 시 [`backlog-implement-archive.md`](../backlog-implement-archive.md) 이관, [`next-up.md`](../next-up.md) `§0`의 `F183c-4`를 `열림`으로 전환) · `F130` (실측 3회 중앙값 기준 최종 판정 후 [`backlog-implement.md`](../backlog-implement.md) 갱신 또는 아카이브 폐기 이관)
 - **정본:** 없음 — 기존 워크플로 테스트의 병목 최적화·관심사 분할과 실측 기반 `F130` 재평가 전용이며 워크플로·코드 규칙 명세 변경 없음
