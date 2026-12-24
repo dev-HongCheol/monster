@@ -1,6 +1,6 @@
 {
   "feature": "f183b-3-thinking-gate-di",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -14,7 +14,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "thinking-gate-agy 평가·캐시 분리 및 AgyHookUxPolish §5 정리 전용(game/** 변경 없음)"
