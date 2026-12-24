@@ -10,6 +10,10 @@
 
 ---
 
+### `gate-scripts-agy.mjs`·`session-check-agy.mjs` 직접 실행 가드·DI 분리 및 편집 잠금·세션 테스트 정리 (`F183b-2`) (2026-12-24)
+
+- **F183b-2** `gate-scripts-agy.mjs`·`session-check-agy.mjs` 직접 실행 가드·DI 분리 및 편집 잠금·세션 테스트 정리 → **완료**(`feat/f183b-2-gate-session-di` PR #158, 2026-12-24). 두 훅에 Node `execArgv` 실측 기반 `hasCodeEvaluationArg`·3단 폴백 fail-closed `resolveExecutionMode`·`dispatchExecutionMode`를 독립 배치하고, `GateDenyError` 지연 평가·`evaluateGateScripts`·`isProcessAlive`(하위 `kill` DI)·`readLockContent`·`evaluateSessionCheck`를 분리했다. `WfSandbox.ts`에 `assertPathWithinSandbox`(링크 뒤 `..` 거부·끊어진 링크 `lstatSync` 차단·검증 실경로 반환)와 `Map` 허용 목록 기반 `runLinkedAgyHook`·`productDir` 런타임 제한을 추가했으며, `HookBlockAssetMeta`·`GeminiCoexistenceCore` 프로세스 기동을 Windows 130회→55회(POSIX 120회→51회)로 축소했다(전체 `vitest` 중앙값 `23.32s`→`18.04s`, `tests/workflow` `19.64s`→`13.78s`, 대상 2파일 병렬 `3.68s`→`2.08s`). 후속 `F183b-3`·`F183c`는 `next-up.md` `§0`에 유지. 출처: [`sessions/2026-12-24-f183b-2-gate-session-di-plan.md`](sessions/2026-12-24-f183b-2-gate-session-di-plan.md) · [`../qa/f183b-2-gate-session-di-review-issues.md`](../qa/f183b-2-gate-session-di-review-issues.md)
+
 ### `human-gates-agy.mjs` DI 분리 및 사람 게이트·Git 보안 테스트 정리 (`F183b-1`) (2026-12-24)
 
 - **F183b-1** `human-gates-agy.mjs` DI 분리 및 사람 게이트·Git 보안 테스트 정리 → **완료**(`feat/f183b-agy-hook-di-and-e2e` PR #157, 2026-12-24). `.agents/hooks/human-gates-agy.mjs`에서 CLI 신뢰 경계를 유지한 채 `evaluateHumanGate(payload, deps)`와 순수 경로·환경변수·작업 폴더 검사 5종을 분리하고, `WfGateAndHookPolish`·`AgyHookUxPolish`·`GeminiCoexistenceCore` 3개 파일의 훅 프로세스 기동을 171회→17회, 실제 git 저장소 생성을 18회→4회로 축소했으며 미승인 17건 `xhigh` 격리·잘못된 `.meta` 독립 검증·64토큰/200자 대조군·`CLAUDE_PROJECT_DIR: '.'` 기준 디렉터리 회귀 검출력(1차 GPT 리뷰 I1)을 보강했다. 후속 `F183b-2`·`F183b-3`·`F183c`는 `next-up.md` `§0`에 유지. 출처: [`sessions/2026-12-24-f183b-agy-hook-di-and-e2e-plan.md`](sessions/2026-12-24-f183b-agy-hook-di-and-e2e-plan.md) · [`../qa/f183b-agy-hook-di-and-e2e-review-issues.md`](../qa/f183b-agy-hook-di-and-e2e-review-issues.md) · [`../qa/f183b-agy-hook-di-and-e2e-security-issues.md`](../qa/f183b-agy-hook-di-and-e2e-security-issues.md)
