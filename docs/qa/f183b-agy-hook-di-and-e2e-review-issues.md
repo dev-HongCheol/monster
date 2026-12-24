@@ -4,9 +4,9 @@
 - **브랜치:** `feat/f183b-agy-hook-di-and-e2e`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `model_reasoning_effort=high`, 토큰 97,545)
 - **기준 커밋(BASE):** `56b05d406d852ef43b4da6e5e2081e038f2fc01a`
-- **리뷰 커밋(HEAD):** `fe1adcb12cb7192be0e38405744653db00c8b429`
+- **리뷰 커밋(HEAD):** `00a76dbcd7ce0334b2b6ea19dfac736de7538c19` (1차 `fe1adcb` → 2차 `00a76db`)
 - **요구사항:** [`2026-12-24-f183b-agy-hook-di-and-e2e-plan.md`](../development/sessions/2026-12-24-f183b-agy-hook-di-and-e2e-plan.md)
-- **종합 판정:** `With fixes` (Critical 0 · Important 1 · Minor 2)
+- **종합 판정:** `Yes` (2차 재리뷰 통과 — 1차 `With fixes`의 I1 수정 확인, M1·M2 보류 확인)
 
 ---
 
@@ -80,3 +80,18 @@
 ## 4. 정책 · 설계 의견
 
 해당 없음.
+
+## 5. 재리뷰 (2차, `00a76db`)
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `model_reasoning_effort=medium`, 토큰 29,526)
+- **검토 범위:** `fe1adcb12cb7192be0e38405744653db00c8b429..00a76db` (변경 파일 3개, 추가 137줄)
+  - `tests/workflow/AgyHookUxPolish.test.ts`
+  - `docs/qa/f183b-agy-hook-di-and-e2e-review-issues.md`
+  - `docs/qa/f183b-agy-hook-di-and-e2e-security-issues.md`
+- **독립 검증:** `git diff --check`, `pnpm wf check-links`(문서 422개) 통과.
+- **강점 및 확인 결과:**
+  - `tests/workflow/AgyHookUxPolish.test.ts:656-686`에서 기존 절대 경로·상대 `..` 거부 검증을 유지한 채 상대 `.` 허용 대조군과 실행 위치 전제 단언을 추가해 `path.resolve(projectDir)` 회귀 검출력이 복원된 것을 확인했다.
+  - `.agents/hooks/human-gates-agy.mjs:550-559, 693-704` 대조 결과 환경변수만 주입하고 실제 실경로 비교를 유지했으며 추가 훅 프로세스 실행도 없다.
+  - M1·M2의 보류 사유와 보안 점검 한계(스냅샷 제외 범위·외부 스캐너 미실행)가 QA 문서에 명확히 기록되어 있다.
+- **이슈:** Critical 0건 · Important 0건(기존 I1 수정 확인) · Minor 신규 0건(기존 M1·M2 보류 확인).
+- **종합 판정:** **`Ready to merge: Yes`** — 추가 수정 필요 사항 없음.
