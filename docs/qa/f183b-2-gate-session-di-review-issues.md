@@ -1,7 +1,7 @@
 # F183b-2 독립 코드 리뷰 이슈 (`f183b-2-gate-session-di`)
 
-- **리뷰어:** `gpt` (`codex exec`, 1차 `gpt-6.3-astra` / `high`, 2차 `gpt-6.3-astra` / `medium`)
-- **검토 범위 (최신):** `c2edc205560a2a1369d0c68a7ac86d793f2da4bb..5ad61f08b7d84e1fcc3049249dc6e02f5853db02` (I5·I6 수정 커밋으로 3차 재리뷰 갱신 예정)
+- **리뷰어:** `gpt` (`codex exec`, 1차 `gpt-6.3-astra` / `high`, 2·3차 `gpt-6.3-astra` / `medium`)
+- **검토 범위 (최신):** `c2edc205560a2a1369d0c68a7ac86d793f2da4bb..704d732e021b85dfb97629ef1e0885744e9bf626`
 - **제외 항목 및 `.meta` 확인:** `pnpm-lock.yaml`·바이너리/생성 에셋 변경 없음. `git diff --name-status` 기준 `.meta` 변경 없음.
 
 ---
@@ -55,3 +55,24 @@
 ### 정책 · 설계 의견
 
 - 신규 의견 없음(1차 의견 동일 유지).
+
+---
+
+## 3차 재리뷰 (`5ad61f0..704d732`, `medium`)
+
+### 판정
+
+- **종합 판정:** `Ready to merge: Yes` (I5·I6 모두 해소, 신규 회귀 없음, Critical 0건 · Important 0건 · Minor 1건)
+
+### 해소 확인
+
+- **I5 — 해소 확인:** `prepareAgyGateInvocation`이 `rawCwd = opts.cwd ?? repo` 원본 논리 경로를 생성 전·후 모두 검증하고 검증된 실경로 `execCwd`를 자식 프로세스에 전달함을 메모리 비교 검증(BASE 거부 → HEAD 통과)으로 확인했다.
+- **I6 — 해소 확인:** `session-check-agy.mjs` 실제 `resolveExecutionMode`에서 `hookFile` 양쪽 실패 2종(`EACCES`·`ENOENT`)과 `linkEntry` 실패 3종(`ENOENT`·`ENOTDIR`·혼합) 모두 `indeterminate` 반환 및 정확한 조회 순서(`hookFile` 실패 시 `linkEntry` 미호출)를 확인했다.
+
+### Minor (보류)
+
+- **M3 — 보류** (`tests/workflow/GeminiCoexistenceCore.test.ts:608-618`): 신규 I5 회귀 단언이 `prepareAgyGateInvocation` 대신 `assertPathWithinSandbox`를 직접 호출해 향후 호출부가 이전 구현으로 회귀할 때 탐지력이 제한된다는 지적. 현재 구현의 실제 오작동 해소는 별도로 확인됐으며 `F183c` 대형 테스트·도우미 분할 시 `WfSandbox` 내부 호출 경계와 함께 보강하는 것이 적합해 이번 PR에서는 보류한다.
+
+### 정책 · 설계 의견
+
+- 신규 의견 없음.
