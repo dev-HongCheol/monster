@@ -416,10 +416,50 @@ describe('배달 — 누락 처리', () => {
 // ---------------------------------------------------------------------------
 
 /**
+ * GFM 표 행을 이스케이프된 파이프(`\|`)·백슬래시(`\\`)를 구분해 셀 배열로 나눈다.
+ * 닫는 `|`로 끝나지 않거나 `|`로 시작하지 않으면 표 행이 아닌 것으로 보고 `null`을 반환한다.
+ */
+function splitGfmRow(line: string): string[] | null {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith('|')) return null;
+
+  const cells: string[] = [];
+  let current = '';
+  let i = 1;
+  let closed = false;
+
+  while (i < trimmed.length) {
+    const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '|') {
+      current += '|';
+      i += 2;
+      continue;
+    }
+    if (ch === '\\' && trimmed[i + 1] === '\\') {
+      current += '\\';
+      i += 2;
+      continue;
+    }
+    if (ch === '|') {
+      cells.push(current.trim());
+      current = '';
+      i += 1;
+      if (i === trimmed.length) closed = true;
+      continue;
+    }
+    current += ch;
+    i += 1;
+  }
+
+  return closed ? cells : null;
+}
+
+/**
  * `CLAUDE.md` 지식 베이스 표에서 「항상 읽는다」로 표시된 정본의 경로를 뽑는다.
  *
  * 대상을 목록으로 박지 않고 표에서 읽는다. 새 정본에 그 표시를 붙이는 순간 예산에 자동으로
  * 들어오게 하려는 것이다 — 목록을 손으로 들면 표시만 붙이고 목록을 잊는 경로가 생긴다.
+ * GFM §4.10 기준에 맞춰 헤더·구분선 열 개수가 일치하는 표의 연속 본문 행 `정본` 열만 읽는다.
  */
 function alwaysReadDocs(claudeMd: string): string[] {
   const lines = claudeMd.split(/\r?\n/);
@@ -430,21 +470,32 @@ function alwaysReadDocs(claudeMd: string): string[] {
   const sectionEnd = nextHeadingRel === -1 ? lines.length : headingIdx + 1 + nextHeadingRel;
   const sectionLines = lines.slice(headingIdx + 1, sectionEnd);
 
-  const isTableRow = (line: string) => {
-    const trimmed = line.trim();
-    return trimmed.startsWith('|') && trimmed.endsWith('|');
-  };
-  const headerIdx = sectionLines.findIndex(
-    (line, idx) =>
-      isTableRow(line) && /^\|(?:\s*:?-{3,}:?\s*\|)+$/.test((sectionLines[idx + 1] ?? '').trim()),
-  );
-  if (headerIdx === -1) return [];
+  const isDelimiterCell = (cell: string) => /^:?-{1,}:?$/.test(cell);
+  let tableStart = -1;
+  let canonCol = -1;
+  for (let idx = 0; idx < sectionLines.length - 1; idx++) {
+    const headerCells = splitGfmRow(sectionLines[idx]);
+    const sepCells = splitGfmRow(sectionLines[idx + 1]);
+    if (
+      headerCells &&
+      sepCells &&
+      headerCells.length === sepCells.length &&
+      sepCells.every(isDelimiterCell)
+    ) {
+      canonCol = headerCells.indexOf('정본');
+      tableStart = idx + 2;
+      break;
+    }
+  }
+  if (tableStart === -1 || canonCol === -1) return [];
 
   const found: string[] = [];
-  for (const line of sectionLines.slice(headerIdx + 2)) {
-    if (!isTableRow(line)) break;
-    if (!line.includes('항상 읽는다')) continue;
-    const m = /`(docs\/[^`]+\.md)`/.exec(line);
+  for (const line of sectionLines.slice(tableStart)) {
+    const rowCells = splitGfmRow(line);
+    if (!rowCells) break;
+    const canonCell = rowCells[canonCol] ?? '';
+    if (!canonCell.includes('항상 읽는다')) continue;
+    const m = /`(docs\/[^`]+\.md)`/.exec(canonCell);
     if (m) found.push(m[1]);
   }
   return found;
@@ -513,6 +564,49 @@ describe('의무 독서 예산 (재성장 차단)', () => {
 
   it('필수 참조 규칙 정본(docs-references.md)이 대상에 포함된다', () => {
     expect(targets).toContain('docs/development/spec/docs-references.md');
+  });
+
+  it('alwaysReadDocs는 헤더·구분선 열 불일치, 초과 열 이동, 이스케이프 파이프를 GFM 규칙대로 처리한다', () => {
+    const refLine = claudeMd
+      .split(/\r?\n/)
+      .find((line) => line.startsWith('|') && line.includes('docs-references.md'));
+    expect(refLine).toBeDefined();
+    const targetLine = refLine as string;
+
+    // 1) 헤더(2열)와 구분선(1열) 불일치 → 표가 성립하지 않으므로 0건
+    const badDelimiter = claudeMd.replace('|------|------|', '|------|');
+    expect(alwaysReadDocs(badDelimiter)).toEqual([]);
+
+    // 2) 초과 3번째 열(렌더링 제외)로 이동 → 정본 열(2열)만 읽으므로 미포함
+    const extraColumn = claudeMd.replace(
+      targetLine,
+      '| 문서끼리 어떻게 참조하나 | 설명 | `docs/development/spec/docs-references.md` — **문서 작성 전 항상 읽는다** |',
+    );
+    expect(alwaysReadDocs(extraColumn)).not.toContain('docs/development/spec/docs-references.md');
+
+    // 3) 정본 열 내부의 이스케이프 파이프(\|)는 열을 분리하지 않고 정상 추출됨
+    const escapedPipe = claudeMd.replace(
+      targetLine,
+      '| 문서끼리 어떻게 참조하나 | 층\\|링크 `docs/development/spec/docs-references.md` — **문서 작성 전 항상 읽는다** |',
+    );
+    expect(alwaysReadDocs(escapedPipe)).toContain('docs/development/spec/docs-references.md');
+
+    // 4) 표 종료 후 독립 파이프 행 또는 직전 빈 줄 → 연속 표가 끊겨 미포함
+    const blankBefore = claudeMd.replace(targetLine, `\n${targetLine}`);
+    expect(alwaysReadDocs(blankBefore)).not.toContain('docs/development/spec/docs-references.md');
+    const afterTable = claudeMd
+      .replace(targetLine, '')
+      .replace('**검색 라우팅', `${targetLine}\n\n**검색 라우팅`);
+    expect(alwaysReadDocs(afterTable)).not.toContain('docs/development/spec/docs-references.md');
+
+    // 5) 이스케이프된 백슬래시 뒤 파이프(\\|)는 실제 열 구분자로 작동해 3열로 밀린 경로를 제외함
+    const escapedBackslash = claudeMd.replace(
+      targetLine,
+      '| 문서끼리 어떻게 참조하나 | 설명 \\\\| `docs/development/spec/docs-references.md` — **문서 작성 전 항상 읽는다** |',
+    );
+    expect(alwaysReadDocs(escapedBackslash)).not.toContain(
+      'docs/development/spec/docs-references.md',
+    );
   });
 
   it('CLAUDE.md와 「항상 읽는다」 정본의 자수 합계가 38,000자 이하다', () => {

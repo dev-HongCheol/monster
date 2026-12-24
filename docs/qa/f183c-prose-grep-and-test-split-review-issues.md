@@ -3,7 +3,7 @@
 - **브랜치:** `feat/f183c-prose-grep-and-test-split`
 - **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `medium`)
 - **BASE:** `bc1b6042329065d24b50f1f15c97cbf92cb9b366`
-- **최신 HEAD:** `a69aba13789c61374fb3dbda4d39dc8a7f04ff08` (3차 재리뷰 기준, I1 연속 표 범위 수정본 재리뷰 예정)
+- **최신 HEAD:** `9559e4d144aa7a61be93426d8756111b45de33f4` (4차 재리뷰 기준, I1 GFM 열 구조 보강 수정본 재리뷰 예정)
 - **계획:** [`2026-12-24-f183c-prose-grep-and-test-split-plan.md`](../development/sessions/2026-12-24-f183c-prose-grep-and-test-split-plan.md)
 
 ## 1차 리뷰 (`bc1b604..179312f`)
@@ -46,3 +46,14 @@
 
 - **I1 재검토 (Important, 수정됨):** `tests/workflow/ClaudeMdSplit.test.ts:426-435, 501-503` — `line.startsWith('|')`만으로는 같은 절에서 표 종료 후 독립 파이프 행으로 이동하거나 필수 행 직전에 빈 줄을 삽입한 사례를 거짓 통과시킴.
   - **조치:** `alwaysReadDocs()`가 `## Knowledge Base` 절 안에서 표 헤더와 GFM 구분선(`^\|(?:\s*:?-{3,}:?\s*\|)+$`)을 확인한 뒤 연속된 표 본문 행만 순회하고, 빈 줄이나 표가 아닌 줄을 만나면 즉시 `break`하도록 보강함(기존 `expect(targets).toContain('docs/development/spec/docs-references.md')` 단언 유지).
+
+## 4차 재리뷰 (`a69aba1..9559e4d`)
+
+- **검토 범위:** 수정분 2개 파일(+32 / -8), `.meta` 변경 없음.
+- **판정:** `With fixes` (Critical 0 · Important 1 · 신규 Minor 0 · M1 기존 보류 유지).
+- **강점:** 연속 표 범위 제한으로 3차 재리뷰의 기존 재현 사례(빈 줄·비표 행·표 종료 후 이동·대체)를 모두 차단함.
+
+### 이슈 및 조치
+
+- **I1 재검토 (Important, 수정됨):** `tests/workflow/ClaudeMdSplit.test.ts:433-448` — 헤더·구분선 열 개수를 비교하지 않으며, 본문 행 전체에서 경로·`항상 읽는다`를 검색해 구분선 불일치(`|------|`)와 초과 3번째 열 이동이 거짓 통과함.
+  - **조치:** 사용자 결정(안 A)에 따라 이스케이프된 파이프(`\|`)·백슬래시(`\\`)를 구분해 닫힌 GFM 표 행을 분할하는 `splitGfmRow()`를 도입하고, 헤더·구분선 열 개수 일치(`sepCells.every(/^:?-{1,}:?$/)`)와 `정본` 열 인덱스 추출을 적용해 본문 행의 `정본` 열 셀에서만 `항상 읽는다`·경로를 검사하도록 보강함. 열 불일치·초과 열 이동·`\|`·빈 줄·표 종료 후 이동·`\\|` 회귀 테스트를 추가함.
