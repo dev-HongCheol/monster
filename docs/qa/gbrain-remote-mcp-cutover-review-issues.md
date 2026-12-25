@@ -3,7 +3,7 @@
 - **작성일:** 2026-12-25
 - **브랜치:** `feat/gbrain-remote-mcp-cutover`
 - **리뷰어:** `gpt` (`gpt-6.3-astra`)
-- **리뷰 커밋:** `617c6070e257f0127be7e6844f5d27fe00edd5b6..49ea3d709a1c5eefb7277cf68d6948fc16eb1fcb` (1차)
+- **리뷰 커밋:** `617c6070e257f0127be7e6844f5d27fe00edd5b6..829bb46` (2차 완료)
 
 ---
 
@@ -31,3 +31,22 @@
 
 ### 1차 종합 판정
 - `With fixes` (지적 사항 5건 모두 수정 완료, `invalidate` 후 2차 재리뷰 진행)
+
+---
+
+## 2차 재리뷰 (`49ea3d7..829bb46` / 전체 `617c6070e257f0127be7e6844f5d27fe00edd5b6..829bb46`)
+
+- **리뷰어:** `gpt` (`gpt-6.3-astra`, `medium`)
+
+### 검토 결과
+- **Critical:** 이슈 없음.
+- **Important:** 이슈 없음 (`I-1`, `I-2` 해소 확인).
+- **Minor:** 1건 **[보류] M-2 잔여**
+  - **위치:** `docs/development/spec/ops-gbrain.md:38,40,54,116`
+  - **내용:** `42`줄에서 제거한 `--strategy code --full` 옵션이 `54`줄과 `38`·`40`줄의 일반 개념 설명에 남아 있어 1차 리뷰 기록의 「실행 명령·옵션 위임」 표현과 완전히 일치하지 않는다.
+  - **보류 사유:** 실제 민감정보 노출이나 실행상 결함이 없는 저영향 표기 개선(`--strategy code --full`은 gbrain 공개 저장소의 일반 CLI 옵션)이므로 워크플로 Minor 기본 보류 기준에 따라 이번 PR에서는 추가 수정 없이 기록하고 진행한다.
+- `M-1`, `M-3` 해소 확인.
+- **미검증 항목 (사용자 실환경 검증 게이트):** 원격 서버 계정 Linger 활성화, Windows·Mac 클라이언트(Claude Code·Antigravity) 원격 `/mcp` OAuth 2.1 연결(`whoami`·`sources_status`·`search`)은 `user-verification` 단계에서 실측 확인한다.
+
+### 2차 종합 판정
+- `Yes — 코드 리뷰 기준` (신규 Critical·Important 회귀 없음, 필수 실환경 검증 완료 후 병합 가능)
