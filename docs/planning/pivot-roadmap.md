@@ -3,7 +3,7 @@
 > 중앙 고정형 마법 디펜스 & 증분형 파밍 피벗의 핵심 규칙, 자산 전환 경계, 단계별 실행 순서는 어떻게 되나
 
 - **최초 작성:** 2026-12-17
-- **상태:** CONFIRMED — 피벗 핵심 결정(D1~D23)과 MVP 실행 계획(P-1~P-3) 확정. 구 기획 정본 본문은 각 구현 슬라이스에서 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
+- **상태:** CONFIRMED — 피벗 핵심 결정(D1~D23)과 MVP 실행 계획(`F185`~`F191`) 확정. 구 기획 정본 본문은 각 구현 슬라이스에서 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
 
 ---
 
@@ -96,7 +96,7 @@ SP 단일 재화를 로비 3탭 전체에 통합한다.
 - **좌우 대결 구도 전환 (16:9 가로형 화면 최적화):** [`design-roadmap.md`](design-roadmap.md) §3.2의 16:9 가로형 해상도 규격과 `CameraController.orthoHeight`(현 기준 `360px`, HUD 제외 약 `280px`) 아래에서 플레이어를 화면 중앙 `(0, 0)`에 두면 거대 보스를 배치할 거리와 크기 여유가 부족하다. 보스전에 진입하면 **카메라 오프셋 이동**을 기본 방식으로 채택해(대안: 플레이어 좌측 고정 + 보스 우측 고정) **좌측 플레이어 대 우측 거대 보스** 좌우 대결 구도로 전환한다. 카메라 오프셋 방식을 쓰면 플레이어의 월드 좌표 `(0, 0)`을 유지한 채 자기중심 마법(노바·인페르노 등)의 기준 좌표를 바꾸지 않고 화면 구도만 바꿀 수 있다. 다만 발사체의 화면 이탈 판정과 우측 적 스폰·회수 경계(`SpawnGeometry`·`CameraController`·`EnemySpawner`)는 이동한 카메라 중심 오프셋을 반영해야 우측 보스 대상 발사체가 화면 안에서 조기 소멸하는 문제를 막을 수 있다. 보스전은 격파와 타임아웃 어느 쪽이든 즉시 라운드 종료 및 정산으로 끝나므로 종료 뒤 화면 중앙으로 복귀할 필요가 없다.
 - **보스전 타이머와 우측 잡몹 스폰 규칙:** 보스가 등장하면 일반 라운드 타이머가 일시정지되고 **보스전 전용 30초 카운트다운**이 시작된다. 보스전 중 일반 요괴는 화면 사방이 아니라 **오른쪽 보스 쪽 화면 끝**에서 스폰되어 좌측 플레이어를 향해 진격하며, 이를 통해 광역 마법(잡몹 처리)과 단일·제어 마법(보스 속전속결) 사이의 빌드 트레이드오프를 유지한다. 일반 타이머 정지 구간에서 보스를 살려 두고 잡몹만 무한 파밍하는 편법을 막기 위해, 보스 활성 중에는 **일반 요괴 SP 드랍을 0으로 차단**한다. 또한 한 판당 보스 소환은 1회로 고정하므로 보스 등장 뒤에는 `X-10` 소환 카운터 누적을 중단해 보스전 중 중복 소환을 막는다.
 - **파괴형 충전(차징) 약점 오브젝트와 그로기 기믹:** 단순한 30초 DPS 체크를 넘어 보스가 주기적으로 강공격을 충전하며 **파괴 가능한 약점 오브젝트**를 노출한다(1구역 이무기는 여의주를 노출하며, 상위 구역 보스마다 같은 역할을 맡는 구역 고유 오브젝트로 일반화한다). 충전이 끝나기 전에 약점 오브젝트를 파괴하면 보스의 강공격이 **취소(캔슬)**되고, 보스가 일정 시간 **그로기 상태(받는 피해 증가)**에 빠져 집중 타격 기회가 열린다.
-- **보스전 플레이어 개입 — 클릭(탭) 집중 사격(점사):** 이동 없는 고정 배치를 유지하되, 보스전 중에는 **플레이어가 클릭(탭)한 대상(보스 본체·약점 오브젝트·거대 투사체)**을 마법이 우선 집중 사격한다. 자동 조준만 두면 마법이 가까이 붙은 잡몹에게만 집중되어 보스나 약점을 때리지 못하는 구조적 함정이 생기는데, 보스전 한정 점사로 이 함정을 해결하고 이동 없이도 판단과 조작 감각을 제공한다. 거대 보스 투사체를 마법으로 요격·파괴하는 기믹은 `P-3c` 상세 설계에서 선택적으로 검토한다.
+- **보스전 플레이어 개입 — 클릭(탭) 집중 사격(점사):** 이동 없는 고정 배치를 유지하되, 보스전 중에는 **플레이어가 클릭(탭)한 대상(보스 본체·약점 오브젝트·거대 투사체)**을 마법이 우선 집중 사격한다. 자동 조준만 두면 마법이 가까이 붙은 잡몹에게만 집중되어 보스나 약점을 때리지 못하는 구조적 함정이 생기는데, 보스전 한정 점사로 이 함정을 해결하고 이동 없이도 판단과 조작 감각을 제공한다. 거대 보스 투사체를 마법으로 요격·파괴하는 기믹은 `F189` 상세 설계에서 선택적으로 검토한다.
 - **격파 vs 타임아웃 분기:**
   - **30초 내 격파 (승리·클리어):** 보스 드랍과 구역 해금 보상을 확정하고, 일반 라운드 타이머를 재개하지 않은 채 즉시 이번 라운드를 종료해 정산 화면으로 이동한다. 한 판당 보스전은 1회로 완결되며, 보스 반복 파밍이나 다음 구역 도전은 정산 뒤 로비에서 장비를 재정비해 새 라운드로 진입한다.
   - **30초 초과 (타임아웃):** DPS 체크 실패 관문으로 즉시 라운드를 종료하고 정산 화면으로 이동한다(누적 SP 100% 전액 유지).
@@ -157,72 +157,70 @@ export interface SaveDataV1 {
 
 | 계층 | 유지 (Retain) | 슬림 유지 / 교체 (Slim / Replace) | 영구 절단 (Retire) |
 |---|---|---|---|
-| **`logic/` (37개)** | **23개:** `DebugEnhancementSeed`, `EnemyAttackLogic`, `EnemyVisualLogic`, `ExplosionLogic`, `FireGeometry`, `FireSchedulerLogic`, `FrameStatsLogic`, `HitboxLogic`, `I18nLogic`, `LoadoutLogic`, `MeasureScheduleLogic`, `MovementLogic`, `ObjectPoolLogic`, `OrbitLogic`, `PauseMenuLogic`, `PlayerLayerLogic`(`P-2a` `F150` 수정 + `Facing` 타입 수용), `SpatialGrid`, `SpellIconRowLogic`, `SpellPatternLogic`, `SpellVisual`, `StatusEffectLogic`, `UiFontProbeLogic`, `VfxRecipeLogic` | **6개:** `SpawnGeometry`(`P-2a` 아레나 클리핑 제거 + `Vec2`를 `MovementLogic`에서 참조 + `P-3c` 카메라 오프셋 기준 뷰 경계·우측 스폰 반영), `PlayerDamageLogic`(`P-3a` 방어력 추가), `EnhancementLogic`(`P-3a` `GrowthStatLogic` 교체), `HudFormatLogic`(SP·보스 타이머 갱신), `ResultStatsLogic`(SP·유물·마법책·보스 정산 갱신), `SpawnDirectorLogic`(`P-3c` `CalendarSpawnLogic` 교체) | **8개:** **`P-2a` 6개**(`ArenaLogic`, `FacingLogic`, `FootprintLogic`, `MoveInputLogic`, `ObstacleLogic`, `RegionLogic`) / **`P-2b` 2개**(`DeckLogic`, `ExperienceLogic`) |
-| **`systems/` (9개)** | **4개:** `DataManager`(`P-2a` `maps/seoul`·`P-2b` `cards`/`experience` 로드 제거 + 신규 JSON 추가), `I18n`, `LabRuntime`, `GameManager`(보스·방어력·정산 확장) | **4개:** `DeckManager`(`P-2b` 슬림 → `GrowthStatProvider`), `ExperienceManager`(`P-2b` 슬림 → `SpDropManager`), `EnemySpawner`(`P-2a` `ArenaLogic`·`MapManager` 참조 제거 + `P-3c` 캘린더 스포너 연결), `WaveManager`(`P-3c` 트랙 진행 교체) | **1개:** **`P-2a`** `MapManager` |
+| **`logic/` (37개)** | **23개:** `DebugEnhancementSeed`, `EnemyAttackLogic`, `EnemyVisualLogic`, `ExplosionLogic`, `FireGeometry`, `FireSchedulerLogic`, `FrameStatsLogic`, `HitboxLogic`, `I18nLogic`, `LoadoutLogic`, `MeasureScheduleLogic`, `MovementLogic`, `ObjectPoolLogic`, `OrbitLogic`, `PauseMenuLogic`, `PlayerLayerLogic`(`F150` 수정·`Facing` 타입 수용 완료), `SpatialGrid`, `SpellIconRowLogic`, `SpellPatternLogic`, `SpellVisual`, `StatusEffectLogic`, `UiFontProbeLogic`, `VfxRecipeLogic` | **6개:** `SpawnGeometry`(아레나 클리핑 제거·`MovementLogic`의 `Vec2` 참조 완료 + `F189` 카메라 오프셋 기준 뷰 경계·우측 스폰 반영), `PlayerDamageLogic`(`F186` 방어력 추가), `EnhancementLogic`(`F186` `GrowthStatLogic` 교체), `HudFormatLogic`(SP·보스 타이머 갱신), `ResultStatsLogic`(SP·유물·마법책·보스 정산 갱신), `SpawnDirectorLogic`(`F189` `CalendarSpawnLogic` 교체) | **8개:** **이동·아레나 절단 완료 6개**(`ArenaLogic`, `FacingLogic`, `FootprintLogic`, `MoveInputLogic`, `ObstacleLogic`, `RegionLogic`) / **카드·레벨업 절단 완료 2개**(`DeckLogic`, `ExperienceLogic`) |
+| **`systems/` (9개)** | **4개:** `DataManager`(`maps/seoul`·`cards`/`experience` 로드 제거 완료 + 신규 JSON 추가), `I18n`, `LabRuntime`, `GameManager`(보스·방어력·정산 확장) | **4개:** `GrowthStatProvider`(구 `DeckManager` 슬림·개명 완료), `SpDropManager`(구 `ExperienceManager` 슬림·개명 완료), `EnemySpawner`(`ArenaLogic`·`MapManager` 참조 제거 완료 + `F189` 캘린더 스포너 연결), `WaveManager`(`F189` 트랙 진행 교체) | **1개:** **이동·아레나 절단 완료** `MapManager` |
 | **`data/` (1개)** | **1개:** `GameTypes.ts`(`SaveDataV1`·유물·마법책·보스 타입 확장) | — | — |
-| **`components/` (19개)** | **14개:** `EnemyController`(`P-2a` `ObstacleLogic`·`MapManager` 참조 제거 + 보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` 가져오기 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`P-3a` 스냅샷 연결 + `P-3c` 보스전 클릭 점사 우선 타겟팅 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지 + `P-3c` 보스전 카메라 오프셋 전환 확장), `PlayerController`(`P-2a` 이동 제거, 중앙 고정 앵커), `XPItemController`(`P-2c` SP 자석 비행·병합 전환) | **2개:** **`P-2a`** `CircleObstacle`, `RegionRenderer` |
-| **`ui/` (8개)** | **3개:** `DeathSequence`, `LocalizedLabel`, `Theme` | **4개:** `HudController`(SP·보스 타이머·도감 읽기 전용), `MainMenuController`(`P-3b` 로비 3탭), `PauseController`(도감 옵션 읽기 전용), `ResultController`(`P-3d` 정산) | **1개:** **`P-2b`** `CardSelectPanel` |
-| **JSON (10개)** | **5개:** `debug-enhancements.json`, `font-probe.json`, `player.json`, `vfx-lab.json`, `enemies.json`(12종 10+1+예비 1 배치·수치 튜닝) | **2개:** `spells.json`(1~4서클 16종 + `requiredSpellBookId`), `spawn-table.json`(`P-3c` 트랙·보스 테이블 교체) | **3개:** **`P-2a`** `maps/seoul.json` / **`P-2b`** `cards.json`, `experience.json` |
-| **Scene (3개)** | — | **3개:** `main.scene`(노드 정리 절차 §4.2), `menu.scene`(`P-3b` 로비 3탭), `result.scene`(`P-3d` 정산) | — |
-| **Prefab (9개)** | **8개:** `Bullet`, `Enemy`, `EnemyBullet`, `ExplosionVfx`, `NovaVfx`, `OrbVfx`, `SpellRow`, `SpellSlot` | **1개:** `XPItem.prefab`(`P-2c` SP 결정 재활용, 프리팹명·GUID 유지로 씬 참조 보호) | — |
-| **Test (63개)** | **38개:** `tests/game/` 19개 + `tests/docs/` 3개(`DocLinks`·`DocsReferences`·`EolPolicy`) + `tests/tools/` 1개(`SpriteMetrics`) + `tests/workflow/` 15개 무변경 회귀 보존 | **14개:** `P-2a` 2개(`SpawnGeometry`, `Blender3dGate`) · `P-2b` 1개(`I18nKeyGuard`) · `P-3a~3d` 11개(`HudLayout`, `ResultStats`, `SpawnDirector`, `SpellEnhancementFramework` + `EnhancementLogic` 연동 7개: `DebugEnhancementSeed`, `FrostNova`, `Inferno`, `MagicCc`, `MagicExplosion`, `MagicSlow`, `ProjectileCount`) | **11개:** **`P-2a` 6개**(`BuildingCollision`, `CircleObstacle`, `HanRiverHazard`, `InputFocusReset`, `MapArena`, `Player4dir`) / **`P-2b` 5개**(`DeckLogic`, `ExperienceLogic`, `MagicAddCard`, `PassiveEffects`, `XpBarFill`) |
+| **`components/` (19개)** | **14개:** `EnemyController`(`ObstacleLogic`·`MapManager` 참조 제거 완료 + 보스전 잡몹 SP 0 분기), `EnemyProjectile`(`MapManager` 경계 제거), `FontProbe`, `LabFontLoader`, `LabVfxSink`, `NodeFactoryPool`, `PlayerLayerSync`(`Facing` 가져오기 갱신), `PoolManager`, `Projectile`(`MapManager` 경계 제거), `SpellCaster`(`F186` 스냅샷 연결 + `F189` 보스전 클릭 점사 우선 타겟팅 연결), `StatusVfxOverlay`, `VfxCompareBoard`, `VfxFactory`, `VfxLab` | **3개:** `CameraController`(`D22` 고정 중앙 뷰 제공자 슬림 유지 + `F189` 보스전 카메라 오프셋 전환 확장), `PlayerController`(이동 제거·중앙 고정 앵커 완료), `SpCrystalController`(구 `XPItemController` SP 자석 비행·병합 전환·개명 완료) | **2개:** **이동·아레나 절단 완료** `CircleObstacle`, `RegionRenderer` |
+| **`ui/` (8개)** | **3개:** `DeathSequence`, `LocalizedLabel`, `Theme` | **4개:** `HudController`(SP·보스 타이머·도감 읽기 전용), `MainMenuController`(`F188` 로비 3탭), `PauseController`(도감 옵션 읽기 전용), `ResultController`(`F190` 정산) | **1개:** **카드·레벨업 절단 완료** `CardSelectPanel` |
+| **JSON (10개)** | **5개:** `debug-enhancements.json`, `font-probe.json`, `player.json`, `vfx-lab.json`, `enemies.json`(12종 10+1+예비 1 배치·수치 튜닝) | **2개:** `spells.json`(1~4서클 16종 + `requiredSpellBookId`), `spawn-table.json`(`F189` 트랙·보스 테이블 교체) | **3개:** **이동·아레나 절단 완료** `maps/seoul.json` / **카드·레벨업 절단 완료** `cards.json`, `experience.json` |
+| **Scene (3개)** | — | **3개:** `main.scene`(노드 정리 절차 §4.2), `menu.scene`(`F188` 로비 3탭), `result.scene`(`F190` 정산) | — |
+| **Prefab (9개)** | **8개:** `Bullet`, `Enemy`, `EnemyBullet`, `ExplosionVfx`, `NovaVfx`, `OrbVfx`, `SpellRow`, `SpellSlot` | **1개:** `SpCrystal.prefab`(구 `XPItem.prefab` SP 결정 재활용·개명 완료) | — |
+| **Test (63개)** | **38개:** `tests/game/` 19개 + `tests/docs/` 3개(`DocLinks`·`DocsReferences`·`EolPolicy`) + `tests/tools/` 1개(`SpriteMetrics`) + `tests/workflow/` 15개 무변경 회귀 보존 | **14개:** 이동·아레나 절단 완료 2개(`SpawnGeometry`, `Blender3dGate`) · 카드·레벨업 절단 완료 1개(`I18nKeyGuard`) · `F186~F190` 11개(`HudLayout`, `ResultStats`, `SpawnDirector`, `SpellEnhancementFramework` + `EnhancementLogic` 연동 7개: `DebugEnhancementSeed`, `FrostNova`, `Inferno`, `MagicCc`, `MagicExplosion`, `MagicSlow`, `ProjectileCount`) | **11개:** **이동·아레나 절단 완료 6개**(`BuildingCollision`, `CircleObstacle`, `HanRiverHazard`, `InputFocusReset`, `MapArena`, `Player4dir`) / **카드·레벨업 절단 완료 5개**(`DeckLogic`, `ExperienceLogic`, `MagicAddCard`, `PassiveEffects`, `XpBarFill`) |
 
 **절단 연동 경계 메모:**
 
-- `MovementLogic.ts`는 적 이동 알고리즘(지그재그·돌진·유격)과 공용 `Vec2` 타입을 제공하므로 유지하고, 플레이어 이동 충돌 전용인 `FootprintLogic.ts`를 `P-2a`에서 절단한다.
-- `P-2a`에서 `ArenaLogic.ts`·`FacingLogic.ts`·`ObstacleLogic.ts`·`MapManager.ts`를 절단할 때, `SpawnGeometry.ts`는 아레나 클리핑을 제거하고 `Vec2`를 `MovementLogic.ts`에서 가져오도록 갱신하며, `Facing` 타입은 `PlayerLayerLogic.ts`로 이전해 `PlayerLayerLogic.ts`·`PlayerLayerSync.ts`·`Blender3dGate.test.ts`의 가져오기(`import`) 경로를 함께 갱신한다. 같은 슬라이스에서 `EnemyController.ts`(`ObstacleLogic`·`MapManager`), `EnemySpawner.ts`(`ArenaLogic`·`MapManager`), `DataManager.ts`(`maps/seoul`)의 절단 참조도 함께 제거한다.
-- `P-2b`에서 `cards.json`·`experience.json`을 제거할 때 `DataManager.ts`의 해당 로드 경로와 `I18nKeyGuard.test.ts`의 `cards.json` 검사를 함께 정리하고, `P-3a`에서 `EnhancementLogic.ts`를 `GrowthStatLogic.ts`로 교체할 때 연동되는 `DebugEnhancementSeed.ts`·`VfxRecipeLogic.ts`와 7개 테스트를 함께 전환한다.
+- `MovementLogic.ts`는 적 이동 알고리즘(지그재그·돌진·유격)과 공용 `Vec2` 타입을 제공하므로 유지하고, 플레이어 이동 충돌 전용인 `FootprintLogic.ts`는 이동·아레나 절단에서 제거 완료했다.
+- 이동·아레나 절단에서 `ArenaLogic.ts`·`FacingLogic.ts`·`ObstacleLogic.ts`·`MapManager.ts`를 제거할 때, `SpawnGeometry.ts`는 아레나 클리핑을 제거하고 `Vec2`를 `MovementLogic.ts`에서 가져오도록 갱신하며, `Facing` 타입은 `PlayerLayerLogic.ts`로 이전해 `PlayerLayerLogic.ts`·`PlayerLayerSync.ts`·`Blender3dGate.test.ts`의 가져오기(`import`) 경로를 함께 갱신했다. 같은 범위에서 `EnemyController.ts`(`ObstacleLogic`·`MapManager`), `EnemySpawner.ts`(`ArenaLogic`·`MapManager`), `DataManager.ts`(`maps/seoul`)의 절단 참조도 함께 제거했다.
+- 카드·레벨업 절단에서 `cards.json`·`experience.json`을 제거할 때 `DataManager.ts`의 해당 로드 경로와 `I18nKeyGuard.test.ts`의 `cards.json` 검사를 함께 정리했고, `F186`에서 `EnhancementLogic.ts`를 `GrowthStatLogic.ts`로 교체할 때 연동되는 `DebugEnhancementSeed.ts`·`VfxRecipeLogic.ts`와 7개 테스트를 함께 전환한다.
 
 ### 4.2 `main.scene` Missing Script 0건 방지 절차 (`D3`·`D22`)
 
 1. **슬림 유지 3개 (씬 편집 0건):**
    - `CameraController`: 플레이어 추적과 아레나 클램프만 제거하고 고정 중앙`(0, 0)`과 `viewHalfW`·`viewHalfH` 제공을 유지한다. 이로써 `EnemySpawner`·`VfxLab` 수정과 `main.scene` 편집 없이 향후 보스전 좌우 대결 카메라 오프셋 전환과 대마법 카메라 쉐이크 확장 자리를 보존한다.
-   - `DeckManager`: 카드 드로우를 제거하고 `GrowthStatProvider`와 `LabRuntime` 시드 호환 역할로 슬림 유지한다.
-   - `ExperienceManager`: 레벨업 로직을 제거하고 `SpDropManager`(SP 결정 풀 및 라운드 SP 누적 소유자)로 슬림 유지한다.
+   - `GrowthStatProvider`(구 `DeckManager`): 카드 드로우를 제거하고 성장 스탯 제공자와 `LabRuntime` 시드 호환 역할로 슬림 유지한다.
+   - `SpDropManager`(구 `ExperienceManager`): 레벨업 로직을 제거하고 SP 결정 풀 및 라운드 SP 누적 소유자로 슬림 유지한다.
 2. **에디터 분리 5개 (스크립트 삭제 전·동시에 Cocos 에디터에서 노드·컴포넌트 분리 후 씬 저장):**
-   - **`P-2a` (4개):** `RegionRenderer`(`RegionOverlay`), `CircleObstacle`(`Dome_1`·`Dome_2`), `MapManager`.
-   - **`P-2b` (1개):** `CardSelectPanel`.
+   - **이동·아레나 절단 완료 (4개):** `RegionRenderer`(`RegionOverlay`), `CircleObstacle`(`Dome_1`·`Dome_2`), `MapManager`.
+   - **카드·레벨업 절단 완료 (1개):** `CardSelectPanel`.
 3. **에셋 `.meta` 규칙:** `.meta` 파일 생성·정리와 씬 저장 검증 절차는 [`ops-cocos-assets.md`](../development/spec/ops-cocos-assets.md)가 소유한다. 각 절단 슬라이스의 인게임 검증에서 Cocos 에디터 콘솔에 `Missing Script` 경고가 0건임을 확인한다.
 
 ### 4.3 신규 테스트 계약과 60fps 웹 성능 가드 (`D23`)
 
 - **신규 순수 코어 7종 단위 테스트 (경계·예외 포함):** `SpCrystalLogic`, `SaveLogic`+`StorageAdapter`(모의 `SecurityError`·`QuotaExceededError`·손상 JSON·Export/Import), `GrowthStatLogic`, `BossEncounterLogic`(30초 타이머·약점 오브젝트 파괴·그로기·우선 점사 타겟팅), `BossRewardLogic`+`RelicInventoryLogic`, `CalendarSpawnLogic`, `PlayerDamageLogic.applyDefense`.
-- **헤드리스 통합 시뮬레이션 테스트:** `tests/game/shared/PivotRoundLoop.integration.test.ts`를 `P-3a`에 추가해 `1-1→1-10 처치 관문 → 이무기 보스(잡몹 SP 0 · 약점 파괴/그로기 · 30초 분기) → 여의주·비늘·마법책 드랍 → StorageAdapter 정산 커밋 → 마법책 소비 영구 해금 → 재출격` 종단간 루프를 Cocos 진입 전 Vitest로 검증한다.
+- **헤드리스 통합 시뮬레이션 테스트:** `tests/game/shared/PivotRoundLoop.integration.test.ts`를 `F186`에 추가해 `1-1→1-10 처치 관문 → 이무기 보스(잡몹 SP 0 · 약점 파괴/그로기 · 30초 분기) → 여의주·비늘·마법책 드랍 → StorageAdapter 정산 커밋 → 마법책 소비 영구 해금 → 재출격` 종단간 루프를 Cocos 진입 전 Vitest로 검증한다.
 - **신규 데이터 JSON:** `bosses.json`, `relics.json`, `zone-tracks.json`.
 - **60fps 웹 성능 가드 (16.6ms/frame, itch.io WebGL 기준):**
-  - 활성 SP 결정 상한 **80개** 초과 시 고액 결정 병합 + 기존 `PoolManager` 재사용(`P-2c`).
-  - 동일 반경 버킷 **0.05초** 내 중복 피격·사망 VFX 스로틀링과 경량 파편 풀링(`P-3e`), 기존 `VfxLab`·`FrameStatsLogic`으로 프레임 상위 5% 실측.
-  - 기존 `SpatialGrid`(128px 셀, 프레임당 1회 지연 재구축) 유지 및 `CalendarSpawnLogic` 가중치 누적합 배열을 로비 설정 변경 시 1회 사전 계산(`P-3c`).
+  - 활성 SP 결정 상한 **80개** 초과 시 고액 결정 병합 + 기존 `PoolManager` 재사용(SP 결정 전환 완료).
+  - 동일 반경 버킷 **0.05초** 내 중복 피격·사망 VFX 스로틀링과 경량 파편 풀링(`F191`), 기존 `VfxLab`·`FrameStatsLogic`으로 프레임 상위 5% 실측.
+  - 기존 `SpatialGrid`(128px 셀, 프레임당 1회 지연 재구축) 유지 및 `CalendarSpawnLogic` 가중치 누적합 배열을 로비 설정 변경 시 1회 사전 계산(`F189`).
 
-## 5. 단계별 실행 로드맵 (`P-1` ~ `P-3`)
+## 5. 단계별 실행 로드맵 (MVP)
 
-단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 `P-1a`~`P-3-gate`는 직렬로 진행하고, Fun Gate 통과 뒤 `P-3b`·`P-3c`·`P-3d`는 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `P-3a`에서 고정). 각 슬라이스의 현재 진행 상태(대기·진행중·완료)는 [`next-up.md`](../development/next-up.md)와 완료 아카이브가 소유한다.
+단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 토대·절단(완료)부터 `F187`(Fun Gate)까지는 직렬로 진행하고, Fun Gate 통과 뒤 `F188`·`F189`·`F190`은 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `F186`에서 고정). 각 슬라이스의 현재 진행 상태(대기·진행중·완료)는 [`next-up.md`](../development/next-up.md)와 완료 아카이브가 소유한다.
 
-| 단계 | 슬라이스 | 핵심 범위 | 선행 |
+| 단계 | 작업 ID | 핵심 범위 | 선행 |
 |---|---|---|---|
-| **P-1 (토대)** | `P-1a` | 백로그 2계층(`next-up.md` + `§0` 연속 후속 슬롯) 및 가드 테스트 도입 | — |
-| | `P-1b` | `pivot-roadmap.md` 신설, 구 기획 정본 3종 전환 배너, 구 백로그 30건 삭제 및 `F166~F171` 등록 | `P-1a` |
-| **P-2 (절단·SP 기초)** | `P-2a` | 이동·아레나·장애물·한강 영구 절단, `CameraController` 슬림 유지, `SpawnGeometry`·`Facing` 이전, `F150` 수정, `main.scene` 4노드 분리 | `P-1b` |
-| | `P-2b` | 인게임 카드·레벨업 순수 절단, `DeckManager`·`ExperienceManager` 슬림 유지, `I18nKeyGuard` 갱신, `CardSelectPanel` 분리 | `P-2a` |
-| | `P-2c` | `SpCrystalLogic`(자석 비행·80 상한 병합), `XPItemController`/`ExperienceManager` SP 전환, `roundDurationSec` 라운드 타이머 기초 연결 | `P-2b` |
-| **P-3 (코어·검증·MVP)** | `P-3a` | `SaveDataV1`·`StorageAdapter`·성장·도감·보스(약점 오브젝트·그로기·우선 점사 규칙 포함)·유물/마법책·방어력 순수 코어, 1구역 데이터, 단위 7종 + `PivotRoundLoop.integration.test.ts` | `P-2c` |
-| | `P-3-gate` | 코드 생성 임시 오버레이 `ui/FunGateOverlay.ts` 1파일(`.meta`/프리팹 변경 0건, `P-3b` 착수 시 삭제)로 Fun Gate 4신호 실플레이 검증 | `P-3a` |
-| | `P-3b` | `FunGateOverlay.ts` 삭제, 정식 로비 3탭(`menu.scene` — `4×4` + 5~9서클 예고 배너, 본체 5+2 & 유물 인벤토리, 도감 캘린더 윈도우, 저장 경고 배너·Export/Import) | `P-3-gate` |
-| | `P-3c` | `CalendarSpawnLogic`·보스 조우 시스템(`CameraController` 좌우 오프셋 전환·`SpawnGeometry`/`EnemySpawner` 우측 잡몹 스폰 및 경계 보정·`WaveManager`·약점/그로기·`SpellCaster` 클릭 점사 연결·거대 투사체 요격 선택 검토) 연결, 인게임 HUD/ESC 도감 읽기 전용 표시 | `P-3-gate` |
-| | `P-3d` | 정산 씬 개편(`ResultController`·`result.scene` — SP·유물·강화 재료·마법책·`highestUnlockedZone=2` 배지, `F32` 유휴 노드 정리) | `P-3-gate` |
-| | `P-3e` | 1~4서클 16종 공통 효과 원형 마법 구현(`spells.json`·`SpellCaster`), 0.05초 VFX 스로틀링, MVP 최종 검증 | `P-3b`, `P-3c`, `P-3d` |
+| **토대 (완료)** | 완료 | 백로그 2계층(`next-up.md` + `§0` 연속 후속 슬롯) 가드 테스트, `pivot-roadmap.md` 신설, 구 기획 정본 3종 전환 배너, 구 백로그 정리 | — |
+| **절단·SP 기초 (완료)** | 완료 | 이동·아레나·장애물·한강 절단, 카드·레벨업 절단, `SpCrystalLogic`(자석 비행·80 상한 병합), SP 전환·개명, `roundDurationSec` 라운드 타이머 기초 연결 | 토대 |
+| **MVP 설계** | `F185` | MVP 코어 게임플레이 상세 설계 (1~4서클 16종·잔가지, 본체 5+2 및 SP 경제 공식, 1구역 트랙·이무기 보스 상세 사양, 유물·드랍 테이블) | 절단·SP 기초 |
+| **코어·검증** | `F186` | `SaveDataV1`·`StorageAdapter`·성장·도감·보스(약점 오브젝트·그로기·우선 점사 규칙 포함)·유물/마법책·방어력 순수 코어, 1구역 데이터, 단위 7종 + `PivotRoundLoop.integration.test.ts` (구현 시 `F186a`~`F186d` 분할) | `F185` |
+| | `F187` | 코드 생성 임시 오버레이 `ui/FunGateOverlay.ts` 1파일(`.meta`/프리팹 변경 0건, `F188` 착수 시 삭제)로 Fun Gate 4신호 실플레이 검증 | `F186` |
+| **MVP 완성** | `F188` | `FunGateOverlay.ts` 삭제, 정식 로비 3탭(`menu.scene` — `4×4` + 5~9서클 예고 배너, 본체 5+2 & 유물 인벤토리, 도감 캘린더 윈도우, 저장 경고 배너·Export/Import) | `F187` |
+| | `F189` | `CalendarSpawnLogic`·보스 조우 시스템(`CameraController` 좌우 오프셋 전환·`SpawnGeometry`/`EnemySpawner` 우측 잡몹 스폰 및 경계 보정·`WaveManager`·약점/그로기·`SpellCaster` 클릭 점사 연결·거대 투사체 요격 선택 검토) 연결, 인게임 HUD/ESC 도감 읽기 전용 표시 | `F187` |
+| | `F190` | 정산 씬 개편(`ResultController`·`result.scene` — SP·유물·강화 재료·마법책·`highestUnlockedZone=2` 배지, `F32` 유휴 노드 정리) | `F187` |
+| | `F191` | 1~4서클 16종 공통 효과 원형 마법 구현(`spells.json`·`SpellCaster`), 0.05초 VFX 스로틀링, MVP 최종 검증 | `F188`, `F189`, `F190` |
 
-**구 기획 정본 3종 본문 교체 시점:** 실제 코드가 바뀌기 전에 구 기획 정본 본문을 미리 덮어쓰면 코드와 정본이 어긋나므로, 각 정본은 해당 구현·검증 슬라이스에서 본문을 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
+**구 기획 정본 3종 본문 교체 시점:** 실제 코드가 바뀌기 전에 구 기획 정본 본문을 미리 덮어쓰면 코드와 정본이 어긋나므로, 각 정본은 해당 설계·구현·검증 슬라이스에서 본문을 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
 
-- [`magic-system-mage.md`](magic-system-mage.md) → `P-3a` · `P-3e`
-- [`enemy-system.md`](enemy-system.md) → `P-3a` · `P-3c`
-- [`roadmap.md`](roadmap.md) → `P-3e` (MVP 검증 완료 후)
+- [`magic-system-mage.md`](magic-system-mage.md) → `F185` · `F186` · `F191`
+- [`enemy-system.md`](enemy-system.md) → `F185` · `F186` · `F189`
+- [`roadmap.md`](roadmap.md) → `F191` (MVP 검증 완료 후)
 
 ## 6. 검증 관문 (Fun Gate & MVP 통과 기준)
 
-### 6.1 Fun Gate (`P-3-gate`, `D21`)
+### 6.1 Fun Gate (`F187`, `D21`)
 
-정식 로비 3탭 UI(`P-3b`)에 착수하기 전에 얇은 코드 생성 오버레이(`ui/FunGateOverlay.ts` 1파일)로 아래 **4개 객관 관찰 신호**를 실플레이 판정한다.
+정식 로비 3탭 UI(`F188`)에 착수하기 전에 얇은 코드 생성 오버레이(`ui/FunGateOverlay.ts` 1파일)로 아래 **4개 객관 관찰 신호**를 실플레이 판정한다.
 
 1. 광역 프리셋과 단일·제어 프리셋 사이에 잡몹 처리 효율과 보스 30초 컷 효율의 격차가 실제로 나타난다.
 2. 테스트 라운드 안에서 `1-10` 구간 도달과 `이무기` 보스 30초 내 격파가 성립한다.
@@ -232,9 +230,9 @@ export interface SaveDataV1 {
 **2단 실패 분기 (사용자 판정, 인위적 반복 상한 없음):**
 
 - **수치·스폰 템포 문제** (예: 제한 시간 안에 보스 도달 불가, 원거리 피해 과다) → JSON 밸런스 수치 조정 후 재검증한다.
-- **구조적 재미 부재** (예: 단일 프리셋 하나로 잡몹·보스를 모두 압도해 조합 변경 유인이 없음) → `P-3b` 정식 로비 UI 착수를 중단하고 핵심 메커니즘을 재설계한다.
+- **구조적 재미 부재** (예: 단일 프리셋 하나로 잡몹·보스를 모두 압도해 조합 변경 유인이 없음) → `F188` 정식 로비 UI 착수를 중단하고 핵심 메커니즘을 재설계한다.
 
-### 6.2 MVP 통과 기준 (`P-3e`)
+### 6.2 MVP 통과 기준 (`F191`)
 
 1. 강화 뒤 같은 요괴의 처치 속도가 눈에 띄게 빨라진다.
 2. 같은 자원 총량에서 메모라이즈와 캘린더 윈도우 선택에 따라 분당 SP와 보스 수익 차이가 발생한다.
