@@ -473,6 +473,8 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
   it('퇴역 회귀: pr-ready·done 단계에서도 node .claude/lib/gbrain-sync.mjs는 auto_approve되지 않고 null을 반환한다', () => {
     for (const phase of ['pr-ready', 'done'] as const) {
       const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
+      // 퇴역 스크립트가 로컬에 남아 있거나 재생성된 경우에도 승인 분기 복구를 검출하도록 실 파일을 둔다.
+      writeRepoFile(repo, '.claude/lib/gbrain-sync.mjs', '// retired\n');
       for (const cmd of [
         'node .claude/lib/gbrain-sync.mjs',
         'node ./.claude/lib/gbrain-sync.mjs --dry-run',

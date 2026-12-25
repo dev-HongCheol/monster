@@ -56,7 +56,7 @@
   - `§1`·`§3.3`·`§4`·`§5.1`·`§5.2`·`§5.6`·`§5.10`은 제거하고 결번으로 비워 둔다(기존 결번 `§2`·`§7`도 유지).
   - 원격에서도 유효한 `§3.1`·`§3.2`, `§5.3`·`§5.4`·`§5.5`·`§5.7`·`§5.8`·`§5.9`, `§6.1`은 원격 기준으로 문장을 다듬어 유지하고, 제목이 중립적인 `§6.2 색인을 언제 갱신하는가`는 원격 5분 자동 동기화 기준으로 내용을 전면 교체한다.
   - 클라이언트 연결·검증 절차는 빈 번호를 재사용하지 않고 [§9(원격 HTTP MCP 서버 운영)](../spec/ops-gbrain.md#9-원격-http-mcp-서버-운영) 아래 신규 `§9.5`로 배치한다.
-  - 직전 슬라이스 기록 3개 파일(`2026-12-25-gbrain-remote-server-docs-plan.md`, `2026-12-25-gbrain-remote-server-setup.md`, `docs/qa/gbrain-remote-server-docs-review-issues.md`)에서 사라진 앵커를 가리키는 링크 7곳만 서술 변경 없이 파일 경로 링크로 내린다([`docs-references.md`](../spec/docs-references.md#10-깨진-링크와-내용-변경을-구분한다) §10의 삭제·통합 링크 치환 규칙 준수).
+  - 직전 슬라이스 기록 3개 파일(`2026-12-25-gbrain-remote-server-docs-plan.md`, `2026-12-25-gbrain-remote-server-setup.md`, `docs/qa/gbrain-remote-server-docs-review-issues.md`)에서 사라진 앵커를 가리키는 링크 9곳만 서술 변경 없이 파일 경로 링크로 내린다([`docs-references.md`](../spec/docs-references.md#10-깨진-링크와-내용-변경을-구분한다) §10의 삭제·통합 링크 치환 규칙 준수).
 
 ### 결정 3: 백로그 `F86` 처리
 - **대안 1 (`F86`을 `backlog-docs.md`에 열림으로 유지):** `F86`은 로컬 PGLite 잠금 때문에 `wf`가 체크포인트를 못 읽는다는 전제 아래 수동 `pnpm wf gbrain-synced <sha>` 기록 명령을 도입하는 설계다. 로컬 동기화가 폐기되고 원격 5분 자동 동기화 + 모니터링(`F194`)으로 대체된 뒤 열어 두면 다음 세션이 폐기된 전제를 다시 집을 위험이 있다.
@@ -121,7 +121,7 @@
 ### 위험 요소와 대응
 - **보안 회귀 (`hasExactRepoScript` · DI 오염):** `gbrain-sync.mjs` 제거와 함께 심볼릭 링크·DI 테스트까지 지우면 훅 보안 회귀망에 구멍이 생긴다. 심볼릭 링크 테스트는 `.claude/workflow.mjs`로 이관하고, DI 오염·변조된 `phase` 정화 테스트는 `gstack` 누락 경로에서 그대로 유지한다.
 - **클라이언트 원격 OAuth 2.1 호환성 리스크:** Antigravity CLI 또는 Claude Code에서 원격 HTTP MCP OAuth 2.1 연결 중 예기치 않은 문제가 발생할 수 있다. `user-verification` 체크리스트에 Win/Mac 종단 연결 검증을 필수로 두어, 실측 통과 전에는 `main`에 머지하지 않는다.
-- **문서 링크·형식 깨짐:** `ops-gbrain.md` 절 삭제 시 과거 문서 앵커가 깨질 수 있다. 위 3개 파일의 7곳 앵커를 치환한 뒤 `pnpm wf check-links`와 `pnpm wf check-docs`로 레포 전체를 검증한다.
+- **문서 링크·형식 깨짐:** `ops-gbrain.md` 절 삭제 시 과거 문서 앵커가 깨질 수 있다. 위 3개 파일의 9곳 앵커를 치환한 뒤 `pnpm wf check-links`와 `pnpm wf check-docs`로 레포 전체를 검증한다.
 - **민감 식별자 노출:** 원격 전환 검증 과정에서 다룬 도메인·토큰·SSH 별칭이 문서나 테스트에 섞이지 않도록 커밋 전 `git diff`와 `/cso`·독립 리뷰로 이중 확인한다.
 
 ### 검증 절차
