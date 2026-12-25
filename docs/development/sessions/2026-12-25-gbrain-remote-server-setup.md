@@ -10,7 +10,7 @@
 
 기존 로컬 PGLite 기반 `gbrain` 구성은 단일 쓰기 잠금 구조라 다중 세션(Claude Code·Antigravity 동시 실행 또는 복수 CLI 창)에서 후발 세션이 `gbrain` 도구를 조용히 잃었고, Windows와 Mac 장비가 각자 색인을 따로 유지해야 했다. 이를 해소하기 위해 상시 가동 중인 전용 소형 리눅스 호스트에 범용 원격 HTTP MCP 서버를 구축하고, 외부 HTTPS 경로와 자동 색인 동기화까지 검증을 마쳤다.
 
-공개 저장소 캡슐화 원칙에 따라 실제 도메인, 계정명, SSH 접속 별칭, 내부 포트, 서버 디렉터리·파일 경로, 컨테이너·서비스명, 실행 명령은 공개 저장소에 적지 않고 비공개 서버 운영 가이드(`gbrain-server/` 4종)에서 관리하며, OAuth 비밀값과 토큰은 어떤 문서에도 기록하지 않는다.
+공개 저장소 캡슐화 원칙에 따라 실제 도메인, 계정명, SSH 접속 별칭, 내부 포트, 서버 디렉터리·파일 경로, 컨테이너·서비스명, 실행 명령은 공개 저장소에 적지 않고 원격 gbrain 서버 호스트 안에 보관된 비공개 서버 운영 가이드(`gbrain-server/` 4종)에서 관리하며, OAuth 비밀값과 토큰은 어떤 문서에도 기록하지 않는다.
 
 ---
 
@@ -55,7 +55,7 @@
 - `/admin` → 외부 접근 HTTP 403 차단 확인.
 - 미검증 범위: 실제 클라이언트의 OAuth 토큰 발급과 `/mcp` 종단 호출은 이 구축 세션에서 수행하지 않았으며, 후속 슬라이스 `F192`에서 Windows·Mac 장비로 검증한다.
 - 자동 동기화 서비스 → 1회 수동 실행 테스트 통과.
-- 별도 비공개 서버 운영 가이드 4종(`README.md`, `01-setup-steps.md`, `02-operations-and-troubleshooting.md`, `03-client-connect-guide.md`)에 포트·경로·컨테이너·서비스명·프록시·Deploy Key 상세 기록을 위임해 관리한다.
+- 원격 gbrain 서버 호스트 안에 보관된 비공개 서버 운영 가이드 4종(`README.md`, `01-setup-steps.md`, `02-operations-and-troubleshooting.md`, `03-client-connect-guide.md`)에 포트·경로·컨테이너·서비스명·프록시·Deploy Key 상세 기록을 위임해 관리한다.
 
 ---
 
@@ -65,6 +65,6 @@
 - 구축 완료 시점 기준 서버 계정의 Linger 설정이 꺼져 있다(`no`). 이 상태에서는 마지막 로그인 세션이 종료되거나 서버가 재부팅될 때 유저 단위 서비스와 동기화 타이머가 유지되지 않으므로, 사용자가 서버에서 Linger를 1회 활성화해야 한다(명령은 비공개 서버 운영 가이드 `02-operations-and-troubleshooting.md`).
 
 ### 후속 작업 연결
-- **`F192` ([`next-up.md`](../next-up.md)):** Windows·Mac 클라이언트에서 원격 `/mcp` 실제 연결 검증, `.agents/hooks/session-check-agy.mjs`의 로컬 PGLite 잠금 경고 보정, 전환 완료 후 [`ops-gbrain.md`](../spec/ops-gbrain.md) 로컬 절차·`pr-ready.md` §3·`.claude/lib/gbrain-sync.mjs` 제거.
+- **`F192` ([`next-up.md`](../next-up.md)):** Windows·Mac 클라이언트에서 원격 `/mcp` 실제 연결 검증, `.agents/hooks/session-check-agy.mjs`의 로컬 PGLite 잠금 경고 보정, 전환 완료 후 [`ops-gbrain.md`](../spec/ops-gbrain.md) 로컬 절차·[`pr-ready.md`](../workflow/pr-ready.md#3-gbrain-색인-갱신-설치돼-있을-때) §3(gbrain 색인 갱신)·`.claude/lib/gbrain-sync.mjs` 제거.
 - **`F193` ([`backlog-implement.md`](../backlog-implement.md)):** MVP 이후 비공개 레포 전환 시 Deploy Key 적용 및 `self-hosted` GitHub Actions runner 전환 검토.
 - **`F194` ([`backlog-implement.md`](../backlog-implement.md)):** 원격 서버 자동 동기화 타이머 실패 및 삭제 파일 감지 로그 알림 모니터링.
