@@ -3,7 +3,7 @@
 > 중앙 고정형 마법 디펜스 & 증분형 파밍 피벗의 핵심 규칙, 자산 전환 경계, 단계별 실행 순서는 어떻게 되나
 
 - **최초 작성:** 2026-12-17
-- **상태:** CONFIRMED — 피벗 핵심 결정(D1~D23)과 MVP 실행 계획(`F185`~`F191`) 확정. 구 기획 정본 본문은 각 구현 슬라이스에서 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
+- **상태:** CONFIRMED — 피벗 핵심 결정(D1~D23)과 MVP 실행 계획(`F185`~`F191`) 확정. 구 기획 정본 본문은 각 구현·검증 슬라이스에서 실제 코드 변경에 맞춰 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
 
 ---
 
@@ -196,7 +196,7 @@ export interface SaveDataV1 {
 
 ## 5. 단계별 실행 로드맵 (MVP)
 
-단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 토대·절단(완료)부터 `F187`(Fun Gate)까지는 직렬로 진행하고, Fun Gate 통과 뒤 `F188`·`F189`·`F190`은 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `F186`에서 고정). 각 슬라이스의 현재 진행 상태(대기·진행중·완료)는 [`next-up.md`](../development/next-up.md)와 완료 아카이브가 소유한다.
+단일 저장소의 씬·타입·단일 워크플로 상태 파일 제약상 토대·절단(완료)부터 `F187`(Fun Gate)까지는 직렬로 진행하고, Fun Gate 통과 뒤 `F188`·`F189`·`F190`은 병렬화가 가능하다(`GameTypes.ts`·`DataManager.ts`·`GameManager.ts` 계약을 `F186`에서 고정). 각 슬라이스의 현재 진행 상태(대기·진행중·완료)는 [`next-up.md`](../development/next-up.md), [`backlog.md`](../development/backlog.md)(Fun Gate 이후), 완료 아카이브가 소유한다.
 
 | 단계 | 작업 ID | 핵심 범위 | 선행 |
 |---|---|---|---|
@@ -210,10 +210,10 @@ export interface SaveDataV1 {
 | | `F190` | 정산 씬 개편(`ResultController`·`result.scene` — SP·유물·강화 재료·마법책·`highestUnlockedZone=2` 배지, `F32` 유휴 노드 정리) | `F187` |
 | | `F191` | 1~4서클 16종 공통 효과 원형 마법 구현(`spells.json`·`SpellCaster`), 0.05초 VFX 스로틀링, MVP 최종 검증 | `F188`, `F189`, `F190` |
 
-**구 기획 정본 3종 본문 교체 시점:** 실제 코드가 바뀌기 전에 구 기획 정본 본문을 미리 덮어쓰면 코드와 정본이 어긋나므로, 각 정본은 해당 설계·구현·검증 슬라이스에서 본문을 교체하고 고친 정본 경로를 `wf canon-done`으로 상태 파일에 적는다.
+**구 기획 정본 3종 본문 교체 시점:** 실제 코드가 바뀌기 전에 구 기획 정본 본문을 미리 덮어쓰면 코드와 정본이 어긋나므로, `F185`에서는 목표 상세 설계 기준만 먼저 확정(세션 기록 또는 설계 문서로 정리)하고, 구 정본 본문 교체는 아래 구현·검증 슬라이스에서 실제 코드 변경에 맞춰 수행한 뒤 `wf canon-done`으로 상태 파일에 적는다.
 
-- [`magic-system-mage.md`](magic-system-mage.md) → `F185` · `F186` · `F191`
-- [`enemy-system.md`](enemy-system.md) → `F185` · `F186` · `F189`
+- [`magic-system-mage.md`](magic-system-mage.md) → `F186` · `F191`
+- [`enemy-system.md`](enemy-system.md) → `F186` · `F189`
 - [`roadmap.md`](roadmap.md) → `F191` (MVP 검증 완료 후)
 
 ## 6. 검증 관문 (Fun Gate & MVP 통과 기준)

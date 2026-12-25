@@ -73,15 +73,15 @@
 - **§5 단계별 실행 로드맵:**
   - 도입 문단의 `P-1a`~`P-3-gate`·`P-3a`~`P-3d`를 `토대·절단(완료)부터 F187(Fun Gate)` 및 `F186`·`F188`·`F189`·`F190`으로 바꾼다.
   - 실행 표 상단에 완료된 2개 토대 단계(백로그 2계층·로드맵 수립 / 구 시스템 절단·SP 기초)를 `P-` 없이 요약하고, 미착수 MVP 실행 행으로 `F185`~`F191` 7행을 배치한다.
-  - 구 기획 정본 3종 본문 교체 시점을 `magic-system-mage.md`(`F185`·`F186`·`F191`), `enemy-system.md`(`F185`·`F186`·`F189`), `roadmap.md`(`F191`)로 갱신한다.
+  - 구 기획 정본 3종 본문 교체 시점을 `magic-system-mage.md`(`F186`·`F191`, `F185`는 목표 상세 설계 선행 확정), `enemy-system.md`(`F186`·`F189`, `F185`는 목표 상세 설계 선행 확정), `roadmap.md`(`F191`)로 정리한다.
 - **§6.1·§6.2:** `P-3-gate` → `F187`, `P-3b` → `F188`, `P-3e` → `F191`로 교체한다.
 
 ### 4.2 구 기획 정본 3종 전환 배너 및 코드 규약 정리
 
 > **쉬운 풀이:** 아직 구 버전 본문이 남아 있는 기획 정본 3종과 코드 규약 문서의 안내 문구도 새 `F` 번호와 `MVP 완료` 표현으로 맞춰 문서 사이 표기가 엇갈리지 않게 한다.
 
-- [`docs/planning/magic-system-mage.md`](../../planning/magic-system-mage.md) 10행: 전환 배너의 `` `P-3a`·`P-3e` ``를 `` `F185`·`F186`·`F191` ``로 교체한다.
-- [`docs/planning/enemy-system.md`](../../planning/enemy-system.md) 10행: 전환 배너의 `` `P-3a`·`P-3c` ``를 `` `F185`·`F186`·`F189` ``로 교체한다.
+- [`docs/planning/magic-system-mage.md`](../../planning/magic-system-mage.md) 10행: 전환 배너의 `` `P-3a`·`P-3e` ``를 `` `F186`·`F191` ``(`F185` 목표 상세 설계 선행 확정 병기)로 교체한다.
+- [`docs/planning/enemy-system.md`](../../planning/enemy-system.md) 10행: 전환 배너의 `` `P-3a`·`P-3c` ``를 `` `F186`·`F189` ``(`F185` 목표 상세 설계 선행 확정 병기)로 교체한다.
 - [`docs/planning/roadmap.md`](../../planning/roadmap.md) 10행: 전환 배너의 `` `P-3e` ``를 `` `F191` ``로 교체한다.
 - [`docs/development/spec/code-conventions.md`](../spec/code-conventions.md) 381행: `` 주요 마일스톤(`P-3` 완료 등)마다 ``를 `주요 마일스톤(MVP 완료 등)마다`로 교체한다.
 
