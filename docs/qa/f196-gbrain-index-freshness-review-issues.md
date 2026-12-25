@@ -1,7 +1,7 @@
 # 코드 리뷰 이슈 — `f196-gbrain-index-freshness`
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
-- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..3efab0ebe87f9ffef079320ed21384c68d9b8d89` (2차 재리뷰 완료)
+- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..497b264a218c9ef662dc2eb4e27d20cc050ad3e5` (3차 재리뷰 — 리워크 I-1 수정 후 4차 재리뷰 예정)
 - **계획 문서:** [`2026-12-26-f196-gbrain-index-freshness-plan.md`](../development/sessions/2026-12-26-f196-gbrain-index-freshness-plan.md)
 
 ## 1차 리뷰 (`b49527f..56c0721`)
@@ -34,3 +34,13 @@
 - **기존 지적 확인:** I-1(`planning.md:5` 전이 방향 명시), I-2(`ops-gbrain.md:81-83` 임베딩 미완료·분기 상태 처리), M-1(계획 문서 `24,000`바이트 상한 정합) 모두 해결 확인
 - **신규 이슈:** 없음 (요구사항 누락, 정본 모순, 문서 참조 규칙 위반, 민감 정보 노출, 워크플로 게이트 우회 미발견)
 - **검증 및 잔여 한계:** `git diff --check`, `check-links`(451개), `check-docs`, 의무 독서 예산(`36,667 / 38,000`자), `GEMINI.md` 확장 크기(`15,338 / 24,000`바이트), 절차 문서 합계(`13,561 / 13,575`자, 여유 `14`자) 통과. 실제 원격 MCP 호출은 본 리뷰(읽기 전용)에서 미수행하며, 되돌리기는 본 PR 스쿼시 커밋 revert로 수행 가능하다.
+
+## 3차 재리뷰 (`497b264` — 리워크: 정상 시 `ops-gbrain.md` 미열람 명시)
+
+- **판정:** `With fixes` (Critical 0 · Important 1 · Minor 0)
+- **검토 범위:** 전체 `b49527f..497b264` (6개 파일, +163/-5), 리워크 `28031ef..497b264` (4개 파일, +4/-4), `.meta` 변경 없음
+- **강점:** `CLAUDE.md:72`·`GEMINI.md:8,13`·`ops-gbrain.md:80-85`가 정상 경로의 운영 정본 미열람과 기존 I-1·I-2·M-1 수정을 일관되게 유지했다.
+- **이슈:**
+  - **R-I-1 (Important, 수정됨) — `docs/development/workflow/planning.md:5`**
+    - **문제:** `불일치 시만 열람·경고·Grep`으로 적어 `CLAUDE.md`·`GEMINI.md`·`ops-gbrain.md`의 `불일치·미임베딩·조회 오류`보다 조건이 좁았다.
+    - **수정:** `불일치·미임베딩·조회 오류 시만 열람·경고·Grep`으로 넓히고 인자 표기를 `sources_status(monster)`로 압축해 절차 문서 글자 수 예산 내에 맞췄다.
