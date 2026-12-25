@@ -58,6 +58,7 @@
 - `https://<원격-도메인>/health` → HTTP 200 OK 확인.
 - `https://<원격-도메인>/.well-known/oauth-authorization-server` → 정상 응답(`issuer: https://<원격-도메인>/`) 확인.
 - `https://<원격-도메인>/admin` → 외부 접근 HTTP 403 차단 확인.
+- 미검증 범위: 실제 클라이언트의 OAuth 토큰 발급과 `https://<원격-도메인>/mcp` 종단 호출은 이 구축 세션에서 수행하지 않았으며, 후속 슬라이스 `F192`에서 Windows·Mac 장비로 검증한다.
 - `gbrain-sync.service` → 1회 수동 실행 테스트 통과.
 - 별도 비공개 로컬 서버 운영 가이드 4종(`README.md`, `01-setup-steps.md`, `02-operations-and-troubleshooting.md`, `03-client-connect-guide.md`) 최신화 완료.
 
