@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-25
 - **브랜치:** `feat/gbrain-remote-server-docs`
-- **상태:** 계획 초안
+- **상태:** 완료
 - **리뷰어:** `gpt` (확정 — 문서 전용 소규모 변경, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) — 원격 HTTP MCP 서버 운영 기준([§9(원격 HTTP MCP 서버 운영)](../spec/ops-gbrain.md#9-원격-http-mcp-서버-운영)), 비공개 레포 전환(Deploy Key) 체크리스트, [§8(아직 하지 않은 것)](../spec/ops-gbrain.md#8-아직-하지-않은-것) 미도입 목록 현행화를 반영한다
 
