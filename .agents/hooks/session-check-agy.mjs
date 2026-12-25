@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // @ts-check
 // Antigravity SessionStart 점검 훅.
-// 세션 시작 시 필수 gstack 스킬(`gstack-cso`, `gstack-browse`) 존재 여부, 현재 워크플로우
-// `phase`, `~/.gbrain/brain.pglite/.gbrain-lock/lock`의 타 세션 점유 여부를 확인한다.
+// 세션 시작 시 필수 gstack 스킬(`gstack-cso`, `gstack-browse`) 존재 여부와 현재 워크플로우
+// `phase`를 확인한다.
 // 이상이 있으면 Antigravity CLI 호환 `<hook-banner>` `systemMessage`(단일 블록, `metadata` 없음)로
 // 경고를 주입하고, 이상이 없으면 빈 출력 + 종료 코드 0으로 조용히 종료한다.
 
@@ -14,20 +14,8 @@ import { buildHookBannerSystemMessage, readPhaseState } from './thinking-gate-ag
 
 const REQUIRED_GSTACK_SKILLS = ['gstack-cso', 'gstack-browse'];
 
-/** JavaScript `Date`가 `toISOString()`을 안전하게 생성할 수 있는 최대 epoch ms 절대값. */
-const MAX_VALID_DATE_MS = 8.64e15;
-
-/** 잠금 파일 `subcommand`에 허용하는 안전한 식별자 형식(마크다운·프롬프트 주입 차단). */
-const SAFE_SUBCOMMAND_RE = /^[a-z0-9_-]{1,24}$/;
-
 /** Antigravity 표면별 `~/.gemini/<dir>/skills` 후보(CLI · 2.0 App · IDE). */
 const ANTIGRAVITY_PRODUCT_DIRS = ['antigravity-cli', 'antigravity', 'antigravity-ide'];
-
-/**
- * Antigravity는 새 세션 시작 직전 `gbrain serve` MCP를 먼저 띄우고 직후 `SessionStart`를
- * 실행한다. 이 시간(ms) 이내에 획득된 락은 현재 세션이 방금 기동한 정상 락으로 보고 오탐을 막는다.
- */
-const RECENT_ACQUIRE_GRACE_MS = 15_000;
 
 /**
  * @typedef {'direct' | 'imported' | 'indeterminate'} ExecutionMode
@@ -40,33 +28,11 @@ const RECENT_ACQUIRE_GRACE_MS = 15_000;
  *   realpath?: (p: string) => string;
  * }} ExecutionModeDeps
  * @typedef {{
- *   pid: number;
- *   acquiredAt: number | null;
- *   command: string | null;
- *   subcommand: string | null;
- * }} GbrainLockInfo
- * @typedef {{
- *   existsSync?: (p: string) => boolean;
- *   statSync?: (p: string) => { isDirectory: () => boolean };
- *   readFileSync?: (p: string, enc: BufferEncoding) => string;
- * }} ReadLockIo
- * @typedef {{
- *   readLockContent?: (homeDir: string) => string | null;
- *   readLockIo?: ReadLockIo;
- *   isProcessAlive?: (pid: number) => boolean;
- *   kill?: (pid: number, signal: 0) => void;
- * }} LockHolderDeps
- * @typedef {{
  *   injectSteps: [{ systemMessage: { systemMessage: string } }];
  * }} SessionCheckOutput
  * @typedef {{
  *   homeDir?: string;
- *   nowMs?: number;
- *   kill?: (pid: number, signal: 0) => void;
- *   isProcessAlive?: (pid: number) => boolean;
  *   readPhaseState?: (root: string) => ReturnType<typeof readPhaseState>;
- *   readLockContent?: (homeDir: string) => string | null;
- *   readLockIo?: ReadLockIo;
  *   existsSync?: (p: string) => boolean;
  * }} SessionCheckDeps
  */
@@ -201,115 +167,6 @@ function resolveRoot(payload) {
 }
 
 /**
- * 주어진 PID 프로세스가 현재 살아 있는지 확인한다.
- * `process.kill(pid, 0)`은 시그널을 보내지 않고 존재·권한만 확인한다.
- * `EPERM`은 다른 사용자/권한의 살아 있는 프로세스를 뜻하므로 alive로 판정한다.
- *
- * @param {number} pid
- * @param {(pid: number, signal: 0) => void} [killFn]
- * @returns {boolean}
- */
-export function isProcessAlive(pid, killFn = process.kill) {
-  try {
-    killFn(pid, 0);
-    return true;
-  } catch (err) {
-    const code = /** @type {NodeJS.ErrnoException} */ (err).code;
-    return code === 'EPERM';
-  }
-}
-
-/**
- * `.gbrain-lock/lock` 파일에서 PID와 메타데이터를 추출한다.
- * 실제 `gbrain`의 JSON 포맷(`{ pid, acquired_at, command, subcommand }`)과 단순 PID 문자열을 모두 지원한다.
- *
- * @param {string} raw
- * @returns {GbrainLockInfo | null}
- */
-export function parseLockInfo(raw) {
-  const trimmed = raw.trim();
-  if (trimmed === '') return null;
-  if (/^\d+$/.test(trimmed)) {
-    const n = Number.parseInt(trimmed, 10);
-    if (Number.isSafeInteger(n) && n > 0) {
-      return { pid: n, acquiredAt: null, command: null, subcommand: null };
-    }
-    return null;
-  }
-  try {
-    const parsed = JSON.parse(trimmed);
-    if (typeof parsed?.pid === 'number' && Number.isSafeInteger(parsed.pid) && parsed.pid > 0) {
-      const acquiredAt =
-        typeof parsed.acquired_at === 'number' &&
-        Number.isFinite(parsed.acquired_at) &&
-        Math.abs(parsed.acquired_at) <= MAX_VALID_DATE_MS
-          ? parsed.acquired_at
-          : null;
-      const safeSubcommand =
-        typeof parsed.subcommand === 'string' && SAFE_SUBCOMMAND_RE.test(parsed.subcommand)
-          ? parsed.subcommand
-          : null;
-      return {
-        pid: parsed.pid,
-        acquiredAt,
-        command: null,
-        subcommand: safeSubcommand,
-      };
-    }
-  } catch {
-    // JSON 형식이 아니면 잠금 메타데이터를 해석할 수 없다.
-  }
-  return null;
-}
-
-/**
- * `~/.gbrain/brain.pglite/.gbrain-lock` 내용을 읽는다.
- * 실제 `gbrain`은 atomic `mkdir`로 `.gbrain-lock` 디렉터리를 만들고 내부 `lock` 파일에 기록하며,
- * 하위 호환을 위해 `.gbrain-lock`이 일반 파일인 경우도 함께 지원한다.
- *
- * @param {string} homeDir
- * @param {ReadLockIo} [io]
- * @returns {string | null}
- */
-export function readLockContent(homeDir, io = {}) {
-  const exists = io.existsSync ?? fs.existsSync;
-  const statFn = io.statSync ?? fs.statSync;
-  const readFile = io.readFileSync ?? ((p, enc) => fs.readFileSync(p, enc));
-  const lockPath = path.join(homeDir, '.gbrain', 'brain.pglite', '.gbrain-lock');
-  try {
-    if (!exists(lockPath)) return null;
-    const stat = statFn(lockPath);
-    const filePath = stat.isDirectory() ? path.join(lockPath, 'lock') : lockPath;
-    if (!exists(filePath)) return null;
-    return readFile(filePath, 'utf8');
-  } catch {
-    return null;
-  }
-}
-
-/**
- * `~/.gbrain/brain.pglite/.gbrain-lock`이 다른 살아 있는 세션에 점유 중인지 확인한다.
- *
- * @param {string} homeDir
- * @param {number} [nowMs]
- * @param {LockHolderDeps} [deps]
- * @returns {GbrainLockInfo | null} 타 세션 점유 정보, 충돌이 없으면 `null`
- */
-export function findGbrainLockHolder(homeDir, nowMs = Date.now(), deps = {}) {
-  const readLock = deps.readLockContent ?? ((h) => readLockContent(h, deps.readLockIo));
-  const checkAlive = deps.isProcessAlive ?? ((pid) => isProcessAlive(pid, deps.kill));
-  const raw = readLock(homeDir);
-  if (raw === null) return null;
-  const info = parseLockInfo(raw);
-  if (info === null) return null;
-  if (!checkAlive(info.pid)) return null;
-  if (info.acquiredAt !== null && nowMs - info.acquiredAt < RECENT_ACQUIRE_GRACE_MS) {
-    return null;
-  }
-  return info;
-}
-
-/**
  * `SessionStart` 페이로드의 `transcriptPath`·`artifactDirectoryPath`에서 현재 Antigravity
  * 제품 디렉터리(`antigravity-cli` · `antigravity` · `antigravity-ide`)를 유추한다.
  *
@@ -373,14 +230,7 @@ export function evaluateSessionCheck(payload, deps = {}) {
       ? /** @type {Record<string, unknown>} */ (payload)
       : {};
   const homeDir = deps.homeDir ?? os.homedir();
-  const nowMs = deps.nowMs ?? Date.now();
   const readPhase = deps.readPhaseState ?? readPhaseState;
-  const lockDeps = {
-    readLockContent: deps.readLockContent,
-    readLockIo: deps.readLockIo,
-    isProcessAlive: deps.isProcessAlive,
-    kill: deps.kill,
-  };
   const skillDeps = { existsSync: deps.existsSync };
 
   const root = resolveRoot(normalized);
@@ -388,20 +238,6 @@ export function evaluateSessionCheck(payload, deps = {}) {
 
   /** @type {string[]} */
   const warnings = [];
-
-  const lockHolder = findGbrainLockHolder(homeDir, nowMs, lockDeps);
-  if (lockHolder !== null) {
-    const details = [`PID ${lockHolder.pid}`];
-    if (lockHolder.subcommand !== null) {
-      details.push(`subcommand=${lockHolder.subcommand}`);
-    }
-    if (lockHolder.acquiredAt !== null) {
-      details.push(`acquired_at=${new Date(lockHolder.acquiredAt).toISOString()}`);
-    }
-    warnings.push(
-      `gbrain 로컬 DB 잠금 충돌 감지: \`~/.gbrain/brain.pglite/.gbrain-lock/lock\`이 다른 프로세스(${details.join(', ')})에 점유 중입니다. 현재 세션에서 gbrain MCP가 누락될 수 있습니다.`,
-    );
-  }
 
   const { missing: missingSkills, checkedRootLabel } = findMissingGstackSkills(
     homeDir,

@@ -87,7 +87,7 @@ export interface RepoOptions {
   checkout?: 'main';
   /** true면 git 저장소를 초기화한다. 기본 false (git 저장소가 필요할 때만 git: true 지정) */
   git?: boolean;
-  /** true면 `.claude/workflow.mjs`·`.claude/lib/gbrain-sync.mjs` 스텁 파일을 배치한다 (`node` 실경로 검증용) */
+  /** true면 `.claude/workflow.mjs` 스텁 파일을 배치한다 (`node` 실경로 검증용) */
   stubClaudeScripts?: boolean;
 }
 
@@ -473,7 +473,6 @@ export function makeRepo(opts: RepoOptions = {}): string {
   if (opts.csoApplicable === true) c3['.claude/wf-sandbox.mjs'] = 'export {};\n';
   if (opts.stubClaudeScripts === true) {
     c2['.claude/workflow.mjs'] = '// stub\n';
-    c2['.claude/lib/gbrain-sync.mjs'] = '// stub\n';
   }
 
   if (useGit) {

@@ -1,7 +1,7 @@
 /**
  * Antigravity 사람 게이트 훅(`human-gates-agy.mjs`) 정책 회귀 테스트.
  *
- * 한정 `auto_approve` 3종(`wf` 게이트 4종 · `gh pr ready` · `gbrain-sync`),
+ * 한정 `auto_approve` 3종(`wf` 게이트 4종 · `gh pr ready` · `PR승인` 후 한정 `git`),
  * `gh pr merge` `force_ask`, `wf start` 비허용 상태·기존 `feat/<slug>` 브랜치 `force_ask`,
  * `evaluateTransitionGuard` `deny` 우선, 타 작업트리·정션·`CLAUDE_PROJECT_DIR` 경계,
  * 대표 프로세스 E2E 스모크 5회, `BacklogTwoTier.test.ts`에서 합류한 `next-up.md` `pr-ready`
@@ -325,20 +325,27 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
       ),
     ).toEqual({ decision: 'auto_approve' });
 
-    // 5) 외부 디렉터리를 가리키는 junction/심볼릭 링크 .claude/lib/gbrain-sync.mjs 차단
-    const repoLink = makeRepo({ phase: 'done', git: false });
-    const externalLib = path.join(otherDir, 'evil-lib');
-    fs.mkdirSync(externalLib, { recursive: true });
-    fs.writeFileSync(path.join(externalLib, 'gbrain-sync.mjs'), '// evil\n', 'utf8');
+    // 5) 외부 디렉터리를 가리키는 junction/심볼릭 링크 .claude/workflow.mjs 차단
+    const repoLink = makeRepo({ phase: 'planning', git: false });
+    const externalClaude = path.join(otherDir, 'evil-claude');
+    fs.mkdirSync(externalClaude, { recursive: true });
+    fs.writeFileSync(path.join(externalClaude, 'workflow.mjs'), '// evil\n', 'utf8');
+    fs.writeFileSync(
+      path.join(externalClaude, 'workflow-state.json'),
+      JSON.stringify({ phase: 'planning', feature: 'demo' }),
+      'utf8',
+    );
+    fs.rmSync(path.join(repoLink, '.claude'), { recursive: true, force: true });
     fs.symlinkSync(
-      externalLib,
-      path.join(repoLink, '.claude', 'lib'),
+      externalClaude,
+      path.join(repoLink, '.claude'),
       process.platform === 'win32' ? 'junction' : 'dir',
     );
     expect(
       evaluateHumanGate(
-        makeHookPayload(repoLink, 'node .claude/lib/gbrain-sync.mjs', {
-          modelName: 'gemini-4-neon-medium',
+        makeHookPayload(repoLink, 'node .claude/workflow.mjs approve-plan', {
+          lastUserInput: '기획승인',
+          modelName: 'gemini-4-neon-high',
         }),
         baseDeps,
       ),
@@ -463,7 +470,7 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
     );
   });
 
-  it('pr-ready·done 단독 gbrain-sync만 auto_approve하고, 비허용 인자·단계·fixture 부재는 null이다', () => {
+  it('퇴역 회귀: pr-ready·done 단계에서도 node .claude/lib/gbrain-sync.mjs는 auto_approve되지 않고 null을 반환한다', () => {
     for (const phase of ['pr-ready', 'done'] as const) {
       const repo = makeRepo({ phase, git: false, stubClaudeScripts: true });
       for (const cmd of [
@@ -472,30 +479,12 @@ describe('human-gates-agy.mjs — 한정 auto_approve 및 force_ask/deny 우선�
         'node .claude/lib/gbrain-sync.mjs --source monster',
         'node .claude/lib/gbrain-sync.mjs --dry-run --source monster',
       ]) {
-        expect(evaluateHumanGate(makeHookPayload(repo, cmd), baseDeps), `${phase}: ${cmd}`).toEqual(
-          { decision: 'auto_approve' },
-        );
-      }
-      for (const bad of [
-        'node .claude/lib/gbrain-sync.mjs --source=monster',
-        'node .claude/lib/gbrain-sync.mjs --source other',
-        'node .claude/lib/gbrain-sync.mjs --dry-run --dry-run',
-        'node -r ./evil.js .claude/lib/gbrain-sync.mjs',
-        'node .claude/lib/gbrain-sync.mjs && echo hi',
-      ]) {
-        expect(evaluateHumanGate(makeHookPayload(repo, bad), baseDeps), bad).toBeNull();
+        expect(
+          evaluateHumanGate(makeHookPayload(repo, cmd), baseDeps),
+          `${phase}: ${cmd}`,
+        ).toBeNull();
       }
     }
-
-    const repoNoStub = makeRepo({ phase: 'done', git: false, stubClaudeScripts: false });
-    expect(
-      evaluateHumanGate(makeHookPayload(repoNoStub, 'node .claude/lib/gbrain-sync.mjs'), baseDeps),
-    ).toBeNull();
-
-    const repoImpl = makeRepo({ phase: 'implementation', git: false, stubClaudeScripts: true });
-    expect(
-      evaluateHumanGate(makeHookPayload(repoImpl, 'node .claude/lib/gbrain-sync.mjs'), baseDeps),
-    ).toBeNull();
   });
 
   it('대표 프로세스 E2E 스모크: .agents/ cwd 배선·레벨 미달 차단·실 git gh pr ready/merge/폴백', () => {
