@@ -1,7 +1,7 @@
 # gbrain-embedding-001-doc-sync 코드 리뷰 이슈
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
-- **검토 커밋:** `d4bac7e31610da7e2eda9391a03e83fc50672c4e..5acc825f5020e16743ce4fd8edf8de68e740817c`
+- **검토 커밋:** `d4bac7e31610da7e2eda9391a03e83fc50672c4e..e0036f1` (`1차 d4bac7e..5acc825`, `2차 5acc825..e0036f1`)
 - **제외 항목 및 `.meta` 확인:** `pnpm-lock.yaml`·바이너리·`.meta`·원본 에셋 변경 없음
 
 ## 1차 리뷰 (`d4bac7e..5acc825`)
@@ -27,3 +27,11 @@
 3. **[보류] M2. 계획 문서 내 `~합니다`체와 `~한다`체 혼재**
    - **위치:** `docs/development/sessions/2026-12-25-gbrain-embedding-001-doc-sync-plan.md:77,93,116`
    - **보류 사유:** 「쉬운 풀이」 인용구의 문체 제안(Minor)으로 이번 PR에서는 보류한다.
+
+## 2차 재리뷰 (`5acc825..e0036f1`)
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 0)
+- **결과:** I1(관리자 `get_stats` · 쓰기 `put_page` 권한 차단 독립 검증 및 쓰기 성공 시 즉시 토큰 폐기·임시 페이지 삭제 복구 절차) 완전 해소 확인. 신규 이슈·민감 정보 노출·문서 참조 규칙 위반 없음. 1차 M1·M2는 보류 유지.
+- **미검증·잔여 위험:** Mac 장비 실기 연결은 별도 진행(비공개 `03-client-connect.md` 체크리스트). Antigravity 현재 열린 세션은 로컬 `stdio` 상태로 남아 있으므로 새 세션(또는 `/mcp` 재연결)에서 원격 `legacy` 전환 확인이 필요하다.
+- **되돌리기(롤백):** 원격 서버 토큰은 `gbrain auth revoke monster-win-bearer`로 즉시 폐기 가능하고, 기존 Ollama 컨테이너·볼륨은 중지 상태로 보존 중이며, 공개 문서 변경은 PR 리버트로 되돌릴 수 있다.
