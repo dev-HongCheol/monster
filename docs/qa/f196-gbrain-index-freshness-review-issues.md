@@ -1,7 +1,7 @@
 # 코드 리뷰 이슈 — `f196-gbrain-index-freshness`
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
-- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..56c0721a3d4e45ce83af4dc7782393b6951dddf6` (1차 — 수정 후 재리뷰 예정)
+- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..3efab0ebe87f9ffef079320ed21384c68d9b8d89` (2차 재리뷰 완료)
 - **계획 문서:** [`2026-12-26-f196-gbrain-index-freshness-plan.md`](../development/sessions/2026-12-26-f196-gbrain-index-freshness-plan.md)
 
 ## 1차 리뷰 (`b49527f..56c0721`)
@@ -26,3 +26,11 @@
 - **M-1 (Minor, 수정됨) — `docs/development/sessions/2026-12-26-f196-gbrain-index-freshness-plan.md:33,96`**
   - **문제:** 계획 문서의 `GEMINI.md` 크기 상한이 `24,576`바이트로 적혀 있으나 실제 테스트 상수(`GEMINI_MD_BYTE_LIMIT`)는 `24,000`바이트다.
   - **수정:** 실제 검사 상한(`24,000`바이트)과 기준 여유값으로 바로잡았다.
+
+## 2차 재리뷰 (`3efab0e`)
+
+- **판정:** `Yes` (Critical 0 · Important 0 · Minor 0)
+- **검토 범위:** 전체 `b49527f..3efab0e` (6개 파일, +155/-5), 1차 수정분 `56c0721..3efab0e` (4개 파일, +32/-4), `.meta` 변경 없음
+- **기존 지적 확인:** I-1(`planning.md:5` 전이 방향 명시), I-2(`ops-gbrain.md:81-83` 임베딩 미완료·분기 상태 처리), M-1(계획 문서 `24,000`바이트 상한 정합) 모두 해결 확인
+- **신규 이슈:** 없음 (요구사항 누락, 정본 모순, 문서 참조 규칙 위반, 민감 정보 노출, 워크플로 게이트 우회 미발견)
+- **검증 및 잔여 한계:** `git diff --check`, `check-links`(451개), `check-docs`, 의무 독서 예산(`36,667 / 38,000`자), `GEMINI.md` 확장 크기(`15,338 / 24,000`바이트), 절차 문서 합계(`13,561 / 13,575`자, 여유 `14`자) 통과. 실제 원격 MCP 호출은 본 리뷰(읽기 전용)에서 미수행하며, 되돌리기는 본 PR 스쿼시 커밋 revert로 수행 가능하다.
