@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-26
 - **브랜치:** `feat/f196-gbrain-index-freshness`
-- **상태:** 초안 (기획 승인 대기)
+- **상태:** 완료 (`feat/f196-gbrain-index-freshness` PR #170, 2026-12-26)
 - **리뷰어:** `gpt` (확정 — 정본 소유권·문서 참조·크기 예산·경계 시나리오 교차 검증, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) · [`workflow/planning.md`](../workflow/planning.md) — 세션 시작 최초 1회와 `planning` 진입 최초 1회 gbrain 최신 색인 대조 규칙, 중복·후속 턴 생략 조건, 불일치·오류·로컬 지연 시 처리 기준을 반영한다
 
