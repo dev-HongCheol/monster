@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-25
 - **브랜치:** `feat/remove-p-prefix-roadmap-sync`
-- **상태:** 계획 검토 대기
+- **상태:** 완료 (PR #165, 2026-12-25)
 - **리뷰어:** `gpt` (`medium` — 문서 전용 소규모 변경, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`pivot-roadmap.md`](../../planning/pivot-roadmap.md) · [`magic-system-mage.md`](../../planning/magic-system-mage.md) · [`enemy-system.md`](../../planning/enemy-system.md) · [`roadmap.md`](../../planning/roadmap.md) · [`code-conventions.md`](../spec/code-conventions.md) — 피벗 실행 계획과 관련 정본에서 `P-` 접두사를 제거하고 미착수 MVP 작업을 `F185`~`F191` 단일 번호 체계로 통일한다
 
