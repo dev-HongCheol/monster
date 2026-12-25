@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/gbrain-remote-server-docs`
 - **리뷰어:** `gpt` (`gpt-6.3-astra`, `model_reasoning_effort=medium`)
-- **최신 리뷰 커밋:** `f0616878930b4f0623bfdc3e51da667079c19016..2c52f9050807a8a7bf0f485585ba7a9480d01314` (5차)
+- **최신 리뷰 커밋:** `f0616878930b4f0623bfdc3e51da667079c19016..47ecedee20ebd9c59cfcfdad0b12bb22b0434f32` (6차)
 - **계획 문서:** [`2026-12-25-gbrain-remote-server-docs-plan.md`](../development/sessions/2026-12-25-gbrain-remote-server-docs-plan.md)
 
 ---
@@ -123,3 +123,24 @@
 
 ### 5차 종합 판정
 - `With fixes` (조치 기록·계획 문서 표기 정리 완료, 6차 재리뷰 진행)
+
+---
+
+## 6차 재리뷰 (2026-12-25, `47ecede`)
+
+### 검토 범위
+- 전체 변경: `f0616878930b4f0623bfdc3e51da667079c19016..47ecedee20ebd9c59cfcfdad0b12bb22b0434f32` (6개 파일)
+- 수정 커밋: `2c52f9050807a8a7bf0f485585ba7a9480d01314..47ecedee20ebd9c59cfcfdad0b12bb22b0434f32` (2개 파일)
+
+### 검토 결과
+- Critical: 이슈 없음.
+- Important: 이슈 없음 (5차 `I-1` 해결 확인, 기존 보안·OAuth 수정 유지 확인).
+- Minor 1건 **[보류] M-1:** `ops-gbrain.md` §3.3의 「이 문서 범위 밖」 표현이 신규 §9와 맞지 않으나, 실제 운영 동작에 영향이 없는 저영향 참조 개선이라 보류한다(`F192` 로컬 절차 정리 시 함께 정비).
+- 기존 1차 `M-2` 보류 유지 적절.
+- 보안·백로그·링크·문서 규칙 확인: 비밀값·개인 식별자·내부 포트·서버 경로 노출 없음, `next-up.md` 5행·1,619바이트 상한 충족 및 단일 위치 원칙 준수, `check-links`·`check-docs`·`git diff --check` 통과.
+
+### 정책 · 설계 의견 (기록 전용)
+- 4차 리뷰의 피처 브랜치 과거 공개 커밋 이력 정리 여부는 사용자 판단 사항으로 유지한다(최종 파일에서는 노출 해소 완료).
+
+### 6차 종합 판정
+- **병합 가능 여부 (Ready to merge): Yes**
