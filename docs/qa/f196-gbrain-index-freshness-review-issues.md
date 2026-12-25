@@ -1,7 +1,7 @@
 # 코드 리뷰 이슈 — `f196-gbrain-index-freshness`
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
-- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..497b264a218c9ef662dc2eb4e27d20cc050ad3e5` (3차 재리뷰 — 리워크 I-1 수정 후 4차 재리뷰 예정)
+- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..c033739e8b22cd17f040406c23cb35f322f08e52` (4차 재리뷰 — R-I-2 수정 후 5차 재리뷰 예정)
 - **계획 문서:** [`2026-12-26-f196-gbrain-index-freshness-plan.md`](../development/sessions/2026-12-26-f196-gbrain-index-freshness-plan.md)
 
 ## 1차 리뷰 (`b49527f..56c0721`)
@@ -44,3 +44,13 @@
   - **R-I-1 (Important, 수정됨) — `docs/development/workflow/planning.md:5`**
     - **문제:** `불일치 시만 열람·경고·Grep`으로 적어 `CLAUDE.md`·`GEMINI.md`·`ops-gbrain.md`의 `불일치·미임베딩·조회 오류`보다 조건이 좁았다.
     - **수정:** `불일치·미임베딩·조회 오류 시만 열람·경고·Grep`으로 넓히고 인자 표기를 `sources_status(monster)`로 압축해 절차 문서 글자 수 예산 내에 맞췄다.
+
+## 4차 재리뷰 (`c033739`)
+
+- **판정:** `With fixes` (Critical 0 · Important 1 · Minor 0)
+- **검토 범위:** 전체 `b49527f..c033739` (6개 파일, +173/-5), 직전 수정 `497b264..c033739` (2개 파일, +12/-2), `.meta` 변경 없음
+- **기존 지적 확인:** I-1·I-2·M-1·R-I-1 모두 해결
+- **이슈:**
+  - **R-I-2 (Important, 수정됨) — `CLAUDE.md:72`, `docs/development/spec/ops-gbrain.md:80-83`**
+    - **문제:** `origin/main`이 없어 로컬 `main`으로 폴백한 채 색인 SHA·임베딩이 정상일 때 정본을 열지 않고 통과하면, 정본에만 적힌 원격 추적 브랜치 미확인 안내가 누락된다.
+    - **수정:** `CLAUDE.md:72`의 폴백 문구를 `origin/main`(없으면 `main`, 원격 미확인 안내)으로 보완하고, `ops-gbrain.md:80`에도 정본 미열람 상태에서의 폴백 안내 관계를 맞췄다.
