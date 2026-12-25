@@ -19,7 +19,7 @@
 3. superpowers 플러그인 활성화 (Claude 설치 후 Antigravity는 `agy plugin import claude`)
 4. Context7 MCP 등록 (Claude: `~/.claude.json` / Antigravity: `~/.gemini/config/mcp_config.json`)
 5. 에이전트 재시작
-6. (선택) gbrain → 레포 의미 검색. 별도 문서 참고
+6. gbrain → 레포 의미 검색(원격 HTTP MCP 연결). 별도 문서 참고
 7. (선택) 디자인 · 아트 파이프라인 도구 → Blender · VRM Add-on · VRoid Studio · rembg · fonttools/ots (§7)
 ```
 
