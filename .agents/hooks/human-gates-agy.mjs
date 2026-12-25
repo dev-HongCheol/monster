@@ -9,8 +9,8 @@
 // 3. `wf` 목표 생각 레벨 미달·미확인(`evaluateTransitionGuard`) → `deny` (훅 순서 독립)
 // 4. `pr-ready` 단계에서 `extractPrPublishCommands`에 `'pr merge'` 포함 → `force_ask` (엔터 확정)
 // 5. `wf start` 비허용 출발 상태(`error`·`unknown`·진행 중 `known`) 또는 기존 `feat/<slug>` 존재 → `force_ask`
-// 6. 엄격 파서(`parseSingleDirectCommand`)·작업트리 실경로·화이트리스트 4종 통과 → `auto_approve`
-//    (wf 게이트 4종 · `gh pr ready`[번호 생략] · `node .claude/lib/gbrain-sync.mjs` ·
+// 6. 엄격 파서(`parseSingleDirectCommand`)·작업트리 실경로·화이트리스트 3종 통과 → `auto_approve`
+//    (wf 게이트 4종 · `gh pr ready`[번호 생략] ·
 //     `pr-ready`/승인 턴 `user-verification`의 한정 `git add`/`commit -m`/`push`)
 
 import { execFileSync } from 'node:child_process';
@@ -81,7 +81,6 @@ export {
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const WORKFLOW_SCRIPT_REL = '.claude/workflow.mjs';
-const GBRAIN_SYNC_SCRIPT_REL = '.claude/lib/gbrain-sync.mjs';
 const EXPLICIT_CWD_KEYS = ['Cwd', 'cwd', 'WorkingDirectory'];
 
 /** Windows 예약 장치명(확장자 유무·대소문자 무관) — 경로 토큰 검증에서 OS 무관하게 차단한다. */
@@ -532,7 +531,7 @@ function matchDirectWorkflowGate(tokens, root, hasExactRepoFileFn = hasExactRepo
 }
 
 /**
- * 엄격 파싱된 단독 직접 실행 명령이 한정 자동 승인 화이트리스트 4종에 해당하는지 판별한다.
+ * 엄격 파싱된 단독 직접 실행 명령이 한정 자동 승인 화이트리스트 3종에 해당하는지 판별한다.
  *
  * @param {readonly string[]} tokens
  * @param {string} root
@@ -572,43 +571,14 @@ function matchAutoAllowCommand(tokens, root, state, payload, deps) {
     return verdict.status === 'match' || verdict.status === 'above';
   }
 
-  // 2a. PR Draft 해제 (`gh pr ready` — 번호·플래그 0개, 단일 origin 기본 추적 전제)
+  // 2. PR Draft 해제 (`gh pr ready` — 번호·플래그 0개, 단일 origin 기본 추적 전제)
   if (tokens.length === 3 && tokens[0] === 'gh' && tokens[1] === 'pr' && tokens[2] === 'ready') {
     if (state.kind !== 'known' || state.phase !== 'pr-ready') return false;
     if (deps.env.GH_REPO) return false;
     return deps.isHeadOnFeatureBranch(root, state.feature);
   }
 
-  // 3. gbrain 색인 갱신 (`node .claude/lib/gbrain-sync.mjs [--dry-run] [--source monster]`)
-  if (
-    tokens[0] === 'node' &&
-    hasExactRepoScript(root, tokens[1], GBRAIN_SYNC_SCRIPT_REL, deps.hasExactRepoFile)
-  ) {
-    if (state.kind !== 'known' || (state.phase !== 'pr-ready' && state.phase !== 'done')) {
-      return false;
-    }
-    let seenDryRun = false;
-    let seenSource = false;
-    for (let i = 2; i < tokens.length; i++) {
-      const arg = tokens[i];
-      if (arg === '--dry-run') {
-        if (seenDryRun) return false;
-        seenDryRun = true;
-        continue;
-      }
-      if (arg === '--source') {
-        if (seenSource || i + 1 >= tokens.length) return false;
-        if (tokens[i + 1] !== 'monster') return false;
-        seenSource = true;
-        i++;
-        continue;
-      }
-      return false;
-    }
-    return true;
-  }
-
-  // 4. `PR승인` 이후 한정 `git add`/`commit -m`/`push`
+  // 3. `PR승인` 이후 한정 `git add`/`commit -m`/`push`
   if (matchPostApprovalGitCommand(tokens, root, state, payload, deps)) {
     return true;
   }
@@ -813,7 +783,7 @@ export function evaluateHumanGate(payload, deps = {}) {
       }
     }
 
-    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 4종 통과 → 실측 통과 응답 (`;;` 질문 턴은 자동 승인 금지)
+    // 6. 엄격 파서 + 작업트리 실경로 + 화이트리스트 3종 통과 → 실측 통과 응답 (`;;` 질문 턴은 자동 승인 금지)
     if (
       !questionBypass &&
       strictTokens !== null &&

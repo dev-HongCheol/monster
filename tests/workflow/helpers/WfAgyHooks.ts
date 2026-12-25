@@ -253,18 +253,8 @@ export interface AgySessionCheckOptions {
   productDir?: 'antigravity-cli' | 'antigravity' | 'antigravity-ide';
   /** `SessionStart` 페이로드의 `transcriptPath`에 제품 경로를 넣어 표면 감지를 시험할지 */
   includeTranscriptPath?: boolean;
-  /**
-   * `~/.gbrain/brain.pglite/.gbrain-lock/lock`에 기록할 PID 상태.
-   * `'self'`는 현재 살아 있는 프로세스(`process.pid`)로 점유 중인 프로세스를 흉내 낸다.
-   */
-  gbrainLockPid?: number | 'self' | null;
-  /**
-   * 잠금 JSON의 `acquired_at`(epoch ms). 기본값은 60초 전(`Date.now() - 60_000`)으로
-   * 이전 세션 점유 상태를 시뮬레이션한다. `Date.now()`를 주면 방금 기동된 현재 세션 락을 흉내 낸다.
-   */
-  gbrainLockAcquiredAtMs?: number;
-  /** 잠금 JSON 본문을 직접 덮어쓸 필드 (비신뢰 `command`/`subcommand`/`acquired_at` 정화 시험용). */
-  gbrainLockRaw?: Record<string, unknown>;
+  /** 가짜 홈(`fakeHome`) 기준 상대 경로 → 파일 내용 맵 (잔여 파일 퇴역 회귀 시험용). */
+  extraHomeFiles?: Record<string, string>;
 }
 
 const ALLOWED_AGY_PRODUCT_DIRS: ReadonlySet<string> = new Set([
@@ -302,22 +292,12 @@ export function prepareAgySessionCheckInvocation(
     }
   }
 
-  if (opts.gbrainLockPid !== undefined && opts.gbrainLockPid !== null) {
-    const pid = opts.gbrainLockPid === 'self' ? process.pid : opts.gbrainLockPid;
-    const acquiredAt = opts.gbrainLockAcquiredAtMs ?? Date.now() - 60_000;
-    const lockDir = path.join(fakeHome, '.gbrain', 'brain.pglite', '.gbrain-lock');
-    fs.mkdirSync(lockDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(lockDir, 'lock'),
-      JSON.stringify({
-        pid,
-        acquired_at: acquiredAt,
-        refreshed_at: Date.now(),
-        command: 'gbrain/src/cli.ts serve',
-        subcommand: 'serve',
-        ...opts.gbrainLockRaw,
-      }),
-    );
+  if (opts.extraHomeFiles) {
+    for (const [relPath, content] of Object.entries(opts.extraHomeFiles)) {
+      const target = assertPathWithinSandbox(fakeHome, path.join(fakeHome, relPath));
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      fs.writeFileSync(target, content, 'utf8');
+    }
   }
 
   const payload: Record<string, unknown> = {
@@ -347,12 +327,11 @@ export function prepareAgySessionCheckInvocation(
 /**
  * Antigravity 세션 시작 점검 훅(`.agents/hooks/session-check-agy.mjs`)을 격리된 홈 디렉터리로 실행한다.
  *
- * 실제 장비의 `~/.gemini`와 `~/.gbrain` 상태에 영향을 받지 않도록 임시 폴더 아래에 가짜 홈을 만들어
- * `HOME`과 `USERPROFILE`로 주입한다. `gbrain` 락은 실물과 동일한 `.gbrain-lock/lock` 디렉터리 + JSON
- * 구조로 생성한다.
+ * 실제 장비의 `~/.gemini` 상태에 영향을 받지 않도록 임시 폴더 아래에 가짜 홈을 만들어
+ * `HOME`과 `USERPROFILE`로 주입한다.
  *
  * @param repo `makeRepo`가 돌려준 임시 저장소 경로
- * @param opts `gstack` 존재 여부와 `gbrain` 잠금 파일 주입 옵션
+ * @param opts `gstack` 존재 여부와 제품 경로 주입 옵션
  */
 export function runAgySessionCheckHook(repo: string, opts: AgySessionCheckOptions = {}): RunResult {
   const { cwd, env, input } = prepareAgySessionCheckInvocation(repo, opts);

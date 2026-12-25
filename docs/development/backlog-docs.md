@@ -68,7 +68,6 @@
 | # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |
 |---|------|------|------|-----------|------|
 | F85 | 열림 | 낮음 | 🔧📐 README 세 개가 gbrain 색인에서 통째로 빠진다 | gbrain이 `README.md`·`index.md`·`log.md`·`schema.md`·`RESOLVER.md`를 디렉터리 스캐폴딩으로 보고 배제한다(`~/gbrain/src/core/sync.ts:343`). 증분과 전체 동기화가 **같은 상수**를 타므로 `--full`로도 안 들어오고 설정으로 끌 수도 없다. 우리 레포에서 걸리는 셋은 전부 인덱스다 — 두 `spec/README.md`와 `workflow/README.md`. `CLAUDE.md`가 "목록은 저기"로 보내는데 의미 검색으로는 닿지 못한다. 개별 정본은 색인돼 있어 실해는 작다. 고친다면 목록 본문을 색인되는 이름으로 빼고 README는 포인터만 두는 것인데, `index.md`도 같은 배제 목록이라 쓸 이름이 좁고 `wf canon` 등재 대상·`DocLinks` 테스트·문서 참조가 함께 움직인다. | [`sessions/2026-08-14-gbrain-canon-plan.md`](sessions/2026-08-14-gbrain-canon-plan.md) §2-4 |
-| F86 | 열림 | 낮음(다음 도구 슬라이스) | 🔧 색인 지연을 묻지 않아도 뜨게 만든다 | F77이 절차를 실행 가능하게 고쳤지만 확인은 여전히 **사람이 물어야** 뜬다. `wf`는 gbrain에 직접 못 묻는다 — 잠금 때문에 읽기 전용 명령도 막히고 체크포인트가 DB 안에 있다. 설계는 브레인이 보고한 `last_commit`을 `pnpm wf gbrain-synced <sha>`로 로컬 파일(gitignore 대상)에 적고 `wf status`가 `origin/main`과 비교해 경고하는 것이며, **판정 여덟 갈래와 함정 둘(squash merge 뒤 `HEAD`는 main 조상이 아니라 영구 오보가 난다 · 기존 테스트 샌드박스에 `git init`이 없어 갈래 넷이 거짓 초록이 된다)까지 출처가 들고 있어 다시 설계할 필요가 없다.** F78·F82와 같은 자리라 함께 집는다. | [`sessions/2026-08-14-gbrain-canon-plan.md`](sessions/2026-08-14-gbrain-canon-plan.md) §2-2 |
 
 ---
 

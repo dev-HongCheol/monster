@@ -19,7 +19,7 @@
 3. superpowers 플러그인 활성화 (Claude 설치 후 Antigravity는 `agy plugin import claude`)
 4. Context7 MCP 등록 (Claude: `~/.claude.json` / Antigravity: `~/.gemini/config/mcp_config.json`)
 5. 에이전트 재시작
-6. (선택) gbrain → 레포 의미 검색. 별도 문서 참고
+6. gbrain → 레포 의미 검색(원격 HTTP MCP 연결). 별도 문서 참고
 7. (선택) 디자인 · 아트 파이프라인 도구 → Blender · VRM Add-on · VRoid Studio · rembg · fonttools/ots (§7)
 ```
 
@@ -204,13 +204,13 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 
 ---
 
-## 6. gbrain — 레포 의미 검색 (선택)
+## 6. gbrain — 레포 의미 검색
 
-문서와 코드를 의미 기반으로 검색한다. 찾으려는 대상의 정확한 단어를 모를 때 `grep`이 못 찾는 것을 찾는 용도이고, 임베딩을 로컬에서 돌리므로 비용도 외부 전송도 없다.
+문서와 코드를 의미 기반으로 검색한다. 찾으려는 대상의 정확한 단어를 모를 때 `grep`이 못 찾는 것을 찾는 용도이며, 전용 원격 HTTP MCP 서버에 OAuth 2.1(`read` 전용)로 연결해 사용한다. 자체 호스팅 호스트에서 임베딩을 돌리므로 별도 API 비용이나 외부 상용 제공자 전송이 없다.
 
-필수는 아니다. 설치하지 않아도 이 프로젝트의 모든 작업이 그대로 굴러간다.
+서버 점검·네트워크 단절·인증 만료 등으로 원격 MCP가 연결되지 않은 세션에서는 Grep으로 작업을 이어 간다.
 
-설치·색인·MCP 연결 절차와 윈도우에서 겪는 함정은 [`ops-gbrain.md`](ops-gbrain.md)가 정본이다.
+원격 서버 구성 원칙·보안 경계·클라이언트 연결·검증 기준은 [`ops-gbrain.md`](ops-gbrain.md)가 정본이다.
 
 ---
 
