@@ -1,7 +1,7 @@
 # 코드 리뷰 이슈 — `f196-gbrain-index-freshness`
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
-- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..c033739e8b22cd17f040406c23cb35f322f08e52` (4차 재리뷰 — R-I-2 수정 후 5차 재리뷰 예정)
+- **리뷰 커밋:** `b49527ffe17c76fc1e2a51ea476cdf608f45226d..b25e14a4d14b94ea686d90a5880289e288f885ee` (5차 재리뷰 완료)
 - **계획 문서:** [`2026-12-26-f196-gbrain-index-freshness-plan.md`](../development/sessions/2026-12-26-f196-gbrain-index-freshness-plan.md)
 
 ## 1차 리뷰 (`b49527f..56c0721`)
@@ -54,3 +54,11 @@
   - **R-I-2 (Important, 수정됨) — `CLAUDE.md:72`, `docs/development/spec/ops-gbrain.md:80-83`**
     - **문제:** `origin/main`이 없어 로컬 `main`으로 폴백한 채 색인 SHA·임베딩이 정상일 때 정본을 열지 않고 통과하면, 정본에만 적힌 원격 추적 브랜치 미확인 안내가 누락된다.
     - **수정:** `CLAUDE.md:72`의 폴백 문구를 `origin/main`(없으면 `main`, 원격 미확인 안내)으로 보완하고, `ops-gbrain.md:80`에도 정본 미열람 상태에서의 폴백 안내 관계를 맞췄다.
+
+## 5차 재리뷰 (`b25e14a`)
+
+- **판정:** `Yes` (Critical 0 · Important 0 · Minor 0)
+- **검토 범위:** 전체 `b49527f..b25e14a` (6개 파일, +183/-5), 직전 수정 `c033739..b25e14a` (3개 파일, +13/-3), `.meta` 변경 없음
+- **기존 지적 확인:** I-1·I-2·M-1·R-I-1·R-I-2 모두 해결 확인
+- **신규 이슈:** 없음 (요구사항 누락, 정본 모순, 민감 정보 노출, 워크플로 게이트 우회 미발견)
+- **검증 및 잔여 한계:** `git diff --check`, `check-links`(451개), `check-docs`, 의무 독서 예산(`36,851 / 38,000`자), `GEMINI.md` 확장 크기(`15,693 / 24,000`바이트), 절차 문서 합계(`13,569 / 13,575`자, 여유 `6`자) 통과. 실제 원격 MCP 호출은 본 리뷰(읽기 전용)에서 미수행하며, 되돌리기는 본 PR 스쿼시 커밋 revert로 수행 가능하다.
