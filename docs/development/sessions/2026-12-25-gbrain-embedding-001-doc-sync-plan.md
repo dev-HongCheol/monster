@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-25
 - **브랜치:** `feat/gbrain-embedding-001-doc-sync`
-- **상태:** 계획 (기획승인 대기)
+- **상태:** 완료
 - **리뷰어:** `gpt` (확정 — 정본·보안 경계 교차 검증, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) — Google Gemini 임베딩 모델(`google:gemini-embedding-001`, 768차원) 전환, 수동 동기화 및 `self-hosted` GitHub Actions runner 전환 예정, 스코프 제한 Bearer 토큰 기반 클라이언트 원격 HTTP MCP 연결·검증 기준을 반영한다
 
