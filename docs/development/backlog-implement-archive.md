@@ -10,6 +10,10 @@
 
 ---
 
+### gbrain 최신 색인 대조 규칙 추가 (`F196`) (2026-12-26)
+
+- **F196** 세션 시작 최초 1회 및 `비-planning→planning` 진입 최초 1회 gbrain 최신 색인 대조 규칙 추가 → **완료**(`feat/f196-gbrain-index-freshness` PR #170, 2026-12-26). `ops-gbrain.md` §6.1 정본에 사전 최신 색인 대조(기준·실행 시점·중복/후속 생략·임베딩 미완료 및 커밋 분기 방향 판별·호출 오류/미연결/경로 비노출) 규칙을 신설하고, `CLAUDE.md`(검색 라우팅 1회 대조 요약, 정상 판정 핵심·로컬 `main` 폴백 원격 미확인 안내 포함, 정상 시 `ops-gbrain.md` 미열람)·`GEMINI.md`(4·6번 경고 배너 정합)·`planning.md`(불일치·미임베딩·조회 오류 시만 열람·경고·Grep)를 맞췄다. `gpt` 1~5차 독립 코드 리뷰(I-1·I-2·M-1·R-I-1·R-I-2 해소, 최종 Critical 0 · Important 0 · Minor 0), 통합 검사(`76개 파일 · 2,169/2,169`) 통과 및 사용자 PR 승인을 마쳤다. 출처: [`sessions/2026-12-26-f196-gbrain-index-freshness-plan.md`](sessions/2026-12-26-f196-gbrain-index-freshness-plan.md) · [`../qa/f196-gbrain-index-freshness-review-issues.md`](../qa/f196-gbrain-index-freshness-review-issues.md)
+
 ### gbrain `main` 푸시 Webhook 자동 색인 동기화 전환 (`F193`) (2026-12-26)
 
 - **F193** 원격 gbrain 서버 푸시 트리거 자동 동기화 전환 → **완료**(`feat/f193-gbrain-webhook-sync` PR #169, 2026-12-26). 공개 저장소의 `self-hosted` GitHub Actions runner 보안 위험·유지 부담을 피하기 위해 HMAC-SHA256 서명 검증·루프백 바인딩·고정 스크립트 실행·1칸 재실행 큐 기반의 GitHub `push` Webhook 리스너로 전환하고(로컬·외부 보안 검증 및 실제 GitHub `ping` 수신·Linger 활성화 완료), `ops-gbrain.md`(§6.2·§9.2·§9.3·기각된 대안)·`pr-ready.md` §3·`backlog-implement.md`(`F194` 전제 문구)를 현행화했다. `gpt` 1·2차 독립 코드 리뷰(Critical 0 · Important 0), 통합 검사(`76개 파일 · 2,169/2,169`) 통과 및 사용자 PR 승인을 마쳤다. 출처: [`sessions/2026-12-26-f193-gbrain-webhook-sync-plan.md`](sessions/2026-12-26-f193-gbrain-webhook-sync-plan.md) · [`../qa/f193-gbrain-webhook-sync-review-issues.md`](../qa/f193-gbrain-webhook-sync-review-issues.md)
