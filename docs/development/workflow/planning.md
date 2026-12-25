@@ -2,7 +2,7 @@
 
 ## 브랜치와 상태 초기화
 
-`pnpm wf start <feature>`가 로컬 `main`에서 `feat/<feature>` 브랜치를 만들고 상태를 초기화한다. 시작 전에 `main`이 `origin/main`과 같은지 확인한다(뒤처지면 최근 머지된 변경·인프라가 빠진 채 분기된다). 비-`planning`→`planning` 첫 진입에 `gbrain` 연결 시 `sources_status(id: "monster")`를 `origin/main`과 1회 대조한다(이미 `planning`·후속 무시, 불일치 시 경고·Grep — [`ops-gbrain.md`](../spec/ops-gbrain.md#61-검색하는-법) §6.1). 계획 문서에는 `브랜치: feat/<feature>`로 확정해 적는다. 이 문서를 다시 볼 때는 `pnpm wf steps planning`을 쓰며 `start`를 다시 실행하지 않는다.
+`pnpm wf start <feature>`가 로컬 `main`에서 `feat/<feature>` 브랜치를 만들고 상태를 초기화한다. 시작 전에 `main`이 `origin/main`과 같은지 확인한다(뒤처지면 최근 머지된 변경·인프라가 빠진 채 분기된다). 비-`planning`→`planning` 첫 진입에 `gbrain` 연결 시 `sources_status(id: "monster")`를 `origin/main`과 1회 대조한다(이미 `planning`·후속 무시, 불일치 시만 열람·경고·Grep — [`ops-gbrain.md`](../spec/ops-gbrain.md#61-검색하는-법) §6.1). 계획 문서에는 `브랜치: feat/<feature>`로 확정해 적는다. 이 문서를 다시 볼 때는 `pnpm wf steps planning`을 쓰며 `start`를 다시 실행하지 않는다.
 
 ## 백로그 확인 (필수)
 

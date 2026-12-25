@@ -5,7 +5,7 @@
 1. **Windows `gstack-*` bash 스니펫 실행:** PowerShell 기본 셸에서는 bash 구문이 실패하므로 Git Bash(`& "C:\Program Files\Git\bin\bash.exe" -lc '...'`)로 실행한다.
 2. **스킬 문서 도구명 대응:** 스킬 안내에 IDE 기준 도구명이 나오면 CLI 도구로 바꿔 호출한다 — `view_file` → `read_file`, `write_to_file` → `write_file`, `replace_file_content` → `edit_file`, `subagent_type:"Plan"` → `invoke_subagent("research")`, `subagent_type:"Explore"` → `invoke_subagent("research")`.
 3. **Context7 Cocos 3.8 조회:** Cocos Creator 3.8 공식 매뉴얼 라이브러리 ID는 `/websites/cocos_creator_manual_en/3.8`이며, `resolve-library-id` → `query-docs` 순으로 조회한다.
-4. **`gbrain` MCP 미연결·색인 지연 경고:** 현재 세션에 `gbrain` MCP 도구가 연결되지 않았으면 첫 응답 최상단에 `> [!CAUTION]` 경고 배너를 출력해 사용자가 원격 MCP 연결 누락이나 OAuth 인증 만료를 즉시 인지하게 한다. 연결된 세션의 최신 색인 대조(`CLAUDE.md`·`ops-gbrain.md` §6.1)에서 커밋 불일치·미임베딩·조회 오류가 감지되면 `> [!WARNING]` 배너를 출력하며, 6번 규칙의 심각도순 병합을 따른다.
+4. **`gbrain` MCP 미연결·색인 지연 경고:** 현재 세션에 `gbrain` MCP 도구가 연결되지 않았으면 첫 응답 최상단에 `> [!CAUTION]` 경고 배너를 출력해 사용자가 원격 MCP 연결 누락이나 OAuth 인증 만료를 즉시 인지하게 한다. 연결된 세션의 최신 색인 대조(`CLAUDE.md` 검색 라우팅 기준)가 정상이면 `ops-gbrain.md`를 열지 않고, 커밋 불일치·미임베딩·조회 오류가 감지될 때만 `ops-gbrain.md` §6.1을 열어 확인하고 `> [!WARNING]` 배너를 출력한다(6번 규칙의 심각도순 병합 적용).
 5. **터미널 샌드박스 라우팅 (헛시도 방지):**
    - **샌드박스 유지(무확인):** `git` 읽기(`status`·`log`·`diff`·`branch --show-current`)와 `node .claude/workflow.mjs` 순수 조회·전이(`status`·`steps`·`check-meta`·`check-docs`·`check-links`·`check-qa`·`approve-plan`·`skip-test`·`skip-qa`·`set-reviewer`·`invalidate`·`rework`·`canon*`·`pr-done`, 미완결 `pass`)는 `pnpm wf` 대신 `node .claude/workflow.mjs`로 샌드박스 안에서 실행한다.
    - **Windows 전용 바로 `BypassSandbox: true`:** `pnpm ...`, `tsc`·`vitest`·`biome`, 검증 포함 `wf`(`ready-impl`·`start-verification`·`verify`·마지막 `pass`·`approve-pr`), Git Bash(`bash.exe`).
