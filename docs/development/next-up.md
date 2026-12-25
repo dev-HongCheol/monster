@@ -16,3 +16,5 @@
 | 1 | F185 | 열림 | MVP 코어 게임플레이 상세 설계 | 마법 16종·잔가지, 성장·SP 경제, 1구역·보스, 유물·드랍 |
 | 2 | F186 | 열림 | 세이브·성장·도감·보스·유물 코어 | `F185` 후 · `SaveDataV1`·1구역 데이터·통합 테스트 |
 | 3 | F187 | 열림 | Fun Gate 임시 오버레이 검증 | `F186` 후 · `FunGateOverlay.ts` 1파일로 4신호 판정 |
+| 4 | F192 | 열림 | gbrain 원격 MCP 전환 및 로컬 PGLite 퇴역 | Win/Mac 원격 `/mcp` 연결 검증 + `session-check-agy.mjs` 보정 + 로컬 절차·스크립트 제거 |
+| 5 | F118 | 열림 | 워크트리 `vitest` 실행 지원 검토 | `game/temp/tsconfig.cocos.json` 없이 `vitest` 실행 여부 검토(정본 문서는 각 워크트리 브랜치 관리 권장) |
