@@ -69,7 +69,7 @@ docs/
 - **결정은 세션 문서와 정본에 나눠 적는다(ADR 층 폐지).** 결정 경위(「왜」)는 세션 문서에, 현재 명세(「지금」)는 정본의 해당 절에, 반전·기각된 대안은 정본 최하단에 적는다.
 - **규칙·사양을 바꿨으면 해당 정본을 함께 고친다.** 세션·QA에만 남기면 다음 작업에서 시점 기록을 현재 명세로 오독한다(층별 참조·백로그 운영은 `docs-references.md`·`backlog.md` 머리말을 따른다).
 
-**검색 라우팅 (`gbrain` MCP 연결 시):** 단어를 알면 Grep, 개념·증상·과거 이유는 `gbrain` 의미 검색과 `code_def`·`code_refs`를 먼저 쓰되 최종 판단은 현재 코드로 확인한다. 색인 지연 확인(`sources_status`) 등 상세 규칙은 [`ops-gbrain.md`](docs/development/spec/ops-gbrain.md) §6.1을 따른다(미연결 시 Grep).
+**검색 라우팅 (`gbrain` MCP 연결 시):** 단어를 알면 Grep, 개념·증상·과거 이유는 `gbrain` 의미 검색과 `code_def`·`code_refs`를 먼저 쓰되 최종 판단은 현재 코드로 확인한다. 세션 시작 최초 1회와 비-`planning`에서 `planning` 진입 최초 1회 `sources_status(id: "monster")`를 `origin/main`과 대조한다(이미 `planning`인 세션 중복·후속 채팅 무시). 불일치 처리 등 상세 규칙은 [`ops-gbrain.md`](docs/development/spec/ops-gbrain.md#61-검색하는-법) §6.1을 따른다(미연결 시 Grep).
 
 ## Workflow
 
