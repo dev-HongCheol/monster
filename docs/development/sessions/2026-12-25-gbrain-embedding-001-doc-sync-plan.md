@@ -79,7 +79,7 @@
 1. **원격 서버에서 장비별 스코프 제한 Bearer 토큰 발급:**
    - 서버에서 `gbrain auth create <장비별-토큰명> --scopes read --sources monster` 형식으로 Windows용·Mac용 각 1개의 장비별 읽기 전용 토큰을 발급한다(구체 토큰명·명령은 비공개 서버 운영 가이드에서 관리).
    - 발급 결과는 서버 권한 제한 파일(`600`)에 보관하고, 채팅·로그·저장소에 원문을 출력하거나 커밋하지 않는다.
-   - 발급 직후 원격 `/mcp`에서 `whoami`(전송 `legacy`, `read` 전용) · `sources_status` · `search` 정상 응답과 `get_stats`(`admin` 필요) 차단(`insufficient_scope`)을 확인한다.
+   - 발급 직후 원격 `/mcp`에서 `whoami`(전송 `legacy`, `read` 전용) · `sources_status` · `search` 정상 응답과 `get_stats`(`admin` 필요)·임시 슬러그 `put_page`(`write` 필요)의 개별 `insufficient_scope` 차단을 확인한다(만약 `put_page`가 거부되지 않으면 즉시 토큰을 폐기하고 생성된 임시 페이지를 삭제한다).
 2. **Windows 클라이언트 원격 `/mcp` 전환:**
    - **Antigravity:** 사용자 전역 `mcp_config.json`의 `mcpServers.gbrain`을 기존 로컬 `stdio`(`command`/`args`)에서 Streamable HTTP(`serverUrl` + `headers: { "Authorization": "Bearer <TOKEN>" }`)로 교체한다.
    - **Claude Code:** 프로젝트 로컬 MCP 설정의 `gbrain` 항목을 기존 `stdio`에서 `type: "http"`, `url`, `headers: { "Authorization": "Bearer <TOKEN>" }`으로 교체한다(또는 `claude mcp remove gbrain` 후 `claude mcp add gbrain -t http ... -H ...` 실행).

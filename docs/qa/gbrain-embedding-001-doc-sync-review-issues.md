@@ -1,0 +1,29 @@
+# gbrain-embedding-001-doc-sync 코드 리뷰 이슈
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **검토 커밋:** `d4bac7e31610da7e2eda9391a03e83fc50672c4e..5acc825f5020e16743ce4fd8edf8de68e740817c`
+- **제외 항목 및 `.meta` 확인:** `pnpm-lock.yaml`·바이너리·`.meta`·원본 에셋 변경 없음
+
+## 1차 리뷰 (`d4bac7e..5acc825`)
+
+- **종합 판정:** `With fixes` (Critical 0 · Important 1 · Minor 2)
+
+### 강점
+
+- 전체 diff에서 실제 토큰·도메인·계정명·SSH 별칭·내부 포트·서버 절대 경로 노출 0건
+- 무료·유료 티어 경계 및 비공개 전환 시 유료 티어 전환 조건 일관성(`ops-gbrain.md` §3.1 · §9.1 · §9.4)
+- `docs-references.md` §2·§5·§7·§11 준수(`§5.3` 결번 유지, `정본:` 줄, 정본 → 세션 역참조 없음, 기각된 대안 4건 링크 없이 하단 기록)
+- 비공개 서버 운영 가이드 파일명 `02-operations.md` · `03-client-connect.md` 통일
+
+### 이슈
+
+1. **[수정됨] I1. 관리자 권한 차단만 확인하고 쓰기 권한 검증을 통과할 수 있음**
+   - **위치:** `docs/development/spec/ops-gbrain.md:159-163`, `docs/development/sessions/2026-12-25-gbrain-embedding-001-doc-sync-plan.md:82,130`
+   - **문제:** 정본과 계획 문서 82행에서 관리자(`admin`)와 쓰기(`write`) 차단을 한 항목으로 묶고 관리자 호출(`get_stats`)만 예시로 제시해, 쓰기 권한이 잘못 허용돼도 검증을 통과할 수 있었다.
+   - **조치:** `ops-gbrain.md` §9.5와 계획 문서 §4.1 1번에서 관리자(`get_stats`) 차단과 쓰기(운영 데이터를 덮어쓰지 않는 임시 슬러그 `put_page`) 차단을 별도 항목으로 분리하고, 만약 쓰기가 허용되면 토큰을 즉시 폐기하고 임시 페이지를 삭제하는 안전 복구 절차를 명시했다. (Windows 실측에서 `get_stats`·`put_page` 모두 `insufficient_scope` 거부 확인 완료)
+2. **[보류] M1. 한국어 검색 실증 결과가 정본에 구체적으로 드러나지 않음**
+   - **위치:** `docs/development/spec/ops-gbrain.md:26`
+   - **보류 사유:** Minor 개선 권고로 이번 PR 범위에서는 수정하지 않는다(실측 검증은 `search`에서 `임베딩 모델 한국어 검색 품질` 질의가 `docs/development/spec/ops-gbrain`을 최상위로 반환함으로 확인 완료).
+3. **[보류] M2. 계획 문서 내 `~합니다`체와 `~한다`체 혼재**
+   - **위치:** `docs/development/sessions/2026-12-25-gbrain-embedding-001-doc-sync-plan.md:77,93,116`
+   - **보류 사유:** 「쉬운 풀이」 인용구의 문체 제안(Minor)으로 이번 PR에서는 보류한다.

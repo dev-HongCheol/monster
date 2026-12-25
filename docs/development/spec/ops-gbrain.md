@@ -160,7 +160,9 @@ export const SYNC_SKIP_FILES = ['schema.md', 'index.md', 'log.md', 'README.md', 
    - `whoami`: 전송 방식이 `"stdio"`가 아닌 `"legacy"`(OAuth `client_credentials` 검증 시 `"oauth"`)이며, `read` 전용·`monster` 소스 범위로 인증됐는지 확인한다.
    - `sources_status`: 원격 `monster` 색인의 `page_count`·`last_sync_at`·`last_commit`이 원격 서버 최신 상태와 일치하는지 확인한다.
    - `search`: 한국어 개념 질의 1건이 관련 문서를 반환하는지 확인한다.
-   - 권한 차단: 관리자·쓰기 권한이 필요한 호출(예: `get_stats`)이 `insufficient_scope`로 거부되는지 확인한다.
+   - 권한 차단 확인(관리자·쓰기 분리 검증): 아래 두 호출을 각각 실행해 모두 `insufficient_scope`로 거부되는지 독립적으로 확인한다.
+     - **관리자(`admin`) 권한 차단:** `get_stats` 호출이 `insufficient_scope`로 거부되는지 확인한다.
+     - **쓰기(`write`) 권한 차단:** 운영 데이터를 덮어쓰지 않는 임시 슬러그로 쓰기 호출(예: `put_page`)이 `insufficient_scope`로 거부되는지 확인한다. 만약 거부되지 않고 페이지가 생성됐다면 토큰 스코프 설정 오류이므로 즉시 해당 토큰을 폐기하고 생성된 임시 페이지를 서버에서 삭제한다.
 3. **오프라인·미연결 폴백:** 원격 서버 점검, 네트워크 단절, 토큰 폐기·인증 오류로 `gbrain` MCP가 도구 목록에 없으면 Antigravity는 첫 응답 최상단에 `[!CAUTION]` 경고 배너를 출력하고(`GEMINI.md` 4번 규칙), 검색 작업은 Grep으로 계속 진행한다.
 
 ## 기각된 대안
