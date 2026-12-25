@@ -65,6 +65,6 @@
 - 구축 완료 시점 기준 서버 계정의 Linger 설정이 꺼져 있다(`no`). 이 상태에서는 마지막 로그인 세션이 종료되거나 서버가 재부팅될 때 유저 단위 서비스와 동기화 타이머가 유지되지 않으므로, 사용자가 서버에서 Linger를 1회 활성화해야 한다(명령은 비공개 서버 운영 가이드 `02-operations-and-troubleshooting.md`).
 
 ### 후속 작업 연결
-- **`F192` ([`next-up.md`](../next-up.md)):** Windows·Mac 클라이언트에서 원격 `/mcp` 실제 연결 검증, `.agents/hooks/session-check-agy.mjs`의 로컬 PGLite 잠금 경고 보정, 전환 완료 후 [`ops-gbrain.md`](../spec/ops-gbrain.md) 로컬 절차·[`pr-ready.md`](../workflow/pr-ready.md#3-gbrain-색인-갱신-설치돼-있을-때) §3(gbrain 색인 갱신)·`.claude/lib/gbrain-sync.mjs` 제거.
+- **`F192` ([`next-up.md`](../next-up.md)):** Windows·Mac 클라이언트에서 원격 `/mcp` 실제 연결 검증, `.agents/hooks/session-check-agy.mjs`의 로컬 PGLite 잠금 경고 보정, 전환 완료 후 [`ops-gbrain.md`](../spec/ops-gbrain.md) 로컬 절차·[`pr-ready.md`](../workflow/pr-ready.md) §3(gbrain 색인 갱신)·`.claude/lib/gbrain-sync.mjs` 제거.
 - **`F193` ([`backlog-implement.md`](../backlog-implement.md)):** MVP 이후 비공개 레포 전환 시 Deploy Key 적용 및 `self-hosted` GitHub Actions runner 전환 검토.
 - **`F194` ([`backlog-implement.md`](../backlog-implement.md)):** 원격 서버 자동 동기화 타이머 실패 및 삭제 파일 감지 로그 알림 모니터링.

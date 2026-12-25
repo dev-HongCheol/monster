@@ -135,7 +135,7 @@
 ### 검토 결과
 - Critical: 이슈 없음.
 - Important: 이슈 없음 (5차 `I-1` 해결 확인, 기존 보안·OAuth 수정 유지 확인).
-- Minor 1건 **[보류] M-1:** [`ops-gbrain.md`](../development/spec/ops-gbrain.md#33-브레인은-pglite-로컬--다만-모델을-나중에-바꾸기-어렵다) §3.3(브레인은 PGLite 로컬)의 「이 문서 범위 밖」 표현이 신규 [§9(원격 HTTP MCP 서버 운영)](../development/spec/ops-gbrain.md#9-원격-http-mcp-서버-운영)와 맞지 않으나, 실제 운영 동작에 영향이 없는 저영향 참조 개선이라 보류한다(`F192` 로컬 절차 정리 시 함께 정비).
+- Minor 1건 **[보류] M-1:** [`ops-gbrain.md`](../development/spec/ops-gbrain.md) §3.3(브레인은 PGLite 로컬)의 「이 문서 범위 밖」 표현이 신규 [§9(원격 HTTP MCP 서버 운영)](../development/spec/ops-gbrain.md#9-원격-http-mcp-서버-운영)와 맞지 않으나, 실제 운영 동작에 영향이 없는 저영향 참조 개선이라 보류한다(`F192` 로컬 절차 정리 시 함께 정비).
 - 기존 1차 `M-2` 보류 유지 적절.
 - 보안·백로그·링크·문서 규칙 확인: 비밀값·개인 식별자·내부 포트·서버 경로 노출 없음, `next-up.md` 5행·1,619바이트 상한 충족 및 단일 위치 원칙 준수, `check-links`·`check-docs`·`git diff --check` 통과.
 

@@ -33,6 +33,6 @@
 | [`ops-build.md`](ops-build.md) | 빌드가 뭘 내놓고 어디에 올리나 |
 | [`ops-cocos-assets.md`](ops-cocos-assets.md) | Cocos 에셋의 `.meta`는 누가 만들고, 왜 커밋해야 하나 |
 | [`ops-environment.md`](ops-environment.md) | 새 장비에 뭘 까나 |
-| [`ops-gbrain.md`](ops-gbrain.md) | 레포를 의미로 검색하려면 뭘 깔고 색인을 언제 갱신하나 |
+| [`ops-gbrain.md`](ops-gbrain.md) | 레포를 의미로 검색하려면 어떻게 연결하고 색인을 어떻게 유지하나 |
 | [`ops-licensing.md`](ops-licensing.md) | 이 도구로 만든 것을 팔아도 되나 |
 | [`ops-skill-routing.md`](ops-skill-routing.md) | 이 상황에 어떤 스킬을 쓰나 |
