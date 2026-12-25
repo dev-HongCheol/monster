@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-25
 - **브랜치:** `feat/gbrain-remote-mcp-cutover`
-- **상태:** 계획 검토 중
+- **상태:** 완료
 - **리뷰어:** `gpt` (확정 — `.agents/hooks/**`·`.claude/lib/**` 보안 민감 경로와 핵심 정본 변경 교차 검증, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) · [`spec/ops-environment.md`](../spec/ops-environment.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) — 원격 HTTP MCP 단일화, 클라이언트 연결 검증 기준, 로컬 PGLite 절차·스크립트 퇴역을 반영한다
 
