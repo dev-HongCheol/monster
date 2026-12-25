@@ -10,6 +10,10 @@
 
 ---
 
+### gbrain `main` 푸시 Webhook 자동 색인 동기화 전환 (`F193`) (2026-12-26)
+
+- **F193** 원격 gbrain 서버 푸시 트리거 자동 동기화 전환 → **완료**(`feat/f193-gbrain-webhook-sync` PR #169, 2026-12-26). 공개 저장소의 `self-hosted` GitHub Actions runner 보안 위험·유지 부담을 피하기 위해 HMAC-SHA256 서명 검증·루프백 바인딩·고정 스크립트 실행·1칸 재실행 큐 기반의 GitHub `push` Webhook 리스너로 전환하고(로컬·외부 보안 검증 및 실제 GitHub `ping` 수신·Linger 활성화 완료), `ops-gbrain.md`(§6.2·§9.2·§9.3·기각된 대안)·`pr-ready.md` §3·`backlog-implement.md`(`F194` 전제 문구)를 현행화했다. `gpt` 1·2차 독립 코드 리뷰(Critical 0 · Important 0), 통합 검사(`76개 파일 · 2,169/2,169`) 통과 및 사용자 PR 승인을 마쳤다. 출처: [`sessions/2026-12-26-f193-gbrain-webhook-sync-plan.md`](sessions/2026-12-26-f193-gbrain-webhook-sync-plan.md) · [`../qa/f193-gbrain-webhook-sync-review-issues.md`](../qa/f193-gbrain-webhook-sync-review-issues.md)
+
 ### gbrain 원격 HTTP MCP 전환 및 로컬 PGLite 퇴역 (`F192` · `F86`) (2026-12-25)
 
 - **F192** gbrain 원격 HTTP MCP 전환 및 로컬 PGLite 퇴역 → **완료**(`feat/gbrain-remote-mcp-cutover` PR #167, 2026-12-25). `.claude/lib/gbrain-sync.mjs`·`AgyWorkflowSandboxAudit.test.ts`를 삭제하고 `session-check-agy.mjs` 로컬 PGLite 잠금 검사 및 `human-gates-agy.mjs` 자동 승인 분기(화이트리스트 4→3종)를 제거했으며, 외부 junction 차단 보안 회귀 테스트를 `.claude/workflow.mjs`로 이관하고 `ops-gbrain.md`(로컬 전용 절 결번·`§9.5` 신설·기각된 대안 추가)·`ops-environment.md` §6·`pr-ready.md` §3·`CLAUDE.md`·`GEMINI.md`·`spec/README.md`를 원격 HTTP MCP 기준으로 단일화했다. 앵커 치환 9곳, `gstack-cso` 점검(`1798190811419-c94f50a95f4a2002`, 취약점 0건), GPT 1~3차 독립 코드 리뷰(Critical 0 · Important 0), 통합 검사(`76개 파일 · 2,169/2,169`) 통과 및 사용자 검증 승인을 마쳤다. 출처: [`sessions/2026-12-25-gbrain-remote-mcp-cutover-plan.md`](sessions/2026-12-25-gbrain-remote-mcp-cutover-plan.md) · [`../qa/gbrain-remote-mcp-cutover-review-issues.md`](../qa/gbrain-remote-mcp-cutover-review-issues.md) · [`../qa/gbrain-remote-mcp-cutover-security-issues.md`](../qa/gbrain-remote-mcp-cutover-security-issues.md)

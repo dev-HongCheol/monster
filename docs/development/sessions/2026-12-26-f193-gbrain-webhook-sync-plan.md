@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-26
 - **브랜치:** `feat/f193-gbrain-webhook-sync`
-- **상태:** 계획 수립 (승인 대기)
+- **상태:** 완료
 - **리뷰어:** `gpt` (확정 — 정본 일관성·공개 레포 보안 경계 교차 검증, `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) · [`workflow/pr-ready.md`](../workflow/pr-ready.md) — `main` 푸시(PR 머지) 시 GitHub Webhook 기반 자동 색인 동기화 구조, HMAC 서명 검증·고정 스크립트 실행 보안 경계, 머지 후 색인 확인 절차를 반영한다
 
