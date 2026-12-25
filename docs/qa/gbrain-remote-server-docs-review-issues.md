@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/gbrain-remote-server-docs`
 - **리뷰어:** `gpt` (`gpt-6.3-astra`, `model_reasoning_effort=medium`)
-- **최신 리뷰 커밋:** `f0616878930b4f0623bfdc3e51da667079c19016..47ecedee20ebd9c59cfcfdad0b12bb22b0434f32` (6차)
+- **최신 리뷰 커밋:** `f0616878930b4f0623bfdc3e51da667079c19016..33da1d0370d193763c5923fcf27db1b906bd6e45` (7차)
 - **계획 문서:** [`2026-12-25-gbrain-remote-server-docs-plan.md`](../development/sessions/2026-12-25-gbrain-remote-server-docs-plan.md)
 
 ---
@@ -140,7 +140,29 @@
 - 보안·백로그·링크·문서 규칙 확인: 비밀값·개인 식별자·내부 포트·서버 경로 노출 없음, `next-up.md` 5행·1,619바이트 상한 충족 및 단일 위치 원칙 준수, `check-links`·`check-docs`·`git diff --check` 통과.
 
 ### 정책 · 설계 의견 (기록 전용)
-- 4차 리뷰의 피처 브랜치 과거 공개 커밋 이력 정리 여부는 사용자 판단 사항으로 유지한다(최종 파일에서는 노출 해소 완료).
+- 4차 리뷰의 피처 브랜치 과거 공개 커밋 이력 정리 여부는 기존과 같이 사용자 판단 사항으로 유지한다(최종 파일에서는 노출 해소 완료).
 
 ### 6차 종합 판정
+- **병합 가능 여부 (Ready to merge): Yes**
+
+---
+
+## 7차 재리뷰 — 마무리 리워크 (2026-12-25, `33da1d0`)
+
+### 검토 범위
+- 전체 변경: `f0616878930b4f0623bfdc3e51da667079c19016..33da1d0370d193763c5923fcf27db1b906bd6e45` (7개 파일, `+390/-2`)
+- 마무리 리워크: `295203e..33da1d0370d193763c5923fcf27db1b906bd6e45` (6개 파일, `+49/-48`)
+- 제외 대상 및 `.meta` 변경 없음.
+
+### 검토 결과
+- Critical: 이슈 없음.
+- Important: 이슈 없음 (기존 보안·OAuth 수정 유지 확인).
+- Minor 1건 **[보류] M-1:** [`2026-12-25-gbrain-remote-server-docs-plan.md`](../development/sessions/2026-12-25-gbrain-remote-server-docs-plan.md#결정-1-정본-반영-구조-ops-gbrainmd-9-신설-vs-로컬-절차-교체-vs-신규-정본-분리) 결정 1 제목(`:36`)에 단독 절 번호 표기가 1건 남아 있으나, 제목 앵커 안정성 유지를 위해 텍스트를 보존했고 운영·정합성 영향이 없어 보류한다(`verification.md` Minor 보류 기준 적용).
+- 공개 저장소 캡슐화·앵커·백로그 확인: 비공개 가이드 보관 위치 명시(`ops-gbrain.md:391`, `2026-12-25-gbrain-remote-server-setup.md:13,58`) 및 호스트명·SSH 별칭·절대 경로·비밀값 노출 없음, 추가된 앵커와 축약 항목명 일치, `F195` 단일 위치(`backlog-docs.md:60`)·`F181` 층 구분 확인, 1차 `M-2` 해소(`backlog-implement.md:116`·이 문서 `:41~43`) 일치, `next-up.md` 5행·1,619바이트 상한 충족.
+- `check-links`(442개 문서)·`check-docs`·`git diff --check` 통과.
+
+### 정책 · 설계 의견 (기록 전용)
+- 4차 리뷰의 피처 브랜치 과거 공개 커밋 이력 정리 여부는 기존과 같이 사용자 판단 사항으로 유지한다(최종 파일에서는 노출 해소 완료).
+
+### 7차 종합 판정
 - **병합 가능 여부 (Ready to merge): Yes**
