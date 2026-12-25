@@ -71,7 +71,7 @@
   - **[§9.1(구성 원칙)](../spec/ops-gbrain.md#91-구성-원칙):** 컨테이너(DB·임베딩 엔진)와 호스트 유저 프로세스 분리, 루프백 전용 바인딩 원칙, 임베딩 모델(`snowflake-arctic-embed-l-v2` 1024차원) 상주 유지, 재정렬기 비활성 원칙만 적고 세부 구성은 비공개 서버 운영 가이드로 위임한다.
   - **[§9.2(인증과 외부 노출 경계)](../spec/ops-gbrain.md#92-인증과-외부-노출-경계):** HTTPS 리버스 프록시 뒤 외부 허용 경로(`/health`, `/.well-known/oauth-authorization-server`, OAuth 인증·토큰 발급 엔드포인트, `/mcp`), `/admin` HTTP 403 차단 및 SSH 터널 접속 원칙, 부트스트랩 토큰 로그 억제 및 인자 원문 로깅 금지, OAuth 2.1 `read` 전용·`monster` 소스 범위 제한과 자격 증명 보관 경계(서버 원본과 장비별 로컬 설정 분리, 저장소 커밋 금지)를 적는다.
   - **[§9.3(자동 색인 동기화와 호스트 운영 주의)](../spec/ops-gbrain.md#93-자동-색인-동기화와-호스트-운영-주의):** 5분 주기 유저 타이머 기반 자동 동기화(중복 방지, 변경 감지 후 fast-forward pull + 문서 증분·코드 전체 동기화, 삭제 파일 감지 로그 및 [§5.7(지운 파일의 페이지 잔류)](../spec/ops-gbrain.md#57-지운-파일의-페이지가-색인에-남는다) 연동 수동 정리), 대량 재색인 시 GPU 역터널 활용, Linger 필수 원칙을 적는다.
-  - **[§9.4(비공개 레포 전환 체크리스트)](../spec/ops-gbrain.md#94-비공개-레포-전환deploy-key-체크리스트):** 공개 → 비공개 전환 시 익명 HTTPS 조회가 중단되는 것을 막는 5단계 개념 체크리스트(읽기 전용 Deploy Key 등록, SSH 호스트 별칭 고정, 원격 URL 교체, 수동 1회 및 타이머 로그 검증, `self-hosted` runner 검토)를 적고 상세 명령은 비공개 서버 운영 가이드로 위임한다.
+  - **[§9.4(비공개 레포 전환 체크리스트)](../spec/ops-gbrain.md):** 공개 → 비공개 전환 시 익명 HTTPS 조회가 중단되는 것을 막는 5단계 개념 체크리스트(읽기 전용 Deploy Key 등록, SSH 호스트 별칭 고정, 원격 URL 교체, 수동 1회 및 타이머 로그 검증, `self-hosted` runner 검토)를 적고 상세 명령은 비공개 서버 운영 가이드로 위임한다.
 
 ### 4.2 구축 결정 경위 기록 — `docs/development/sessions/2026-12-25-gbrain-remote-server-setup.md` (신규)
 
@@ -100,7 +100,7 @@
   - 원시 UTF-8 크기가 2,048바이트 이하(예상 ~1,300바이트)이고 [§1(지금 추천 작업)](../next-up.md#1-지금-추천-작업--활성-대기열-상한-7개) 행 수가 7행 이하(5행)인지 확인한다.
 - **[`docs/development/backlog-implement.md`](../backlog-implement.md) `F-5. 툴체인 · 워크플로우`:**
   - `F118` 행 제거 ([`next-up.md`](../next-up.md#1-지금-추천-작업--활성-대기열-상한-7개) §1(지금 추천 작업) 승격에 따른 단일 위치 원칙 준수).
-  - **`F193`** 추가 (`열림`, `낮음`, `🔧 MVP 이후 비공개 레포 전환 시 Deploy Key 및 self-hosted GitHub Actions runner 전환 검토`, 출처 [`sessions/2026-12-25-gbrain-remote-server-setup.md`](2026-12-25-gbrain-remote-server-setup.md#4-미완료-호스트-조치-및-후속-작업) §4(미완료 호스트 조치 및 후속 작업) + [`spec/ops-gbrain.md`](../spec/ops-gbrain.md#94-비공개-레포-전환deploy-key-체크리스트) §9.4(비공개 레포 전환 체크리스트)).
+  - **`F193`** 추가 (`열림`, `낮음`, `🔧 MVP 이후 비공개 레포 전환 시 Deploy Key 및 self-hosted GitHub Actions runner 전환 검토`, 출처 [`sessions/2026-12-25-gbrain-remote-server-setup.md`](2026-12-25-gbrain-remote-server-setup.md#4-미완료-호스트-조치-및-후속-작업) §4(미완료 호스트 조치 및 후속 작업) + [`spec/ops-gbrain.md`](../spec/ops-gbrain.md) §9.4(비공개 레포 전환 체크리스트)).
   - **`F194`** 추가 (`열림`, `낮음`, `🔧 원격 서버 자동 동기화 타이머 실패 및 삭제 파일 알림 모니터링`, 출처 [`sessions/2026-12-25-gbrain-remote-server-setup.md`](2026-12-25-gbrain-remote-server-setup.md#4-미완료-호스트-조치-및-후속-작업) §4(미완료 호스트 조치 및 후속 작업) + [`spec/ops-gbrain.md`](../spec/ops-gbrain.md#93-자동-색인-동기화와-호스트-운영-주의) §9.3(자동 색인 동기화와 호스트 운영 주의)).
   - `F164`는 이미 2026-12-09 폐기되어 `backlog-implement-archive.md`에 이관된 상태이므로 수정하지 않는다.
 
