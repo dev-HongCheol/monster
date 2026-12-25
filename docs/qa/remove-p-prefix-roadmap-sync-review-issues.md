@@ -1,11 +1,11 @@
 # 코드 리뷰 이슈 — `remove-p-prefix-roadmap-sync`
 
 - **리뷰어:** `gpt` (`gpt-6.3-astra`, `medium`)
-- **리뷰 커밋:** `76531eb247a98c39c3c07e997941fcd1f302b595..2c93f1fc766bafa92dc5fd467907d19f98361d05`
-- **검토 대상:** 현행 문서 8개와 신규 계획 문서 1개 (총 9개 파일, `+187/-55`)
+- **리뷰 커밋:** `76531eb247a98c39c3c07e997941fcd1f302b595..c1edfe28334597577e4b43716f0c8941ba8a2d0a`
+- **검토 대상:** 현행 문서 8개, 신규 계획 문서 1개, 리뷰 이슈 문서 1개 (총 10개 파일, `+230/-55`)
 - **제외 항목:** `pnpm-lock.yaml`, 바이너리·이미지·모델 에셋 변경 없음
 - **`.meta` 확인:** 변경 없음 (원본 에셋 변경 없음)
-- **판정:** `With fixes`
+- **판정:** `Yes` (1차 `With fixes` → 2차 수정 확인 통과)
 
 ## 1. 강점
 
@@ -41,3 +41,15 @@
 
 - 1차 검사: `biome` 통과(944ms) · `typecheck` full 통과(4,668ms) · `vitest` 통과(77파일, 2,215/2,215, 13,989ms), `wf check-links`(438개) 및 `wf check-docs` 통과.
 - 롤백 방법: 이 PR은 문서 전용 변경이므로 스쿼시 머지 후 `git revert <머지 SHA>`로 안전하게 되돌릴 수 있다.
+
+## 5. 재리뷰 (2차, `c1edfe2`)
+
+- **리뷰어:** `gpt` (`gpt-6.3-astra`, `medium`)
+- **리뷰 범위:** 수정분 `2c93f1f..c1edfe2` (5개 파일, `+53/-10`) 및 전체 정합성 `76531eb..c1edfe2` (10개 파일, `+230/-55`)
+- **확인 결과:**
+  - `I-1` 수정 확인 완료 (`pivot-roadmap.md:6,205,213-217`, `magic-system-mage.md:10`, `enemy-system.md:10`, `roadmap.md:10`, 계획 문서 §4.1·§4.2 정합).
+  - `M-1` 수정 확인 완료 (`pivot-roadmap.md:199`에 `backlog.md` 추가).
+  - `Critical` 없음, `Important` 없음.
+- **Minor (보류):**
+  - **M-2 (보류):** `docs/development/sessions/2026-12-25-remove-p-prefix-roadmap-sync-plan.md:108`의 `blind로` 표현 개선 권고. 문서 가독성 Minor 지적이며 동작·요구사항에 영향이 없어 `verification.md` 기준에 따라 보류한다.
+- **판정:** `Ready to merge: Yes` (`git diff --check`, `wf check-links` 439개, `wf check-docs` 통과)
