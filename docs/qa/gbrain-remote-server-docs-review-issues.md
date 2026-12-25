@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/gbrain-remote-server-docs`
 - **리뷰어:** `gpt` (`gpt-6.3-astra`, `model_reasoning_effort=medium`)
-- **최신 리뷰 커밋:** `f0616878930b4f0623bfdc3e51da667079c19016..81a3de7129caa73220ba6be4cc438fdb2eec99a3` (4차, 리워크 후)
+- **최신 리뷰 커밋:** `f0616878930b4f0623bfdc3e51da667079c19016..2c52f9050807a8a7bf0f485585ba7a9480d01314` (5차)
 - **계획 문서:** [`2026-12-25-gbrain-remote-server-docs-plan.md`](../development/sessions/2026-12-25-gbrain-remote-server-docs-plan.md)
 
 ---
@@ -98,15 +98,28 @@
    - **조치:** 기존 리뷰 이력과 수정 상태를 유지하면서 실제 서버 파일 경로 두 곳을 일반화 표현(서버 권한 제한 파일, 비공개 서버 운영 가이드 참조)으로 교체했다.
 2. **[수정됨] I-2. 정본과 구축 세션에 호스트 CPU 아키텍처 잔존**
    - **위치:** `docs/development/spec/ops-gbrain.md` §9.1 · §9.3, `docs/development/sessions/2026-12-25-gbrain-remote-server-setup.md` §2.1
-   - **조치:** `ARM` 표기를 `저전력 호스트` · `저전력 호스트 CPU`로 일반화하고 성능상 이유는 유지했다.
+   - **조치:** CPU 아키텍처 표기를 `저전력 호스트` · `저전력 호스트 CPU`로 일반화하고 성능상 이유는 유지했다.
 
 ### Minor
 1. **[수정됨] M-1. 실행 명령·옵션 일반화 수준 불일치**
    - **위치:** `docs/development/backlog-implement.md` `F193`, `docs/development/spec/ops-gbrain.md` §9.3
-   - **조치:** `git fetch`와 `--strategy code --full`을 각각 `익명 HTTPS 변경 조회`, `코드 전체 동기화`로 통일했다.
+   - **조치:** 원격 변경 조회 명령과 코드 동기화 옵션을 각각 `익명 HTTPS 변경 조회`, `코드 전체 동기화`로 통일했다.
 
 ### 정책 · 설계 의견 (기록 전용)
 - 리워크 이전 커밋(`bd45590` 등)이 원격 피처 브랜치에 이미 푸시돼 있어, `main`에는 스쿼시 머지로 최종본만 남더라도 기존 피처 브랜치 이력에는 이전 커밋이 남는다. 공개 이력까지 정리할지 여부는 사용자 판단에 넘긴다.
 
 ### 4차 종합 판정
 - `With fixes` (지적 3건 수정 완료, 5차 재리뷰 진행)
+
+---
+
+## 5차 재리뷰 (2026-12-25, `2c52f90`)
+
+### 검토 결과
+- Critical: 이슈 없음.
+- Important 1건 **[수정됨] I-1:** 4차 `I-2` 조치 설명에 남아 있던 CPU 아키텍처 원문 표기를 제거했다(`docs/qa/gbrain-remote-server-docs-review-issues.md`).
+- Minor 1건 **[수정됨] M-1:** 4차 `M-1` 조치 설명의 변경 전 명령·옵션 표기와 계획 문서 §4.1의 코드 동기화 옵션 표기를 개념 표현(`익명 HTTPS 변경 조회`, `코드 전체 동기화`)으로 통일했다.
+- 기존 1차 `M-2` 보류 유지 적절.
+
+### 5차 종합 판정
+- `With fixes` (조치 기록·계획 문서 표기 정리 완료, 6차 재리뷰 진행)
