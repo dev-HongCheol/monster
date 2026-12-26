@@ -1,11 +1,13 @@
 {
-  "feature": "f185a-mvp-combat-economy",
+  "feature": "f185b-mvp-rewards-save",
   "phase": "pr-ready",
   "test_skipped": true,
   "test_skip_reason": "실행 코드 및 game/** 변경 없는 문서 전용 슬라이스(기존 tests/docs 회귀망으로 검증)",
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/planning/mvp-combat-economy.md"
+    "docs/planning/mvp-combat-economy.md",
+    "docs/planning/mvp-rewards-save.md",
+    "docs/planning/pivot-roadmap.md"
   ],
   "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
