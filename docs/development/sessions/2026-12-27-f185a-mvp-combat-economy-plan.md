@@ -83,7 +83,7 @@
   - `damage`: `1 + 0.18 × lv` (최대 `×1.90`)
   - `cooldown`: `1 + 0.10 × lv` (쿨다운을 배율로 나누며 하한 `0.05s`)
   - `range`: `1 + 0.15 × lv` (`chain_lightning`에서는 전이 반경에 적용)
-  - `duration`: `1 + 0.20 × lv`
+  - `duration`: `1 + 0.20 × lv` (`mana_shield`는 예외: 고정 가산 `4.0 + 0.5 × lv`, 최대 `6.5s`)
   - `projectileCount`: `+1/Lv` 추가, `B1` 곱연산 발당 페널티 `max(0.25, 0.94^bonus)` 적용(단, `fireball`은 `B8` 시전당 적 1회 중복 제거를 유지하면서 `B1` 페널티를 면제해 강화 역성장을 막고 툴팁에 시전당 1회 규칙을 명시한다)
   - `chainCount`: `+1대상/Lv` 추가(발당 페널티 없음)
   - **잔가지 SP 비용:** `round(circleSubBase × 1.8^(nextLv - 1))` (`circleSubBase`: 1서클 `60`, 2서클 `150`, 3서클 `350`, 4서클 `750`)

@@ -2,8 +2,8 @@
 
 - **슬라이스:** `f185a-mvp-combat-economy`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `read-only`, `medium`)
-- **검토 커밋 (1차):** `332f0aee61c23623dc399f925afe3cdfc8419d5c..aa4f6ca0a9e362b32c5460a5f5e1f31d0cb03db5`
-- **1차 판정:** `With fixes` (Critical 0 · Important 3 · Minor 3 · 정책 의견 1)
+- **검토 커밋 (최신 2차):** `332f0aee61c23623dc399f925afe3cdfc8419d5c..ac56e773b20cabc6e5103d82427e6eff1238deb6` (수정분 `aa4f6ca..ac56e77`)
+- **판정 이력:** 1차 `With fixes` (Critical 0 · Important 3 · Minor 3) → 2차 `With fixes` (Critical 0 · Important 1 · Minor 1)
 
 ---
 
@@ -32,3 +32,16 @@
 ### 정책 · 설계 의견 (기록 전용)
 
 - `docs/planning/mvp-combat-economy.md` §5.2의 보스 격파 여부와 무관한 `2-1` 체크포인트 개방과 `pivot-roadmap.md`의 보스 격파 구역 해금 보상 서술 간 정합화는 예정대로 후속 `F185b`에서 정리한다.
+
+---
+
+## 2. 2차 재리뷰 (`ac56e77`)
+
+- **검토 범위:** 수정분 `aa4f6ca..ac56e77` 및 전체 문맥 `332f0ae..ac56e77`
+- **1차 지적 확인:** `I-1`(정본)·`I-2`·`M-1`·`M-2`·`M-3` 해소 확인, `I-3` 부분 해결.
+- **2차 판정:** `With fixes` (Critical 0 · Important 1 · Minor 1)
+
+| ID | 위치 | 문제 및 수정 내용 | 상태 |
+|---|---|---|---|
+| **I-4** | `docs/planning/mvp-combat-economy.md` §5.3 | I-3 수정문에 들어간 일괄 `(같은 시전 내 대상별 1회 중복 제거)` 조건이 `ice_lance`(후속탄 15%)·`flame_pillar`(후속 폭발 20% + 장판 4틱)·`frost_field`(생성 피해 + 장판 6틱) 개별 타격 규칙과 충돌했다. 일괄 조건을 제거하고 각 마법의 타격 규칙(§2.2·§2.4)을 따르도록 명시했다. | 수정됨 |
+| **M-4** | 계획 문서 §2.1 | 공통 `duration` 줄에 `mana_shield` 고정 가산 예외(`4.0 + 0.5 × lv`, 최대 `6.5s`)가 빠져 있어 정본과 일치하도록 병기했다. | 수정됨 |
