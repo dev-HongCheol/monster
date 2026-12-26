@@ -11,7 +11,7 @@
 
 ## 1. 소유권 경계와 기존 정본과의 관계
 
-이 문서는 중앙 고정형 마법 디펜스 MVP의 **전투·마법 16종·본체 및 도감 SP 경제·1구역 요괴 트랙·스폰 공식·이무기 보스전** 상세 명세를 단독 소유한다. 피벗의 전체 방향과 실행 단계는 [`pivot-roadmap.md`](pivot-roadmap.md)가 소유하고, UI 해상도와 시각 규격은 [`design-roadmap.md`](design-roadmap.md)가 소유한다. 보스 아이템 드랍 풀, 장비·유물 구체 성능 수치, 인벤토리와 `SaveDataV1` 세이브 계약, 신규 JSON 스키마는 별도 후속 정본(`F185b`)이 담당한다.
+이 문서는 중앙 고정형 마법 디펜스 MVP의 **전투·마법 16종·본체 및 도감 SP 경제·1구역 요괴 트랙·스폰 공식·이무기 보스전** 상세 명세를 단독 소유한다. 피벗의 전체 방향과 실행 단계는 [`pivot-roadmap.md`](pivot-roadmap.md)가 소유하고, UI 해상도와 시각 규격은 [`design-roadmap.md`](design-roadmap.md)가 소유한다. 보스 아이템 드랍 풀, 장비·유물 구체 성능 수치, 인벤토리와 `SaveDataV1` 세이브 계약, 신규 JSON 스키마는 [`mvp-rewards-save.md`](mvp-rewards-save.md)가 담당한다.
 
 실제 코드와 데이터가 바뀌기 전에 구 기획 정본을 미리 덮어쓰면 코드와 정본이 서로 어긋나므로, 아래 구 기획 정본의 본문 교체는 각 구현 슬라이스에서 코드 변경과 함께 수행한다.
 
@@ -142,7 +142,7 @@
 ### 4.2 방어력 하한과 라운드 시작 스냅샷 합산식
 
 - **방어력 계산 (`PlayerDamageLogic.applyDefense`):** `rawDamage <= 0`이면 `0`을 반환하고, 양수 피해에는 `Math.max(1, rawDamage - Math.max(0, totalDefense))`를 반환한다. 방어력이 원 피해보다 클 때 음수 피해로 체력이 회복되거나 `0` 피해로 무적이 되는 사고를 막는다.
-- **라운드 시작 스냅샷 합산식:** 로비의 본체·잔가지·도감·장비·유물 상태는 라운드 시작 시 1회 계산해 스냅샷으로 고정한다. 장비와 유물의 구체 성능 수치는 후속 `F185b` 정본이 소유하며, 전투 계산식은 아래 합산 보너스 입력 변수(`equipRelicDmgBonus`, `equipRelicCastBonus`, `equipRelicSpBonus`)만 참조한다.
+- **라운드 시작 스냅샷 합산식:** 로비의 본체·잔가지·도감·장비·유물 상태는 라운드 시작 시 1회 계산해 스냅샷으로 고정한다. 장비와 유물의 구체 성능 수치는 [`mvp-rewards-save.md`](mvp-rewards-save.md#2-보스-전용-드랍-원칙-명명-기준과-1구역-5종-드랍-풀) §2가 소유하며, 전투 계산식은 아래 합산 보너스 입력 변수(`equipRelicDmgBonus`, `equipRelicCastBonus`, `equipRelicSpBonus`)만 참조한다.
   - `effDamage = baseDamage × (1 + attackLv × 0.05) × (1 + equipRelicDmgBonus) × (1 + dmgBranchLv × 0.18) × projectilePenalty(projBranchLv)`
   - `effCooldown = max(0.05, baseCooldown / ((1 + castSpeedLv × 0.03) × (1 + equipRelicCastBonus) × (1 + cdBranchLv × 0.10)))` *(단, `mana_shield`는 고정 쿨다운 `10.0s` 예외)*
   - `effSpDrop = round(baseSpDrop × (1 + spGainLv × 0.05) × (1 + equipRelicSpBonus) × (1 + enemySpDropLv × 0.075))`
@@ -186,7 +186,7 @@
   - **점사·충돌 판정 규칙:** 단일 비관통 투사체는 현재 점사 지정된 대상(보스 본체 또는 활성 약점 부위)을 조준하며 지정 대상과 충돌할 때만 소멸한다(본체 점사 시 약점에 먼저 막히지 않고, 약점 점사 시 본체에 먼저 막히지 않는다). 관통·광선·폭발·장판·연쇄 마법은 판정 범위나 경로에 들어온 본체와 활성 약점 부위를 각각 독립 대상으로 타격한다. 대상별 중복 제거, 후속탄·후속 폭발 피해 비율 및 장판 재타격 주기는 각 마법의 타격 규칙(§2.2·§2.4)을 따른다. 마우스 오버와 클릭 피킹은 보스 본체보다 활성 약점 부위를 우선한다.
   - **노출 주기와 파괴 성공/실패:** 약점은 보스전 시작 `3.0s` 뒤 1차 노출되고 `15.0s` 간격으로 재노출된다(30초 내 최대 2회). HP는 `1,800`, 충전 시간은 `4.5s`다. 파괴에 성공하면 강공격을 취소하고 보스 본체에 즉시 **최대 HP `10%`(`1,800`) 고정 파쇄 피해**와 **`4.0s` 그로기(받는 피해 `×1.5`, 공격·충전 정지)**를 부여한다. 파괴에 실패하면 강공격 `65`가 방어력 `50%` 관통(`max(25, 65 - floor(totalDefense × 0.5))`)으로 적용되어 고방어 성장 후에도 약점 파괴 동기를 유지한다.
 - **보스 상태 이상 저항:** 보스 본체는 정지(`Stun`)와 빙결(`Freeze`)에 면역이다. 슬로우(`Slow`)가 적중하면 보스 공격 쿨다운이 `+20%` 늘어나고 슬로우 지속 시간은 `50%`로 감쇠한다.
-- **격파 기본 SP 보상:** 격파 시 기본 SP 보상은 `round(8,000 × (1 + spGainLv × 0.05) × (1 + equipRelicSpBonus) × (1 + dueokSpDropLv × 0.075))`로 지급한다. 직전 `1-10` 두억시니 파밍 SP보다 보스 격파 보상이 낮아져 플레이어가 보스를 회피하는 역전을 막기 위해 `dueokSpDropLv`를 곱연산으로 연동한다. 보스 격파 아이템 드랍과 인벤토리 정산은 후속 `F185b` 정본이 담당한다.
+- **격파 기본 SP 보상:** 격파 시 기본 SP 보상은 `round(8,000 × (1 + spGainLv × 0.05) × (1 + equipRelicSpBonus) × (1 + dueokSpDropLv × 0.075))`로 지급한다. 직전 `1-10` 두억시니 파밍 SP보다 보스 격파 보상이 낮아져 플레이어가 보스를 회피하는 역전을 막기 위해 `dueokSpDropLv`를 곱연산으로 연동한다. 보스 격파 아이템 드랍과 인벤토리 정산은 [`mvp-rewards-save.md`](mvp-rewards-save.md)가 담당한다.
 
 ---
 
