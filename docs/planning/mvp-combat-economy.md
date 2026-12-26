@@ -142,10 +142,12 @@
 ### 4.2 방어력 하한과 라운드 시작 스냅샷 합산식
 
 - **방어력 계산 (`PlayerDamageLogic.applyDefense`):** `rawDamage <= 0`이면 `0`을 반환하고, 양수 피해에는 `Math.max(1, rawDamage - Math.max(0, totalDefense))`를 반환한다. 방어력이 원 피해보다 클 때 음수 피해로 체력이 회복되거나 `0` 피해로 무적이 되는 사고를 막는다.
-- **라운드 시작 스냅샷 합산식:** 로비의 본체·잔가지·도감·장비·유물 상태는 라운드 시작 시 1회 계산해 스냅샷으로 고정한다. 장비와 유물의 구체 성능 수치는 [`mvp-rewards-save.md`](mvp-rewards-save.md#2-보스-전용-드랍-원칙-명명-기준과-1구역-5종-드랍-풀) §2가 소유하며, 전투 계산식은 아래 합산 보너스 입력 변수(`equipRelicDmgBonus`, `equipRelicCastBonus`, `equipRelicSpBonus`)만 참조한다.
+- **라운드 시작 스냅샷 합산식:** 로비의 본체·잔가지·도감·장비·유물 상태는 라운드 시작 시 1회 계산해 스냅샷으로 고정한다. 장비와 유물의 구체 성능 수치는 [`mvp-rewards-save.md`](mvp-rewards-save.md#2-보스-전용-드랍-원칙-명명-기준과-1구역-5종-드랍-풀) §2가 소유하며, 전투 계산식은 아래 5종 합산 보너스 입력 변수(`equipRelicDmgBonus`, `equipRelicCastBonus`, `equipRelicSpBonus`, `equipRelicMaxHpBonus`, `equipRelicDefenseBonus`)만 참조한다.
   - `effDamage = baseDamage × (1 + attackLv × 0.05) × (1 + equipRelicDmgBonus) × (1 + dmgBranchLv × 0.18) × projectilePenalty(projBranchLv)`
   - `effCooldown = max(0.05, baseCooldown / ((1 + castSpeedLv × 0.03) × (1 + equipRelicCastBonus) × (1 + cdBranchLv × 0.10)))` *(단, `mana_shield`는 고정 쿨다운 `10.0s` 예외)*
   - `effSpDrop = round(baseSpDrop × (1 + spGainLv × 0.05) × (1 + equipRelicSpBonus) × (1 + enemySpDropLv × 0.075))`
+  - `effMaxHp = baseMaxHp + maxHpLv × 20 + equipRelicMaxHpBonus`
+  - `baseAndOtherDefense = defenseLv + equipRelicDefenseBonus` *(`mana_shield` 활성 시 일시 방어력 `shieldBonus`는 §3.4 규칙에 따라 별도 1회 가산)*
 
 ---
 
@@ -169,7 +171,7 @@
 
 ### 5.2 체크포인트, 구역별 도감 압축과 스폰 공식
 
-- **5구간 블록 체크포인트:** 로비 출격 시작점은 5구간 단위 블록 체크포인트(`0`=`1-1`, `5`=`1-6`, `10`=`2-1`)로만 선택한다. `1-5` 50마리 돌파 시 `1-6`이 열리며, `1-10` 100마리 돌파 시 보스 격파 여부와 무관하게 다음 구역 시작 체크포인트(`2-1`)가 열린다. 로비에서는 이미 연 이전 체크포인트(`1-1`·`1-6`)로 자유롭게 재출격할 수 있다.
+- **5구간 블록 체크포인트:** 해금 기록은 5구간 단위 블록 체크포인트(`0`=`1-1`, `5`=`1-6`, `10`=`2-1`)로 열린다. `1-5` 50마리 돌파 시 `1-6`이 열리며, `1-10` 100마리 돌파 시 보스 격파 여부와 무관하게 다음 구역 시작 체크포인트(`2-1`)의 해금 기록이 열린다. 실제 로비 출격 시작점은 `zone-tracks.json`에 실존하고 해금된 체크포인트(`checkpointTrackIndex <= highestUnlockedTrackIndex`)에서만 선택할 수 있으며, MVP에서는 `1-1`·`1-6`만 출격할 수 있고 `2-1`은 해금 기록만 유지한다.
 - **슬라이딩 스폰 풀과 구역별 보스 격파 후 압축 개방:** 스폰 풀은 현재 라운드에서 도달한 구간 `cur`를 끝점으로 하는 `[max(0, cur - effectiveWidth + 1)..cur]`을 쓴다. 새 구역에 진입하자마자 이전 구역 SP로 초반 요괴를 잘라내 콘텐츠를 생략하는 문제를 막기 위해, 도감 폭 압축은 **구역별 독립 강화**로 두고 **해당 구역 보스를 1회 격파한 뒤**에 그 구역의 압축 구매를 개방한다. 압축 폭 단계(`compressionWidths`, 기준 초안 `10 → 8 → 7 → 6종`)는 데이터 배열 상수로 두며, 최종 하한을 `6종`으로 둘지 `7종`으로 둘지는 `F187` Fun Gate 실플레이에서 요괴 특색 조합을 보고 확정한다.
 - **가중치 감쇠와 목표 최소 확률 보장:** 도감 압축이 아직 잠긴 초회 진행(10종 전체)에서도 600초 안에 보스 소환이 성립하도록 두 가지 보정을 적용한다.
   1. 출격 체크포인트보다 앞선 이전 블록(`j < checkpointStart`) 요괴의 출현 가중치에는 `×0.35`를 적용한다.

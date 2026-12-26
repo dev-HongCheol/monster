@@ -68,7 +68,7 @@
 
 | # | 상태 | 우선 | 항목 | 요약 · 왜 | 출처 |
 |---|------|------|------|-----------|------|
-| B1 | 보류 | — | ⚖️ 발사체당 데미지 페널티 `r` 확정 + 선형→곱연산 전환 | 다발=군집 이득 / 단일 손해 트레이드오프 곡선의 강도를 좌우한다. **설계 확정(`F185a`):** 곱연산 `max(0.25, 0.94^bonus)` + 단일·관통 후속탄 `15%` 감쇠(`flame_pillar` 후속 폭발 `20%`)로 확정했으며 코드 반영은 `F186b`에서 닫는다. | `../qa/projectile-count-review-issues.md`, [`../planning/mvp-combat-economy.md`](../planning/mvp-combat-economy.md#24-다발-중복-타격과-바닥-장판-비중첩-규칙) §2.4 |
+| B1 | 보류 | — | ⚖️ 발사체당 데미지 페널티 `r` 확정 + 선형→곱연산 전환 | 다발=군집 이득 / 단일 손해 트레이드오프 곡선의 강도를 좌우한다. **설계 확정(`F185a`):** 곱연산 `max(0.25, 0.94^bonus)`를 적용하며, 단일·관통 후속탄은 원 피해의 `15%`만 적용하고 `flame_pillar` 후속 폭발은 `20%`만 적용한다. 코드 반영은 `F186b`에서 닫는다. | `../qa/projectile-count-review-issues.md`, [`../planning/mvp-combat-economy.md`](../planning/mvp-combat-economy.md#24-다발-중복-타격과-바닥-장판-비중첩-규칙) §2.4 |
 | B4 | 보류 | — | ⚖️ `spreadAngleDeg` 기본 30° 튜닝 | 총 부채꼴 각도라 발사체가 늘어도 외곽이 ±15°로 고정돼 촘촘하다. | `../qa/spell-pattern-engine-review-issues.md` |
 | B6 | 보류 | — | ⚖️ 무제한 풀·무상한 `maxEnemies` 메모리 한도 | 풀링이 피크 할당은 캡하지만 수렴 상한은 밸런싱 과제다. **→ 성능 슬라이스 G1에 흡수**([`backlog-implement.md`](backlog-implement.md)). | `../qa/enemy-xp-pooling-review-issues.md` M-3 |
 | B8 | 보류 | — | ⚖️ 발사체 수 강화 × 폭발 중복 제거 상호작용 | **설계 확정(`F185a`):** `fireball`은 시전당 적 1회 중복 제거(`B8`)를 유지하되 `B1` 페널티를 면제해 발사체 수 강화 시 단일 대상 역성장을 막고 툴팁에 시전당 1회 규칙을 명시한다. 코드 반영은 `F186b`에서 닫는다. | `../qa/magic-explosion-review-issues.md` #3, [`../planning/mvp-combat-economy.md`](../planning/mvp-combat-economy.md#24-다발-중복-타격과-바닥-장판-비중첩-규칙) §2.4 |

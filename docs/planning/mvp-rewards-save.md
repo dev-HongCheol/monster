@@ -130,7 +130,7 @@ export interface SaveDataV1 {
   itemInventory: ItemInstance[];              // 장비·유물·마법책 통합 보관 (최대 20칸, 1개/1권당 1칸)
   pendingBossDrops: ItemInstance[];           // 보상 화면 미확정 드랍 대기열 (수령 확정 후 [])
   codex: {
-    checkpointTrackIndex: number;             // 선택 출격 체크포인트 (MVP: 0 또는 5)
+    checkpointTrackIndex: number;             // 선택 출격 체크포인트 (실존 & <= highestUnlockedTrackIndex; MVP: 0 또는 해금 후 5)
     zoneCompressionLevels: Record<string, 0 | 1 | 2 | 3>; // 구역 ID 문자열 -> 0..3 (보스 격파 후 개방)
     enemyWeightLv: Record<string, number>;    // 적 ID -> 0..10
     enemySpDropLv: Record<string, number>;    // 적 ID -> 0..10
@@ -146,11 +146,11 @@ export interface SaveDataV1 {
 2. **20칸 만석 교체·해제 경계:** 교체(`swap`)는 만석에서도 원자적으로 성공하고, 해제(`unequip`)는 `itemInventory.length >= 20`일 때 실패한다.
 3. **2단계 보상 정산과 자동 미획득 차단:** 보스 격파 정산(`commitRound`)은 SP·해금·`clearedBossIds`와 추첨된 `pendingBossDrops`를 원자적으로 저장한다. 보상 확정(`resolvePendingDrops`)은 버리기(`0 SP`) 선택을 반영한 뒤 `(남은 인벤토리 수 + 남은 보상 수) <= 20`일 때만 `itemInventory`에 합치고 `pendingBossDrops`를 비운다. `pendingBossDrops`가 비어 있지 않으면 다음 라운드 출격을 차단한다.
 4. **마법책 1권 1칸 통합과 원자적 해금:** `itemKind === 'spell_book'`은 `itemInventory`에 1권당 1칸으로 보관하며 장착 슬롯에 넣을 수 없다. 최초 마법 해금 시 `itemInventory`에서 해당 `uid` 1건 삭제와 `unlockedSpellIds` 등록을 하나의 원자적 상태로 커밋한다.
-5. **단일 정산 멱등성 (`lastCommittedRoundId`):** 같은 `roundId`로 `SaveManager.commitRound`가 재호출되면 SP·해금·`pendingBossDrops` 추첨을 중복 수행하지 않고 즉시 직전 정산 결과를 반환한다.
+5. **단일 정산 멱등성 (`lastCommittedRoundId`):** 같은 `roundId`로 `SaveManager.commitRound`가 재호출되면 SP·해금·`clearedBossIds`·`pendingBossDrops` 추첨을 다시 수행하지 않고 `{ committed: false, save: currentSave }`를 반환하는 중복 지급 방지(no-op)로 처리한다. 직전 정산 결과의 별도 영속 스냅샷은 두지 않으며, 수령 확정 전에는 남아 있는 `pendingBossDrops`로 보상 정리 화면을 복원하고 수령 확정 뒤나 새로고침 이후 재호출에서는 현재 세이브 상태를 그대로 돌려준다.
 6. **비활성 슬롯 화이트리스트 무시:** 파싱과 스냅샷 계산에서 `ACTIVE_GEAR_SLOTS`·`ACTIVE_RELIC_SLOTS` 밖 슬롯의 효과는 합산하지 않으며, 로비 장착 요청도 거부한다.
 7. **잔가지·스탯·장착 마법 범위 검증:** `spellSubLevels`는 등록된 마법 ID와 해당 마법의 허용 `subUpgrades` 키, 정수 `0..5`만 허용한다. `bodyUpgrades`, `enemyWeightLv`, `enemySpDropLv`, `equippedSpellIds`(해금 여부·슬롯 수·용량 상한·중복 금지)도 파싱과 갱신 시 함께 검증한다.
 8. **구역별 도감 압축 선행 검증:** `zoneCompressionLevels[zoneId]`는 해당 구역의 `bossId`가 `clearedBossIds`에 포함되어 있을 때만 `1..3` 구매 및 런타임 적용을 허용한다(미격파 구역은 `0`으로 강제).
-9. **보스 무관 `2-1` 개방과 출격 체크포인트 분리:** `1-10` 100마리 돌파 시 `highestUnlockedTrackIndex = 10`과 `highestUnlockedZone = 2`를 기록하되, 실제 출격 시작점(`codex.checkpointTrackIndex`)은 `zone-tracks.json`에 실존하는 구역 체크포인트(MVP에서는 `0` 또는 `5`)로만 허용한다.
+9. **보스 무관 `2-1` 해금 기록과 출격 체크포인트 검증 분리:** `1-10` 100마리 돌파 시 종료 경로(승리·사망·시간 만료·타임아웃)와 무관하게 `highestUnlockedTrackIndex = 10`과 `highestUnlockedZone = 2`를 커밋한다. 실제 출격 시작점(`codex.checkpointTrackIndex`)은 `zone-tracks.json`에 실존하고 `checkpointTrackIndex <= highestUnlockedTrackIndex`를 만족하는 체크포인트(MVP에서는 `0`, 그리고 `1-5` 돌파 후 `5`)로만 허용하며, `2-1`은 해금 기록만 유지한다.
 10. **웹 입력·스토리지 신뢰 경계 (`StorageAdapter`):** Import 문자열은 최대 `64KB` 상한을 두고 `__proto__`·`constructor`·`prototype` 키 오염을 차단한다. v1 웹 빌드는 크로스-오리진 iframe 환경에서 `localStorage`가 `SecurityError`나 `QuotaExceededError`를 던질 수 있으므로, 예외 발생 시 크래시 없이 인메모리 세션으로 자동 폴백하고 로비와 정산 상단에 저장 불가 경고 배너를 띄운다. 파싱이나 스키마 검증에 실패한 문자열은 원본을 `monster_save_v1_corrupt_backup` 키에 보존한 뒤 초기 `SaveDataV1`로 복구하고 경고를 표시한다. 로비 설정 패널에는 스키마 검증이 포함된 Export/Import 기능을 기본 제공한다.
 
 ---
@@ -207,9 +207,9 @@ export interface IItemEffect {
 
 | 하위 슬라이스 | 소유 모듈 및 JSON | 핵심 단위·회귀 테스트 | 선행 |
 |---|---|---|---|
-| **`F186a`** | `GameTypes.ts`(세이브·아이템·조건부 효과 타입), `SaveLogic`, `StorageAdapter`, `PlayerDamageLogic.applyDefense` | 세이브 파싱·원자성 10대 불변식(`pendingBossDrops`·전역 `uid` 유일성·`spell_book` 통합 포함), `SecurityError`/`QuotaExceededError` 폴백, 손상 백업, 64KB·`__proto__` 차단, 방어력 최소 피해 `1` | `F185b` |
-| **`F186b`** | `GrowthStatLogic`(구 `EnhancementLogic` 교체), `spells.json`(16종 개편), `DebugEnhancementSeed`·`VfxRecipeLogic` 연동 전환 | `B1` `0.94^bonus`·`fireball` 면제, 가변 잔가지·본체 5+2 스냅샷, `isEchoCast`·`sages_eye` 순차 쿨감·`mana_shield` 가드, 기존 연동 테스트 7종(`DebugEnhancementSeed`·`FrostNova`·`Inferno`·`MagicCc`·`MagicExplosion`·`MagicSlow`·`ProjectileCount`) ID 및 계약 전환 | `F186a` |
-| **`F186c`** | `CalendarSpawnLogic`, `BossEncounterLogic`, `StatusEffectLogic.canEnemyAct`, `enemies.json`(튜닝·`spDrop`), `zone-tracks.json`, `bosses.json` | 5구간 체크포인트·구역별 보스 격파 후 압축·이전 블록 `×0.35`/최소 확률·간격 공식, 보스 30초·부위 약점 파괴/그로기·우측 잡몹 SP `0`·`Victory > Death > Timeout` | `F186b` |
+| **`F186a`** | `GameTypes.ts`(세이브·아이템·조건부 효과 타입), `SaveLogic`, `StorageAdapter`, `PlayerDamageLogic.applyDefense` | 세이브 파싱·원자성 10대 불변식(`pendingBossDrops`·전역 `uid` 유일성·`spell_book` 통합·해금/출격 체크포인트 검증·수령 전후 및 새로고침 후 `lastCommittedRoundId` 중복 정산 no-op 포함), `SecurityError`/`QuotaExceededError` 폴백, 손상 백업, 64KB·`__proto__` 차단, 방어력 양수 피해 최소 하한([`mvp-combat-economy.md`](mvp-combat-economy.md#42-방어력-하한과-라운드-시작-스냅샷-합산식) §4.2) | `F185b` |
+| **`F186b`** | `GrowthStatLogic`(구 `EnhancementLogic` 교체), `spells.json`(16종 개편), `DebugEnhancementSeed`·`VfxRecipeLogic` 연동 전환 | 발사체 페널티·`fireball` 면제·후속탄/폭발 규칙, 가변 잔가지·본체 5+2 스냅샷(5종 보너스 합산), 보조 4종 안전 가드([`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2·§3), 기존 연동 테스트 7종(`DebugEnhancementSeed`·`FrostNova`·`Inferno`·`MagicCc`·`MagicExplosion`·`MagicSlow`·`ProjectileCount`) ID 및 계약 전환 | `F186a` |
+| **`F186c`** | `CalendarSpawnLogic`, `BossEncounterLogic`, `StatusEffectLogic.canEnemyAct`, `enemies.json`(튜닝·`spDrop`), `zone-tracks.json`, `bosses.json` | 5구간 체크포인트·구역별 보스 격파 후 압축·가중치 감쇠 및 최소 확률·스폰 간격, 보스 타이머·부위 약점 파괴/그로기·우측 잡몹 SP 차단·동시 프레임 승패 우선순위([`mvp-combat-economy.md`](mvp-combat-economy.md#5-1구역-트랙-스폰-공식과-이무기-보스전) §5) | `F186b` |
 | **`F186d`** | `BossRewardLogic`, `ItemInventoryLogic`, `items.json`(5종·`effects[]`), `DataManager` 신규 JSON 로드·교차 무결성 검증, `PivotRoundLoop.integration.test.ts` | 보스 전용 5종 통합 가중 풀 2회 추첨(빈손 `0%`), 20칸 통합 인벤토리(`spell_book` 1권 1칸)·원자적 교체·해제 차단·보상 화면 `0 SP` 선택 버리기와 `resolvePendingDrops` 2단계 정산·새로고침 복구, 마법책 소비 영구 해금, `1-1→1-10→이무기→드랍→보상정리→커밋→재출격` 종단간 통합 시뮬레이션 | `F186c` |
 
 `F186a → F186b → F186c → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.

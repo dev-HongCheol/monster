@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-27
 - **브랜치:** `feat/f185b-mvp-rewards-save`
-- **상태:** 사용자 협의 확정 반영 완료 — `기획승인` 대기
+- **상태:** 구현 완료 — `verification` 진행 중 (1차 GPT 리뷰 지적 수정 반영)
 - **대상 항목:** `F185b` (MVP 보상·장비·세이브·JSON 스키마 정본 신설 + 로드맵·백로그 정합화 — `F185` 2분할 2/2, 선행 `F185a` 머지 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) · [`planning/pivot-roadmap.md`](../../planning/pivot-roadmap.md) · [`planning/mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) — MVP 보스 드랍·장비/유물·`SaveDataV1`·JSON 5종 정본을 신설하고 피벗 마스터 로드맵과 전투·경제 정본 포인터를 정합화한다
 - **독립 코드 리뷰어:** `gpt` 확정 (`node .claude/workflow.mjs set-reviewer gpt` 기록 완료)
@@ -235,7 +235,8 @@ export interface SaveDataV1 {
 
 > **쉬운 풀이:** `F185a` 정본에서 임시로 적어 둔 "후속 `F185b` 정본" 표기 3곳을 실제 신규 정본 링크로 연결해 두 정본의 상호 소유권 지목을 완결한다.
 
-- §1, §4.2, §5.3의 `F185b` 정본 언급 3곳을 [`mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) 링크로 교체한다(수치나 규칙 본문은 건드리지 않는다).
+- §1, §4.2, §5.3의 `F185b` 정본 언급 3곳을 [`mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) 링크로 교체한다.
+- **1차 GPT 리뷰(I-1·I-2) 반영으로 수정 범위 확장:** §4.2에 `equipRelicMaxHpBonus`·`equipRelicDefenseBonus`를 포함한 최대 HP·방어력 스냅샷 합산식을 명시하고, §5.2에 체크포인트 해금 기록과 실제 출격 가능 조건(`checkpointTrackIndex <= highestUnlockedTrackIndex`, MVP `2-1`은 해금 기록만 유지)을 구분했다.
 
 ### 3.4 보관 백로그 정합화 — `docs/development/backlog.md`
 
