@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-27
 - **브랜치:** `feat/f185a-mvp-combat-economy`
-- **상태:** 구현 완료 — `verification` 진행 중 (1차 GPT 리뷰 지적 수정 반영)
+- **상태:** 완료
 - **대상 항목:** `F185a` (MVP 전투·성장·경제·보스 상세 설계 — `F185` 2분할 1/2, 연속 후속 `F185b`)
 - **정본:** [`planning/mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) — MVP 1~4서클 16종 마법·본체/도감 SP 경제·1구역 트랙·이무기 보스전 상세 설계 정본을 신설한다
 - **독립 코드 리뷰어:** `gpt` 확정 (`pnpm wf set-reviewer gpt` 기록 완료)

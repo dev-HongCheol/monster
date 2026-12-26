@@ -1,6 +1,6 @@
 {
   "feature": "f185a-mvp-combat-economy",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": true,
   "test_skip_reason": "실행 코드 및 game/** 변경 없는 문서 전용 슬라이스(기존 tests/docs 회귀망으로 검증)",
   "ts_check_scope": "full",
@@ -16,7 +16,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "game/** 변경 없는 문서 전용 슬라이스(수동 확인 항목은 계획 문서에 기록)"
