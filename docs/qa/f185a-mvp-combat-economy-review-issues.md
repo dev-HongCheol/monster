@@ -2,8 +2,8 @@
 
 - **슬라이스:** `f185a-mvp-combat-economy`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `read-only`, `medium`)
-- **검토 커밋 (최신 2차):** `332f0aee61c23623dc399f925afe3cdfc8419d5c..ac56e773b20cabc6e5103d82427e6eff1238deb6` (수정분 `aa4f6ca..ac56e77`)
-- **판정 이력:** 1차 `With fixes` (Critical 0 · Important 3 · Minor 3) → 2차 `With fixes` (Critical 0 · Important 1 · Minor 1)
+- **검토 커밋 (최신 3차):** `332f0aee61c23623dc399f925afe3cdfc8419d5c..cb59357afcc0b16e31d233ea0ac7e8966e43f8ed` (수정분 `ac56e77..cb59357`)
+- **판정 이력:** 1차 `With fixes` (C0 · I3 · M3) → 2차 `With fixes` (C0 · I1 · M1) → **3차 `Yes` (C0 · I0 · M0)**
 
 ---
 
@@ -45,3 +45,11 @@
 |---|---|---|---|
 | **I-4** | `docs/planning/mvp-combat-economy.md` §5.3 | I-3 수정문에 들어간 일괄 `(같은 시전 내 대상별 1회 중복 제거)` 조건이 `ice_lance`(후속탄 15%)·`flame_pillar`(후속 폭발 20% + 장판 4틱)·`frost_field`(생성 피해 + 장판 6틱) 개별 타격 규칙과 충돌했다. 일괄 조건을 제거하고 각 마법의 타격 규칙(§2.2·§2.4)을 따르도록 명시했다. | 수정됨 |
 | **M-4** | 계획 문서 §2.1 | 공통 `duration` 줄에 `mana_shield` 고정 가산 예외(`4.0 + 0.5 × lv`, 최대 `6.5s`)가 빠져 있어 정본과 일치하도록 병기했다. | 수정됨 |
+
+---
+
+## 3. 3차 재리뷰 (`cb59357`)
+
+- **검토 범위:** 수정분 `ac56e77..cb59357` 및 관련 문맥 (문서 3개, +17/-4, `.meta` 변경 없음)
+- **판정:** **`Ready to merge: Yes`** (Critical 0 · Important 0 · Minor 0)
+- **확인 결과:** `I-4`(일괄 중복 제거 조건 삭제 및 §2.2·§2.4 개별 규칙 참조)와 `M-4`(계획 문서 `duration` 예외 병기) 모두 해소 확인. 신규 결함 없음.
