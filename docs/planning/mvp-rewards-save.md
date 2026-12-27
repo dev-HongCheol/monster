@@ -142,7 +142,7 @@ export interface SaveDataV1 {
 
 ### 4.2 원자성 10대 불변식과 `StorageAdapter` 웹 안전 폴백
 
-1. **전역 `uid` 유일성:** `equippedGear`, `equippedRelics`, `itemInventory`, `pendingBossDrops` 네 컬렉션에 존재하는 모든 개체의 `uid`는 저장소 전체에서 유일하다. 파싱 시 중복 `uid`가 발견되면 손상 데이터로 간주하거나 결정론적 복구 규칙을 적용해 동일 개체 복제를 차단한다.
+1. **전역 `uid` 유일성:** `equippedGear`, `equippedRelics`, `itemInventory`, `pendingBossDrops` 네 컬렉션에 존재하는 모든 개체의 `uid`는 저장소 전체에서 유일하다. 파싱 시 중복 `uid`가 발견되면 결정론적 복구 없이 손상 데이터(`duplicate_uid`)로 엄격 거부해 동일 개체 복제를 차단한다. `importSaveString()`은 현재 세이브를 보존한 채 거부하고, `StorageAdapter.load()`는 원본 백업 후 초기화와 경고를 수행한다.
 2. **20칸 만석 교체·해제 경계:** 교체(`swap`)는 만석에서도 원자적으로 성공하고, 해제(`unequip`)는 `itemInventory.length >= 20`일 때 실패한다.
 3. **2단계 보상 정산과 자동 미획득 차단:** 보스 격파 정산(`commitRound`)은 SP·해금·`clearedBossIds`와 추첨된 `pendingBossDrops`를 원자적으로 저장한다. 보상 확정(`resolvePendingDrops`)은 버리기(`0 SP`) 선택을 반영한 뒤 `(남은 인벤토리 수 + 남은 보상 수) <= 20`일 때만 `itemInventory`에 합치고 `pendingBossDrops`를 비운다. `pendingBossDrops`가 비어 있지 않으면 다음 라운드 출격을 차단한다.
 4. **마법책 1권 1칸 통합과 원자적 해금:** `itemKind === 'spell_book'`은 `itemInventory`에 1권당 1칸으로 보관하며 장착 슬롯에 넣을 수 없다. 최초 마법 해금 시 `itemInventory`에서 해당 `uid` 1건 삭제와 `unlockedSpellIds` 등록을 하나의 원자적 상태로 커밋한다.
@@ -151,7 +151,7 @@ export interface SaveDataV1 {
 7. **잔가지·스탯·장착 마법 범위 검증:** `spellSubLevels`는 등록된 마법 ID와 해당 마법의 허용 `subUpgrades` 키, 정수 `0..5`만 허용한다. `bodyUpgrades`, `enemyWeightLv`, `enemySpDropLv`, `equippedSpellIds`(해금 여부·슬롯 수·용량 상한·중복 금지)도 파싱과 갱신 시 함께 검증한다.
 8. **구역별 도감 압축 선행 검증:** `zoneCompressionLevels[zoneId]`는 해당 구역의 `bossId`가 `clearedBossIds`에 포함되어 있을 때만 `1..3` 구매 및 런타임 적용을 허용한다(미격파 구역은 `0`으로 강제).
 9. **보스 무관 `2-1` 해금 기록과 출격 체크포인트 검증 분리:** `1-10` 100마리 돌파 시 종료 경로(승리·사망·시간 만료·타임아웃)와 무관하게 `highestUnlockedTrackIndex = 10`과 `highestUnlockedZone = 2`를 커밋한다. 실제 출격 시작점(`codex.checkpointTrackIndex`)은 `zone-tracks.json`에 실존하고 `checkpointTrackIndex <= highestUnlockedTrackIndex`를 만족하는 체크포인트(MVP에서는 `0`, 그리고 `1-5` 돌파 후 `5`)로만 허용하며, `2-1`은 해금 기록만 유지한다.
-10. **웹 입력·스토리지 신뢰 경계 (`StorageAdapter`):** Import 문자열은 최대 `64KB` 상한을 두고 `__proto__`·`constructor`·`prototype` 키 오염을 차단한다. v1 웹 빌드는 크로스-오리진 iframe 환경에서 `localStorage`가 `SecurityError`나 `QuotaExceededError`를 던질 수 있으므로, 예외 발생 시 크래시 없이 인메모리 세션으로 자동 폴백하고 로비와 정산 상단에 저장 불가 경고 배너를 띄운다. 파싱이나 스키마 검증에 실패한 문자열은 원본을 `monster_save_v1_corrupt_backup` 키에 보존한 뒤 초기 `SaveDataV1`로 복구하고 경고를 표시한다. 로비 설정 패널에는 스키마 검증이 포함된 Export/Import 기능을 기본 제공한다.
+10. **웹 입력·스토리지 신뢰 경계 (`SaveLogic` · `StorageAdapter`):** Import 문자열과 `serializeSaveData` 직렬화 결과는 UTF-8 최대 `64KiB(65,536B)` 상한을 두고, 비재귀 중첩 깊이 상한(`32`)과 `__proto__`·`constructor`·`prototype` 키 오염을 차단한다. 식별자 문자열은 `64`자 이하, `pendingBossDrops`는 `10`칸 이하로 제한하며 `commitRound` 직전에도 `64KiB` 상한을 검증해 자가 손상을 막는다. 운영 파싱·내보내기·가져오기·커밋은 준비된 카탈로그(`ISaveValidationCatalog`)를 필수로 받으며 미준비 상태는 손상과 분리된 `catalog_not_ready`로 반환한다. v1 웹 빌드는 크로스-오리진 iframe 환경에서 `localStorage`가 `SecurityError`나 `QuotaExceededError`를 던질 수 있으므로, 예외 발생 시 크래시 없이 인메모리 세션으로 자동 폴백하고 로비와 정산 상단에 저장 불가 경고 배너를 띄운다. 파싱이나 스키마 검증에 실패한 문자열은 원본을 `monster_save_v1_corrupt_backup` 키에 보존한 뒤 초기 `SaveDataV1`로 복구하고 경고를 표시한다(`catalog_not_ready`는 손상이 아니므로 백업·초기화를 실행하지 않는다). 로비 설정 패널에는 스키마 검증이 포함된 Export/Import 기능을 기본 제공한다.
 
 ---
 
@@ -201,18 +201,19 @@ export interface IItemEffect {
 
 ---
 
-## 6. `F186a~d` 구현 분할 경계와 후속 핸드오프
+## 6. `F186a1~d` 구현 분할 경계와 후속 핸드오프
 
-단일 PR 크기를 제한하고 테스트와 스키마를 안전하게 잠그기 위해 `F186`은 아래 4개의 직렬 하위 슬라이스로 분할해 구현한다.
+단일 PR 크기를 제한하고 테스트와 스키마를 안전하게 잠그기 위해 `F186`은 아래 5개의 직렬 하위 슬라이스로 분할해 구현한다.
 
 | 하위 슬라이스 | 소유 모듈 및 JSON | 핵심 단위·회귀 테스트 | 선행 |
 |---|---|---|---|
-| **`F186a`** | `GameTypes.ts`(세이브·아이템·조건부 효과 타입), `SaveLogic`, `StorageAdapter`, `PlayerDamageLogic.applyDefense` | 세이브 파싱·원자성 10대 불변식(`pendingBossDrops`·전역 `uid` 유일성·`spell_book` 통합·해금/출격 체크포인트 검증·수령 전후 및 새로고침 후 `lastCommittedRoundId` 중복 정산 no-op 포함), `SecurityError`/`QuotaExceededError` 폴백, 손상 백업, 64KB·`__proto__` 차단, 방어력 양수 피해 최소 하한([`mvp-combat-economy.md`](mvp-combat-economy.md#42-방어력-하한과-라운드-시작-스냅샷-합산식) §4.2) | `F185b` |
-| **`F186b`** | `GrowthStatLogic`(구 `EnhancementLogic` 교체), `spells.json`(16종 개편), `DebugEnhancementSeed`·`VfxRecipeLogic` 연동 전환 | 발사체 페널티·`fireball` 면제·후속탄/폭발 규칙, 가변 잔가지·본체 5+2 스냅샷(5종 보너스 합산), 보조 4종 안전 가드([`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2·§3), 기존 연동 테스트 7종(`DebugEnhancementSeed`·`FrostNova`·`Inferno`·`MagicCc`·`MagicExplosion`·`MagicSlow`·`ProjectileCount`) ID 및 계약 전환 | `F186a` |
+| **`F186a1`** | `GameTypes.ts`(세이브·아이템·조건부 효과 타입), `SaveLogic`, `PlayerDamageLogic.applyDefense` | 세이브 초기 생성·안전 직렬화(`serializeSaveData`)·파싱·원자성 불변식(전역 `uid` 중복 엄격 거부·`catalog_not_ready` 분리·ID `64`자/대기열 `10`칸/커밋 전 `64KiB` 상한·깊이 `32`·`__proto__` 차단·`spell_book` 통합·해금/출격 체크포인트 검증·`lastCommittedRoundId` 멱등 no-op), 방어력 양수 피해 최소 하한([`mvp-combat-economy.md`](mvp-combat-economy.md#42-방어력-하한과-라운드-시작-스냅샷-합산식) §4.2) | `F185b` |
+| **`F186a2`** | `StorageAdapter` | `SecurityError`/`QuotaExceededError` 인메모리 폴백 및 회복 정책, 손상 원본 백업(`monster_save_v1_corrupt_backup`)과 원본 보호 상태 머신(미백업·미확인·미영속 메모리 우선 가드), `catalog_not_ready` 백업 차단, `serializeSaveData` 실패 시 상태 불변 | `F186a1` |
+| **`F186b`** | `GrowthStatLogic`(구 `EnhancementLogic` 교체), `spells.json`(16종 개편), `DebugEnhancementSeed`·`VfxRecipeLogic` 연동 전환 | 발사체 페널티·`fireball` 면제·후속탄/폭발 규칙, 가변 잔가지·본체 5+2 스냅샷(5종 보너스 합산), 보조 4종 안전 가드([`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2·§3), 기존 연동 테스트 7종(`DebugEnhancementSeed`·`FrostNova`·`Inferno`·`MagicCc`·`MagicExplosion`·`MagicSlow`·`ProjectileCount`) ID 및 계약 전환 | `F186a2` |
 | **`F186c`** | `CalendarSpawnLogic`, `BossEncounterLogic`, `StatusEffectLogic.canEnemyAct`, `enemies.json`(튜닝·`spDrop`), `zone-tracks.json`, `bosses.json` | 5구간 체크포인트·구역별 보스 격파 후 압축·가중치 감쇠 및 최소 확률·스폰 간격, 보스 타이머·부위 약점 파괴/그로기·우측 잡몹 SP 차단·동시 프레임 승패 우선순위([`mvp-combat-economy.md`](mvp-combat-economy.md#5-1구역-트랙-스폰-공식과-이무기-보스전) §5) | `F186b` |
 | **`F186d`** | `BossRewardLogic`, `ItemInventoryLogic`, `items.json`(5종·`effects[]`), `DataManager` 신규 JSON 로드·교차 무결성 검증, `PivotRoundLoop.integration.test.ts` | 보스 전용 5종 통합 가중 풀 2회 추첨(빈손 `0%`), 20칸 통합 인벤토리(`spell_book` 1권 1칸)·원자적 교체·해제 차단·보상 화면 `0 SP` 선택 버리기와 `resolvePendingDrops` 2단계 정산·새로고침 복구, 마법책 소비 영구 해금, `1-1→1-10→이무기→드랍→보상정리→커밋→재출격` 종단간 통합 시뮬레이션 | `F186c` |
 
-`F186a → F186b → F186c → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.
+`F186a1 → F186a2 → F186b → F186c → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.
 
 ---
 
