@@ -64,6 +64,7 @@ function makeCatalog(overrides: Partial<ISaveValidationCatalog> = {}): ISaveVali
     bosses: {
       imugi: {
         zoneId: 1,
+        minTrackIndex: 10,
         dropRolls: 2,
         dropPoolItemIds: [
           'oak_staff',
@@ -282,8 +283,17 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
       }),
       makeCatalog({
         bosses: {
-          imugi: { zoneId: 1, dropRolls: 0, dropPoolItemIds: ['oak_staff'] },
+          imugi: { zoneId: 1, minTrackIndex: 10, dropRolls: 0, dropPoolItemIds: ['oak_staff'] },
         },
+      }),
+      makeCatalog({
+        bosses: {
+          imugi: { zoneId: 1, minTrackIndex: 10, dropRolls: 2, dropPoolItemIds: ['oak_staff'] },
+        },
+        zoneBossIds: { '2': 'imugi' },
+      }),
+      makeCatalog({
+        isUnlockPairValid: (trackIndex, zone) => trackIndex >= 10 && zone === 2,
       }),
     ];
     for (const catalog of unreadyCases) {
@@ -609,6 +619,8 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
       save,
       makeRoundInput({
         endReason: 'boss_victory',
+        reachedTrackIndex: 10,
+        reachedZone: 2,
         defeatedBossId: 'imugi',
         bossDrops: [makeItem('existing', 'yeouiju', 'relic'), makeItem('b', 'gold_crown', 'relic')],
       }),
@@ -622,6 +634,8 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
       save,
       makeRoundInput({
         endReason: 'boss_victory',
+        reachedTrackIndex: 10,
+        reachedZone: 2,
         defeatedBossId: 'imugi',
         bossDrops: [
           makeItem('pool-bad', 'leather_helmet', 'equipment'),
@@ -632,9 +646,23 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
     );
     expect(outOfPoolDrop.committed).toBe(false);
     if (!outOfPoolDrop.committed) expect(outOfPoolDrop.reason).toBe('invalid_input');
+
+    const earlyVictory = commitRound(
+      save,
+      makeRoundInput({
+        endReason: 'boss_victory',
+        reachedTrackIndex: 3,
+        reachedZone: 1,
+        defeatedBossId: 'imugi',
+        bossDrops: [makeItem('ev-1', 'yeouiju', 'relic'), makeItem('ev-2', 'gold_crown', 'relic')],
+      }),
+      catalog,
+    );
+    expect(earlyVictory.committed).toBe(false);
+    if (!earlyVictory.committed) expect(earlyVictory.reason).toBe('invalid_input');
   });
 
-  it('기존 세이브에 숨은 손상(중복 uid·스탯 상한 초과)이 있으면 commitRound가 거부한다', () => {
+  it('기존 세이브에 숨은 손상(중복 uid·스탯 초과·유물 4칸·음수 SP)이 있으면 commitRound가 거부한다', () => {
     const catalog = makeCatalog();
 
     const dupCurrent = createInitialSaveData();
@@ -649,6 +677,22 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
     const statRes = commitRound(badStat, makeRoundInput({ roundId: 'r-bad-stat' }), catalog);
     expect(statRes.committed).toBe(false);
     if (!statRes.committed) expect(statRes.reason).toBe('invalid_input');
+
+    const extraRelic = createInitialSaveData();
+    (extraRelic.equippedRelics as unknown as ItemInstance[]).push(
+      makeItem('rel-4', 'yeouiju', 'relic'),
+    );
+    const relicRes = commitRound(extraRelic, makeRoundInput({ roundId: 'r-extra-relic' }), catalog);
+    expect(relicRes.committed).toBe(false);
+    if (!relicRes.committed) expect(relicRes.reason).toBe('invalid_input');
+    expect(relicRes.save).toBe(extraRelic);
+
+    const negSp = createInitialSaveData();
+    negSp.sp = -10;
+    const negSpRes = commitRound(negSp, makeRoundInput({ roundId: 'r-neg-sp' }), catalog);
+    expect(negSpRes.committed).toBe(false);
+    if (!negSpRes.committed) expect(negSpRes.reason).toBe('invalid_input');
+    expect(negSpRes.save).toBe(negSp);
   });
 
   it('동일 roundId 재호출은 수령 전·후 및 재파싱 후에도 중복 정산 없이 거부한다', () => {

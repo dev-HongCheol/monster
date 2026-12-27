@@ -99,6 +99,8 @@ export interface ISaveValidationItemInfo {
 /** 세이브 검증용 보스 카탈로그 항목 (F186c 제공) */
 export interface ISaveValidationBossInfo {
   zoneId: number;
+  /** 해당 보스에 도달·격파할 수 있는 최소 트랙 인덱스 (예: 1구역 이무기는 10) */
+  minTrackIndex: number;
   /** 보스 격파 시 필수 드랍 개수 (지정 시 1..MAX_PENDING_BOSS_DROPS 정수, 미지정 시 1개 이상) */
   dropRolls?: number;
   /** 해당 보스가 지급할 수 있는 허용 아이템 ID 목록 (비어 있지 않아야 하며 items에 등록) */
@@ -325,7 +327,7 @@ function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boo
     if (!isValidId(catalog.enemyIds[i])) return false;
   }
 
-  // 보스 카탈로그: 구역 번호, 드랍 횟수(1..10), 허용 드랍 풀 항목 존재 여부 검증
+  // 보스 카탈로그: 구역 번호, 최소 도달 트랙, 드랍 횟수(1..10), 허용 드랍 풀 항목 존재 여부 검증
   const bossKeys = Object.keys(catalog.bosses);
   if (bossKeys.length === 0) return false;
   for (let i = 0; i < bossKeys.length; i++) {
@@ -334,6 +336,7 @@ function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boo
     const boss = catalog.bosses[bossId];
     if (!isPlainObject(boss)) return false;
     if (!isSafeIntInRange(boss.zoneId, 1, Number.MAX_SAFE_INTEGER)) return false;
+    if (!isSafeNonNegInt(boss.minTrackIndex)) return false;
     if (
       boss.dropRolls !== undefined &&
       !isSafeIntInRange(boss.dropRolls, 1, MAX_PENDING_BOSS_DROPS)
@@ -345,22 +348,33 @@ function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boo
       const poolItemId = boss.dropPoolItemIds[j];
       if (!isValidId(poolItemId) || !hasOwn(catalog.items, poolItemId)) return false;
     }
+    const zoneKey = String(boss.zoneId);
+    if (!hasOwn(catalog.zoneBossIds, zoneKey) || catalog.zoneBossIds[zoneKey] !== bossId) {
+      return false;
+    }
   }
 
-  // 구역별 보스 매핑 및 체크포인트 목록 검증
+  // 구역별 보스 매핑(초기 구역 '1' 포함 및 보스 zoneId 역일치) 검증
   const zoneKeys = Object.keys(catalog.zoneBossIds);
-  if (zoneKeys.length === 0) return false;
+  if (zoneKeys.length === 0 || !hasOwn(catalog.zoneBossIds, '1')) return false;
   for (let i = 0; i < zoneKeys.length; i++) {
     const zoneKey = zoneKeys[i];
     if (!isValidId(zoneKey)) return false;
     const bossId = catalog.zoneBossIds[zoneKey];
     if (!isValidId(bossId) || !hasOwn(catalog.bosses, bossId)) return false;
+    if (String(catalog.bosses[bossId].zoneId) !== zoneKey) return false;
   }
 
   for (let i = 0; i < catalog.checkpointTrackIndices.length; i++) {
     if (!isSafeNonNegInt(catalog.checkpointTrackIndices[i])) return false;
   }
-  return catalog.checkpointTrackIndices.indexOf(0) !== -1;
+  if (catalog.checkpointTrackIndices.indexOf(0) === -1) return false;
+
+  try {
+    return catalog.isUnlockPairValid(0, 1) === true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1241,6 +1255,22 @@ export function importSaveString(raw: string, catalog: ISaveValidationCatalog): 
   return parseSaveData(raw, catalog, { maxBytes: MAX_IMPORT_BYTES });
 }
 
+function mapValidationFailureToCommit(
+  validated: Extract<ParseSaveResult, { ok: false }>,
+  currentSave: SaveDataV1,
+): CommitRoundResult {
+  if (validated.errorCode === 'duplicate_uid') {
+    return failCommit('duplicate_uid', currentSave, validated.message);
+  }
+  if (validated.errorCode === 'catalog_not_ready') {
+    return failCommit('catalog_not_ready', currentSave, validated.message);
+  }
+  if (validated.errorCode === 'size_limit_exceeded') {
+    return failCommit('size_limit_exceeded', currentSave, validated.message);
+  }
+  return failCommit('invalid_input', currentSave, validated.message);
+}
+
 /**
  * 라운드 종료 경로 4종을 단일 계약으로 멱등 정산한다.
  * 실패하거나 이미 커밋된 `roundId`인 경우 원본 `currentSave` 참조를 변경 없이 그대로 반환한다.
@@ -1253,13 +1283,18 @@ export function commitRound(
   if (!isCatalogReady(catalog)) {
     return failCommit('catalog_not_ready', currentSave, '세이브 검증 카탈로그가 준비되지 않았다.');
   }
+  // 복사 과정에서 초과 배열 요소·음수 SP·중복 uid가 조용히 사라지지 않도록 원본 전체를 먼저 검증한다.
+  const currentValidated = validateSaveObject(currentSave, catalog);
+  if (!currentValidated.ok) return mapValidationFailureToCommit(currentValidated, currentSave);
+  const baseSave = currentValidated.save;
+
   if (!isValidId(input.roundId)) {
     return failCommit('invalid_input', currentSave, 'roundId가 유효하지 않다.');
   }
-  if (currentSave.lastCommittedRoundId === input.roundId) {
+  if (baseSave.lastCommittedRoundId === input.roundId) {
     return failCommit('already_committed', currentSave, `이미 커밋된 라운드: ${input.roundId}`);
   }
-  if (currentSave.pendingBossDrops.length > 0) {
+  if (baseSave.pendingBossDrops.length > 0) {
     return failCommit(
       'pending_drops_unresolved',
       currentSave,
@@ -1277,14 +1312,14 @@ export function commitRound(
     return failCommit('invalid_input', currentSave, '라운드 정산 입력값이 유효하지 않다.');
   }
 
-  const nextTrackIndex = Math.max(currentSave.highestUnlockedTrackIndex, input.reachedTrackIndex);
-  const nextZone = Math.max(currentSave.highestUnlockedZone, input.reachedZone);
+  const nextTrackIndex = Math.max(baseSave.highestUnlockedTrackIndex, input.reachedTrackIndex);
+  const nextZone = Math.max(baseSave.highestUnlockedZone, input.reachedZone);
   if (!catalog.isUnlockPairValid(nextTrackIndex, nextZone)) {
     return failCommit('invalid_input', currentSave, '최종 해금 트랙과 구역 쌍이 유효하지 않다.');
   }
 
-  const nextSave = cloneSaveData(currentSave);
-  nextSave.sp = Math.min(Number.MAX_SAFE_INTEGER, currentSave.sp + Math.floor(input.earnedSp));
+  const nextSave = cloneSaveData(baseSave);
+  nextSave.sp = Math.min(Number.MAX_SAFE_INTEGER, baseSave.sp + Math.floor(input.earnedSp));
   nextSave.highestUnlockedTrackIndex = nextTrackIndex;
   nextSave.highestUnlockedZone = nextZone;
   nextSave.lastCommittedRoundId = input.roundId;
@@ -1296,6 +1331,15 @@ export function commitRound(
         'invalid_input',
         currentSave,
         'boss_victory에는 유효한 defeatedBossId가 필요하다.',
+      );
+    }
+    const bossInfo = catalog.bosses[bossId];
+    // 해당 보스 등장 트랙에 도달하지 못한 조기 승리 입력을 차단해 보상·압축 우회를 막는다.
+    if (input.reachedTrackIndex < bossInfo.minTrackIndex) {
+      return failCommit(
+        'invalid_input',
+        currentSave,
+        `보스(${bossId}) 격파 최소 트랙(${bossInfo.minTrackIndex}) 미달`,
       );
     }
     const rawDrops = input.bossDrops;
@@ -1310,7 +1354,6 @@ export function commitRound(
         'bossDrops는 1개 이상 대기열 상한 이하의 배열이어야 한다.',
       );
     }
-    const bossInfo = catalog.bosses[bossId];
     const expectedRolls = bossInfo.dropRolls;
     if (expectedRolls !== undefined && rawDrops.length !== expectedRolls) {
       return failCommit(
@@ -1339,20 +1382,9 @@ export function commitRound(
     nextSave.pendingBossDrops = validatedDrops;
   }
 
-  // 기존 상태의 숨은 손상과 보스 드랍 중복 uid가 그대로 커밋되지 않도록 최종 후보 전체를 검증한다.
+  // 기존 상태와 새 보스 드랍 결합 결과의 중복 uid 등 최종 무결성을 다시 확인한다.
   const validated = validateSaveObject(nextSave, catalog);
-  if (!validated.ok) {
-    if (validated.errorCode === 'duplicate_uid') {
-      return failCommit('duplicate_uid', currentSave, validated.message);
-    }
-    if (validated.errorCode === 'catalog_not_ready') {
-      return failCommit('catalog_not_ready', currentSave, validated.message);
-    }
-    if (validated.errorCode === 'size_limit_exceeded') {
-      return failCommit('size_limit_exceeded', currentSave, validated.message);
-    }
-    return failCommit('invalid_input', currentSave, validated.message);
-  }
+  if (!validated.ok) return mapValidationFailureToCommit(validated, currentSave);
 
   // 커밋 직전 UTF-8 64KiB 상한과 금지 키·깊이 안전성을 확인해 다음 로드 실패(자가 손상)를 차단한다.
   const serialized = serializeSaveData(validated.save, MAX_IMPORT_BYTES);

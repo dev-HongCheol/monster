@@ -30,3 +30,18 @@
 ### 정책 · 설계 의견 (기록 전용)
 
 - **단일 `lastCommittedRoundId` 키 범위 (`SaveLogic.ts:313-317, 1179-1181`):** `A → B → A` 순서의 지연 콜백 재정산은 단일 멱등 키 설계 범위이므로 구현 결함으로 분류하지 않는다. 후속 `SaveManager` 연동 시 활성 라운드 식별자 검증 필요 여부를 검토한다.
+
+---
+
+## 2차 재리뷰 (커밋 `6d2a471`, `medium`)
+
+- **2차 판정:** `No` (`Critical 1 / Important 2 / 신규 Minor 0`) — 1차 `C1`, `I3`~`I5`, `M1`~`M3` 해결 확인, 아래 3건 수정 후 3차 재리뷰 진행
+
+### Critical — 1건
+
+- **C2 (`SaveLogic.ts:449-453, 1286-1290, 1343-1355`, I1 잔존) — 수정됨:** `commitRound`가 `cloneSaveData`로 복사·정산하기 전에 `validateSaveObject(currentSave, catalog)`를 먼저 실행하도록 변경했다(`mapValidationFailureToCommit` 공용 매핑). 유물 배열 4칸, 4번째 유물 중복 `uid`, 음수 SP 등 원본 손상을 복사 전에 거부하고 원본 참조를 보존한다. 회귀 테스트를 추가했다.
+
+### Important — 2건
+
+- **I6 (`SaveLogic.ts:329-363`, I2 잔존) — 수정됨:** `isCatalogReady`에서 `boss.zoneId`와 `zoneBossIds`의 양방향 일치, 초기 구역 `'1'` 존재, 초기 해금 쌍 `(0, 1)` 유효성(`try/catch` 포함)을 모두 검증하도록 강화했다. 회귀 테스트 2건을 추가했다.
+- **I7 (`SaveLogic.ts:1269-1339`, 신규) — 수정됨:** `ISaveValidationBossInfo`에 필수 `minTrackIndex: number`를 추가하고 `isCatalogReady`에서 비음수 정수를 검증하며, `commitRound`의 `boss_victory`에서 `input.reachedTrackIndex < bossInfo.minTrackIndex`를 `invalid_input`으로 원자적 거부한다. 조기 승리(`reachedTrackIndex: 3, reachedZone: 1`) 거부 회귀 테스트를 추가했다.
