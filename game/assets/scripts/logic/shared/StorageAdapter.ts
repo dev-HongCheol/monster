@@ -53,12 +53,13 @@ export type StoragePersistBlockReason =
   | 'primary_read_unverified'
   | 'corrupt_backup_pending';
 
-/** 직렬화 거부 오류 코드 */
+/** 직렬화·구조 거부 오류 코드 */
 export type StorageSerializeErrorCode =
   | 'size_limit_exceeded'
   | 'serialization_error'
   | 'json_depth_exceeded'
-  | 'prototype_pollution';
+  | 'prototype_pollution'
+  | 'invalid_schema';
 
 /** UI 경고 배너 등 소비처용 구조화 상태 스냅샷 (표시 문구는 UI가 t()로 해석) */
 export interface IStorageAdapterStatus {
@@ -127,24 +128,137 @@ function isValidPositiveSafeInt(value: number): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
+const BASIC_GEAR_SLOTS = [
+  'staff',
+  'shield',
+  'helmet',
+  'armor',
+  'pants',
+  'boots',
+  'gloves',
+] as const;
+
+const BASIC_BODY_UPGRADE_KEYS = [
+  'maxHpLv',
+  'defenseLv',
+  'spGainLv',
+  'attackLv',
+  'castSpeedLv',
+  'capacityBreakLv',
+  'slotBreakLv',
+] as const;
+
+const objectHasOwnProperty = Object.prototype.hasOwnProperty;
+
+function hasOwn(obj: object, key: string): boolean {
+  return objectHasOwnProperty.call(obj, key);
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isNonNegSafeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isStringArray(value: unknown): boolean {
+  if (!Array.isArray(value)) return false;
+  for (let i = 0; i < value.length; i++) {
+    if (typeof value[i] !== 'string') return false;
+  }
+  return true;
+}
+
+function isValidSaveObjectField(value: unknown): boolean {
+  return value === null || isPlainRecord(value);
+}
+
+/**
+ * 카탈로그 없이도 판별 가능한 SaveDataV1 필수 필드·타입·유한 정수 구조를 검증한다.
+ * JSON.stringify가 NaN을 null로 바꾸거나 undefined 필드를 조용히 빼 정상 저장본을 덮어쓰는 사고를 막는다(C1).
+ */
+function hasValidBasicSaveShape(data: unknown): data is SaveDataV1 {
+  if (!isPlainRecord(data)) return false;
+  if (data.version !== 1) return false;
+  if (!isNonNegSafeInt(data.sp)) return false;
+  if (!isNonNegSafeInt(data.highestUnlockedTrackIndex)) return false;
+  if (!isNonNegSafeInt(data.highestUnlockedZone) || data.highestUnlockedZone < 1) return false;
+
+  if (!isStringArray(data.clearedBossIds)) return false;
+  if (!isStringArray(data.unlockedSpellIds)) return false;
+  if (!isStringArray(data.equippedSpellIds)) return false;
+  if (!isPlainRecord(data.spellSubLevels)) return false;
+
+  if (!isPlainRecord(data.bodyUpgrades)) return false;
+  for (let i = 0; i < BASIC_BODY_UPGRADE_KEYS.length; i++) {
+    const key = BASIC_BODY_UPGRADE_KEYS[i];
+    if (!hasOwn(data.bodyUpgrades, key) || !isNonNegSafeInt(data.bodyUpgrades[key])) {
+      return false;
+    }
+  }
+
+  if (!isPlainRecord(data.equippedGear)) return false;
+  for (let i = 0; i < BASIC_GEAR_SLOTS.length; i++) {
+    const slot = BASIC_GEAR_SLOTS[i];
+    if (!hasOwn(data.equippedGear, slot) || !isValidSaveObjectField(data.equippedGear[slot])) {
+      return false;
+    }
+  }
+
+  if (!Array.isArray(data.equippedRelics) || data.equippedRelics.length !== 3) return false;
+  for (let i = 0; i < 3; i++) {
+    if (!isValidSaveObjectField(data.equippedRelics[i])) return false;
+  }
+
+  if (!Array.isArray(data.itemInventory) || !Array.isArray(data.pendingBossDrops)) return false;
+  for (let i = 0; i < data.itemInventory.length; i++) {
+    if (!isPlainRecord(data.itemInventory[i])) return false;
+  }
+  for (let i = 0; i < data.pendingBossDrops.length; i++) {
+    if (!isPlainRecord(data.pendingBossDrops[i])) return false;
+  }
+
+  if (!isPlainRecord(data.codex)) return false;
+  if (!isNonNegSafeInt(data.codex.checkpointTrackIndex)) return false;
+  if (
+    !isPlainRecord(data.codex.zoneCompressionLevels) ||
+    !isPlainRecord(data.codex.enemyWeightLv) ||
+    !isPlainRecord(data.codex.enemySpDropLv)
+  ) {
+    return false;
+  }
+
+  return data.lastCommittedRoundId === null || typeof data.lastCommittedRoundId === 'string';
+}
+
+function readErrorProp(error: object, prop: 'name' | 'code'): unknown {
+  try {
+    return (error as { name?: unknown; code?: unknown })[prop];
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * 스토리지 예외 객체를 보안 차단·용량 부족·일반 오류로 분류한다.
- * null·원시값 예외가 들어와도 추가 예외를 던지지 않는다.
+ * null·원시값 예외나 접근자가 예외를 던지는 객체가 들어와도 추가 예외를 전파하지 않는다(I2).
  */
 export function classifyStorageError(
   error: unknown,
 ): Exclude<StorageFallbackReason, 'unavailable'> {
   if (typeof error === 'object' && error !== null) {
-    const err = error as { name?: unknown; code?: unknown };
-    if (err.name === 'SecurityError' || err.code === 18) {
+    const name = readErrorProp(error, 'name');
+    const code = readErrorProp(error, 'code');
+    if (name === 'SecurityError' || code === 18) {
       return 'security_error';
     }
     if (
-      err.name === 'QuotaExceededError' ||
-      err.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-      err.name === 'QUOTA_EXCEEDED_ERR' ||
-      err.code === 22 ||
-      err.code === 1014
+      name === 'QuotaExceededError' ||
+      name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      name === 'QUOTA_EXCEEDED_ERR' ||
+      code === 22 ||
+      code === 1014
     ) {
       return 'quota_exceeded';
     }
@@ -154,7 +268,7 @@ export function classifyStorageError(
 
 /**
  * 호스트 전역의 `localStorage`를 예외 안전하게 탐색해 최소 래퍼로 감싼다.
- * 크로스-오리진 iframe·사생활 보호 모드에서 getter 접근 자체가 던지는 SecurityError를 포착하며,
+ * getter 접근뿐 아니라 `getItem`/`setItem` 속성 확인 중 던지는 예외도 포착하며(I2),
  * 메서드 분리 호출 시 Illegal invocation이 나지 않도록 원래 객체 수신자를 유지한다.
  */
 export function resolveDefaultStorage(): IResolvedStorage {
@@ -162,32 +276,30 @@ export function resolveDefaultStorage(): IResolvedStorage {
     return { backend: null, fallbackReason: 'unavailable' };
   }
 
-  let rawStorage: unknown;
   try {
-    rawStorage = (globalThis as { localStorage?: unknown }).localStorage;
+    const rawStorage: unknown = (globalThis as { localStorage?: unknown }).localStorage;
+    if (typeof rawStorage !== 'object' || rawStorage === null) {
+      return { backend: null, fallbackReason: 'unavailable' };
+    }
+
+    const candidate = rawStorage as { getItem?: unknown; setItem?: unknown };
+    if (typeof candidate.getItem !== 'function' || typeof candidate.setItem !== 'function') {
+      return { backend: null, fallbackReason: 'unavailable' };
+    }
+
+    const storageObj = rawStorage as IStorageBackend;
+    return {
+      backend: {
+        getItem: (key: string): string | null => storageObj.getItem(key),
+        setItem: (key: string, value: string): void => {
+          storageObj.setItem(key, value);
+        },
+      },
+      fallbackReason: null,
+    };
   } catch (err) {
     return { backend: null, fallbackReason: classifyStorageError(err) };
   }
-
-  if (typeof rawStorage !== 'object' || rawStorage === null) {
-    return { backend: null, fallbackReason: 'unavailable' };
-  }
-
-  const candidate = rawStorage as { getItem?: unknown; setItem?: unknown };
-  if (typeof candidate.getItem !== 'function' || typeof candidate.setItem !== 'function') {
-    return { backend: null, fallbackReason: 'unavailable' };
-  }
-
-  const storageObj = rawStorage as IStorageBackend;
-  return {
-    backend: {
-      getItem: (key: string): string | null => storageObj.getItem(key),
-      setItem: (key: string, value: string): void => {
-        storageObj.setItem(key, value);
-      },
-    },
-    fallbackReason: null,
-  };
 }
 
 /**
@@ -195,7 +307,9 @@ export function resolveDefaultStorage(): IResolvedStorage {
  * 모든 입출력은 방어 복사로 격리하며, D3·D4·D5·D6 원본 보호 불변식을 강제한다.
  */
 export class StorageAdapter {
-  private readonly _backend: IStorageBackend | null;
+  private _backend: IStorageBackend | null;
+  /** 기본 탐색이 일시 오류로 실패했을 때 후속 load/save에서 재탐색할지 여부 (I1) */
+  private readonly _autoResolveBackend: boolean;
   private readonly _storageKey: string;
   private readonly _corruptBackupKey: string;
   private readonly _maxBytes: number;
@@ -232,14 +346,27 @@ export class StorageAdapter {
     if (options.backend === undefined) {
       const resolved = resolveDefaultStorage();
       this._backend = resolved.backend;
-      if (resolved.fallbackReason !== null) {
+      if (resolved.fallbackReason === null) {
+        this._autoResolveBackend = false;
+      } else if (
+        resolved.fallbackReason === 'security_error' ||
+        resolved.fallbackReason === 'unavailable'
+      ) {
+        this._autoResolveBackend = false;
         this._enterPermanentFallback(resolved.fallbackReason);
+      } else {
+        // I1: 일시 탐색 오류는 세션 고정을 피하되 원본 확인 전 영구 쓰기를 막는다.
+        this._autoResolveBackend = true;
+        this._fallbackReason = resolved.fallbackReason;
+        this._primaryReadUnverified = true;
       }
     } else if (options.backend === null) {
       this._backend = null;
+      this._autoResolveBackend = false;
       this._enterPermanentFallback('unavailable');
     } else {
       this._backend = options.backend;
+      this._autoResolveBackend = false;
     }
   }
 
@@ -284,7 +411,7 @@ export class StorageAdapter {
     }
 
     // D3: 영구 폴백(security_error·unavailable) 세션에서는 백엔드를 다시 호출하지 않는다.
-    if (this._backend === null || this._permanentFallback) {
+    if (this._permanentFallback) {
       if (this._memorySave !== null) {
         return this._okLoadResult('memory_cached', this._memorySave, [], null, false, false);
       }
@@ -293,9 +420,18 @@ export class StorageAdapter {
       return this._okLoadResult('memory_fallback', initial, [], null, false, false);
     }
 
+    // I1: 생성 시점 일시 탐색 실패였다면 후속 load()에서 기본 스토리지를 재탐색한다.
+    const backend = this._tryEnsureBackend();
+    if (!backend) {
+      if (this._memorySave === null) {
+        this._memorySave = createInitialSaveData();
+      }
+      return this._okLoadResult('memory_fallback', this._memorySave, [], null, false, false);
+    }
+
     let raw: unknown;
     try {
-      raw = this._backend.getItem(this._storageKey);
+      raw = backend.getItem(this._storageKey);
     } catch (err) {
       // D4-2: 기존 영구 세이브 존재 여부를 확인하지 못했으므로 후속 save()의 덮어쓰기를 차단한다.
       // 아직 새 저장 전이므로 _hasUnsavedMemory는 false를 유지해 일시 오류 시 재로드를 허용한다.
@@ -307,9 +443,8 @@ export class StorageAdapter {
       return this._okLoadResult('memory_fallback', this._memorySave, [], null, false, false);
     }
 
-    this._primaryReadUnverified = false;
-
     if (raw === null || raw === undefined) {
+      this._primaryReadUnverified = false;
       this._fallbackReason = null;
       this._hasUnsavedMemory = false;
       const initial = createInitialSaveData();
@@ -327,7 +462,7 @@ export class StorageAdapter {
             message: '저장 값이 문자열이 아니다.',
           } as const);
 
-    // D5 이중 방어: 카탈로그 콜백 예외 등으로 parseSaveData가 미준비 오류를 반환하면 손상 처리를 하지 않는다.
+    // D5·C2 이중 방어: 실제 저장본 검증에서 카탈로그 오류가 나면 읽기 보호 상태를 유지한 채 손상 처리를 생략한다.
     if (!parsed.ok && parsed.errorCode === 'catalog_not_ready') {
       return {
         ok: false,
@@ -339,6 +474,7 @@ export class StorageAdapter {
       };
     }
 
+    this._primaryReadUnverified = false;
     if (parsed.ok) {
       this._fallbackReason = null;
       this._hasUnsavedMemory = false;
@@ -354,7 +490,7 @@ export class StorageAdapter {
    * D4 보호 가드를 통과한 경우에만 영구 기본 키에 기록하며, 일시 폴백은 성공 시 자동 해제한다(D3).
    */
   save(data: SaveDataV1): StorageSaveResult {
-    // D6: 영구 저장소나 메모리 사본을 건드리기 전에 직렬화 가능 여부와 크기·깊이·오염 키를 먼저 확인한다.
+    // D6: 영구 저장소나 메모리 사본을 건드리기 전에 직렬화 안전성·크기·깊이·오염 키를 먼저 확인한다.
     const serialized = serializeSaveData(data, this._maxBytes);
     if (!serialized.ok) {
       const failure: StorageSaveResult = {
@@ -371,6 +507,18 @@ export class StorageAdapter {
       return failure;
     }
 
+    // C1: JSON.stringify가 NaN을 null로 바꾸거나 undefined 필드를 빼서 정상 저장본을 덮어쓰지 못하게 차단한다.
+    if (!hasValidBasicSaveShape(data)) {
+      return {
+        ok: false,
+        persisted: false,
+        errorCode: 'invalid_schema',
+        message: '세이브 필수 필드 또는 기본 숫자 타입이 유효하지 않다.',
+        isMemoryFallback: this._fallbackReason !== null,
+        fallbackReason: this._fallbackReason,
+      };
+    }
+
     let cloned: SaveDataV1;
     try {
       cloned = cloneSaveData(data);
@@ -385,7 +533,7 @@ export class StorageAdapter {
       };
     }
 
-    if (this._backend === null || this._permanentFallback) {
+    if (this._permanentFallback) {
       this._memorySave = cloned;
       this._hasUnsavedMemory = true;
       return {
@@ -394,6 +542,22 @@ export class StorageAdapter {
         isMemoryFallback: true,
         fallbackReason: this._fallbackReason,
         blockedReason: 'permanent_fallback',
+        recoveredFromFallback: false,
+        backupPersistedOnRetry: false,
+      };
+    }
+
+    // I1: 일시 탐색 실패 상태에서 보안 차단이 드러나면 즉시 영구 고정으로 전환한다.
+    const backend = this._tryEnsureBackend();
+    if (!backend) {
+      this._memorySave = cloned;
+      this._hasUnsavedMemory = true;
+      return {
+        ok: true,
+        persisted: false,
+        isMemoryFallback: true,
+        fallbackReason: this._fallbackReason,
+        blockedReason: this._permanentFallback ? 'permanent_fallback' : 'primary_read_unverified',
         recoveredFromFallback: false,
         backupPersistedOnRetry: false,
       };
@@ -416,7 +580,7 @@ export class StorageAdapter {
     let backupPersistedOnRetry = false;
     if (this._unbackedCorruptRaw !== null) {
       try {
-        this._backend.setItem(this._corruptBackupKey, this._unbackedCorruptRaw);
+        backend.setItem(this._corruptBackupKey, this._unbackedCorruptRaw);
         this._unbackedCorruptRaw = null;
         backupPersistedOnRetry = true;
       } catch (err) {
@@ -436,7 +600,7 @@ export class StorageAdapter {
     }
 
     try {
-      this._backend.setItem(this._storageKey, serialized.raw);
+      backend.setItem(this._storageKey, serialized.raw);
     } catch (err) {
       this._recordWriteFailure(classifyStorageError(err));
       this._memorySave = cloned;
@@ -511,6 +675,25 @@ export class StorageAdapter {
     this._hasUnsavedMemory = false;
     this._memorySave = cloneSaveData(initial);
     return this._okLoadResult('corrupt_reset', initial, [], errorCode, true, true);
+  }
+
+  /** 일시 탐색 실패 상태라면 기본 저장소를 재탐색한다(I1). */
+  private _tryEnsureBackend(): IStorageBackend | null {
+    if (this._backend !== null) return this._backend;
+    if (!this._autoResolveBackend || this._permanentFallback) return null;
+
+    const resolved = resolveDefaultStorage();
+    if (resolved.backend !== null) {
+      this._backend = resolved.backend;
+      return resolved.backend;
+    }
+    if (resolved.fallbackReason === 'security_error' || resolved.fallbackReason === 'unavailable') {
+      this._enterPermanentFallback(resolved.fallbackReason);
+    } else if (resolved.fallbackReason !== null) {
+      this._fallbackReason = resolved.fallbackReason;
+      this._primaryReadUnverified = true;
+    }
+    return null;
   }
 
   /** 보안 차단·저장소 부재를 세션 종료까지 고정한다. */

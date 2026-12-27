@@ -8,7 +8,7 @@
     "docs/planning/mvp-rewards-save.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "5be51946603f2267",
+  "qa_doc_fingerprint": "17d0fcc5c5163738",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -17,5 +17,6 @@
   },
   "docs_delivered": [
     "verification"
-  ]
+  ],
+  "reviewer": "gpt"
 }

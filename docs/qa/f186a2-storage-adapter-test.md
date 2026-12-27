@@ -27,15 +27,15 @@
 
 ## 1. 자동 검증 결과
 
-통과 근거 (2026-12-28): `pnpm wf start-verification` 기준 Biome 통과(918ms, 자동 포맷 2파일), 전체 타입 검사(`full`) 통과(4,690ms), Vitest 전체 스위트 78파일 **2250/2250** 통과(14,824ms, 실패 0 · 스킵 0), 피처 단위 테스트 **40/40** 통과(`StorageAdapter.test.ts` 40/40).
+통과 근거 (2026-12-28, 1차 리뷰 수정 후 재검증): `pnpm wf verify` 기준 Biome 통과(734ms, 자동 포맷 1파일), 전체 타입 검사(`full`) 통과(4,520ms), Vitest 전체 스위트 78파일 **2256/2256** 통과(14,012ms, 실패 0 · 스킵 0), 피처 단위 테스트 **46/46** 통과(`StorageAdapter.test.ts` 46/46).
 
-- [x] `StorageAdapter.ts` 기본 저장 키·최소 인터페이스(`IStorageBackend`)·생성자 옵션 가드·방어 복사·`classifyStorageError`·`resolveDefaultStorage` 안전 탐색 통과
-- [x] D3 폴백 정책(`quota_exceeded`·일시 `storage_error` 후속 `save()` 자동 회복, `security_error`·`unavailable` 세션 고정) 통과
-- [x] D4 원본 보호 3가드(미백업 손상 원본 기본 키 덮어쓰기 차단 및 선행 재시도, 최초 `getItem` 예외 미확인 덮어쓰기 차단, 미영속 메모리 변경 우선 로드) 통과
-- [x] D5 `catalog_not_ready` 손상 미취급 및 백업·초기화·읽기 차단 통과
-- [x] D6 직렬화 크기 초과·순환 참조·금지 키·중첩 깊이 초과 시 메모리·영구 저장본·폴백 상태 불변 통과
+- [x] `StorageAdapter.ts` 기본 저장 키·최소 인터페이스(`IStorageBackend`)·생성자 옵션 가드·방어 복사·`classifyStorageError`·`resolveDefaultStorage` 안전 탐색(속성·예외 접근자 방어 포함, I2) 통과
+- [x] D3 폴백 정책(`quota_exceeded`·일시 `storage_error` 및 생성 시 일시 탐색 오류 재탐색 회복 I1, `security_error`·`unavailable` 세션 고정) 통과
+- [x] D4 원본 보호 3가드(미백업 손상 원본 덮어쓰기 차단·재시도 성공 직후 기본 키 실패 M1, 최초 `getItem` 예외 및 `catalog_not_ready` 후 읽기 보호 유지 C2, 미영속 메모리 변경 우선 로드) 통과
+- [x] D5 `catalog_not_ready` 손상 미취급 및 백업·초기화·읽기 보호 유지 통과
+- [x] D6 직렬화 크기 초과·순환 참조·금지 키·중첩 깊이 초과·필수 필드 누락 및 비유한 숫자(`invalid_schema`, C1) 시 메모리·영구 저장본·폴백 상태 불변 통과
 - [x] `logic/` 아래 `cc` 엔진 import 0건 및 `game/tsconfig.json`(ES2017+DOM)·`tsconfig.tests.json`(ES2020+node) `full` 타입 검사 통과
-- [x] 정본(`docs/planning/mvp-rewards-save.md`) §4.2 #10 동기화 완료
+- [x] 정본(`docs/planning/mvp-rewards-save.md`) §4.2 #10 동기화 완료 (M2 반영)
 
 ## 수동 테스트 체크리스트
 
