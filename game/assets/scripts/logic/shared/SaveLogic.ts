@@ -275,6 +275,20 @@ function cloneItem(item: ItemInstance): ItemInstance {
   return { uid: item.uid, itemId: item.itemId, itemKind: item.itemKind };
 }
 
+function checkUnlockPair(
+  catalog: ISaveValidationCatalog,
+  trackIndex: number,
+  zone: number,
+): 'valid' | 'invalid' | 'error' {
+  try {
+    const result = catalog.isUnlockPairValid(trackIndex, zone);
+    if (typeof result !== 'boolean') return 'error';
+    return result ? 'valid' : 'invalid';
+  } catch {
+    return 'error';
+  }
+}
+
 function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boolean {
   if (!isPlainObject(catalog)) return false;
   if (
@@ -301,6 +315,9 @@ function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boo
     for (let j = 0; j < info.allowedSubUpgrades.length; j++) {
       if (!isValidId(info.allowedSubUpgrades[j])) return false;
     }
+  }
+  if (catalog.spells[DEFAULT_STARTING_SPELL_ID].memorizeCost > BASE_MEMORIZE_CAPACITY) {
+    return false;
   }
 
   // 아이템 카탈로그: 빈 카탈로그·깨진 항목으로 정상 세이브가 손상 오인되지 않게 검증
@@ -370,11 +387,7 @@ function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boo
   }
   if (catalog.checkpointTrackIndices.indexOf(0) === -1) return false;
 
-  try {
-    return catalog.isUnlockPairValid(0, 1) === true;
-  } catch {
-    return false;
-  }
+  return checkUnlockPair(catalog, 0, 1) === 'valid';
 }
 
 /**
@@ -1146,7 +1159,15 @@ function validateSaveObject(value: unknown, catalog: ISaveValidationCatalog): Pa
   ) {
     return failParse('invalid_schema', '해금 구역·트랙 인덱스가 유효하지 않다.');
   }
-  if (!catalog.isUnlockPairValid(value.highestUnlockedTrackIndex, value.highestUnlockedZone)) {
+  const unlockPairStatus = checkUnlockPair(
+    catalog,
+    value.highestUnlockedTrackIndex,
+    value.highestUnlockedZone,
+  );
+  if (unlockPairStatus === 'error') {
+    return failParse('catalog_not_ready', '카탈로그 해금 쌍 검증 콜백 실행에 실패했다.');
+  }
+  if (unlockPairStatus === 'invalid') {
     return failParse(
       'invalid_unlock_pair',
       '해금 트랙과 구역 쌍이 카탈로그 규칙과 일치하지 않는다.',
@@ -1156,8 +1177,15 @@ function validateSaveObject(value: unknown, catalog: ISaveValidationCatalog): Pa
   const clearedRes = validateUniqueStringList(value.clearedBossIds, true);
   if (!clearedRes.ok) return failParse('invalid_schema', 'clearedBossIds 형식이 유효하지 않다.');
   for (let i = 0; i < clearedRes.list.length; i++) {
-    if (!hasOwn(catalog.bosses, clearedRes.list[i])) {
-      return failParse('invalid_schema', `알 수 없는 보스 ID: ${clearedRes.list[i]}`);
+    const bossId = clearedRes.list[i];
+    if (!hasOwn(catalog.bosses, bossId)) {
+      return failParse('invalid_schema', `알 수 없는 보스 ID: ${bossId}`);
+    }
+    if (value.highestUnlockedTrackIndex < catalog.bosses[bossId].minTrackIndex) {
+      return failParse(
+        'invalid_schema',
+        `격파 기록 보스(${bossId})의 최소 도달 트랙 조건을 만족하지 않는다.`,
+      );
     }
   }
 
@@ -1306,15 +1334,26 @@ export function commitRound(
     !Number.isFinite(input.earnedSp) ||
     input.earnedSp < 0 ||
     !isSafeNonNegInt(input.reachedTrackIndex) ||
-    !isSafeIntInRange(input.reachedZone, 1, Number.MAX_SAFE_INTEGER) ||
-    !catalog.isUnlockPairValid(input.reachedTrackIndex, input.reachedZone)
+    !isSafeIntInRange(input.reachedZone, 1, Number.MAX_SAFE_INTEGER)
   ) {
     return failCommit('invalid_input', currentSave, '라운드 정산 입력값이 유효하지 않다.');
   }
 
+  const inputPairStatus = checkUnlockPair(catalog, input.reachedTrackIndex, input.reachedZone);
+  if (inputPairStatus === 'error') {
+    return failCommit('catalog_not_ready', currentSave, '해금 쌍 검증 콜백 실행에 실패했다.');
+  }
+  if (inputPairStatus === 'invalid') {
+    return failCommit('invalid_input', currentSave, '도달 트랙과 구역 쌍이 유효하지 않다.');
+  }
+
   const nextTrackIndex = Math.max(baseSave.highestUnlockedTrackIndex, input.reachedTrackIndex);
   const nextZone = Math.max(baseSave.highestUnlockedZone, input.reachedZone);
-  if (!catalog.isUnlockPairValid(nextTrackIndex, nextZone)) {
+  const nextPairStatus = checkUnlockPair(catalog, nextTrackIndex, nextZone);
+  if (nextPairStatus === 'error') {
+    return failCommit('catalog_not_ready', currentSave, '해금 쌍 검증 콜백 실행에 실패했다.');
+  }
+  if (nextPairStatus === 'invalid') {
     return failCommit('invalid_input', currentSave, '최종 해금 트랙과 구역 쌍이 유효하지 않다.');
   }
 

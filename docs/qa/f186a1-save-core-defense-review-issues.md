@@ -45,3 +45,19 @@
 
 - **I6 (`SaveLogic.ts:329-363`, I2 잔존) — 수정됨:** `isCatalogReady`에서 `boss.zoneId`와 `zoneBossIds`의 양방향 일치, 초기 구역 `'1'` 존재, 초기 해금 쌍 `(0, 1)` 유효성(`try/catch` 포함)을 모두 검증하도록 강화했다. 회귀 테스트 2건을 추가했다.
 - **I7 (`SaveLogic.ts:1269-1339`, 신규) — 수정됨:** `ISaveValidationBossInfo`에 필수 `minTrackIndex: number`를 추가하고 `isCatalogReady`에서 비음수 정수를 검증하며, `commitRound`의 `boss_victory`에서 `input.reachedTrackIndex < bossInfo.minTrackIndex`를 `invalid_input`으로 원자적 거부한다. 조기 승리(`reachedTrackIndex: 3, reachedZone: 1`) 거부 회귀 테스트를 추가했다.
+
+---
+
+## 3차 재리뷰 (커밋 `787d696`, `medium`)
+
+- **3차 판정:** `No` (`Critical 1 / Important 3 / 신규 Minor 0`) — 2차 `C2`, `I6`, `I7` 해결 확인, 아래 4건 수정 후 4차 재리뷰 진행
+
+### Critical — 1건
+
+- **C3 (`SaveLogic.ts:373-377, 1149, 1310, 1317`) — 수정됨:** `checkUnlockPair(catalog, trackIndex, zone)` 공용 헬퍼를 도입해 `isCatalogReady`, `validateSaveObject`, `commitRound` 모두에서 예외와 비-`boolean` 반환을 `'error'`로 잡아 `catalog_not_ready`로 구조화 반환하고 원본 참조를 보존한다. 초기 쌍 이후 콜백 예외 회귀 테스트(`importSaveString`·`commitRound`)를 추가했다.
+
+### Important — 3건
+
+- **I8 (`SaveLogic.ts:1108-1115, 1156-1162`, `SaveLogic.test.ts:506-511, 564`) — 수정됨:** `validateSaveObject`에서 저장된 `clearedBossIds` 각 보스에 대해 `highestUnlockedTrackIndex < minTrackIndex`면 `invalid_schema`로 엄격 거부하도록 추가했다. 기존 정상 격파 테스트의 해금 상태도 트랙 `10`·구역 `2`로 맞추고, 조기 격파 기록 거부 회귀 테스트를 추가했다.
+- **I9 (`SaveLogic.ts:293-304`) — 수정됨:** `isCatalogReady`에서 기본 시작 마법의 `memorizeCost <= BASE_MEMORIZE_CAPACITY(25)` 조건을 검사하도록 추가했다. 비용 `25` 통과·`26` 거부(`catalog_not_ready`) 경계 테스트를 추가했다.
+- **I10 (`SaveLogic.test.ts:607-616`) — 수정됨:** `missingBoss`와 `wrongCount` 테스트에 `reachedTrackIndex: 10`, `reachedZone: 2`를 명시하고 실패 사유(`invalid_input`)와 원본 참조 보존을 단언하도록 수정했다.

@@ -295,12 +295,50 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
       makeCatalog({
         isUnlockPairValid: (trackIndex, zone) => trackIndex >= 10 && zone === 2,
       }),
+      makeCatalog({
+        spells: {
+          fire_bolt: { memorizeCost: 26, allowedSubUpgrades: ['damage'] },
+        },
+      }),
     ];
     for (const catalog of unreadyCases) {
       const res = parseSaveData(raw, catalog);
       expect(res.ok).toBe(false);
       if (!res.ok) expect(res.errorCode).toBe('catalog_not_ready');
     }
+
+    // 시작 마법 비용 25(초기 용량 상한)는 정상 준비 상태로 통과한다.
+    const cost25 = makeCatalog({
+      spells: {
+        fire_bolt: { memorizeCost: 25, allowedSubUpgrades: ['damage'] },
+      },
+    });
+    expect(parseSaveData(raw, cost25).ok).toBe(true);
+
+    // 초기 쌍 이후 호출에서 콜백 예외가 발생해도 catalog_not_ready로 구조화 반환한다.
+    const throwingCatalog = makeCatalog({
+      isUnlockPairValid: (trackIndex, zone) => {
+        if (trackIndex > 10) throw new Error('callback failure');
+        if (trackIndex >= 10) return zone === 2;
+        return zone === 1;
+      },
+    });
+    const highSave = createInitialSaveData();
+    highSave.highestUnlockedTrackIndex = 11;
+    highSave.highestUnlockedZone = 2;
+    const throwParse = importSaveString(JSON.stringify(highSave), throwingCatalog);
+    expect(throwParse.ok).toBe(false);
+    if (!throwParse.ok) expect(throwParse.errorCode).toBe('catalog_not_ready');
+
+    const initial = createInitialSaveData();
+    const throwCommit = commitRound(
+      initial,
+      makeRoundInput({ roundId: 'r-throw', reachedTrackIndex: 11, reachedZone: 2 }),
+      throwingCatalog,
+    );
+    expect(throwCommit.committed).toBe(false);
+    if (!throwCommit.committed) expect(throwCommit.reason).toBe('catalog_not_ready');
+    expect(throwCommit.save).toBe(initial);
   });
 
   it('toString이 변조된 비정상 필드에도 예외 없이 구조화된 실패를 반환한다', () => {
@@ -504,11 +542,20 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
     }
 
     const met = createInitialSaveData();
+    met.highestUnlockedTrackIndex = 10;
+    met.highestUnlockedZone = 2;
     met.clearedBossIds = ['imugi'];
     met.codex.zoneCompressionLevels['1'] = 3;
     const metRes = parseSaveData(JSON.stringify(met), catalog);
     expect(metRes.ok).toBe(true);
     if (metRes.ok) expect(metRes.save.codex.zoneCompressionLevels['1']).toBe(3);
+
+    const earlyCleared = createInitialSaveData();
+    earlyCleared.clearedBossIds = ['imugi'];
+    earlyCleared.codex.zoneCompressionLevels['1'] = 3;
+    const earlyClearedRes = parseSaveData(JSON.stringify(earlyCleared), catalog);
+    expect(earlyClearedRes.ok).toBe(false);
+    if (!earlyClearedRes.ok) expect(earlyClearedRes.errorCode).toBe('invalid_schema');
 
     const lockedCp = createInitialSaveData();
     lockedCp.highestUnlockedTrackIndex = 4;
@@ -561,6 +608,8 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
   it('boss_victory는 clearedBossIds 중복 방지 추가와 dropRolls 일치 드랍을 원자적으로 저장한다', () => {
     const catalog = makeCatalog();
     const save = createInitialSaveData();
+    save.highestUnlockedTrackIndex = 10;
+    save.highestUnlockedZone = 2;
     save.clearedBossIds = ['imugi'];
     const drops = [
       makeItem('d1', 'yeouiju', 'relic'),
@@ -597,23 +646,31 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
       save,
       makeRoundInput({
         endReason: 'boss_victory',
+        reachedTrackIndex: 10,
+        reachedZone: 2,
         defeatedBossId: undefined,
         bossDrops: [makeItem('a', 'yeouiju', 'relic'), makeItem('b', 'gold_crown', 'relic')],
       }),
       catalog,
     );
     expect(missingBoss.committed).toBe(false);
+    if (!missingBoss.committed) expect(missingBoss.reason).toBe('invalid_input');
+    expect(missingBoss.save).toBe(save);
 
     const wrongCount = commitRound(
       save,
       makeRoundInput({
         endReason: 'boss_victory',
+        reachedTrackIndex: 10,
+        reachedZone: 2,
         defeatedBossId: 'imugi',
         bossDrops: [makeItem('a', 'yeouiju', 'relic')],
       }),
       catalog,
     );
     expect(wrongCount.committed).toBe(false);
+    if (!wrongCount.committed) expect(wrongCount.reason).toBe('invalid_input');
+    expect(wrongCount.save).toBe(save);
 
     const dupDrop = commitRound(
       save,

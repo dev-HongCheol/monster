@@ -30,7 +30,7 @@
 
 ## 1. 자동 검증 결과
 
-통과 근거 (2026-12-27): `pnpm wf verify` 기준 Biome 통과(773ms), 전체 타입 검사(`full`) 통과(4,917ms), Vitest 전체 스위트 77파일 **2210/2210** 통과(16,708ms, 실패 0 · 스킵 0), 피처 단위 테스트 **49/49** 통과(`PlayerIframe.test.ts` 14/14, `SaveLogic.test.ts` 35/35), 문서 링크 검사(`check-links`, 문서 459개) 깨진 링크 0건.
+통과 근거 (2026-12-27): `pnpm wf verify` 기준 Biome 통과(723ms), 전체 타입 검사(`full`) 통과(4,451ms), Vitest 전체 스위트 77파일 **2210/2210** 통과(15,406ms, 실패 0 · 스킵 0), 피처 단위 테스트 **49/49** 통과(`PlayerIframe.test.ts` 14/14, `SaveLogic.test.ts` 35/35), 문서 링크 검사(`check-links`, 문서 459개) 깨진 링크 0건.
 
 - [x] `GameTypes.ts` 세이브·장비·유물·마법책·조건부 효과·라운드 종료 사유 타입 비파괴 추가 및 `full` 타입 검사 통과
 - [x] `PlayerDamageLogic.applyDefense` 정상 차감·최소 하한 `1`·비정상 수치 경계(`PlayerIframe.test.ts` 14/14) 통과
