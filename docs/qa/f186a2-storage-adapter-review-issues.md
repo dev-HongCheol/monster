@@ -1,9 +1,9 @@
 # F186a2 `StorageAdapter` 코드 리뷰 이슈 기록
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..923a44fcacb62a92a39360bbfe89c0a7424fbaca` (2차: `e6dbead..923a44f`)
-- **리뷰 커밋:** `923a44fcacb62a92a39360bbfe89c0a7424fbaca`
-- **종합 판정:** `No` (1차 5건 해소 · C1-R Critical 1 · I3 Important 1 · M3 Minor 1)
+- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..792e2ed71caa5300b907ea6590390f4103f27437` (3차: `923a44f..792e2ed`)
+- **리뷰 커밋:** `792e2ed71caa5300b907ea6590390f4103f27437`
+- **종합 판정:** `No` (I3·M3·C1-R 기존 사례 해소 · C3 Critical 1 · I4 Important 1)
 
 ---
 
@@ -29,3 +29,14 @@
 | C1-R | Critical | `StorageAdapter.ts:181-233, 511, 603` | `hasValidBasicSaveShape()`가 중첩 필드(`spellSubLevels`, `codex` 맵 숫자, 아이템 필수 필드)와 실제 저장될 `serialized.raw` 스냅샷(`toJSON()` 불일치)을 검증하지 않음 | 수정됨 (`JSON.parse(serialized.raw)` 단일 스냅샷 전체 중첩·아이템·전역 `uid` 검증·복사) |
 | I3 | Important | `StorageAdapter.ts:181-233, 494, 511` | `hasValidBasicSaveShape(data)`가 예외 보호 없이 입력 객체를 재읽기해 접근자 예외가 외부로 전파됨 | 수정됨 (원본 `data` 재읽기 0회, `spReads === 1` 및 예외 회귀 단언 추가) |
 | M3 | Minor | `StorageAdapter.ts:391` | `load()` JSDoc이 사전 검사 실패와 실제 파싱 중 카탈로그 오류를 구분하지 않음 | 수정됨 (사전 검사 읽기 생략 vs 파싱 중 보호 상태 유지 구분) |
+
+---
+
+## 3차 재리뷰 (`792e2ed`, `reasoning_effort=medium`)
+
+2차 지적 중 **I3·M3 완전 해소 및 C1-R 기존 재현 사례 해소 확인**, 아래 2건 수정 진행.
+
+| ID | 심각도 | 위치 | 요약 | 상태 |
+|---|---|---|---|---|
+| C3 | Critical | `StorageAdapter.ts:225-232, 294-309, 695` | `hasValidBasicSaveShape()`에 카탈로그 비의존 필드 간 불변식(체크포인트 상한, 시작 마법 포함, 장착 마법 해금·슬롯 상한, 미확정 보상 정산 ID·격파 기록) 누락 | 수정됨 (4종 필드 간 불변식 검사 및 회귀 케이스 추가) |
+| I4 | Important | `tests/game/shared/StorageAdapter.test.ts:897-946` | `invalidCases` 반복 뒤에 정상 저장 2회와 `clearCallLogs()`가 끼어 상태 불변 단언이 약화됨 | 수정됨 (매 케이스 직후 즉시 상태 불변 단언 + I3 별도 테스트 분리) |

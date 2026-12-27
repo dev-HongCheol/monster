@@ -892,8 +892,41 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
         }),
       ],
       ['toJSON 불일치 객체', toJsonMismatch],
+      [
+        '체크포인트 > 해금 트랙 (C3)',
+        makeSave(1, {
+          highestUnlockedTrackIndex: 0,
+          codex: {
+            checkpointTrackIndex: 5,
+            zoneCompressionLevels: {},
+            enemyWeightLv: {},
+            enemySpDropLv: {},
+          },
+        }),
+      ],
+      ['시작 마법 누락 (C3)', makeSave(1, { unlockedSpellIds: ['ice_missile'] })],
+      [
+        '미해금 마법 장착 (C3)',
+        makeSave(1, { unlockedSpellIds: ['fire_bolt'], equippedSpellIds: ['ice_missile'] }),
+      ],
+      [
+        '장착 마법 슬롯 상한 초과 (C3)',
+        makeSave(1, {
+          unlockedSpellIds: ['fire_bolt', 's1', 's2', 's3', 's4', 's5', 's6'],
+          equippedSpellIds: ['fire_bolt', 's1', 's2', 's3', 's4', 's5', 's6'],
+        }),
+      ],
+      [
+        '정산 ID·격파 기록 없는 보스 보상 (C3)',
+        makeSave(1, {
+          clearedBossIds: [],
+          lastCommittedRoundId: null,
+          pendingBossDrops: [{ uid: 'drop-1', itemId: 'oak_staff', itemKind: 'equipment' }],
+        }),
+      ],
     ];
 
+    // I4: 각 실패 케이스 실행 직후 쓰기 0회 및 영구·메모리·폴백 상태 불변을 즉시 검증한다.
     for (const [label, invalidSave] of invalidCases) {
       const res = adapter.save(invalidSave as SaveDataV1);
       expect(res, label).toMatchObject({
@@ -903,9 +936,19 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
         isMemoryFallback: false,
         fallbackReason: null,
       });
+      expect(mem.setCalls, `${label}: setCalls`).toEqual([]);
+      expect(mem.store.get(SAVE_STORAGE_KEY), `${label}: stored raw`).toBe(rawBefore);
+      expect(adapter.getMemorySave()?.sp, `${label}: memory sp`).toBe(321);
+      expect(adapter.getStatus().isMemoryFallback, `${label}: fallback`).toBe(false);
+      expect(adapter.getStatus().hasUnsavedMemory, `${label}: unsaved`).toBe(false);
     }
+  });
 
-    // I3: sp getter가 1차 읽기만 성공하고 2차 읽기에서 예외를 던져도 외부로 전파되지 않아야 한다.
+  it('I3: save는 입력 getter를 1회만 읽으며 접근자 예외가 외부로 전파되지 않는다', () => {
+    const mem = createMemoryBackend();
+    const adapter = new StorageAdapter({ backend: mem.backend });
+
+    // 1차 읽기만 성공하고 2차 읽기에서 예외를 던지는 getter라도 재읽기가 없으므로 정상 저장된다.
     const flakySave = makeSave(1);
     let spReads = 0;
     Object.defineProperty(flakySave, 'sp', {
@@ -916,17 +959,13 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
         return 123;
       },
     });
-    const flakyRes = adapter.save(flakySave);
-    expect(flakyRes).toMatchObject({
-      ok: true,
-      persisted: true,
-    });
+    expect(adapter.save(flakySave)).toMatchObject({ ok: true, persisted: true });
     expect(spReads).toBe(1);
     expect(JSON.parse(mem.store.get(SAVE_STORAGE_KEY) ?? '{}').sp).toBe(123);
 
-    // 1차 읽기부터 예외를 던지는 getter도 구조화된 실패 결과로 반환하고 기존 저장본을 보존한다.
-    expect(adapter.save(makeSave(321))).toMatchObject({ ok: true, persisted: true });
+    // 1차 읽기부터 예외를 던지는 getter는 구조화된 실패 결과로 반환하고 기존 저장본을 보존한다.
     clearCallLogs(mem);
+    const rawBefore = mem.store.get(SAVE_STORAGE_KEY);
     const throwingSave = makeSave(1);
     Object.defineProperty(throwingSave, 'sp', {
       enumerable: true,
@@ -939,10 +978,9 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
       persisted: false,
       errorCode: 'serialization_error',
     });
-
     expect(mem.setCalls).toEqual([]);
     expect(mem.store.get(SAVE_STORAGE_KEY)).toBe(rawBefore);
-    expect(adapter.getMemorySave()?.sp).toBe(321);
+    expect(adapter.getMemorySave()?.sp).toBe(123);
     expect(adapter.getStatus().hasUnsavedMemory).toBe(false);
   });
 

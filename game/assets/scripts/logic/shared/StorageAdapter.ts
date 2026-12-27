@@ -8,8 +8,10 @@
 import type { GearSlot, ItemKind, SaveDataV1 } from '../../data/GameTypes';
 import {
   ALL_GEAR_SLOTS,
+  BASE_MEMORIZE_SLOTS,
   cloneSaveData,
   createInitialSaveData,
+  DEFAULT_STARTING_SPELL_ID,
   type ISaveValidationCatalog,
   type ISaveWarning,
   MAX_BODY_STAT_LV,
@@ -306,7 +308,33 @@ function hasValidBasicSaveShape(data: unknown): data is SaveDataV1 {
   if (!isValidIntRecord(data.codex.enemyWeightLv, 0, MAX_ENEMY_CODEX_LV)) return false;
   if (!isValidIntRecord(data.codex.enemySpDropLv, 0, MAX_ENEMY_CODEX_LV)) return false;
 
-  return data.lastCommittedRoundId === null || isValidSaveId(data.lastCommittedRoundId);
+  if (data.lastCommittedRoundId !== null && !isValidSaveId(data.lastCommittedRoundId)) {
+    return false;
+  }
+
+  // C3: 카탈로그 없이도 판별 가능한 필드 간 불변식 (체크포인트·시작/장착 마법·보류 보상 조건)
+  if (data.codex.checkpointTrackIndex > data.highestUnlockedTrackIndex) return false;
+
+  const unlockedSpellIds = data.unlockedSpellIds as string[];
+  const unlockedSet = new Set<string>(unlockedSpellIds);
+  if (!unlockedSet.has(DEFAULT_STARTING_SPELL_ID)) return false;
+
+  const equippedSpellIds = data.equippedSpellIds as string[];
+  const slotBreakLv = data.bodyUpgrades.slotBreakLv as number;
+  if (equippedSpellIds.length > BASE_MEMORIZE_SLOTS + slotBreakLv) return false;
+  for (let i = 0; i < equippedSpellIds.length; i++) {
+    if (!unlockedSet.has(equippedSpellIds[i])) return false;
+  }
+
+  const clearedBossIds = data.clearedBossIds as string[];
+  if (
+    data.pendingBossDrops.length > 0 &&
+    (data.lastCommittedRoundId === null || clearedBossIds.length === 0)
+  ) {
+    return false;
+  }
+
+  return true;
 }
 
 function readErrorProp(error: object, prop: 'name' | 'code'): unknown {
