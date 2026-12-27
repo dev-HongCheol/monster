@@ -1,9 +1,9 @@
 # F186a2 `StorageAdapter` 코드 리뷰 이슈 기록
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..792e2ed71caa5300b907ea6590390f4103f27437` (3차: `923a44f..792e2ed`)
-- **리뷰 커밋:** `792e2ed71caa5300b907ea6590390f4103f27437`
-- **종합 판정:** `No` (I3·M3·C1-R 기존 사례 해소 · C3 Critical 1 · I4 Important 1)
+- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..3b98e6d8eab2399f6aace3eaddf04f403efcff08` (4차: `792e2ed..3b98e6d`)
+- **리뷰 커밋:** `3b98e6d8eab2399f6aace3eaddf04f403efcff08`
+- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 1 보류)
 
 ---
 
@@ -40,3 +40,14 @@
 |---|---|---|---|---|
 | C3 | Critical | `StorageAdapter.ts:225-232, 294-309, 695` | `hasValidBasicSaveShape()`에 카탈로그 비의존 필드 간 불변식(체크포인트 상한, 시작 마법 포함, 장착 마법 해금·슬롯 상한, 미확정 보상 정산 ID·격파 기록) 누락 | 수정됨 (4종 필드 간 불변식 검사 및 회귀 케이스 추가) |
 | I4 | Important | `tests/game/shared/StorageAdapter.test.ts:897-946` | `invalidCases` 반복 뒤에 정상 저장 2회와 `clearCallLogs()`가 끼어 상태 불변 단언이 약화됨 | 수정됨 (매 케이스 직후 즉시 상태 불변 단언 + I3 별도 테스트 분리) |
+
+---
+
+## 4차 재리뷰 (`3b98e6d`, `reasoning_effort=medium`)
+
+- **판정:** **`Ready to merge: Yes`** (Critical 0 · Important 0 · Minor 1)
+- **해소 확인:** C3·I4 완전 해소, 개별 위반 6건 거부 및 경계값 3건 저장 성공 재현 확인. 신규 회귀 0건.
+
+| ID | 심각도 | 위치 | 요약 | 상태 |
+|---|---|---|---|---|
+| M4 | Minor | `tests/game/shared/StorageAdapter.test.ts:907, 920-926` | C3 회귀 테스트의 시작 마법 누락·보스 보상 사례가 두 조건을 동시에 위반함 | 보류 (현재 구현은 개별 위반 6건 모두 정상 동작 확인, 후속 `StorageAdapter` 변경 시 분리 검토) |
