@@ -75,3 +75,13 @@
 ### Minor — 1건
 
 - **M4 (`SaveLogic.test.ts:755-790`) — 수정됨:** 최초 승리 멱등성 테스트 직후 `expect(first.save.clearedBossIds).toEqual(['imugi'])` 단언을 추가했다.
+
+---
+
+## 5차 재리뷰 (커밋 `ba99bf6`, `medium`)
+
+- **5차 판정:** `No` (`Critical 0 / Important 1 / Minor 0`) — 4차 `I11`, `M4` 모두 해결 확인, 아래 1건 수정 후 6차 최종 확인 진행
+
+### Important — 1건
+
+- **I12 (`SaveLogic.ts:1071-1079, 1194-1226`) — 수정됨:** `validateSaveObject`에서 `pendingBossDrops`가 비어 있지 않으면 `lastCommittedRoundId` 존재, `clearedBossIds` 비어 있지 않음, 그리고 격파한 보스 중 수량(`<= dropRolls`)과 모든 아이템의 `dropPoolItemIds` 소속을 동시에 만족하는 보스가 최소 1개 존재하는지 검증한다. 정산 ID/격파 기록 부재·드랍 풀 밖 아이템·추첨 횟수 초과 거부 테스트와 정상 일부 폐기 재파싱 성공 테스트를 추가했고, 기존 `withPending` 테스트도 정상 승리 상태로 맞췄다.

@@ -1229,6 +1229,41 @@ function validateSaveObject(value: unknown, catalog: ISaveValidationCatalog): Pa
     return failParse('invalid_schema', 'lastCommittedRoundId가 유효하지 않다.');
   }
 
+  // 미확정 보스 보상은 보스 승리 정산으로만 생기므로 정산 ID·격파 기록·드랍 풀·수량 상한을 대조한다.
+  if (itemRes.pendingBossDrops.length > 0) {
+    if (value.lastCommittedRoundId === null || clearedRes.list.length === 0) {
+      return failParse(
+        'invalid_schema',
+        '미확정 보스 보상이 있으나 정산 ID 또는 보스 격파 기록이 없다.',
+      );
+    }
+    let matchedBoss = false;
+    for (let i = 0; i < clearedRes.list.length; i++) {
+      const boss = catalog.bosses[clearedRes.list[i]];
+      if (boss.dropRolls !== undefined && itemRes.pendingBossDrops.length > boss.dropRolls) {
+        continue;
+      }
+      const poolSet = new Set<string>(boss.dropPoolItemIds);
+      let allInPool = true;
+      for (let j = 0; j < itemRes.pendingBossDrops.length; j++) {
+        if (!poolSet.has(itemRes.pendingBossDrops[j].itemId)) {
+          allInPool = false;
+          break;
+        }
+      }
+      if (allInPool) {
+        matchedBoss = true;
+        break;
+      }
+    }
+    if (!matchedBoss) {
+      return failParse(
+        'invalid_item',
+        '미확정 보스 보상이 격파한 보스의 드랍 풀 또는 추첨 횟수와 일치하지 않는다.',
+      );
+    }
+  }
+
   return {
     ok: true,
     warnings,

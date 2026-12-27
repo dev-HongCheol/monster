@@ -557,6 +557,45 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
     expect(earlyClearedRes.ok).toBe(false);
     if (!earlyClearedRes.ok) expect(earlyClearedRes.errorCode).toBe('invalid_schema');
 
+    // 미확정 보스 보상 정합성: 정산 ID·격파 기록 부재, 풀 밖 아이템, 추첨 횟수 초과 거부 vs 일부 폐기 허용
+    const orphanPending = createInitialSaveData();
+    orphanPending.pendingBossDrops = [makeItem('op-1', 'yeouiju', 'relic')];
+    const orphanRes = importSaveString(JSON.stringify(orphanPending), catalog);
+    expect(orphanRes.ok).toBe(false);
+    if (!orphanRes.ok) expect(orphanRes.errorCode).toBe('invalid_schema');
+
+    const badPoolPending = createInitialSaveData();
+    badPoolPending.highestUnlockedTrackIndex = 10;
+    badPoolPending.highestUnlockedZone = 2;
+    badPoolPending.clearedBossIds = ['imugi'];
+    badPoolPending.lastCommittedRoundId = 'boss-bad-pool';
+    badPoolPending.pendingBossDrops = [makeItem('bp-1', 'leather_helmet', 'equipment')];
+    const badPoolRes = importSaveString(JSON.stringify(badPoolPending), catalog);
+    expect(badPoolRes.ok).toBe(false);
+    if (!badPoolRes.ok) expect(badPoolRes.errorCode).toBe('invalid_item');
+
+    const overRollsPending = createInitialSaveData();
+    overRollsPending.highestUnlockedTrackIndex = 10;
+    overRollsPending.highestUnlockedZone = 2;
+    overRollsPending.clearedBossIds = ['imugi'];
+    overRollsPending.lastCommittedRoundId = 'boss-over-rolls';
+    overRollsPending.pendingBossDrops = [
+      makeItem('or-1', 'yeouiju', 'relic'),
+      makeItem('or-2', 'gold_crown', 'relic'),
+      makeItem('or-3', 'oak_staff', 'equipment'),
+    ];
+    const overRollsRes = importSaveString(JSON.stringify(overRollsPending), catalog);
+    expect(overRollsRes.ok).toBe(false);
+    if (!overRollsRes.ok) expect(overRollsRes.errorCode).toBe('invalid_item');
+
+    const partialPending = createInitialSaveData();
+    partialPending.highestUnlockedTrackIndex = 10;
+    partialPending.highestUnlockedZone = 2;
+    partialPending.clearedBossIds = ['imugi'];
+    partialPending.lastCommittedRoundId = 'boss-partial';
+    partialPending.pendingBossDrops = [makeItem('pp-1', 'yeouiju', 'relic')];
+    expect(importSaveString(JSON.stringify(partialPending), catalog).ok).toBe(true);
+
     const lockedCp = createInitialSaveData();
     lockedCp.highestUnlockedTrackIndex = 4;
     lockedCp.codex.checkpointTrackIndex = 5;
@@ -813,6 +852,10 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
   it('pendingBossDrops가 남아 있으면 새 라운드 커밋을 거부하고 SP는 MAX_SAFE_INTEGER로 상한 제한한다', () => {
     const catalog = makeCatalog();
     const withPending = createInitialSaveData();
+    withPending.highestUnlockedTrackIndex = 10;
+    withPending.highestUnlockedZone = 2;
+    withPending.clearedBossIds = ['imugi'];
+    withPending.lastCommittedRoundId = 'boss-pending-1';
     withPending.pendingBossDrops = [makeItem('p1', 'yeouiju', 'relic')];
     const blocked = commitRound(withPending, makeRoundInput({ roundId: 'r-next' }), catalog);
     expect(blocked.committed).toBe(false);
