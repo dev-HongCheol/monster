@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-27
 - **브랜치:** `feat/f186a1-save-core-defense`
-- **상태:** 확정 대기 (`gstack-plan-eng-review` + Codex 외부 리뷰 통과, D1·D2·D5·D6 확정; `StorageAdapter`와 D3·D4는 `F186a2`로 분할 핸드오프)
+- **상태:** 완료 (`gstack-plan-eng-review` + Codex 외부 리뷰 통과, D1·D2·D5·D6 확정; `StorageAdapter`와 D3·D4는 `F186a2`로 분할 핸드오프)
 - **대상 항목:** `F186a1` ([`next-up.md`](../next-up.md) §1 1순위 `F186`의 기존 `F186a`를 2분할한 1/2 — 전체 `F186a1·F186a2·F186b·F186c·F186d` 5분할 중 1/5, 선행 `F185a`·`F185b` 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) · [`planning/mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) — `SaveDataV1` 계약·원자성 불변식·`serializeSaveData`·`commitRound`와 `PlayerDamageLogic.applyDefense` 방어력 하한을 순수 코어 코드로 구현하고, 확정된 정책(D1·D2·D5·D6)과 `F186a1`·`F186a2` 분할 경계를 정본 §4.2·§6에 반영한다
 - **독립 코드 리뷰어:** `gpt` 확정 (`node .claude/workflow.mjs set-reviewer gpt` 기록 완료)
