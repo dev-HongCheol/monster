@@ -2,8 +2,8 @@
 
 - **브랜치:** `feat/f186a1-save-core-defense`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **리뷰 커밋:** `1af3dc513bee5144471ef89ef5429d0dde3a4a3b..e7380568b8f66238f4531d243fc0abdd850f3cf2`
-- **1차 종합 판정:** `No` (`Critical 1 / Important 5 / Minor 3`) — 수정 후 2차 재리뷰 대기
+- **리뷰 커밋:** `1af3dc513bee5144471ef89ef5429d0dde3a4a3b..0399b7b56249f661673167e336266e695d3ed9a0`
+- **최종 판정 (6차):** `Yes` (`Critical 0 / Important 0 / Minor 1` — `M5` 비차단 보류)
 
 ---
 
@@ -85,3 +85,13 @@
 ### Important — 1건
 
 - **I12 (`SaveLogic.ts:1071-1079, 1194-1226`) — 수정됨:** `validateSaveObject`에서 `pendingBossDrops`가 비어 있지 않으면 `lastCommittedRoundId` 존재, `clearedBossIds` 비어 있지 않음, 그리고 격파한 보스 중 수량(`<= dropRolls`)과 모든 아이템의 `dropPoolItemIds` 소속을 동시에 만족하는 보스가 최소 1개 존재하는지 검증한다. 정산 ID/격파 기록 부재·드랍 풀 밖 아이템·추첨 횟수 초과 거부 테스트와 정상 일부 폐기 재파싱 성공 테스트를 추가했고, 기존 `withPending` 테스트도 정상 승리 상태로 맞췄다.
+
+---
+
+## 6차 재리뷰 (커밋 `0399b7b`, `medium`)
+
+- **6차 판정:** `Yes` (`Critical 0 / Important 0 / Minor 1`) — `I12` 해결 확인, 전체 변경 범위 신규 Critical·Important 0건, 추가 경계 실행 검증 8/8 통과
+
+### Minor — 1건 (비차단 보류)
+
+- **M5 (`SaveLogic.test.ts:560-597`) — 보류:** `orphanPending`이 정산 ID와 격파 기록을 동시에 누락하고 테스트 카탈로그에 보스가 1종뿐인 테스트 보강 권고. 현 구현은 정산 ID 단독 누락·격파 기록 단독 누락·복수 보스 드랍 풀/수량 교차 모두 정상 거부함을 6차 리뷰에서 직접 실행으로 확인했다. 후속 `F186c`/`F186d` 복수 보스 데이터 도입 시 보강 검토한다.
