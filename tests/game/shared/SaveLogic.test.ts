@@ -750,6 +750,26 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
     expect(negSpRes.committed).toBe(false);
     if (!negSpRes.committed) expect(negSpRes.reason).toBe('invalid_input');
     expect(negSpRes.save).toBe(negSp);
+
+    const extraGear = createInitialSaveData();
+    (extraGear.equippedGear as unknown as Record<string, ItemInstance | null>).ring = makeItem(
+      'ring-1',
+      'oak_staff',
+      'equipment',
+    );
+    extraGear.itemInventory.push(makeItem('ring-1', 'oak_staff', 'equipment'));
+    const extraGearParse = importSaveString(JSON.stringify(extraGear), catalog);
+    expect(extraGearParse.ok).toBe(false);
+    if (!extraGearParse.ok) expect(extraGearParse.errorCode).toBe('invalid_schema');
+
+    const extraGearCommit = commitRound(
+      extraGear,
+      makeRoundInput({ roundId: 'r-extra-gear' }),
+      catalog,
+    );
+    expect(extraGearCommit.committed).toBe(false);
+    if (!extraGearCommit.committed) expect(extraGearCommit.reason).toBe('invalid_input');
+    expect(extraGearCommit.save).toBe(extraGear);
   });
 
   it('동일 roundId 재호출은 수령 전·후 및 재파싱 후에도 중복 정산 없이 거부한다', () => {
@@ -768,6 +788,7 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
     expect(canCommitRound(initial, 'idem-1')).toBe(true);
     const first = commitRound(initial, input, catalog);
     expect(first.committed).toBe(true);
+    expect(first.save.clearedBossIds).toEqual(['imugi']);
 
     // 수령 전 재호출
     expect(canCommitRound(first.save, 'idem-1')).toBe(false);

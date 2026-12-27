@@ -61,3 +61,17 @@
 - **I8 (`SaveLogic.ts:1108-1115, 1156-1162`, `SaveLogic.test.ts:506-511, 564`) — 수정됨:** `validateSaveObject`에서 저장된 `clearedBossIds` 각 보스에 대해 `highestUnlockedTrackIndex < minTrackIndex`면 `invalid_schema`로 엄격 거부하도록 추가했다. 기존 정상 격파 테스트의 해금 상태도 트랙 `10`·구역 `2`로 맞추고, 조기 격파 기록 거부 회귀 테스트를 추가했다.
 - **I9 (`SaveLogic.ts:293-304`) — 수정됨:** `isCatalogReady`에서 기본 시작 마법의 `memorizeCost <= BASE_MEMORIZE_CAPACITY(25)` 조건을 검사하도록 추가했다. 비용 `25` 통과·`26` 거부(`catalog_not_ready`) 경계 테스트를 추가했다.
 - **I10 (`SaveLogic.test.ts:607-616`) — 수정됨:** `missingBoss`와 `wrongCount` 테스트에 `reachedTrackIndex: 10`, `reachedZone: 2`를 명시하고 실패 사유(`invalid_input`)와 원본 참조 보존을 단언하도록 수정했다.
+
+---
+
+## 4차 재리뷰 (커밋 `3e68770`, `medium`)
+
+- **4차 판정:** `No` (`Critical 0 / Important 1 / Minor 1`) — 3차 `C3`, `I8`~`I10` 전부 해결 확인, 아래 2건 수정 후 5차 최종 확인 진행
+
+### Important — 1건
+
+- **I11 (`SaveLogic.ts:994-1017`) — 수정됨:** `validateItemSection`에서 `Object.keys(obj.equippedGear)` 길이와 각 키가 `ALL_GEAR_SLOTS` 7개 슬롯과 정확히 일치하는지 검사해 미등록 슬롯(`ring` 등)을 `invalid_schema`로 거부한다. `importSaveString`과 `commitRound`(원본 참조 보존 포함) 회귀 테스트를 추가했다.
+
+### Minor — 1건
+
+- **M4 (`SaveLogic.test.ts:755-790`) — 수정됨:** 최초 승리 멱등성 테스트 직후 `expect(first.save.clearedBossIds).toEqual(['imugi'])` 단언을 추가했다.

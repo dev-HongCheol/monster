@@ -994,6 +994,23 @@ function validateItemSection(
   if (!isPlainObject(obj.equippedGear)) {
     return { ok: false, errorCode: 'invalid_schema', message: 'equippedGear가 객체가 아니다.' };
   }
+  const gearKeys = Object.keys(obj.equippedGear);
+  if (gearKeys.length !== ALL_GEAR_SLOTS.length) {
+    return {
+      ok: false,
+      errorCode: 'invalid_schema',
+      message: 'equippedGear는 정의된 7개 슬롯 키만 포함해야 한다.',
+    };
+  }
+  for (let i = 0; i < gearKeys.length; i++) {
+    if (ALL_GEAR_SLOTS.indexOf(gearKeys[i] as GearSlot) === -1) {
+      return {
+        ok: false,
+        errorCode: 'invalid_schema',
+        message: 'equippedGear에 정의되지 않은 슬롯 키가 포함되어 있다.',
+      };
+    }
+  }
   const equippedGear = createEmptyGear();
   for (let i = 0; i < ALL_GEAR_SLOTS.length; i++) {
     const slot = ALL_GEAR_SLOTS[i];
