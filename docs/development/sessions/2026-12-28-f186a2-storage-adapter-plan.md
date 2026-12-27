@@ -2,11 +2,11 @@
 
 - **작성일:** 2026-12-28
 - **브랜치:** `feat/f186a2-storage-adapter`
-- **상태:** 기획 검토 중 (`F186a1` 핸드오프 D3·D4·D5·D6 반영 완료, 독립 코드 리뷰어 선택 및 `기획승인` 대기)
+- **상태:** 사용자 검증 대기 (`F186a1` 핸드오프 D3·D4·D5·D6 구현 및 `gpt` 4차 리뷰 통과)
 - **대상 항목:** `F186a2` ([`next-up.md`](../next-up.md) §0 연속 후속 1순위, 전체 `F186a1·F186a2·F186b·F186c·F186d` 5분할 중 2/5, 선행 `F186a1` 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) — §4.2 #10의 `StorageAdapter` 웹 안전 폴백 복구 정책(D3), 손상 원본 백업·미확인 읽기·미영속 메모리 우선 보호 상태 머신(D4), `catalog_not_ready` 백업 차단(D5), `serializeSaveData` 실패 시 상태 불변(D6) 규칙을 현재 명세로 동기화한다
 - **설계 방식:** 내장 설계 점검 직행 (직전 `F186a1` 분할에서 `gstack-plan-eng-review`와 Codex 외부 리뷰로 D3~D6 핵심 정책이 이미 확정되었고 변경 범위가 단일 모듈 1개와 테스트 1개인 소형 후속 슬라이스)
-- **독립 코드 리뷰어:** 미확정 (권장: `gpt` — 사용자 선택 후 `pnpm wf set-reviewer` 기록 예정)
+- **독립 코드 리뷰어:** `gpt` 확정 (`codex exec`, `gpt-6.3-astra`, 4차 재리뷰 `Ready to merge: Yes`)
 
 ---
 
