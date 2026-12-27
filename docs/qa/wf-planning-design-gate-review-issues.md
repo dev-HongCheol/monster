@@ -2,8 +2,8 @@
 
 - **슬라이스:** `wf-planning-design-gate`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `read-only`, `medium`)
-- **검토 커밋 (최신 1차):** `57ba5d26e76a37638be98ded941ee146669b0cb0..efa84f7d2d2097f3b678fb9f7d1bf3faefa6fa96`
-- **판정 이력:** 1차 `With fixes` (C0 · I1 · M0)
+- **검토 커밋 (최신 2차):** `57ba5d26e76a37638be98ded941ee146669b0cb0..4b0e3697ef88ac7361edeb9a6c80507e1a452fbe` (수정분 `efa84f7..4b0e369`)
+- **판정 이력:** 1차 `With fixes` (C0 · I1 · M0) → **2차 `Yes` (C0 · I0 · M0)**
 
 ---
 
@@ -33,3 +33,12 @@
 ### 정책 · 설계 의견 (기록 전용)
 
 - 별도 의견 없음.
+
+---
+
+## 2. 2차 재리뷰 (`4b0e369`)
+
+- **검토 범위:** 수정분 `efa84f7..4b0e369` (2개 파일, +36/-1) 및 전체 변경 통계 `57ba5d2..4b0e369` (7개 파일, +261/-17, `.meta` 변경 0건)
+- **판정:** **`Yes` (Critical 0 · Important 0 · Minor 0)**
+- **1차 지적 해소 확인:** `I-1` 해소 확인(계획 문서 129행 `../spec/ops-skill-routing.md` 상대 경로 정정 및 대상 파일 존재 확인), 신규 결함 없음.
+- **실행 검증:** `pnpm wf check-links`(문서 478개, 깨진 링크 0건) 및 `git diff --check efa84f7..4b0e369` 통과.
