@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 // 아직 존재하지 않는 순수 모듈 — 이 import가 RED를 만든다(구현 단계에서 생성).
 import {
   accumulateDamage,
+  applyDefense,
   contactDamagePerTick,
   type DamageTickResult,
   tickDamage,
@@ -104,5 +105,34 @@ describe('contactDamagePerTick — 초당 접촉을 틱당 청크로 환산', ()
 
     const elapsed = ticks * T;
     expect(total / elapsed).toBeCloseTo(cdps); // 평균 = 초당 접촉값
+  });
+});
+
+describe('applyDefense — 방어력 차감과 양수 피해 최소 하한 1', () => {
+  it('유한 양수 피해에서 방어력을 차감한다', () => {
+    expect(applyDefense(20, 5)).toBe(15);
+    expect(applyDefense(10, 0)).toBe(10);
+  });
+
+  it('방어력이 원 피해와 같거나 커도 최소 1 피해를 남긴다', () => {
+    expect(applyDefense(10, 10)).toBe(1);
+    expect(applyDefense(10, 50)).toBe(1);
+    expect(applyDefense(0.5, 0)).toBe(1);
+    expect(applyDefense(0.5, 10)).toBe(1);
+  });
+
+  it('원 피해가 0 이하이거나 비유한 숫자면 0을 반환한다', () => {
+    expect(applyDefense(0, 5)).toBe(0);
+    expect(applyDefense(-10, 5)).toBe(0);
+    expect(applyDefense(Number.NaN, 5)).toBe(0);
+    expect(applyDefense(Number.POSITIVE_INFINITY, 5)).toBe(0);
+    expect(applyDefense(Number.NEGATIVE_INFINITY, 5)).toBe(0);
+  });
+
+  it('방어력이 음수이거나 비유한 숫자면 0으로 취급한다', () => {
+    expect(applyDefense(10, -5)).toBe(10);
+    expect(applyDefense(10, Number.NaN)).toBe(10);
+    expect(applyDefense(10, Number.POSITIVE_INFINITY)).toBe(10);
+    expect(applyDefense(10, Number.NEGATIVE_INFINITY)).toBe(10);
   });
 });

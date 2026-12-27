@@ -340,3 +340,123 @@ export const GameResult = {
   passivePickupLevel: 0,
   passivePickupBonus: 0,
 };
+
+/** 장비 7부위 슬롯 (MVP 활성: staff, armor) */
+export type GearSlot = 'staff' | 'shield' | 'helmet' | 'armor' | 'pants' | 'boots' | 'gloves';
+
+/** 통합 아이템 카탈로그 및 인벤토리 개체 분류 */
+export type ItemKind = 'equipment' | 'relic' | 'spell_book';
+
+/** 유물 출처 축 — 몬스터 고유 / 구역(나라) 고유 */
+export type RelicOrigin = 'monster' | 'region';
+
+/** 장비·유물 효과 스탯 종류 */
+export type ItemStatType =
+  | 'damageBonus'
+  | 'castSpeedBonus'
+  | 'spGainBonus'
+  | 'maxHpBonus'
+  | 'defenseBonus';
+
+/** 아이템 조건부 효과 필터 — MVP는 생략(전역 적용) */
+export interface IItemEffectCondition {
+  spellCategory?: SpellCategory;
+  spellId?: string;
+  enemyCombatType?: 'melee' | 'ranged' | 'boss';
+}
+
+/** 아이템 단일 효과 항목 */
+export interface IItemEffect {
+  stat: ItemStatType;
+  value: number;
+  /** 생략 시 전역 적용(MVP). 추후 마법 종류별·적 유형별 조건부 옵션으로 무파괴 확장한다. */
+  condition?: IItemEffectCondition;
+}
+
+/** 통합 아이템 정적 데이터 (items.json 항목) — 언어 중립 */
+export interface IItemData {
+  id: string;
+  nameKey: string;
+  descKey: string;
+  itemKind: ItemKind;
+  /** equipment일 때 필수 */
+  gearSlot?: GearSlot;
+  /** relic일 때 출처 분류 태그 */
+  relicOrigin?: RelicOrigin;
+  zoneId?: number;
+  /** 고정 중복 판매 SP (배율 미적용) */
+  sellSp: number;
+  /** spell_book일 때 필수 — 1권 소비 시 영구 해금할 마법 ID */
+  unlocksSpellId?: string;
+  effects?: IItemEffect[];
+}
+
+/** 세이브 내 개별 아이템 인스턴스 */
+export interface ItemInstance {
+  uid: string;
+  itemId: string;
+  itemKind: ItemKind;
+}
+
+/** 본체 5종 스탯 + 2종 한계 돌파 강화 레벨 */
+export interface IBodyUpgrades {
+  /** 최대 HP 레벨 (0..20) */
+  maxHpLv: number;
+  /** 방어력 레벨 (0..20) */
+  defenseLv: number;
+  /** SP 획득 레벨 (0..20) */
+  spGainLv: number;
+  /** 전역 공격력 레벨 (0..20) */
+  attackLv: number;
+  /** 시전 속도 레벨 (0..20) */
+  castSpeedLv: number;
+  /** 메모라이즈 용량 한계 돌파 (스키마 0..20, MVP 구매 상한 0..7) */
+  capacityBreakLv: number;
+  /** 메모라이즈 슬롯 한계 돌파 (0..2) */
+  slotBreakLv: number;
+}
+
+/** 구역별 도감 스폰 풀 압축 단계 (0..3) */
+export type CompressionLevel = 0 | 1 | 2 | 3;
+
+/** 도감 및 출격 체크포인트 세이브 상태 */
+export interface ICodexSaveState {
+  /** 선택 출격 체크포인트 (실존 & <= highestUnlockedTrackIndex) */
+  checkpointTrackIndex: number;
+  /** 구역 ID 문자열 -> 압축 단계 (0..3, 보스 격파 후 개방) */
+  zoneCompressionLevels: Record<string, CompressionLevel>;
+  /** 적 ID -> 출현 가중치 레벨 (0..10) */
+  enemyWeightLv: Record<string, number>;
+  /** 적 ID -> SP 드랍 레벨 (0..10) */
+  enemySpDropLv: Record<string, number>;
+}
+
+/** 정식 영속 세이브 v1 스키마 (monster_save_v1) */
+export interface SaveDataV1 {
+  version: 1;
+  sp: number;
+  /** 초기 1, 1-10 100마리 돌파 시 보스 격파 여부와 무관하게 2 저장 */
+  highestUnlockedZone: number;
+  /** 초기 0(1-1), 1-5 돌파 시 5(1-6), 1-10 돌파 시 10(2-1) */
+  highestUnlockedTrackIndex: number;
+  clearedBossIds: string[];
+  unlockedSpellIds: string[];
+  /** 마법 ID -> 허용 잔가지 키 -> 레벨(0..5) */
+  spellSubLevels: Record<string, Record<string, number>>;
+  equippedSpellIds: string[];
+  bodyUpgrades: IBodyUpgrades;
+  /** MVP 활성 슬롯: staff, armor */
+  equippedGear: Record<GearSlot, ItemInstance | null>;
+  /** MVP 활성 슬롯: [0] */
+  equippedRelics: [ItemInstance | null, ItemInstance | null, ItemInstance | null];
+  /** 장비·유물·마법책 통합 인벤토리 (최대 20칸, 1개/1권당 1칸) */
+  itemInventory: ItemInstance[];
+  /** 보스 격파 후 미확정 보상 대기열 (수령 확정 전까지 재출격 차단) */
+  pendingBossDrops: ItemInstance[];
+  codex: ICodexSaveState;
+  /** 재진입 중복 정산 차단용 멱등 키 */
+  lastCommittedRoundId: string | null;
+}
+
+/** 라운드 종료 경로 4종 */
+export type RoundEndReason = 'boss_victory' | 'timer_expired' | 'player_death' | 'boss_timeout';

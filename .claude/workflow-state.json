@@ -1,16 +1,14 @@
 {
-  "feature": "f185b-mvp-rewards-save",
+  "feature": "f186a1-save-core-defense",
   "phase": "pr-ready",
-  "test_skipped": true,
-  "test_skip_reason": "실행 코드 및 game/** 변경 없는 문서 전용 슬라이스(기존 tests/docs 회귀망으로 검증)",
+  "test_skipped": false,
+  "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/planning/mvp-combat-economy.md",
-    "docs/planning/mvp-rewards-save.md",
-    "docs/planning/pivot-roadmap.md"
+    "docs/planning/mvp-rewards-save.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": null,
+  "qa_doc_fingerprint": "adc279a4944bd348",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -20,6 +18,5 @@
   "docs_delivered": [
     "pr-ready"
   ],
-  "reviewer": "gpt",
-  "qa_skip_reason": "game/** 변경 없는 문서 전용 슬라이스(수동 확인 항목은 계획 문서에 기록)"
+  "reviewer": "gpt"
 }

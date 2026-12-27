@@ -60,3 +60,15 @@ export function tickDamage(
 export function contactDamagePerTick(contactDamagePerSec: number, tickSec: number): number {
   return contactDamagePerSec * tickSec;
 }
+
+/**
+ * 총 방어력을 차감해 최종 피해를 계산한다.
+ * 방어력이 원 피해를 넘겨 체력이 회복되거나 0 피해 무적이 되지 않도록 양수 피해의 최소 하한을 1로 유지한다.
+ * @param rawDamage 방어력 적용 전 원 피해 (0 이하·비유한 값은 0 반환)
+ * @param totalDefense 합산 방어력 (음수·비유한 값은 0으로 간주)
+ */
+export function applyDefense(rawDamage: number, totalDefense: number): number {
+  if (!Number.isFinite(rawDamage) || rawDamage <= 0) return 0;
+  const safeDefense = Number.isFinite(totalDefense) ? Math.max(0, totalDefense) : 0;
+  return Math.max(1, rawDamage - safeDefense);
+}
