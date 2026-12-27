@@ -26,9 +26,35 @@
 
 Claude·Antigravity 공존 기준에서는 외부 워크플로·방법론 스킬을 상시로 부르지 않고, 핵심 규율은 절차 문서에 내장한 채 필요할 때만 조건부로 호출한다.
 
-- **조건부 호출 (공통):** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `/grill-me`는 요구사항 불확실성이 클 때만 해결할 쟁점과 종료 조건을 명시해 선택 호출한다.
-- **내장 규율 대체 (공통):** 대형 기획 스킬(`/office-hours`·`/autoplan`)과 `superpowers`의 `executing-plans`·`test-driven-development`·`verification-before-completion`을 매번 불러오지 않고, 절차 문서(`planning.md`·`qa-setup.md`·`implementation.md`·`verification.md`)에 내장된 설계 점검·RED 실패 원인 확인·승인 범위 준수·최신 변경본 실행 증거 확인을 직접 따른다.
-- **Antigravity 전용 활성 경로와 명칭:** Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다. 상시 활성 경로에는 `gstack-cso`(보안 점검, 요청 시 선택)·`gstack-browse`(브라우저 확인)와 두 스킬이 공유하는 `gstack` 런타임 루트만 남기고, 나머지 미사용 `gstack` 스킬은 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
+- **조건부 호출 (공통):** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `planning` 단계의 설계 스킬 선택 기준은 아래 [「`planning` 설계 스킬 자율 판단」](#planning-설계-스킬-자율-판단)을 따른다.
+- **내장 규율 대체 (공통):** 구현·검증 단계의 `superpowers`(`executing-plans`·`test-driven-development`·`verification-before-completion`)와 단순 작업의 기획 절차는 매번 외부 스킬을 불러오지 않고, 각 절차 문서(`planning.md`·`qa-setup.md`·`implementation.md`·`verification.md`)에 내장된 규율을 직접 따른다.
+- **Antigravity 전용 활성 경로와 명칭:** Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`, `/gstack-plan-eng-review` 등)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다. 상시 활성 경로에는 `gstack-cso`(보안 점검, 요청 시 선택)·`gstack-browse`(브라우저 확인)·두 스킬이 공유하는 `gstack` 런타임 루트와 함께 `planning`에서 자주 쓰는 설계 스킬(`gstack-plan-eng-review`·`gstack-plan-design-review` 등)을 유지할 수 있다. 사용하지 않는 나머지 `gstack` 스킬만 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
+
+## planning 설계 스킬 자율 판단
+
+`planning` 단계에서 백로그 확인을 마치면, AI가 작업의 불확실성·변경 범위·아키텍처나 UI 위험도를 평가해 아래 표에서 방식 하나(내장 점검 직행 또는 설계 스킬 1종)를 스스로 결정한다. 선택한 방식과 1~2문장 이유를 먼저 알린 뒤 사용자 확인을 기다리지 않고 바로 진행한다. 매번 확인 게이트를 두면 단순 작업에서도 흐름이 끊기기 때문이다. 사용자가 다른 방식을 지시할 때만 즉시 바꾼다.
+
+| 작업 특성 | 선택 방식 |
+|---|---|
+| 요구사항·계약·변경 경로가 이미 명확한 소형 슬라이스, 단순 버그 수정, 정형 문서·규칙 갱신, 직전 분할에서 사양이 잠긴 후속 슬라이스 | 내장 설계 점검 직행(스킬 없음) |
+| 여러 모듈에 걸친 코어 로직·데이터 계약·상태 머신·저장/복구/실패 경계·워크플로/인프라 도구 변경처럼 엣지 케이스와 아키텍처 허점 점검이 중요한 작업 | `/plan-eng-review` (Antigravity: `gstack-plan-eng-review`) |
+| 요구사항이나 모듈 경계가 아직 덩어리 상태여서 대안 탐색과 기능 분해가 먼저 필요한 작업 | `superpowers:brainstorming` |
+| 신규 UI 화면·HUD·레이아웃·디자인 시스템 방향을 설계하는 작업 | `/plan-design-review` 또는 `/design-consultation` (Antigravity: `gstack-plan-design-review`·`gstack-design-consultation`) |
+| 기능의 필요성·범위 확장/축소·제품 방향 자체가 모호한 큰 기획 작업 | `/office-hours` 또는 `/plan-ceo-review` (Antigravity: `gstack-office-hours`·`gstack-plan-ceo-review`) |
+| 제품·디자인·엔지니어링 리뷰를 한꺼번에 거쳐야 하는 대형 이정표 설계(PR 비대화 위험이 크므로 설계 완료 후 PR 분할을 전제) | `/autoplan` (Antigravity: `gstack-autoplan`) |
+| 요구사항 모호성이 큰데 짧은 집중 문답으로 쟁점을 좁힐 때(해결할 쟁점과 종료 조건 명시) | `/grill-me` |
+
+- **비활성 스킬 폴백:** 현재 세션의 활성 스킬 목록에 없는 `gstack` 스킬이 적합해 보여도 억지로 우회하지 않는다. 해당 스킬이 비활성 상태라 `planning.md` 내장 점검(또는 활성 대체 스킬 `superpowers:brainstorming`)으로 진행한다고 알린 뒤 이어간다.
+- **사용자 전용 `/grill-me` 폴백:** Antigravity에서 `/grill-me`는 사용자 전용 슬래시 명령어라 AI가 직접 호출할 수 없다. 이 경우 해결할 쟁점과 종료 조건을 밝히고 내장 집중 문답을 바로 시작하거나, 사용자가 직접 `/grill-me`를 실행하도록 안내한다.
+
+## 사용자 선택지 쉬운 설명 원칙
+
+`planning` 단계의 모든 의사결정 질문(설계 스킬 내부 질문, 아키텍처 대안, PR 분할안, 코드 리뷰어 선택 등)에 아래 4요소를 적용한다. 전문 용어와 짧은 한 줄 요약만 제시하면 사용자가 선택지 간 차이를 바로 이해하지 못해 재설명 요청이 반복되기 때문이다.
+
+1. **결정 배경(1~2문장):** 전문 용어 없이 이 선택이 게임이나 작업 흐름에서 무엇을 바꾸는지 먼저 적는다.
+2. **선택지별 쉬운 풀이:** 각 선택지마다 실제로 하는 일(식별자·전문 용어는 일상어로 풀거나 괄호 설명을 덧붙임), 장점과 단점(시간·복잡도·위험·제약), 어떤 상황에 맞는지 짧은 상황 예시(필요한 경우)를 적는다.
+3. **추천안과 근거:** 어떤 선택을 추천하는지와 그 이유를 한 문장으로 밝힌다.
+4. **외부 스킬 우선 적용:** `gstack-*`나 `superpowers:*` 스킬이 축약된 선택지 형식을 지시하더라도, 사용자에게 묻는 모든 선택지는 이 원칙을 우선 적용한다.
 
 ## 독립 코드 리뷰어 스위칭과 자동 폴백
 
@@ -102,3 +128,4 @@ pnpm wf set-reviewer --clear
 - **GPT 코드 리뷰어에 `gpt-6.2-astra` 유지** (2026-12-20 반전) — 동일 단가에서 응답 속도와 코딩 지표가 향상된 `gpt-6.3-astra`로 교체
 - **Gemini 1차 코드 리뷰 서브에이전트에 `inherit` 기본값 유지** (2026-12-20 반전) — `Gemini Helium` 메인 세션과 동일 모델로 자체 검증되는 한계 해소
 - **조사 서브에이전트 병렬 다중 위임 및 `planning` 단계 경량 모델(`flash`) 강제 지정** (2026-12-22) — 병렬 위임은 시스템 지침 재적재로 총 토큰 소모를 크게 늘리고, `planning` 단계에서 `flash` 지정은 `thinking-gate-agy.mjs` 최소 레벨(`xhigh`) 차단에 걸려 실행할 수 없음
+- **매 planning 진입마다 설계 스킬 선택을 묻고 대기하는 게이트 도입** (2026-12-27) — 단순 작업에서도 확인 턴을 늘려 흐름을 끊으므로, AI 자율 결정 후 사유 고지·즉시 진행(이의 시 사용자 개입) 채택

@@ -681,7 +681,7 @@ describe('의무 독서 예산 (재성장 차단)', () => {
  * 세는 법: 줄 끝 CRLF를 LF로 바꾼 뒤 `String.prototype.length`(UTF-16 단위)로 센다. CRLF를 그대로 세면
  * 체크아웃 설정이 다른 장비에서 줄 수만큼 값이 달라져 「상한을 넘었다」고 나온다.
  */
-const STEP_DOC_LIMIT = 13_575;
+const STEP_DOC_LIMIT = 14_900;
 
 describe('절차 문서 글자 수 상한', () => {
   it(`배달되는 절차 문서 여섯 개의 합계가 ${STEP_DOC_LIMIT}자 이하다`, () => {

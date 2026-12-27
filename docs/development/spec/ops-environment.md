@@ -63,7 +63,7 @@ cd ~/.claude/skills/gstack && ./setup --host agy --no-browser
   ```powershell
   New-Item -ItemType Junction -Path "$HOME\.gemini\antigravity-cli\skills\gstack\node_modules" -Target "$HOME\.claude\skills\gstack\node_modules"
   ```
-- **스킬 다이어트(권장):** 매 턴 로드되는 스킬 메타데이터 토큰을 줄이려면 `gstack-cso`·`gstack-browse`·`gstack` 루트만 활성 경로(`~/.gemini/antigravity-cli/skills/`)에 남기고, 나머지 미사용 스킬은 삭제 대신 인접 폴더(`~/.gemini/antigravity-cli/skills-disabled/`)로 옮겨 보관한다. 필요할 때 해당 폴더만 원래 위치로 되돌리면 즉시 복원된다.
+- **스킬 다이어트(권장):** 매 턴 로드되는 스킬 메타데이터 토큰을 줄이려면 `gstack-cso`·`gstack-browse`·`gstack` 루트와 `planning`에서 자주 쓰는 설계 스킬(`gstack-plan-eng-review`·`gstack-plan-design-review` 등)만 활성 경로(`~/.gemini/antigravity-cli/skills/`)에 남기고, 나머지 미사용 스킬은 삭제 대신 인접 폴더(`~/.gemini/antigravity-cli/skills-disabled/`)로 옮겨 보관한다. 필요할 때 해당 폴더만 원래 위치로 되돌리면 즉시 복원되며, 상세 기준은 [`ops-skill-routing.md`](ops-skill-routing.md#스킬-다이어트와-조건부-호출)를 따른다.
 
 ---
 
