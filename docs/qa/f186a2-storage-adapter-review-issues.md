@@ -1,9 +1,9 @@
 # F186a2 `StorageAdapter` 코드 리뷰 이슈 기록
 
-- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `reasoning_effort=high`)
-- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..e6dbead972cd211b6942366bed20fe899e7b936d`
-- **리뷰 커밋:** `e6dbead972cd211b6942366bed20fe899e7b936d`
-- **종합 판정:** `No` (Critical 2 · Important 2 · Minor 2)
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
+- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..923a44fcacb62a92a39360bbfe89c0a7424fbaca` (2차: `e6dbead..923a44f`)
+- **리뷰 커밋:** `923a44fcacb62a92a39360bbfe89c0a7424fbaca`
+- **종합 판정:** `No` (1차 5건 해소 · C1-R Critical 1 · I3 Important 1 · M3 Minor 1)
 
 ---
 
@@ -17,3 +17,15 @@
 | I2 | Important | `StorageAdapter.ts:137-150, 176-179` | `resolveDefaultStorage()`의 `getItem`/`setItem` 속성 접근과 `classifyStorageError()`의 `err.name`/`err.code` 접근이 `try/catch` 밖이라 추가 예외가 전파됨 | 수정됨 (속성 검사 전체 예외 보호 및 `readErrorProp`, 회귀 테스트) |
 | M1 | Minor | `StorageAdapter.test.ts:442-540` | 백업 재시도 성공 직후 기본 키 쓰기만 실패하는 조합 테스트 누락 | 수정됨 (`backupPersistedOnRetry: true`, `persisted: false` 회귀 테스트 추가) |
 | M2 | Minor | `docs/planning/mvp-rewards-save.md:154` | `catalog_not_ready` 시 항상 읽기를 생략한다는 표현이 실제 저장본 파싱 중 콜백 예외 경로보다 넓음 | 수정됨 (사전 검사 vs 파싱 중 콜백 오류 구분 기재) |
+
+---
+
+## 2차 재리뷰 (`923a44f`, `reasoning_effort=medium`)
+
+1차 지적 중 **C2·I1·I2·M1·M2 5건 해소 확인**, 아래 3건 수정 진행.
+
+| ID | 심각도 | 위치 | 요약 | 상태 |
+|---|---|---|---|---|
+| C1-R | Critical | `StorageAdapter.ts:181-233, 511, 603` | `hasValidBasicSaveShape()`가 중첩 필드(`spellSubLevels`, `codex` 맵 숫자, 아이템 필수 필드)와 실제 저장될 `serialized.raw` 스냅샷(`toJSON()` 불일치)을 검증하지 않음 | 수정됨 (`JSON.parse(serialized.raw)` 단일 스냅샷 전체 중첩·아이템·전역 `uid` 검증·복사) |
+| I3 | Important | `StorageAdapter.ts:181-233, 494, 511` | `hasValidBasicSaveShape(data)`가 예외 보호 없이 입력 객체를 재읽기해 접근자 예외가 외부로 전파됨 | 수정됨 (원본 `data` 재읽기 0회, `spReads === 1` 및 예외 회귀 단언 추가) |
+| M3 | Minor | `StorageAdapter.ts:391` | `load()` JSDoc이 사전 검사 실패와 실제 파싱 중 카탈로그 오류를 구분하지 않음 | 수정됨 (사전 검사 읽기 생략 vs 파싱 중 보호 상태 유지 구분) |

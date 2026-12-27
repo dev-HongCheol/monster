@@ -5,14 +5,24 @@
 // 3) D5: catalog_not_ready는 손상과 분리해 백업·초기화를 절대 실행하지 않는다
 // 4) D6: serializeSaveData/복사 실패 시 메모리·영구 저장본·폴백 상태를 변경하지 않는다
 
-import type { SaveDataV1 } from '../../data/GameTypes';
+import type { GearSlot, ItemKind, SaveDataV1 } from '../../data/GameTypes';
 import {
+  ALL_GEAR_SLOTS,
   cloneSaveData,
   createInitialSaveData,
   type ISaveValidationCatalog,
   type ISaveWarning,
+  MAX_BODY_STAT_LV,
+  MAX_CAPACITY_BREAK_LV,
+  MAX_ENEMY_CODEX_LV,
+  MAX_ID_LENGTH,
   MAX_IMPORT_BYTES,
+  MAX_ITEM_INVENTORY,
+  MAX_PENDING_BOSS_DROPS,
+  MAX_SLOT_BREAK_LV,
+  MAX_SPELL_SUB_LV,
   parseSaveData,
+  SAVE_VERSION,
   type SaveErrorCode,
   serializeSaveData,
 } from './SaveLogic';
@@ -128,16 +138,6 @@ function isValidPositiveSafeInt(value: number): boolean {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
-const BASIC_GEAR_SLOTS = [
-  'staff',
-  'shield',
-  'helmet',
-  'armor',
-  'pants',
-  'boots',
-  'gloves',
-] as const;
-
 const BASIC_BODY_UPGRADE_KEYS = [
   'maxHpLv',
   'defenseLv',
@@ -148,6 +148,8 @@ const BASIC_BODY_UPGRADE_KEYS = [
   'slotBreakLv',
 ] as const;
 
+const VALID_ITEM_KINDS: ReadonlySet<string> = new Set(['equipment', 'relic', 'spell_book']);
+const FORBIDDEN_IDS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 const objectHasOwnProperty = Object.prototype.hasOwnProperty;
 
 function hasOwn(obj: object, key: string): boolean {
@@ -162,74 +164,149 @@ function isNonNegSafeInt(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function isStringArray(value: unknown): boolean {
+function isSafeIntInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+
+function isValidSaveId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_ID_LENGTH &&
+    value.trim().length > 0 &&
+    !FORBIDDEN_IDS.has(value)
+  );
+}
+
+function isUniqueValidIdArray(value: unknown): boolean {
   if (!Array.isArray(value)) return false;
+  const seen = new Set<string>();
   for (let i = 0; i < value.length; i++) {
-    if (typeof value[i] !== 'string') return false;
+    const entry = value[i];
+    if (!isValidSaveId(entry) || seen.has(entry)) return false;
+    seen.add(entry);
   }
   return true;
 }
 
-function isValidSaveObjectField(value: unknown): boolean {
-  return value === null || isPlainRecord(value);
+function isValidItemSnapshot(
+  value: unknown,
+  registerUid: (uid: string) => boolean,
+  expectedKind?: ItemKind,
+): boolean {
+  if (!isPlainRecord(value)) return false;
+  if (!isValidSaveId(value.uid) || !isValidSaveId(value.itemId)) return false;
+  if (typeof value.itemKind !== 'string' || !VALID_ITEM_KINDS.has(value.itemKind)) return false;
+  if (expectedKind && value.itemKind !== expectedKind) return false;
+  return registerUid(value.uid);
+}
+
+function isValidIntRecord(value: unknown, min: number, max: number): boolean {
+  if (!isPlainRecord(value)) return false;
+  const keys = Object.keys(value);
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (!isValidSaveId(key) || !isSafeIntInRange(value[key], min, max)) return false;
+  }
+  return true;
 }
 
 /**
- * 카탈로그 없이도 판별 가능한 SaveDataV1 필수 필드·타입·유한 정수 구조를 검증한다.
- * JSON.stringify가 NaN을 null로 바꾸거나 undefined 필드를 조용히 빼 정상 저장본을 덮어쓰는 사고를 막는다(C1).
+ * 카탈로그 없이도 판별 가능한 SaveDataV1 스냅샷의 모든 필수 필드·중첩 수치·아이템·전역 uid 유일성을 검증한다.
+ * 실제 저장할 JSON.parse(serialized.raw) 결과를 검사하므로 원본 재읽기 예외(I3)와 toJSON 불일치·중첩 NaN 손상(C1-R)을 함께 막는다.
  */
 function hasValidBasicSaveShape(data: unknown): data is SaveDataV1 {
   if (!isPlainRecord(data)) return false;
-  if (data.version !== 1) return false;
+  if (data.version !== SAVE_VERSION) return false;
   if (!isNonNegSafeInt(data.sp)) return false;
   if (!isNonNegSafeInt(data.highestUnlockedTrackIndex)) return false;
   if (!isNonNegSafeInt(data.highestUnlockedZone) || data.highestUnlockedZone < 1) return false;
 
-  if (!isStringArray(data.clearedBossIds)) return false;
-  if (!isStringArray(data.unlockedSpellIds)) return false;
-  if (!isStringArray(data.equippedSpellIds)) return false;
+  if (!isUniqueValidIdArray(data.clearedBossIds)) return false;
+  if (
+    !isUniqueValidIdArray(data.unlockedSpellIds) ||
+    (data.unlockedSpellIds as string[]).length === 0
+  ) {
+    return false;
+  }
+  if (!isUniqueValidIdArray(data.equippedSpellIds)) return false;
+
   if (!isPlainRecord(data.spellSubLevels)) return false;
+  const spellKeys = Object.keys(data.spellSubLevels);
+  for (let i = 0; i < spellKeys.length; i++) {
+    const spellId = spellKeys[i];
+    if (
+      !isValidSaveId(spellId) ||
+      !isValidIntRecord(data.spellSubLevels[spellId], 0, MAX_SPELL_SUB_LV)
+    ) {
+      return false;
+    }
+  }
 
   if (!isPlainRecord(data.bodyUpgrades)) return false;
   for (let i = 0; i < BASIC_BODY_UPGRADE_KEYS.length; i++) {
     const key = BASIC_BODY_UPGRADE_KEYS[i];
-    if (!hasOwn(data.bodyUpgrades, key) || !isNonNegSafeInt(data.bodyUpgrades[key])) {
+    const max =
+      key === 'capacityBreakLv'
+        ? MAX_CAPACITY_BREAK_LV
+        : key === 'slotBreakLv'
+          ? MAX_SLOT_BREAK_LV
+          : MAX_BODY_STAT_LV;
+    if (!hasOwn(data.bodyUpgrades, key) || !isSafeIntInRange(data.bodyUpgrades[key], 0, max)) {
       return false;
     }
   }
 
+  const seenUids = new Set<string>();
+  const registerUid = (uid: string): boolean => {
+    if (seenUids.has(uid)) return false;
+    seenUids.add(uid);
+    return true;
+  };
+
   if (!isPlainRecord(data.equippedGear)) return false;
-  for (let i = 0; i < BASIC_GEAR_SLOTS.length; i++) {
-    const slot = BASIC_GEAR_SLOTS[i];
-    if (!hasOwn(data.equippedGear, slot) || !isValidSaveObjectField(data.equippedGear[slot])) {
-      return false;
-    }
+  const gearKeys = Object.keys(data.equippedGear);
+  if (gearKeys.length !== ALL_GEAR_SLOTS.length) return false;
+  for (let i = 0; i < gearKeys.length; i++) {
+    if (ALL_GEAR_SLOTS.indexOf(gearKeys[i] as GearSlot) === -1) return false;
+  }
+  for (let i = 0; i < ALL_GEAR_SLOTS.length; i++) {
+    const slot = ALL_GEAR_SLOTS[i];
+    if (!hasOwn(data.equippedGear, slot)) return false;
+    const item = data.equippedGear[slot];
+    if (item !== null && !isValidItemSnapshot(item, registerUid, 'equipment')) return false;
   }
 
   if (!Array.isArray(data.equippedRelics) || data.equippedRelics.length !== 3) return false;
   for (let i = 0; i < 3; i++) {
-    if (!isValidSaveObjectField(data.equippedRelics[i])) return false;
+    const item = data.equippedRelics[i];
+    if (item !== null && !isValidItemSnapshot(item, registerUid, 'relic')) return false;
   }
 
-  if (!Array.isArray(data.itemInventory) || !Array.isArray(data.pendingBossDrops)) return false;
+  if (!Array.isArray(data.itemInventory) || data.itemInventory.length > MAX_ITEM_INVENTORY) {
+    return false;
+  }
   for (let i = 0; i < data.itemInventory.length; i++) {
-    if (!isPlainRecord(data.itemInventory[i])) return false;
+    if (!isValidItemSnapshot(data.itemInventory[i], registerUid)) return false;
+  }
+
+  if (
+    !Array.isArray(data.pendingBossDrops) ||
+    data.pendingBossDrops.length > MAX_PENDING_BOSS_DROPS
+  ) {
+    return false;
   }
   for (let i = 0; i < data.pendingBossDrops.length; i++) {
-    if (!isPlainRecord(data.pendingBossDrops[i])) return false;
+    if (!isValidItemSnapshot(data.pendingBossDrops[i], registerUid)) return false;
   }
 
   if (!isPlainRecord(data.codex)) return false;
   if (!isNonNegSafeInt(data.codex.checkpointTrackIndex)) return false;
-  if (
-    !isPlainRecord(data.codex.zoneCompressionLevels) ||
-    !isPlainRecord(data.codex.enemyWeightLv) ||
-    !isPlainRecord(data.codex.enemySpDropLv)
-  ) {
-    return false;
-  }
+  if (!isValidIntRecord(data.codex.zoneCompressionLevels, 0, 3)) return false;
+  if (!isValidIntRecord(data.codex.enemyWeightLv, 0, MAX_ENEMY_CODEX_LV)) return false;
+  if (!isValidIntRecord(data.codex.enemySpDropLv, 0, MAX_ENEMY_CODEX_LV)) return false;
 
-  return data.lastCommittedRoundId === null || typeof data.lastCommittedRoundId === 'string';
+  return data.lastCommittedRoundId === null || isValidSaveId(data.lastCommittedRoundId);
 }
 
 function readErrorProp(error: object, prop: 'name' | 'code'): unknown {
@@ -388,7 +465,8 @@ export class StorageAdapter {
   }
 
   /**
-   * 세이브를 불러온다. 카탈로그가 미준비 상태면 스토리지 읽기·백업·초기화를 전혀 실행하지 않는다(D5).
+   * 세이브를 불러온다. 카탈로그 사전 준비 검사에 실패하면 스토리지 읽기를 생략하고,
+   * 실제 저장본 파싱 중 카탈로그 콜백 오류가 나도 백업·초기화 없이 기존 읽기 보호 상태를 유지한다(D5·C2).
    * 미영속 메모리 변경이 있으면 영구 구본으로 롤백하지 않고 메모리 최신 사본을 반환한다(D4-3).
    */
   load(catalog: ISaveValidationCatalog): StorageLoadResult {
@@ -507,13 +585,27 @@ export class StorageAdapter {
       return failure;
     }
 
-    // C1: JSON.stringify가 NaN을 null로 바꾸거나 undefined 필드를 빼서 정상 저장본을 덮어쓰지 못하게 차단한다.
-    if (!hasValidBasicSaveShape(data)) {
+    // C1-R·I3: 원본 data를 다시 읽지 않고, 실제 기록할 serialized.raw를 1회 파싱한 고정 스냅샷으로 검증·복사한다.
+    let snapshot: unknown;
+    try {
+      snapshot = JSON.parse(serialized.raw);
+    } catch {
+      return {
+        ok: false,
+        persisted: false,
+        errorCode: 'serialization_error',
+        message: '직렬화된 세이브 스냅샷 해석에 실패했다.',
+        isMemoryFallback: this._fallbackReason !== null,
+        fallbackReason: this._fallbackReason,
+      };
+    }
+
+    if (!hasValidBasicSaveShape(snapshot)) {
       return {
         ok: false,
         persisted: false,
         errorCode: 'invalid_schema',
-        message: '세이브 필수 필드 또는 기본 숫자 타입이 유효하지 않다.',
+        message: '세이브 필수 필드·중첩 수치 또는 아이템 구조가 유효하지 않다.',
         isMemoryFallback: this._fallbackReason !== null,
         fallbackReason: this._fallbackReason,
       };
@@ -521,7 +613,7 @@ export class StorageAdapter {
 
     let cloned: SaveDataV1;
     try {
-      cloned = cloneSaveData(data);
+      cloned = cloneSaveData(snapshot);
     } catch {
       return {
         ok: false,

@@ -856,6 +856,10 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
     delete missingSp.sp;
     const missingBodyField = makeSave(1);
     delete (missingBodyField.bodyUpgrades as unknown as Record<string, unknown>).maxHpLv;
+    const toJsonMismatch = {
+      ...makeSave(1),
+      toJSON: () => ({}),
+    };
 
     const invalidCases: Array<[string, unknown]> = [
       ['sp 누락', missingSp],
@@ -864,6 +868,30 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
       ['sp 음수', makeSave(-1)],
       ['bodyUpgrades 필드 누락', missingBodyField],
       ['lastCommittedRoundId 비문자열', { ...makeSave(1), lastCommittedRoundId: 123 }],
+      [
+        'codex.enemyWeightLv NaN',
+        makeSave(1, {
+          codex: {
+            checkpointTrackIndex: 0,
+            zoneCompressionLevels: {},
+            enemyWeightLv: { dalgyal: Number.NaN },
+            enemySpDropLv: {},
+          },
+        }),
+      ],
+      ['spellSubLevels 비정수', makeSave(1, { spellSubLevels: { fire_bolt: { damage: 1.5 } } })],
+      ['itemInventory 빈 객체', makeSave(1, { itemInventory: [{} as ItemInstance] })],
+      [
+        '중복 uid',
+        makeSave(1, {
+          equippedGear: {
+            ...createInitialSaveData().equippedGear,
+            staff: { uid: 'u1', itemId: 'oak_staff', itemKind: 'equipment' },
+          },
+          itemInventory: [{ uid: 'u1', itemId: 'oak_staff', itemKind: 'equipment' }],
+        }),
+      ],
+      ['toJSON 불일치 객체', toJsonMismatch],
     ];
 
     for (const [label, invalidSave] of invalidCases) {
@@ -876,6 +904,41 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
         fallbackReason: null,
       });
     }
+
+    // I3: sp getter가 1차 읽기만 성공하고 2차 읽기에서 예외를 던져도 외부로 전파되지 않아야 한다.
+    const flakySave = makeSave(1);
+    let spReads = 0;
+    Object.defineProperty(flakySave, 'sp', {
+      enumerable: true,
+      get() {
+        spReads += 1;
+        if (spReads > 1) throw new Error('second read boom');
+        return 123;
+      },
+    });
+    const flakyRes = adapter.save(flakySave);
+    expect(flakyRes).toMatchObject({
+      ok: true,
+      persisted: true,
+    });
+    expect(spReads).toBe(1);
+    expect(JSON.parse(mem.store.get(SAVE_STORAGE_KEY) ?? '{}').sp).toBe(123);
+
+    // 1차 읽기부터 예외를 던지는 getter도 구조화된 실패 결과로 반환하고 기존 저장본을 보존한다.
+    expect(adapter.save(makeSave(321))).toMatchObject({ ok: true, persisted: true });
+    clearCallLogs(mem);
+    const throwingSave = makeSave(1);
+    Object.defineProperty(throwingSave, 'sp', {
+      enumerable: true,
+      get() {
+        throw new Error('first read boom');
+      },
+    });
+    expect(adapter.save(throwingSave)).toMatchObject({
+      ok: false,
+      persisted: false,
+      errorCode: 'serialization_error',
+    });
 
     expect(mem.setCalls).toEqual([]);
     expect(mem.store.get(SAVE_STORAGE_KEY)).toBe(rawBefore);
