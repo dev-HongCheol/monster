@@ -126,7 +126,7 @@ tests/workflow/ClaudeMdSplit.test.ts (STEP_DOC_LIMIT)
 
 > **쉬운 풀이:** 새 장비 설정 문서에서도 `gstack-cso`·`gstack-browse`뿐 아니라 기획 시 자주 쓰는 설계 스킬을 함께 활성 상태로 둘 수 있게 설명을 맞춘다.
 
-- §2 「Antigravity(Gemini) 호스트 설치 및 스킬 다이어트」의 마지막 글머리표를 수정해, `gstack-cso`·`gstack-browse`·`gstack` 루트와 `planning`에서 자주 쓰는 설계 스킬(`gstack-plan-eng-review`·`gstack-plan-design-review` 등)을 활성 경로에 남기고 나머지 미사용 스킬만 `skills-disabled/`로 분리 보관한다고 적으며, 상세 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)를 가리킨다.
+- §2 「Antigravity(Gemini) 호스트 설치 및 스킬 다이어트」의 마지막 글머리표를 수정해, `gstack-cso`·`gstack-browse`·`gstack` 루트와 `planning`에서 자주 쓰는 설계 스킬(`gstack-plan-eng-review`·`gstack-plan-design-review` 등)을 활성 경로에 남기고 나머지 미사용 스킬만 `skills-disabled/`로 분리 보관한다고 적으며, 상세 기준은 [`ops-skill-routing.md`](../spec/ops-skill-routing.md)를 가리킨다.
 
 ### 3.4 `tests/workflow/ClaudeMdSplit.test.ts` — `STEP_DOC_LIMIT` 현실화 상향
 
