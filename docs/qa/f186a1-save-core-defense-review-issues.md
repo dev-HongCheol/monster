@@ -1,0 +1,32 @@
+# F186a1 세이브 계약·검증 코어·방어력 순수 로직 코드 리뷰 기록
+
+- **브랜치:** `feat/f186a1-save-core-defense`
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
+- **리뷰 커밋:** `1af3dc513bee5144471ef89ef5429d0dde3a4a3b..e7380568b8f66238f4531d243fc0abdd850f3cf2`
+- **1차 종합 판정:** `No` (`Critical 1 / Important 5 / Minor 3`) — 수정 후 2차 재리뷰 대기
+
+---
+
+## 1차 리뷰 (커밋 `e738056`, `high`)
+
+### Critical — 1건
+
+- **C1 (`SaveLogic.ts:567, 985`) — 수정됨:** 신뢰할 수 없는 JSON 필드를 `String(itemKind)`·`String(checkpointTrackIndex)`로 변환하다 `{ toString: null }`·`{ toString: 1 }`에서 `TypeError`가 전파되는 문제를 제거했다. 필드명과 기대 타입만으로 오류 메시지를 생성하며 회귀 테스트 2건을 추가했다.
+
+### Important — 5건
+
+- **I1 (`SaveLogic.ts:611-627, 1206-1210, 1266-1270`) — 수정됨:** `commitRound` 최종 후보에 `validateSaveObject(nextSave, catalog)` 전체 검증을 적용해 기존 상태의 중복 `uid`와 스탯 상한 초과가 커밋 성공으로 통과되지 않도록 차단하고(중복은 `duplicate_uid`, 그 외는 `invalid_input`), 불필요해진 `collectExistingUids`를 제거했다. 회귀 테스트 2건을 추가했다.
+- **I2 (`SaveLogic.ts:260-285`) — 수정됨:** `isCatalogReady`를 강화해 `spells`·`items`·`enemyIds`·`bosses`·`zoneBossIds`·`checkpointTrackIndices`의 비어 있지 않음, 각 항목 구조(`null` 차단), 식별자 길이·금지 키, `dropRolls` 범위(`1..10`), `dropPoolItemIds` 등록 여부를 검증한다. 미준비 카탈로그 회귀 테스트를 추가했다.
+- **I3 (`SaveLogic.ts:93-111, 1221-1250`) — 수정됨:** `ISaveValidationBossInfo`에 필수 `dropPoolItemIds: readonly string[]`를 추가하고, `boss_victory`에서 최소 1개 이상·`dropRolls` 일치·해당 보스 드랍 풀 소속 여부를 강제한다. `dropRolls: 0` 거부 및 `leather_helmet` 풀 밖 드랍 거부 회귀 테스트를 추가했다.
+- **I4 (`SaveLogic.ts:758-777, 847-855, 998-1006`) — 수정됨:** `spellSubLevels` 마법/잔가지 키, `zoneCompressionLevels` 구역 키, `enemyWeightLv`/`enemySpDropLv` 적 키 및 `isCatalogReady`의 모든 카탈로그 키에 `isValidId`(최대 64자·비공백·금지 키 차단)를 적용했다. 64자 허용·65자 거부 테스트를 추가했다.
+- **I5 (`SaveLogic.ts:518-550, 1152-1154`) — 수정됨:** `validateJsonTreeSafety`를 분리해 `safeParseJsonWithoutPollution`과 `serializeSaveData` 양쪽이 동일한 비재귀 깊이(`32`)·금지 키(`__proto__`, `constructor`, `prototype`) 검사를 공유하도록 변경했다. `constructor` 키 직렬화 거부 회귀 테스트를 추가했다.
+
+### Minor — 3건
+
+- **M1 (`SaveLogic.ts:1-12, 1015, 1266`) — 수정됨:** 모듈 최상단에 4단계 처리 흐름 입구 요약을 추가하고, 코드 주석에서 문서 절·결정 번호 참조(`정본 §4.2 #8`, `D6`)를 실패 원인 직접 설명으로 바꿨다.
+- **M2 (`SaveLogic.test.ts:264-293, 352-371`) — 수정됨:** `Record` 자리에 `null`, 장착 마법 중복, 슬롯 초과(7개), 미등록 잔가지 마법 테스트와 오류 코드 단언을 추가했다.
+- **M3 (`mvp-rewards-save.md:14`, `pivot-roadmap.md:171`) — 부분 수정:** `mvp-rewards-save.md` 머리말의 `F186a~d`를 `F186a1~d`로 통일했다. `pivot-roadmap.md`는 이번 슬라이스 승인 범위 밖 파일이라 수정하지 않고 보류 기록으로 남긴다(후속 `F186a2` 또는 로드맵 정리 시 §6 참조로 통합 권장).
+
+### 정책 · 설계 의견 (기록 전용)
+
+- **단일 `lastCommittedRoundId` 키 범위 (`SaveLogic.ts:313-317, 1179-1181`):** `A → B → A` 순서의 지연 콜백 재정산은 단일 멱등 키 설계 범위이므로 구현 결함으로 분류하지 않는다. 후속 `SaveManager` 연동 시 활성 라운드 식별자 검증 필요 여부를 검토한다.

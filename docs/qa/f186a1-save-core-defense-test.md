@@ -30,11 +30,11 @@
 
 ## 1. 자동 검증 결과
 
-통과 근거 (2026-12-27): `pnpm wf start-verification` 기준 Biome 통과(657ms), 전체 타입 검사(`full`) 통과(3,592ms), Vitest 전체 스위트 77파일 **2206/2206** 통과(13,507ms, 실패 0 · 스킵 0), 피처 단위 테스트 **45/45** 통과(`PlayerIframe.test.ts` 14/14, `SaveLogic.test.ts` 31/31), 문서 링크 검사(`check-links`, 문서 459개) 깨진 링크 0건.
+통과 근거 (2026-12-27): `pnpm wf verify` 기준 Biome 통과(791ms), 전체 타입 검사(`full`) 통과(4,920ms), Vitest 전체 스위트 77파일 **2210/2210** 통과(16,018ms, 실패 0 · 스킵 0), 피처 단위 테스트 **49/49** 통과(`PlayerIframe.test.ts` 14/14, `SaveLogic.test.ts` 35/35), 문서 링크 검사(`check-links`, 문서 459개) 깨진 링크 0건.
 
 - [x] `GameTypes.ts` 세이브·장비·유물·마법책·조건부 효과·라운드 종료 사유 타입 비파괴 추가 및 `full` 타입 검사 통과
 - [x] `PlayerDamageLogic.applyDefense` 정상 차감·최소 하한 `1`·비정상 수치 경계(`PlayerIframe.test.ts` 14/14) 통과
-- [x] `SaveLogic.ts` 초기 생성·깊은 복사·UTF-8 `64KiB`/깊이 `32`/오염 키 차단 파서·`serializeSaveData`·카탈로그 필수화(`catalog_not_ready`)·원자성 불변식·`commitRound` 멱등 정산·내보내기/가져오기(`SaveLogic.test.ts` 31/31) 통과
+- [x] `SaveLogic.ts` 초기 생성·깊은 복사·UTF-8 `64KiB`/깊이 `32`/오염 키 차단 파서·`serializeSaveData` 재파싱 안전성·카탈로그 전체 준비 검증(`catalog_not_ready`)·원자성 불변식·`commitRound` 전체 재검증 멱등 정산·내보내기/가져오기(`SaveLogic.test.ts` 35/35) 통과
 - [x] `logic/` 아래 `cc` 엔진 import 0건 및 구조 가드(`ScriptsStructureGuard.test.ts`) 포함 전체 회귀 통과
 - [x] 정본(`docs/planning/mvp-rewards-save.md`) §4.2 #1·#10·§6 동기화 및 `check-links` 통과
 

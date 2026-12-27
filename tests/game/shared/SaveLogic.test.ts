@@ -62,7 +62,17 @@ function makeCatalog(overrides: Partial<ISaveValidationCatalog> = {}): ISaveVali
     },
     enemyIds: ['dalgyal', 'dueokshini', 'imugi'],
     bosses: {
-      imugi: { zoneId: 1, dropRolls: 2 },
+      imugi: {
+        zoneId: 1,
+        dropRolls: 2,
+        dropPoolItemIds: [
+          'oak_staff',
+          'mana_cloth_robe',
+          'yeouiju',
+          'gold_crown',
+          'book_flame_pillar',
+        ],
+      },
     },
     zoneBossIds: {
       '1': 'imugi',
@@ -223,6 +233,15 @@ describe('getUtf8ByteLength·safeParseJsonWithoutPollution·serializeSaveData', 
     const err = serializeSaveData(cyclic as unknown as SaveDataV1);
     expect(err.ok).toBe(false);
     if (!err.ok) expect(err.errorCode).toBe('serialization_error');
+
+    const polluted = createInitialSaveData();
+    Object.defineProperty(polluted.codex.enemyWeightLv, 'constructor', {
+      value: 1,
+      enumerable: true,
+    });
+    const pollutedRes = serializeSaveData(polluted);
+    expect(pollutedRes.ok).toBe(false);
+    if (!pollutedRes.ok) expect(pollutedRes.errorCode).toBe('prototype_pollution');
   });
 });
 
@@ -247,18 +266,74 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
     expect(parsed.save.equippedRelics[1]?.itemId).toBe('gold_crown');
   });
 
-  it('카탈로그가 준비되지 않으면 세이브 손상 대신 catalog_not_ready를 반환한다', () => {
+  it('카탈로그가 준비되지 않거나 항목이 깨졌으면 catalog_not_ready를 반환한다', () => {
     const raw = JSON.stringify(createInitialSaveData());
     const unreadyCases: ISaveValidationCatalog[] = [
       makeCatalog({ spells: {} }),
+      makeCatalog({ items: {} }),
+      makeCatalog({ enemyIds: [] }),
       makeCatalog({ zoneBossIds: {} }),
       makeCatalog({ checkpointTrackIndices: [5] }),
+      makeCatalog({
+        items: { oak_staff: null as unknown as ISaveValidationCatalog['items'][string] },
+      }),
+      makeCatalog({
+        bosses: { imugi: null as unknown as ISaveValidationCatalog['bosses'][string] },
+      }),
+      makeCatalog({
+        bosses: {
+          imugi: { zoneId: 1, dropRolls: 0, dropPoolItemIds: ['oak_staff'] },
+        },
+      }),
     ];
     for (const catalog of unreadyCases) {
       const res = parseSaveData(raw, catalog);
       expect(res.ok).toBe(false);
       if (!res.ok) expect(res.errorCode).toBe('catalog_not_ready');
     }
+  });
+
+  it('toString이 변조된 비정상 필드에도 예외 없이 구조화된 실패를 반환한다', () => {
+    const catalog = makeCatalog();
+
+    const badCp = createInitialSaveData() as unknown as {
+      codex: { checkpointTrackIndex: unknown };
+    };
+    badCp.codex.checkpointTrackIndex = { toString: null };
+    const cpRes = parseSaveData(JSON.stringify(badCp), catalog);
+    expect(cpRes.ok).toBe(false);
+    if (!cpRes.ok) expect(cpRes.errorCode).toBe('invalid_checkpoint');
+
+    const badKind = createInitialSaveData();
+    badKind.itemInventory.push({
+      uid: 'u-bad',
+      itemId: 'oak_staff',
+      itemKind: { toString: 1 } as unknown as ItemInstance['itemKind'],
+    });
+    const kindRes = parseSaveData(JSON.stringify(badKind), catalog);
+    expect(kindRes.ok).toBe(false);
+    if (!kindRes.ok) expect(kindRes.errorCode).toBe('invalid_item');
+  });
+
+  it('동적 식별자 키 64자는 허용하고 65자 키는 거부한다', () => {
+    const id64 = `k${'a'.repeat(MAX_ID_LENGTH - 1)}`;
+    const id65 = `k${'a'.repeat(MAX_ID_LENGTH)}`;
+
+    const cat64 = makeCatalog({ enemyIds: ['dalgyal', 'dueokshini', 'imugi', id64] });
+    const save64 = createInitialSaveData();
+    save64.codex.enemyWeightLv[id64] = 1;
+    expect(parseSaveData(JSON.stringify(save64), cat64).ok).toBe(true);
+
+    const cat65 = makeCatalog({ enemyIds: ['dalgyal', 'dueokshini', 'imugi', id65] });
+    const save65 = createInitialSaveData();
+    save65.codex.enemyWeightLv[id65] = 1;
+    const res65 = parseSaveData(JSON.stringify(save65), cat65);
+    expect(res65.ok).toBe(false);
+    if (!res65.ok) expect(res65.errorCode).toBe('catalog_not_ready');
+
+    const res65ValidCat = parseSaveData(JSON.stringify(save65), cat64);
+    expect(res65ValidCat.ok).toBe(false);
+    if (!res65ValidCat.ok) expect(res65ValidCat.errorCode).toBe('invalid_schema');
   });
 
   it.each([
@@ -277,6 +352,12 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
       'Record 자리에 배열',
       (s: SaveDataV1) => {
         (s as unknown as { spellSubLevels: unknown }).spellSubLevels = [];
+      },
+    ],
+    [
+      'Record 자리에 null',
+      (s: SaveDataV1) => {
+        (s as unknown as { spellSubLevels: unknown }).spellSubLevels = null;
       },
     ],
     [
@@ -368,6 +449,36 @@ describe('parseSaveData — 카탈로그 필수화 및 원자성 불변식', () 
     const subOutOfRange = createInitialSaveData();
     subOutOfRange.spellSubLevels = { fire_bolt: { damage: 6 } };
     expect(parseSaveData(JSON.stringify(subOutOfRange), catalog).ok).toBe(false);
+
+    const dupEquipped = createInitialSaveData();
+    dupEquipped.equippedSpellIds = ['fire_bolt', 'fire_bolt'];
+    const dupRes = parseSaveData(JSON.stringify(dupEquipped), catalog);
+    expect(dupRes.ok).toBe(false);
+    if (!dupRes.ok) expect(dupRes.errorCode).toBe('invalid_spell_loadout');
+
+    const slotOverflowCatalog = makeCatalog({
+      spells: {
+        fire_bolt: { memorizeCost: 1, allowedSubUpgrades: ['damage'] },
+        s2: { memorizeCost: 1, allowedSubUpgrades: [] },
+        s3: { memorizeCost: 1, allowedSubUpgrades: [] },
+        s4: { memorizeCost: 1, allowedSubUpgrades: [] },
+        s5: { memorizeCost: 1, allowedSubUpgrades: [] },
+        s6: { memorizeCost: 1, allowedSubUpgrades: [] },
+        s7: { memorizeCost: 1, allowedSubUpgrades: [] },
+      },
+    });
+    const slotOverflow = createInitialSaveData();
+    slotOverflow.unlockedSpellIds = ['fire_bolt', 's2', 's3', 's4', 's5', 's6', 's7'];
+    slotOverflow.equippedSpellIds = ['fire_bolt', 's2', 's3', 's4', 's5', 's6', 's7'];
+    const slotRes = parseSaveData(JSON.stringify(slotOverflow), slotOverflowCatalog);
+    expect(slotRes.ok).toBe(false);
+    if (!slotRes.ok) expect(slotRes.errorCode).toBe('invalid_spell_loadout');
+
+    const unknownSubSpell = createInitialSaveData();
+    unknownSubSpell.spellSubLevels = { unknown_spell: { damage: 1 } };
+    const unknownSubRes = parseSaveData(JSON.stringify(unknownSubSpell), catalog);
+    expect(unknownSubRes.ok).toBe(false);
+    if (!unknownSubRes.ok) expect(unknownSubRes.errorCode).toBe('invalid_spell_loadout');
   });
 
   it('미격파 구역 압축 레벨만 0으로 강제 보정하고 경고를 남기며, 잘못된 체크포인트는 거부한다', () => {
@@ -506,6 +617,38 @@ describe('commitRound·canCommitRound·canStartNewRound', () => {
     expect(dupDrop.committed).toBe(false);
     if (!dupDrop.committed) expect(dupDrop.reason).toBe('duplicate_uid');
     expect(dupDrop.save).toBe(save);
+
+    const outOfPoolDrop = commitRound(
+      save,
+      makeRoundInput({
+        endReason: 'boss_victory',
+        defeatedBossId: 'imugi',
+        bossDrops: [
+          makeItem('pool-bad', 'leather_helmet', 'equipment'),
+          makeItem('pool-ok', 'yeouiju', 'relic'),
+        ],
+      }),
+      catalog,
+    );
+    expect(outOfPoolDrop.committed).toBe(false);
+    if (!outOfPoolDrop.committed) expect(outOfPoolDrop.reason).toBe('invalid_input');
+  });
+
+  it('기존 세이브에 숨은 손상(중복 uid·스탯 상한 초과)이 있으면 commitRound가 거부한다', () => {
+    const catalog = makeCatalog();
+
+    const dupCurrent = createInitialSaveData();
+    dupCurrent.equippedGear.staff = makeItem('dup-c', 'oak_staff', 'equipment');
+    dupCurrent.itemInventory.push(makeItem('dup-c', 'yeouiju', 'relic'));
+    const dupRes = commitRound(dupCurrent, makeRoundInput({ roundId: 'r-dup-cur' }), catalog);
+    expect(dupRes.committed).toBe(false);
+    if (!dupRes.committed) expect(dupRes.reason).toBe('duplicate_uid');
+
+    const badStat = createInitialSaveData();
+    badStat.bodyUpgrades.attackLv = 21;
+    const statRes = commitRound(badStat, makeRoundInput({ roundId: 'r-bad-stat' }), catalog);
+    expect(statRes.committed).toBe(false);
+    if (!statRes.committed) expect(statRes.reason).toBe('invalid_input');
   });
 
   it('동일 roundId 재호출은 수령 전·후 및 재파싱 후에도 중복 정산 없이 거부한다', () => {

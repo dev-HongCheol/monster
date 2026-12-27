@@ -1,3 +1,10 @@
+// 정식 세이브(SaveDataV1)의 초기화·안전 파싱·불변식 검증·멱등 라운드 정산·안전 직렬화 순수 모듈.
+// cc 의존 없이 동작하며, 흐름은 다음 네 단계로 이어진다.
+// 1) safeParseJsonWithoutPollution: UTF-8 64KiB 상한, 명시적 스택 깊이(32) 상한, 금지 키 검사
+// 2) parseSaveData / importSaveString: 카탈로그 준비 확인(미준비 시 catalog_not_ready) → 불변식 검증
+// 3) commitRound: 재진입·대기열 가드 → 4종 경로/보스 드랍 반영 → 전체 재검증 → 직렬화 검증
+// 4) serializeSaveData / exportSaveString: 직렬화 크기·금지 키·깊이 검사로 재파싱 가능성 보장
+
 import type {
   CompressionLevel,
   GearSlot,
@@ -92,8 +99,10 @@ export interface ISaveValidationItemInfo {
 /** 세이브 검증용 보스 카탈로그 항목 (F186c 제공) */
 export interface ISaveValidationBossInfo {
   zoneId: number;
-  /** 보스 격파 시 필수 드랍 개수 (미지정 시 최소 1개 이상) */
+  /** 보스 격파 시 필수 드랍 개수 (지정 시 1..MAX_PENDING_BOSS_DROPS 정수, 미지정 시 1개 이상) */
   dropRolls?: number;
+  /** 해당 보스가 지급할 수 있는 허용 아이템 ID 목록 (비어 있지 않아야 하며 items에 등록) */
+  dropPoolItemIds: readonly string[];
 }
 
 /**
@@ -154,7 +163,11 @@ export type SerializeSaveResult =
   | { ok: true; raw: string; byteLength: number }
   | {
       ok: false;
-      errorCode: 'size_limit_exceeded' | 'serialization_error';
+      errorCode:
+        | 'size_limit_exceeded'
+        | 'serialization_error'
+        | 'json_depth_exceeded'
+        | 'prototype_pollution';
       message: string;
       byteLength?: number;
     };
@@ -188,7 +201,9 @@ export type CommitRoundRejectReason =
   | 'invalid_input'
   | 'duplicate_uid'
   | 'size_limit_exceeded'
-  | 'serialization_error';
+  | 'serialization_error'
+  | 'json_depth_exceeded'
+  | 'prototype_pollution';
 
 /** 라운드 정산 커밋 결과 */
 export type CommitRoundResult =
@@ -219,7 +234,8 @@ function isValidId(value: unknown): value is string {
     typeof value === 'string' &&
     value.length > 0 &&
     value.length <= MAX_ID_LENGTH &&
-    value.trim().length > 0
+    value.trim().length > 0 &&
+    !FORBIDDEN_KEYS.has(value)
   );
 }
 
@@ -271,17 +287,79 @@ function isCatalogReady(catalog: ISaveValidationCatalog | null | undefined): boo
     return false;
   }
 
-  if (!hasOwn(catalog.spells, DEFAULT_STARTING_SPELL_ID)) return false;
-  const startSpell = catalog.spells[DEFAULT_STARTING_SPELL_ID];
-  if (!isPlainObject(startSpell) || !isSafeNonNegInt(startSpell.memorizeCost)) return false;
+  // 마법 카탈로그: 시작 마법 필수 + 모든 키·허용 잔가지 키·비용 구조 검증
+  const spellKeys = Object.keys(catalog.spells);
+  if (spellKeys.length === 0 || !hasOwn(catalog.spells, DEFAULT_STARTING_SPELL_ID)) return false;
+  for (let i = 0; i < spellKeys.length; i++) {
+    const spellId = spellKeys[i];
+    if (!isValidId(spellId)) return false;
+    const info = catalog.spells[spellId];
+    if (!isPlainObject(info) || !isSafeNonNegInt(info.memorizeCost)) return false;
+    if (!Array.isArray(info.allowedSubUpgrades)) return false;
+    for (let j = 0; j < info.allowedSubUpgrades.length; j++) {
+      if (!isValidId(info.allowedSubUpgrades[j])) return false;
+    }
+  }
 
+  // 아이템 카탈로그: 빈 카탈로그·깨진 항목으로 정상 세이브가 손상 오인되지 않게 검증
+  const itemKeys = Object.keys(catalog.items);
+  if (itemKeys.length === 0) return false;
+  for (let i = 0; i < itemKeys.length; i++) {
+    const itemId = itemKeys[i];
+    if (!isValidId(itemId)) return false;
+    const info = catalog.items[itemId];
+    if (!isPlainObject(info)) return false;
+    if (typeof info.itemKind !== 'string' || !VALID_ITEM_KINDS.has(info.itemKind)) return false;
+    if (
+      info.itemKind === 'equipment' &&
+      (typeof info.gearSlot !== 'string' ||
+        ALL_GEAR_SLOTS.indexOf(info.gearSlot as GearSlot) === -1)
+    ) {
+      return false;
+    }
+  }
+
+  // 적 ID 목록: 빈 목록·잘못된 식별자 차단
+  if (catalog.enemyIds.length === 0) return false;
+  for (let i = 0; i < catalog.enemyIds.length; i++) {
+    if (!isValidId(catalog.enemyIds[i])) return false;
+  }
+
+  // 보스 카탈로그: 구역 번호, 드랍 횟수(1..10), 허용 드랍 풀 항목 존재 여부 검증
+  const bossKeys = Object.keys(catalog.bosses);
+  if (bossKeys.length === 0) return false;
+  for (let i = 0; i < bossKeys.length; i++) {
+    const bossId = bossKeys[i];
+    if (!isValidId(bossId)) return false;
+    const boss = catalog.bosses[bossId];
+    if (!isPlainObject(boss)) return false;
+    if (!isSafeIntInRange(boss.zoneId, 1, Number.MAX_SAFE_INTEGER)) return false;
+    if (
+      boss.dropRolls !== undefined &&
+      !isSafeIntInRange(boss.dropRolls, 1, MAX_PENDING_BOSS_DROPS)
+    ) {
+      return false;
+    }
+    if (!Array.isArray(boss.dropPoolItemIds) || boss.dropPoolItemIds.length === 0) return false;
+    for (let j = 0; j < boss.dropPoolItemIds.length; j++) {
+      const poolItemId = boss.dropPoolItemIds[j];
+      if (!isValidId(poolItemId) || !hasOwn(catalog.items, poolItemId)) return false;
+    }
+  }
+
+  // 구역별 보스 매핑 및 체크포인트 목록 검증
   const zoneKeys = Object.keys(catalog.zoneBossIds);
   if (zoneKeys.length === 0) return false;
-  for (const zoneKey of zoneKeys) {
+  for (let i = 0; i < zoneKeys.length; i++) {
+    const zoneKey = zoneKeys[i];
+    if (!isValidId(zoneKey)) return false;
     const bossId = catalog.zoneBossIds[zoneKey];
     if (!isValidId(bossId) || !hasOwn(catalog.bosses, bossId)) return false;
   }
 
+  for (let i = 0; i < catalog.checkpointTrackIndices.length; i++) {
+    if (!isSafeNonNegInt(catalog.checkpointTrackIndices[i])) return false;
+  }
   return catalog.checkpointTrackIndices.indexOf(0) !== -1;
 }
 
@@ -439,33 +517,13 @@ export function getUtf8ByteLength(str: string): number {
   return bytes;
 }
 
-/**
- * UTF-8 크기 상한, 비재귀 중첩 깊이 상한(`MAX_JSON_DEPTH`), 프로토타입 오염 키를 검사해 JSON을 파싱한다.
- * 64KiB 중첩 배열/객체로 인한 콜 스택 오버플로를 막기 위해 명시적 스택 반복문으로 순회한다.
- */
-export function safeParseJsonWithoutPollution(
-  raw: string,
-  maxBytes: number = MAX_IMPORT_BYTES,
-): SafeJsonParseResult {
-  if (typeof raw !== 'string') {
-    return { ok: false, errorCode: 'invalid_json', message: 'JSON 입력은 문자열이어야 한다.' };
-  }
-  if (getUtf8ByteLength(raw) > maxBytes) {
-    return {
-      ok: false,
-      errorCode: 'size_limit_exceeded',
-      message: `JSON 크기가 상한(${maxBytes}B)을 초과했다.`,
-    };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { ok: false, errorCode: 'invalid_json', message: 'JSON 구문이 올바르지 않다.' };
-  }
-
-  const stack: Array<{ node: unknown; depth: number }> = [{ node: parsed, depth: 0 }];
+function validateJsonTreeSafety(
+  root: unknown,
+):
+  | { ok: true }
+  | { ok: false; errorCode: 'json_depth_exceeded' | 'prototype_pollution'; message: string } {
+  // 64KiB 중첩 배열/객체로 인한 콜 스택 오버플로를 막기 위해 명시적 스택 반복문으로 순회한다.
+  const stack: Array<{ node: unknown; depth: number }> = [{ node: root, depth: 0 }];
   while (stack.length > 0) {
     const current = stack.pop();
     if (!current) continue;
@@ -507,13 +565,42 @@ export function safeParseJsonWithoutPollution(
       }
     }
   }
+  return { ok: true };
+}
 
+/**
+ * UTF-8 크기 상한, 비재귀 중첩 깊이 상한(`MAX_JSON_DEPTH`), 프로토타입 오염 키를 검사해 JSON을 파싱한다.
+ */
+export function safeParseJsonWithoutPollution(
+  raw: string,
+  maxBytes: number = MAX_IMPORT_BYTES,
+): SafeJsonParseResult {
+  if (typeof raw !== 'string') {
+    return { ok: false, errorCode: 'invalid_json', message: 'JSON 입력은 문자열이어야 한다.' };
+  }
+  if (getUtf8ByteLength(raw) > maxBytes) {
+    return {
+      ok: false,
+      errorCode: 'size_limit_exceeded',
+      message: `JSON 크기가 상한(${maxBytes}B)을 초과했다.`,
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return { ok: false, errorCode: 'invalid_json', message: 'JSON 구문이 올바르지 않다.' };
+  }
+
+  const safety = validateJsonTreeSafety(parsed);
+  if (!safety.ok) return safety;
   return { ok: true, value: parsed };
 }
 
 /**
- * `SaveDataV1`을 안전하게 JSON 직렬화하고 UTF-8 바이트 상한(`maxBytes`)을 검증한다.
- * `exportSaveString`, `commitRound` 커밋 전 검증, 후속 `StorageAdapter.save`가 이 함수를 공유한다.
+ * `SaveDataV1`을 안전하게 JSON 직렬화하고 UTF-8 바이트 상한과 오염 키·깊이 안전성을 함께 검증한다.
+ * 직렬화 성공 결과가 다음 로드에서 파싱 거부되는 자가 손상을 막는다.
  */
 export function serializeSaveData(
   save: SaveDataV1,
@@ -547,6 +634,19 @@ export function serializeSaveData(
     };
   }
 
+  let reparsed: unknown;
+  try {
+    reparsed = JSON.parse(raw);
+  } catch {
+    return {
+      ok: false,
+      errorCode: 'serialization_error',
+      message: '직렬화 결과 재파싱에 실패했다.',
+    };
+  }
+  const safety = validateJsonTreeSafety(reparsed);
+  if (!safety.ok) return safety;
+
   return { ok: true, raw, byteLength };
 }
 
@@ -564,7 +664,7 @@ function validateItemInstance(
     return { ok: false, message: '아이템 uid 또는 itemId가 유효하지 않다.' };
   }
   if (typeof itemKind !== 'string' || !VALID_ITEM_KINDS.has(itemKind)) {
-    return { ok: false, message: `유효하지 않은 itemKind: ${String(itemKind)}` };
+    return { ok: false, message: '아이템 itemKind가 허용된 문자열 분류가 아니다.' };
   }
   if (expectedKind && itemKind !== expectedKind) {
     return {
@@ -582,7 +682,7 @@ function validateItemInstance(
   if (expectedGearSlot && info.gearSlot !== expectedGearSlot) {
     return {
       ok: false,
-      message: `장비 슬롯 불일치(${itemId}: 기대 ${expectedGearSlot}, 실제 ${String(info.gearSlot)})`,
+      message: `장비 슬롯 불일치(${itemId}: 기대 ${expectedGearSlot})`,
     };
   }
   return {
@@ -608,25 +708,6 @@ function validateUniqueStringList(
   return { ok: true, list: out };
 }
 
-function collectExistingUids(save: SaveDataV1): Set<string> {
-  const uids = new Set<string>();
-  for (let i = 0; i < ALL_GEAR_SLOTS.length; i++) {
-    const item = save.equippedGear[ALL_GEAR_SLOTS[i]];
-    if (item) uids.add(item.uid);
-  }
-  for (let i = 0; i < save.equippedRelics.length; i++) {
-    const item = save.equippedRelics[i];
-    if (item) uids.add(item.uid);
-  }
-  for (let i = 0; i < save.itemInventory.length; i++) {
-    uids.add(save.itemInventory[i].uid);
-  }
-  for (let i = 0; i < save.pendingBossDrops.length; i++) {
-    uids.add(save.pendingBossDrops[i].uid);
-  }
-  return uids;
-}
-
 function validateBodyUpgrades(
   raw: unknown,
 ): { ok: true; value: IBodyUpgrades } | { ok: false; message: string } {
@@ -638,14 +719,7 @@ function validateBodyUpgrades(
       return { ok: false, message: `bodyUpgrades 필수 키 누락: ${BODY_UPGRADE_KEYS[i]}` };
     }
   }
-  const maxHpLv = raw.maxHpLv;
-  const defenseLv = raw.defenseLv;
-  const spGainLv = raw.spGainLv;
-  const attackLv = raw.attackLv;
-  const castSpeedLv = raw.castSpeedLv;
-  const capacityBreakLv = raw.capacityBreakLv;
-  const slotBreakLv = raw.slotBreakLv;
-
+  const { maxHpLv, defenseLv, spGainLv, attackLv, castSpeedLv, capacityBreakLv, slotBreakLv } = raw;
   if (
     !isSafeIntInRange(maxHpLv, 0, MAX_BODY_STAT_LV) ||
     !isSafeIntInRange(defenseLv, 0, MAX_BODY_STAT_LV) ||
@@ -657,7 +731,6 @@ function validateBodyUpgrades(
   ) {
     return { ok: false, message: 'bodyUpgrades 레벨 범위가 유효하지 않다.' };
   }
-
   return {
     ok: true,
     value: {
@@ -756,6 +829,13 @@ function validateSpellSection(
   }
   const spellSubLevels: Record<string, Record<string, number>> = {};
   for (const spellId of Object.keys(obj.spellSubLevels)) {
+    if (!isValidId(spellId)) {
+      return {
+        ok: false,
+        errorCode: 'invalid_spell_loadout',
+        message: 'spellSubLevels 마법 키가 유효한 식별자가 아니다.',
+      };
+    }
     if (!hasOwn(catalog.spells, spellId)) {
       return {
         ok: false,
@@ -774,7 +854,7 @@ function validateSpellSection(
     const allowedSet = new Set<string>(catalog.spells[spellId].allowedSubUpgrades);
     const branches: Record<string, number> = {};
     for (const branchKey of Object.keys(rawBranches)) {
-      if (!allowedSet.has(branchKey)) {
+      if (!isValidId(branchKey) || !allowedSet.has(branchKey)) {
         return {
           ok: false,
           errorCode: 'invalid_spell_loadout',
@@ -845,11 +925,11 @@ function validateEnemyLevelMap(
   | { ok: false; errorCode: SaveErrorCode; message: string } {
   const map: Record<string, number> = {};
   for (const enemyId of Object.keys(rawMap)) {
-    if (!enemyIdSet.has(enemyId)) {
+    if (!isValidId(enemyId) || !enemyIdSet.has(enemyId)) {
       return {
         ok: false,
         errorCode: 'invalid_schema',
-        message: `알 수 없는 ${label} 키: ${enemyId}`,
+        message: `알 수 없거나 유효하지 않은 ${label} 키`,
       };
     }
     const lv = rawMap[enemyId];
@@ -982,7 +1062,7 @@ function validateCodexSection(
     return {
       ok: false,
       errorCode: 'invalid_checkpoint',
-      message: `유효하지 않은 출격 체크포인트: ${String(checkpointTrackIndex)}`,
+      message: 'codex.checkpointTrackIndex가 유효하거나 해금된 체크포인트가 아니다.',
     };
   }
 
@@ -996,11 +1076,11 @@ function validateCodexSection(
 
   const outCompression: Record<string, CompressionLevel> = {};
   for (const zoneId of Object.keys(zoneCompressionLevels)) {
-    if (!hasOwn(catalog.zoneBossIds, zoneId)) {
+    if (!isValidId(zoneId) || !hasOwn(catalog.zoneBossIds, zoneId)) {
       return {
         ok: false,
         errorCode: 'invalid_schema',
-        message: `알 수 없는 구역 압축 키: ${zoneId}`,
+        message: '알 수 없거나 유효하지 않은 구역 압축 키가 포함되어 있다.',
       };
     }
     const rawLv = zoneCompressionLevels[zoneId];
@@ -1012,7 +1092,7 @@ function validateCodexSection(
       };
     }
     const requiredBossId = catalog.zoneBossIds[zoneId];
-    // 미격파 구역 압축 0 강제만 유일한 보정 예외로 두고 경고 코드를 기록한다(정본 §4.2 #8).
+    // 미격파 구역 압축을 0으로 내리는 보정만 허용해, 보스 선행 조건 우회를 막고 경고로 남긴다.
     if (rawLv > 0 && !clearedBossSet.has(requiredBossId)) {
       outCompression[zoneId] = 0;
       warnings.push({ code: 'unmet_boss_compression_reset', zoneId });
@@ -1219,43 +1299,39 @@ export function commitRound(
       );
     }
     const rawDrops = input.bossDrops;
-    if (!Array.isArray(rawDrops) || rawDrops.length > MAX_PENDING_BOSS_DROPS) {
+    if (
+      !Array.isArray(rawDrops) ||
+      rawDrops.length < 1 ||
+      rawDrops.length > MAX_PENDING_BOSS_DROPS
+    ) {
       return failCommit(
         'invalid_input',
         currentSave,
-        'bossDrops 배열이 유효하지 않거나 대기열 상한을 초과했다.',
+        'bossDrops는 1개 이상 대기열 상한 이하의 배열이어야 한다.',
       );
     }
-    const expectedRolls = catalog.bosses[bossId].dropRolls;
-    if (expectedRolls !== undefined) {
-      if (rawDrops.length !== expectedRolls) {
-        return failCommit(
-          'invalid_input',
-          currentSave,
-          `보스 드랍 개수가 dropRolls(${expectedRolls})와 일치하지 않는다.`,
-        );
-      }
-    } else if (rawDrops.length < 1) {
+    const bossInfo = catalog.bosses[bossId];
+    const expectedRolls = bossInfo.dropRolls;
+    if (expectedRolls !== undefined && rawDrops.length !== expectedRolls) {
       return failCommit(
         'invalid_input',
         currentSave,
-        'boss_victory는 최소 1개 이상의 드랍이 필요하다.',
+        `보스 드랍 개수가 dropRolls(${expectedRolls})와 일치하지 않는다.`,
       );
     }
 
-    const existingUids = collectExistingUids(currentSave);
+    const dropPoolSet = new Set<string>(bossInfo.dropPoolItemIds);
     const validatedDrops: ItemInstance[] = [];
     for (let i = 0; i < rawDrops.length; i++) {
       const dropRes = validateItemInstance(rawDrops[i], catalog);
       if (!dropRes.ok) return failCommit('invalid_input', currentSave, dropRes.message);
-      if (existingUids.has(dropRes.item.uid)) {
+      if (!dropPoolSet.has(dropRes.item.itemId)) {
         return failCommit(
-          'duplicate_uid',
+          'invalid_input',
           currentSave,
-          `보스 드랍 중복 uid 발견: ${dropRes.item.uid}`,
+          `보스 드랍 풀에 없는 아이템: ${dropRes.item.itemId}`,
         );
       }
-      existingUids.add(dropRes.item.uid);
       validatedDrops.push(dropRes.item);
     }
 
@@ -1263,9 +1339,24 @@ export function commitRound(
     nextSave.pendingBossDrops = validatedDrops;
   }
 
-  // 커밋 직전 64KiB 상한 검증으로 자가 손상 세이브 저장을 원천 차단한다(D6).
-  const serialized = serializeSaveData(nextSave, MAX_IMPORT_BYTES);
+  // 기존 상태의 숨은 손상과 보스 드랍 중복 uid가 그대로 커밋되지 않도록 최종 후보 전체를 검증한다.
+  const validated = validateSaveObject(nextSave, catalog);
+  if (!validated.ok) {
+    if (validated.errorCode === 'duplicate_uid') {
+      return failCommit('duplicate_uid', currentSave, validated.message);
+    }
+    if (validated.errorCode === 'catalog_not_ready') {
+      return failCommit('catalog_not_ready', currentSave, validated.message);
+    }
+    if (validated.errorCode === 'size_limit_exceeded') {
+      return failCommit('size_limit_exceeded', currentSave, validated.message);
+    }
+    return failCommit('invalid_input', currentSave, validated.message);
+  }
+
+  // 커밋 직전 UTF-8 64KiB 상한과 금지 키·깊이 안전성을 확인해 다음 로드 실패(자가 손상)를 차단한다.
+  const serialized = serializeSaveData(validated.save, MAX_IMPORT_BYTES);
   if (!serialized.ok) return failCommit(serialized.errorCode, currentSave, serialized.message);
 
-  return { committed: true, save: nextSave };
+  return { committed: true, save: validated.save };
 }
