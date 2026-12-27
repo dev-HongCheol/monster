@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-27
 - **브랜치:** `feat/wf-planning-design-gate`
-- **상태:** 구현 중 (`기획승인` 완료, `STEP_DOC_LIMIT` 실측 반영)
+- **상태:** 완료 (`PR승인`, Draft PR `#175` 머지 대기)
 - **대상 항목:** 워크플로 개선 단독 슬라이스 (백로그 신규 등재 없이 `F186a2` 직전 선행 진행 — 완료 후 `F186a2` 기획부터 즉시 적용)
 - **정본:** [`workflow/planning.md`](../workflow/planning.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`spec/ops-environment.md`](../spec/ops-environment.md) — `planning` 단계의 설계 스킬 자율 판단과 즉시 진행, 사용자 선택지 쉬운 설명 원칙, 설계 완료 후 PR 크기 재점검 절차를 신설하고 Antigravity 활성 스킬 유지 기준을 일치시킨다
 - **독립 코드 리뷰어:** `gpt` 확정 (`node .claude/workflow.mjs set-reviewer gpt` 기록 완료)
