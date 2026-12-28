@@ -120,7 +120,7 @@ SaveLogic.ts         PlayerDamageLogic.ts     EnhancementLogic.ts (F186b1 무변
   6. `enemyWeightUpgradeCost(trackIndex: number, currentLv: number): number | null` — `trackIndex`는 안전 비음수 정수(0=`1-1`..9=`1-10`), `currentLv ∈ [0..9]`일 때 `Math.round((80 + trackIndex * 40) * 1.35 ** currentLv)` (`Number.isSafeInteger` 검증).
   7. `enemySpDropUpgradeCost(trackIndex: number, currentLv: number): number | null` — `trackIndex` 안전 비음수 정수, `currentLv ∈ [0..9]`일 때 `Math.round((100 + trackIndex * 50) * 1.40 ** currentLv)` (`Number.isSafeInteger` 검증).
 - **도감 압축 구매 자격 판정 (가격 조회와 분리):**
-  - `canBuyZoneCompression(zoneId: string, bossId: string, save: Pick<SaveDataV1, 'sp' | 'clearedBossIds' | 'codex'>, customCosts?: readonly number[])` — `clearedBossIds`에 `bossId` 미포함 시 `'boss_not_cleared'`, 이미 Lv.3이면 `'already_max'`, SP 부족 시 `'insufficient_sp'`, 통과 시 `{ ok: true, spCost, nextLevel }`을 반환한다.
+  - `canBuyZoneCompression(zoneId: string, save: Pick<SaveDataV1, 'sp' | 'clearedBossIds' | 'codex'>, zoneBossIds: Readonly<Record<string, string>>, customCosts?: readonly number[])` — 유효하지 않은 `zoneId`·미등록 구역이면 `'invalid_zone'`, `zoneBossIds[zoneId]`의 보스가 `clearedBossIds`에 없으면 `'boss_not_cleared'`, 이미 Lv.3이면 `'already_max'`, SP 부족 시 `'insufficient_sp'`, 통과 시 `{ ok: true, spCost, nextLevel }`을 반환한다.
 
 ### 3.3 `GrowthStatLogic.ts` — 메모라이즈 상한, 카탈로그 기반 해금 판정, 엄격 `SaveLogic` 어댑터
 

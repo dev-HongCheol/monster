@@ -501,9 +501,30 @@ describe('GrowthStatLogic — SP 경제 비용 7종 및 도감 압축 자격', (
     expect(enemySpDropUpgradeCost(Number.MAX_SAFE_INTEGER, 9)).toBeNull();
   });
 
-  it('canBuyZoneCompression은 보스 미격파·만렙·SP 부족을 분리해 검사한다', () => {
+  it('canBuyZoneCompression은 잘못된 구역·보스 매핑 불일치·미격파·만렙·SP 부족을 분리해 검사한다', () => {
+    const zoneBossIds: Record<string, string> = { '1': 'imugi', '2': 'future_boss' };
+    const cleared = makeSave({ sp: 99999, clearedBossIds: ['imugi'] });
+
+    expect(canBuyZoneCompression('', cleared, zoneBossIds)).toEqual({
+      ok: false,
+      reason: 'invalid_zone',
+    });
+    expect(canBuyZoneCompression('__proto__', cleared, zoneBossIds)).toEqual({
+      ok: false,
+      reason: 'invalid_zone',
+    });
+    expect(canBuyZoneCompression('99', cleared, zoneBossIds)).toEqual({
+      ok: false,
+      reason: 'invalid_zone',
+    });
+    // 1구역 보스(imugi)만 격파한 상태에서 2구역 압축 구매는 차단된다.
+    expect(canBuyZoneCompression('2', cleared, zoneBossIds)).toEqual({
+      ok: false,
+      reason: 'boss_not_cleared',
+    });
+
     const uncleared = makeSave({ sp: 99999, clearedBossIds: [] });
-    expect(canBuyZoneCompression('1', 'imugi', uncleared)).toEqual({
+    expect(canBuyZoneCompression('1', uncleared, zoneBossIds)).toEqual({
       ok: false,
       reason: 'boss_not_cleared',
     });
@@ -518,19 +539,19 @@ describe('GrowthStatLogic — SP 경제 비용 7종 및 도감 압축 자격', (
         enemySpDropLv: {},
       },
     });
-    expect(canBuyZoneCompression('1', 'imugi', maxed)).toEqual({
+    expect(canBuyZoneCompression('1', maxed, zoneBossIds)).toEqual({
       ok: false,
       reason: 'already_max',
     });
 
     const poor = makeSave({ sp: 599, clearedBossIds: ['imugi'] });
-    expect(canBuyZoneCompression('1', 'imugi', poor)).toEqual({
+    expect(canBuyZoneCompression('1', poor, zoneBossIds)).toEqual({
       ok: false,
       reason: 'insufficient_sp',
     });
 
     const okSave = makeSave({ sp: 600, clearedBossIds: ['imugi'] });
-    expect(canBuyZoneCompression('1', 'imugi', okSave)).toEqual({
+    expect(canBuyZoneCompression('1', okSave, zoneBossIds)).toEqual({
       ok: true,
       spCost: 600,
       nextLevel: 1,
@@ -631,6 +652,19 @@ describe('GrowthStatLogic — 메모라이즈 상한 · 서클 해금 · 엄격 
     const badSub = buildSaveSpellCatalog([{ ...MVP_SPELLS[0], subUpgrades: ['damage', 'damage'] }]);
     expect(badSub.ok).toBe(false);
     if (!badSub.ok) expect(badSub.errorCode).toBe('invalid_sub_upgrade');
+
+    // 비객체 항목과 비배열·누락·빈 배열 subUpgrades는 정상 세이브 보호를 위해 전체 실패해야 한다.
+    const badEntry = buildSaveSpellCatalog([null as unknown as IGrowthSpellData]);
+    expect(badEntry.ok).toBe(false);
+    if (!badEntry.ok) expect(badEntry.errorCode).toBe('invalid_spell_id');
+
+    for (const invalidSubs of [{}, [], null, undefined]) {
+      const res = buildSaveSpellCatalog([
+        { ...MVP_SPELLS[0], subUpgrades: invalidSubs as unknown as SpellSubUpgradeKey[] },
+      ]);
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.errorCode).toBe('invalid_sub_upgrade');
+    }
 
     const built = buildSaveSpellCatalog(MVP_SPELLS);
     expect(built.ok).toBe(true);
@@ -774,26 +808,28 @@ describe('GrowthStatLogic — 16종 128조합 · 도감 포함 스냅샷 · SP �
       shieldDefenseBonus: 20,
     });
 
-    const overCapShield = computeSpellRuntimeStats(
-      {
-        ...SPELL_CATALOG.mana_shield,
-        supportConfig: {
-          kind: 'mana_shield',
-          fixedCooldownSec: 10.0,
-          maxUptimeRatio: 0.8,
-          baseDurationSec: 9.0,
-          durationPerLvSec: 1.0,
-          baseDefenseBonus: 10,
-          defenseBonusPerLv: 2,
+    for (const badRatio of [0.8, 0.95, 1.0, 1.5]) {
+      const overCapShield = computeSpellRuntimeStats(
+        {
+          ...SPELL_CATALOG.mana_shield,
+          supportConfig: {
+            kind: 'mana_shield',
+            fixedCooldownSec: 10.0,
+            maxUptimeRatio: badRatio,
+            baseDurationSec: 9.0,
+            durationPerLvSec: 1.0,
+            baseDefenseBonus: 10,
+            defenseBonusPerLv: 2,
+          },
         },
-      },
-      { duration: 5 },
-      1,
-      1,
-    );
-    expect(overCapShield.support?.kind).toBe('mana_shield');
-    if (overCapShield.support?.kind === 'mana_shield') {
-      expect(overCapShield.support.shieldDurationSec).toBe(8.0);
+        { duration: 5 },
+        1,
+        1,
+      );
+      expect(overCapShield.support?.kind).toBe('mana_shield');
+      if (overCapShield.support?.kind === 'mana_shield') {
+        expect(overCapShield.support.shieldDurationSec).toBe(8.0);
+      }
     }
 
     const zeroCdAttack = computeSpellRuntimeStats(
@@ -981,6 +1017,87 @@ describe('GrowthStatLogic — 보조 4종 안전 가드', () => {
         expect(se.support.procChance).toBeCloseTo(0.1 + lv * 0.01, 10);
         expect(se.support.internalCooldownSec).toBeCloseTo(expectedInternalCds[lv], 10);
         expect(se.support.cooldownBudgetPct).toBe(expectedBudgets[lv]);
+      }
+    }
+
+    // 축 뒤바뀜 회귀 방지를 위해 (0, 5), (5, 0) 교차 레벨을 함께 확인한다.
+    const msCrossA = computeSpellRuntimeStats(
+      SPELL_CATALOG.mana_shield,
+      { duration: 0, effectPower: 5 },
+      1,
+      1,
+    );
+    const msCrossB = computeSpellRuntimeStats(
+      SPELL_CATALOG.mana_shield,
+      { duration: 5, effectPower: 0 },
+      1,
+      1,
+    );
+    expect(msCrossA.support).toEqual({
+      kind: 'mana_shield',
+      fixedCooldownSec: 10.0,
+      shieldDurationSec: 4.0,
+      shieldDefenseBonus: 20,
+    });
+    expect(msCrossB.support).toEqual({
+      kind: 'mana_shield',
+      fixedCooldownSec: 10.0,
+      shieldDurationSec: 6.5,
+      shieldDefenseBonus: 10,
+    });
+
+    const seCrossA = computeSpellRuntimeStats(
+      SPELL_CATALOG.sages_eye,
+      { procChance: 0, effectPower: 5 },
+      1,
+      1,
+    );
+    const seCrossB = computeSpellRuntimeStats(
+      SPELL_CATALOG.sages_eye,
+      { procChance: 5, effectPower: 0 },
+      1,
+      1,
+    );
+    expect(seCrossA.support).toEqual({
+      kind: 'sages_eye',
+      procChance: 0.1,
+      internalCooldownSec: 1.5,
+      cooldownBudgetPct: 220,
+    });
+    expect(seCrossB.support?.kind).toBe('sages_eye');
+    if (seCrossB.support?.kind === 'sages_eye') {
+      expect(seCrossB.support.procChance).toBeCloseTo(0.15, 10);
+      expect(seCrossB.support.internalCooldownSec).toBe(2.0);
+      expect(seCrossB.support.cooldownBudgetPct).toBe(50);
+    }
+
+    // 현자의 눈 내부 쿨다운에 NaN/Infinity가 유입돼도 최소 하한(0.05s) 이상의 유한값을 유지한다.
+    for (const [badBase, badDelta] of [
+      [Number.NaN, -0.1],
+      [2.0, Number.NaN],
+      [2.0, Number.POSITIVE_INFINITY],
+    ]) {
+      const badSe = computeSpellRuntimeStats(
+        {
+          ...SPELL_CATALOG.sages_eye,
+          supportConfig: {
+            kind: 'sages_eye',
+            baseProcChance: 0.1,
+            procChancePerLv: 0.01,
+            baseInternalCooldownSec: badBase,
+            internalCooldownDeltaPerLvSec: badDelta,
+            baseCooldownBudgetPct: 50,
+            cooldownBudgetPerLvPct: 34,
+          },
+        },
+        { effectPower: 1 },
+        1,
+        1,
+      );
+      expect(badSe.support?.kind).toBe('sages_eye');
+      if (badSe.support?.kind === 'sages_eye') {
+        expect(Number.isFinite(badSe.support.internalCooldownSec)).toBe(true);
+        expect(badSe.support.internalCooldownSec).toBeGreaterThanOrEqual(0.05);
       }
     }
   });

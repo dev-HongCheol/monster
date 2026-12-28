@@ -1,0 +1,47 @@
+# F186b1 성장·경제·스냅샷·보조 4종 순수 코어 코드 리뷰 이슈
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `high`)
+- **리뷰 커밋:** `1813d42f0fc85be22f805fad4c80b3b310c80855..48e8c4abff1371360b65b1017ca2dff4a214b2a3`
+- **최종 판정:** 1차 `No` (Critical 1, Important 3, Minor 3) → C1·I1·I2·I3 수정 및 재리뷰 진행 예정
+
+---
+
+## 1차 리뷰 (`1813d42..48e8c4a`)
+
+### Critical
+
+- **[x] C1 — 수정됨** — `buildSaveSpellCatalog`가 잘못된 `subUpgrades` 구조를 통과시켜 정상 세이브 초기화를 유발할 수 있음
+  - 위치: `game/assets/scripts/logic/spell/GrowthStatLogic.ts:361-404`
+  - 내용: `spell` 객체 구조와 `Array.isArray(spell.subUpgrades)` 및 빈 배열(`[]`)을 순회 전에 검증하지 않아 `{}`·`[]`는 정상 카탈로그처럼 통과하고 `null`은 `TypeError`를 던진다.
+  - 수정 방향: `spells`·각 `spell` 구조·`Array.isArray(spell.subUpgrades)`·`length > 0`을 순회 전에 검증해 `invalid_sub_upgrade` 등으로 전체 실패를 반환하고 회귀 테스트를 추가한다.
+
+### Important
+
+- **[x] I1 — 수정됨** — `mana_shield`의 80% 가동률 상한 초과 가능
+  - 위치: `game/assets/scripts/logic/spell/GrowthStatLogic.ts:517-525`, `tests/game/spell/GrowthStatLogic.test.ts:777-797`
+  - 내용: `maxUptimeRatio`를 `1`까지 허용해 설정값이 `0.8`을 넘으면 유지 시간이 `fixedCooldownSec * 0.8`을 초과할 수 있다.
+  - 수정 방향: `MANA_SHIELD_MAX_UPTIME_CAP = 0.8`을 절대 상한으로 적용하고 `0.95`·`1`·`1.5` 회귀 테스트를 추가한다.
+
+- **[x] I2 — 수정됨** — `canBuyZoneCompression`이 잘못된 `zoneId`와 구역-보스 불일치를 승인함
+  - 위치: `game/assets/scripts/logic/spell/GrowthStatLogic.ts:250-274`
+  - 내용: 빈 문자열·`__proto__`·미등록 구역 `'2'`를 Lv.0으로 간주해 구매를 승인하며 구역-보스 대응을 검증하지 않는다.
+  - 수정 방향: 유효하지 않은 `zoneId`를 즉시 거부(`invalid_zone`)하고 `zoneBossIds` 매핑으로 구역별 보스를 대조한다. 미등록 구역·타 구역 보스 조합 회귀 테스트를 추가한다.
+
+- **[x] I3 — 수정됨** — `sages_eye` 내부 쿨다운에 `NaN` 전파
+  - 위치: `game/assets/scripts/logic/spell/GrowthStatLogic.ts:542-545`
+  - 내용: `baseInternalCooldownSec`·`internalCooldownDeltaPerLvSec` 유한성 검사가 없어 `NaN`/`Infinity` 입력 시 `Math.max(MIN_COOLDOWN_SEC, ...)` 결과가 `NaN`이 된다.
+  - 수정 방향: 음수 감소량은 허용하되 입력과 결과의 유한성을 검사해 비정상 입력 시 `MIN_COOLDOWN_SEC`로 안전하게 방어하고 회귀 테스트를 추가한다.
+
+### Minor
+
+- **[x] M1 — 수정됨** — 보조 마법 교차 레벨 검증 제한적
+  - 위치: `tests/game/spell/GrowthStatLogic.test.ts:953-986`
+  - 사유: 필수 수정과 같은 테스트 파일을 수정하므로 `sages_eye`·`mana_shield`에 `(0, 5)`·`(5, 0)` 교차 레벨 단언을 함께 보강한다.
+
+- **[x] M2 — 수정됨** — `docs/planning/mvp-rewards-save.md` §5의 `F186b` 표기 잔존
+  - 위치: `docs/planning/mvp-rewards-save.md:162,213`
+  - 사유: §6 분할 표와 일관되도록 명백한 담당 슬라이스 표기 불일치를 함께 정리한다.
+
+- **[ ] M3 — 파일 크기 800줄 경고선 초과 (보류)**
+  - 위치: `GrowthStatLogic.ts`, `GrowthStatLogic.test.ts`
+  - 사유: 자동 차단 조건이 아니므로 이번 슬라이스에서는 보류하고, `F186b2` 확장 시 경제·스냅샷·보조 모듈 분할을 검토한다.

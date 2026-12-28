@@ -45,6 +45,8 @@ export const MAX_SAFE_PROJECTILES = 64;
 export const PROJECTILE_PENALTY_BASE = 0.94;
 /** 기본 발사체 수 페널티 하한(B1) */
 export const PROJECTILE_PENALTY_FLOOR = 0.25;
+/** 마나 쉴드 최대 가동률 절대 상한 (상시 유지 방지) */
+export const MANA_SHIELD_MAX_UPTIME_CAP = 0.8;
 /** 구역별 도감 압축 기본 SP 비용 (Lv.0→1, 1→2, 2→3) */
 export const DEFAULT_ZONE_COMPRESSION_COSTS: readonly number[] = [600, 1800, 4500];
 
@@ -136,7 +138,15 @@ function getSafeSpell(
 /** 도감 압축 구매 가능 여부 판정 결과 */
 export type ZoneCompressionPurchaseResult =
   | { ok: true; spCost: number; nextLevel: CompressionLevel }
-  | { ok: false; reason: 'boss_not_cleared' | 'already_max' | 'insufficient_sp' | 'invalid_cost' };
+  | {
+      ok: false;
+      reason:
+        | 'invalid_zone'
+        | 'boss_not_cleared'
+        | 'already_max'
+        | 'insufficient_sp'
+        | 'invalid_cost';
+    };
 
 /** 마법 해금 가능 여부 판정 결과 */
 export type SpellUnlockResult =
@@ -245,21 +255,33 @@ export function enemySpDropUpgradeCost(trackIndex: number, currentLv: number): n
 }
 
 /**
- * 구역 보스 격파 여부·만렙·SP를 모두 분리 검증해 도감 압축 구매 자격을 판정한다.
+ * 구역 보스 매핑·격파 여부·만렙·SP를 모두 분리 검증해 도감 압축 구매 자격을 판정한다.
+ * 유효하지 않은 구역 ID나 미등록 구역은 Lv.0으로 폴백하지 않고 `invalid_zone`으로 즉시 거부한다.
  */
 export function canBuyZoneCompression(
   zoneId: string,
-  bossId: string,
   save: Pick<SaveDataV1, 'sp' | 'clearedBossIds' | 'codex'>,
+  zoneBossIds: Readonly<Record<string, string>>,
   customCosts?: readonly number[],
 ): ZoneCompressionPurchaseResult {
-  if (!isValidId(bossId) || save.clearedBossIds.indexOf(bossId) === -1) {
+  if (
+    !isValidId(zoneId) ||
+    typeof zoneBossIds !== 'object' ||
+    zoneBossIds === null ||
+    !hasOwn(zoneBossIds, zoneId)
+  ) {
+    return { ok: false, reason: 'invalid_zone' };
+  }
+  const bossId = zoneBossIds[zoneId];
+  if (!isValidId(bossId)) {
+    return { ok: false, reason: 'invalid_zone' };
+  }
+  if (save.clearedBossIds.indexOf(bossId) === -1) {
     return { ok: false, reason: 'boss_not_cleared' };
   }
-  const currentRaw =
-    isValidId(zoneId) && hasOwn(save.codex.zoneCompressionLevels, zoneId)
-      ? save.codex.zoneCompressionLevels[zoneId]
-      : 0;
+  const currentRaw = hasOwn(save.codex.zoneCompressionLevels, zoneId)
+    ? save.codex.zoneCompressionLevels[zoneId]
+    : 0;
   const currentLv = clampInt(currentRaw, 0, MAX_COMPRESSION_LV);
   if (currentLv >= MAX_COMPRESSION_LV) {
     return { ok: false, reason: 'already_max' };
@@ -358,9 +380,23 @@ export function canUnlockSpell(
 export function buildSaveSpellCatalog(
   spells: readonly IGrowthSpellData[],
 ): BuildSaveSpellCatalogResult {
+  if (!Array.isArray(spells)) {
+    return {
+      ok: false,
+      errorCode: 'invalid_spell_id',
+      message: '마법 카탈로그 입력이 배열이 아니다.',
+    };
+  }
   const out: Record<string, { memorizeCost: number; allowedSubUpgrades: readonly string[] }> = {};
   for (let i = 0; i < spells.length; i++) {
     const spell = spells[i];
+    if (typeof spell !== 'object' || spell === null || Array.isArray(spell)) {
+      return {
+        ok: false,
+        errorCode: 'invalid_spell_id',
+        message: `마법 항목이 객체가 아니다(index: ${i}).`,
+      };
+    }
     if (!isValidId(spell.id)) {
       return {
         ok: false,
@@ -380,6 +416,14 @@ export function buildSaveSpellCatalog(
         ok: false,
         errorCode: 'invalid_memorize_cost',
         message: `유효하지 않은 메모라이즈 비용(${spell.id}): ${String(spell.memorizeCost)}`,
+      };
+    }
+    // 비배열·누락·빈 배열을 그대로 통과시키면 정상 세이브가 손상(invalid_spell_loadout)으로 오인된다.
+    if (!Array.isArray(spell.subUpgrades) || spell.subUpgrades.length === 0) {
+      return {
+        ok: false,
+        errorCode: 'invalid_sub_upgrade',
+        message: `유효하지 않거나 비어 있는 잔가지 목록(${spell.id})`,
       };
     }
     const seenSubs = new Set<string>();
@@ -516,7 +560,10 @@ function computeSupportRuntimeStats(
   }
   if (cfg.kind === 'mana_shield') {
     const fixedCd = Math.max(MIN_COOLDOWN_SEC, safeNonNegative(cfg.fixedCooldownSec));
-    const maxUptime = Math.max(0, Math.min(1, safeNonNegative(cfg.maxUptimeRatio)));
+    const maxUptime = Math.max(
+      0,
+      Math.min(MANA_SHIELD_MAX_UPTIME_CAP, safeNonNegative(cfg.maxUptimeRatio)),
+    );
     const rawDuration =
       safeNonNegative(cfg.baseDurationSec) + safeNonNegative(cfg.durationPerLvSec) * durationLv;
     return {
@@ -539,10 +586,15 @@ function computeSupportRuntimeStats(
     1,
     safeNonNegative(cfg.baseProcChance) + safeNonNegative(cfg.procChancePerLv) * procChanceLv,
   );
-  const internalCd = Math.max(
-    MIN_COOLDOWN_SEC,
-    cfg.baseInternalCooldownSec + cfg.internalCooldownDeltaPerLvSec * effectPowerLv,
-  );
+  // 음수 감소량은 허용하되 NaN/Infinity가 Math.max를 통과하지 않도록 입력과 결과를 함께 검증한다.
+  const baseInternalCd = safeNonNegative(cfg.baseInternalCooldownSec);
+  const internalCdDelta = Number.isFinite(cfg.internalCooldownDeltaPerLvSec)
+    ? cfg.internalCooldownDeltaPerLvSec
+    : 0;
+  const rawInternalCd = baseInternalCd + internalCdDelta * effectPowerLv;
+  const internalCd = Number.isFinite(rawInternalCd)
+    ? Math.max(MIN_COOLDOWN_SEC, rawInternalCd)
+    : MIN_COOLDOWN_SEC;
   const budgetPct =
     safeNonNegative(cfg.baseCooldownBudgetPct) +
     safeNonNegative(cfg.cooldownBudgetPerLvPct) * effectPowerLv;
