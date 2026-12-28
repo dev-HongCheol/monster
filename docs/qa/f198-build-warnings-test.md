@@ -58,9 +58,9 @@
 
 ## 5. 자동 검증 결과
 
-통과 근거 (2026-12-28): 피처 구조 가드 9/9 (`tests/game/shared/ScriptsStructureGuard.test.ts`), 전체 스위트 78개 파일 2262/2262 (`pnpm wf start-verification`), `biome` 통과(761ms), `typecheck` full 통과(4,613ms).
+통과 근거 (2026-12-28, 재검증 `pnpm wf verify`): 피처 구조 가드 9/9 (`tests/game/shared/ScriptsStructureGuard.test.ts`), 전체 스위트 78개 파일 2262/2262 (14,436ms), `biome` 통과(749ms), `typecheck` full 통과(4,646ms).
 
 - [x] `ScriptsStructureGuard.test.ts` 전역 `@property`/`@type` 원시 생성자(`String`·`Number`·`Boolean`) 금지 AST 가드 통과
 - [x] `ScriptsStructureGuard.test.ts` 전역 런타임 정적 import/re-export 순환 참조 0건 AST 가드 통과
 - [x] `ScriptsStructureGuard.test.ts` 인라인 AST 샘플 단위 검증(혼합 import·side-effect·re-export·2/3노드 순환·오탐 방지) 통과
-- [x] `pnpm wf start-verification` 통합 검사(biome · typecheck full · 전체 vitest 2262/2262) 통과
+- [x] `pnpm wf verify` 통합 검사(biome · typecheck full · 전체 vitest 2262/2262) 통과
