@@ -17,7 +17,7 @@
 | 디자인 리뷰 | `/design-consultation` 또는 `/plan-design-review` |
 | 전체 리뷰 파이프라인 | `/autoplan` |
 | 버그·에러 디버깅 | `/investigate` |
-| 보안 점검 (OWASP + STRIDE) | [`security-auditor.md`](../templates/security-auditor.md) (요청 시 선택 심층 감사). 코드 리뷰 기본선과 별개로 독립 읽기 전용 에이전트(`codex exec` 또는 서브에이전트)에 신뢰 경계·공급망·실행 환경 감사를 요청한다. 수정 후에는 `pnpm wf status`의 `git diff <커밋>..HEAD` 범위만 증분 재점검한다 |
+| 보안 점검 (OWASP + STRIDE) | [`security-auditor.md`](../templates/security-auditor.md) (요청 시 선택 심층 감사). 코드 리뷰 기본선과 별개로 독립 읽기 전용 에이전트(`codex exec` 또는 서브에이전트)에 신뢰 경계·공급망·실행 환경 감사를 요청한다. 유효한 `cso_commit`이 있을 때만 `pnpm wf status`의 `git diff <커밋>..HEAD` 범위로 증분 재점검한다 |
 | UI 개선 (코드 리뷰가 아니다) | `/design-review` |
 | 복잡한 기능 분해 | `superpowers:brainstorming` |
 | 병렬 구현 (worktree) | `superpowers:dispatching-parallel-agents` |
@@ -85,7 +85,7 @@ pnpm wf set-reviewer --clear
 
 상시 코드 리뷰([`code-reviewer.md`](../templates/code-reviewer.md))의 보안 기본선과 달리, 신뢰 경계·OWASP·STRIDE 위협 모델링·공급망 점검이 필요할 때만 사용자가 요청해 실행한다. 감사 기준과 출력 형식은 [`security-auditor.md`](../templates/security-auditor.md)가 소유한다.
 
-1. **범위 확정:** `pnpm wf status`의 「다음 보안 감사 (요청 시)」 줄에서 감사 범위(`git diff <cso_commit>..HEAD` 증분 재점검 또는 `BASE_SHA..HEAD_SHA` 전체 감사)와 `cso` 대상 변경 파일을 확인한다.
+1. **범위 확정:** `pnpm wf status`의 「다음 보안 감사 (요청 시)」 줄과 `cso` 대상 변경 파일을 확인한다. 유효한 기준 커밋이 있어 `git diff <cso_commit>..HEAD`가 출력되면 증분 재점검 범위를 그대로 사용하고, `전체 (기록 없음)`이거나 기준 커밋이 무효이면 `BASE_SHA`(`git merge-base origin/main HEAD`)와 `HEAD_SHA`(`git rev-parse HEAD`)로 전체 감사 범위(`BASE_SHA..HEAD_SHA`)를 확정한다. 최초 감사 중 필수 이슈를 수정할 때는 아직 `pass cso`를 실행하지 않았으므로 수정 뒤에도 전체 감사 범위로 재점검한다.
 2. **GPT(`codex exec`) 실행:** 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 템플릿 경로, 계획 문서 경로, 감사 방식(`전체 감사`·`증분 재점검`), 감사 범위를 요청에 포함한다. Windows PowerShell에서는 빈 문자열을 파이프로 넘겨 비-TTY 입력 대기를 닫는다. 1차 심층 감사는 `high`를 기본으로 두고, 수정 확인용 증분 재점검에서는 `medium`을 허용한다.
 
 ```powershell

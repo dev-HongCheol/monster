@@ -10,7 +10,7 @@
 - `{DESCRIPTION}` — 이번 변경의 짧은 요약
 - `{PLAN_OR_REQUIREMENTS}` — 승인된 계획 문서 경로 또는 요구사항
 - `{AUDIT_MODE}` — `전체 감사` 또는 `증분 재점검`
-- `{AUDIT_SCOPE}` — `pnpm wf status`의 「다음 보안 감사 (요청 시)」 범위(`git diff <cso_commit>..HEAD` 또는 `BASE_SHA..HEAD_SHA`)
+- `{AUDIT_SCOPE}` — 감사할 Git 범위(`pnpm wf status`가 유효한 증분 범위 `git diff <cso_commit>..HEAD`를 출력하면 그 범위, 없거나 전체 감사이면 `BASE_SHA..HEAD_SHA` — `git merge-base origin/main HEAD`부터 `git rev-parse HEAD`까지)
 - `{CSO_MATCHES}` — `pnpm wf status`가 표시한 `cso` 대상 변경 파일 요약
 
 ---
@@ -24,7 +24,7 @@
 - **변경 요약:** `{DESCRIPTION}`
 - **요구사항 · 계획:** `{PLAN_OR_REQUIREMENTS}`
 - **감사 방식:** `{AUDIT_MODE}`
-- **감사 범위:** `{AUDIT_SCOPE}` — `git diff --stat`으로 전체 변경 목록을 먼저 확인한 뒤 대상 diff와 관련 원문을 검토한다.
+- **감사 범위:** `{AUDIT_SCOPE}` — `git diff --stat <기준>..<대상>`으로 전체 변경 목록을 먼저 확인한 뒤 대상 diff와 관련 원문을 검토한다.
 - **대상 변경 요약:** `{CSO_MATCHES}` (정본 경로 판정은 `.claude/lib/change-set.mjs`의 `CSO_PATHS`를 따른다.)
 
 ### 감사 절차 규칙
