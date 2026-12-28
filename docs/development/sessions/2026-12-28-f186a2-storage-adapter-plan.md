@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-28
 - **브랜치:** `feat/f186a2-storage-adapter`
-- **상태:** 사용자 검증 대기 (`F186a1` 핸드오프 정책 구현 및 `gpt` 5차 재리뷰 통과)
+- **상태:** 완료 (`F186a1` 핸드오프 정책 구현, `ISyncStorage` 식별자·표현 통일 및 `gpt` 6차 재리뷰 통과, PR #176 승인)
 - **대상 항목:** `F186a2` ([`next-up.md`](../next-up.md) §0 연속 후속 1순위, 전체 `F186a1·F186a2·F186b·F186c·F186d` 5분할 중 2/5, 선행 `F186a1` 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) — §4.2 #10의 `StorageAdapter` 웹 안전 폴백 복구 정책, 손상 세이브 백업·최초 읽기 미확인 덮어쓰기 차단·저장소 미반영 메모리 우선 보호 상태 머신, `catalog_not_ready` 백업 차단, `serializeSaveData` 실패 시 상태 불변 규칙을 현재 명세로 동기화한다
 - **설계 방식:** 내장 설계 점검 직행 (직전 `F186a1` 분할에서 `gstack-plan-eng-review`와 Codex 외부 리뷰로 핵심 정책이 이미 확정되었고 변경 범위가 단일 모듈 1개와 테스트 1개인 소형 후속 슬라이스)
