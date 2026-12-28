@@ -1,9 +1,9 @@
 # F186a2 `StorageAdapter` 코드 리뷰 이슈 기록
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..3b98e6d8eab2399f6aace3eaddf04f403efcff08` (4차: `792e2ed..3b98e6d`)
-- **리뷰 커밋:** `3b98e6d8eab2399f6aace3eaddf04f403efcff08`
-- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 1 보류)
+- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..1369fe5df81b3a421cf313e8f3e2b6f7d1e21b89` (5차: `3b98e6d..1369fe5`)
+- **리뷰 커밋:** `1369fe5df81b3a421cf313e8f3e2b6f7d1e21b89`
+- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 0, 기존 M4 보류 유지)
 
 ---
 
@@ -51,3 +51,11 @@
 | ID | 심각도 | 위치 | 요약 | 상태 |
 |---|---|---|---|---|
 | M4 | Minor | `tests/game/shared/StorageAdapter.test.ts:907, 920-926` | C3 회귀 테스트의 시작 마법 누락·보스 보상 사례가 두 조건을 동시에 위반함 | 보류 (현재 구현은 개별 위반 6건 모두 정상 동작 확인, 후속 `StorageAdapter` 변경 시 분리 검토) |
+
+---
+
+## 5차 재리뷰 (`1369fe5`, `reasoning_effort=medium`)
+
+- **판정:** **`Ready to merge: Yes`** (Critical 0 · Important 0 · Minor 0)
+- **확인 범위:** `3b98e6d..1369fe5` (`StorageAdapter.ts` 주석 29줄에서 내부 계획·리뷰 기호 `D3`~`D6`, `D4-1`~`D4-3`, `I1`~`I3`, `C1-R`, `C2`, `C3` 제거, 실행 로직·`.meta` 변경 0건, `git diff --check` 통과).
+- **비고:** 신규 회귀 없음. 기존 M4 보류 유지.
