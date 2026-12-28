@@ -1,5 +1,5 @@
 /**
- * 워크플로 `/cso` 옵셔널 전환 및 Antigravity 훅 자동 승인 보정 회귀 테스트.
+ * 워크플로 보안 감사(`pass cso`) 옵셔널 전환 및 Antigravity 훅 자동 승인 보정 회귀 테스트.
  *
  * 1단계(실측 비의존 불변 계약):
  * - `transition.mjs`: `DEFAULT_CSO_REQUIRED = false` 기본값, `decideTransition`·`csoGuideLine`·`formatGateLines`
@@ -114,7 +114,7 @@ function verifyResult(status: 'pass' | 'fail') {
 // 1. transition.mjs — DEFAULT_CSO_REQUIRED = false 및 선택(요청 시) 문구
 // ---------------------------------------------------------------------------
 
-describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
+describe('transition.mjs — 보안 감사 기본 선택(요청 시) 전환', () => {
   it('DEFAULT_CSO_REQUIRED는 기본 false로 내보낸다', () => {
     expect(DEFAULT_CSO_REQUIRED).toBe(false);
   });
@@ -126,7 +126,7 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
       qa: { required: false, cause: 'skip-valid', matches: [], hint: '' },
       qaDocRel: 'docs/qa/demo-test.md',
       canonDeclared: true,
-      csoCommand: '/cso --diff --base abc1234',
+      csoCommand: 'git diff abc1234..HEAD',
       verifyResult: verifyResult('pass'),
     });
     expect(d.transition).toBe(true);
@@ -140,7 +140,7 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
       qa: { required: false, cause: 'skip-valid', matches: [], hint: '' },
       qaDocRel: 'docs/qa/demo-test.md',
       canonDeclared: true,
-      csoCommand: '/cso --diff --base abc1234',
+      csoCommand: 'git diff abc1234..HEAD',
       verifyResult: verifyResult('pass'),
       csoRequired: true,
     } as Parameters<typeof decideTransition>[0]);
@@ -150,31 +150,31 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
     expect(d.blockers.map((b) => b.stage)).toEqual(['judgement']);
   });
 
-  it('decideTransition 통합 검사 실제 실패(real) 문구에 /cso 중복 표기가 없고 증분 명령을 보존한다', () => {
+  it('decideTransition 통합 검사 실제 실패(real) 문구에 보안 감사 중복 표기가 없고 증분 범위를 보존한다', () => {
     const d = decideTransition({
       state: { verification: { cso_done: true, code_review_clean: true } },
       gates: { cso: gate(true) },
       qa: { required: false, cause: 'skip-valid', matches: [], hint: '' },
       qaDocRel: 'docs/qa/demo-test.md',
       canonDeclared: true,
-      csoCommand: '/cso --diff --base abc1234',
+      csoCommand: 'git diff abc1234..HEAD',
       verifyResult: verifyResult('fail'),
     });
     expect(d.transition).toBe(false);
     expect(d.patch.verification).toMatchObject({ cso_done: false, code_review_clean: false });
     const msg = d.blockers[0]?.message ?? '';
-    expect(msg).toContain('/cso --diff --base abc1234');
+    expect(msg).toContain('git diff abc1234..HEAD');
     expect(msg).toContain('요청 시');
-    expect(msg.match(/\/cso/g)?.length).toBe(1);
+    expect(msg.match(/보안 감사/g)?.length).toBe(1);
   });
 
   it('csoGuideLine은 기본 선택(요청 시) 문구를 내고, csoRequired=true에서 기존 필수 문구를 복원한다', () => {
     expect(csoGuideLine({ cso: gate(false) }, { usable: true }, 'abc')).toContain('해당 없음');
     expect(csoGuideLine({ cso: gate(true) }, { usable: true }, 'abc')).toBe(
-      '`/cso` 선택(요청 시) — 바뀐 부분만 다시 본다: `/cso --diff --base abc`',
+      '보안 감사 선택(요청 시) — 바뀐 부분만 다시 본다: `git diff abc..HEAD`',
     );
     expect(csoGuideLine({ cso: gate(true) }, { usable: false, reason: '기록 없음' }, null)).toBe(
-      '`/cso` 선택(요청 시) — 처음부터 전체를 본다(기준 커밋: 기록 없음): `/cso`',
+      '보안 감사 선택(요청 시) — 처음부터 전체를 본다(기준 커밋: 기록 없음): 브랜치 전체 변경',
     );
 
     const callRequired = csoGuideLine as (
@@ -184,11 +184,11 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
       csoRequired?: boolean,
     ) => string;
     expect(callRequired({ cso: gate(true) }, { usable: true }, 'abc', true)).toBe(
-      '`/cso`는 바뀐 부분만 다시 본다: `/cso --diff --base abc`',
+      '보안 감사는 바뀐 부분만 다시 본다: `git diff abc..HEAD`',
     );
   });
 
-  it('formatGateLines는 기본 선택(요청 시) 라벨과 다음 /cso (요청 시)를 출력하고, csoRequired=true는 기존 적용을 복원한다', () => {
+  it('formatGateLines는 기본 선택(요청 시) 라벨과 다음 보안 감사 (요청 시)를 출력하고, csoRequired=true는 기존 적용을 복원한다', () => {
     const gates = {
       meta: gate(false),
       fullTypecheck: gate(false),
@@ -208,7 +208,7 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
       { usable: true },
     );
     expect(optLines.join('\n')).toContain('  cso: 선택(요청 시 · .claude/workflow.mjs)');
-    expect(optLines.join('\n')).toContain('다음 /cso (요청 시): /cso --diff --base abc1234');
+    expect(optLines.join('\n')).toContain('다음 보안 감사 (요청 시): git diff abc1234..HEAD');
 
     const unmeasurableLines = formatGateLines(
       gates,
@@ -219,7 +219,7 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
     expect(unmeasurableLines.join('\n')).toContain(
       '  cso: 선택(요청 시 · 변경 집합을 구할 수 없음)',
     );
-    expect(unmeasurableLines.join('\n')).toContain('다음 /cso (요청 시): 전체 (기록 없음)');
+    expect(unmeasurableLines.join('\n')).toContain('다음 보안 감사 (요청 시): 전체 (기록 없음)');
 
     const callFormat = formatGateLines as (
       g: typeof gates,
@@ -236,7 +236,7 @@ describe('transition.mjs — /cso 기본 선택(요청 시) 전환', () => {
       true,
     );
     expect(reqLines.join('\n')).toContain('  cso: 적용 (.claude/workflow.mjs)');
-    expect(reqLines.join('\n')).toContain('다음 /cso: /cso --diff --base abc1234');
+    expect(reqLines.join('\n')).toContain('다음 보안 감사: git diff abc1234..HEAD');
   });
 });
 

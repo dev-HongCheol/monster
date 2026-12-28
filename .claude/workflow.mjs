@@ -143,9 +143,9 @@ function requirePhase(state, expected) {
   }
 }
 
-// 판단 검사(`/cso`·리뷰)의 통과 표시를 지운다. 기록용 값 셋(ts_check_clean·lint_clean·ts_check_scope)과
+// 판단 검사(보안 감사·리뷰)의 통과 표시를 지운다. 기록용 값 셋(ts_check_clean·lint_clean·ts_check_scope)과
 // cso_commit은 건드리지 않는다 — 앞의 셋은 넘어가는 조건이 아니라 마지막 통합 검사의 기록이고,
-// cso_commit은 통과 표시가 아니라 다음 `/cso`가 어디부터 볼지의 기준이다.
+// cso_commit은 통과 표시가 아니라 다음 보안 감사가 어디부터 볼지의 기준이다.
 function resetVerification(state) {
   state.verification = state.verification ?? {};
   for (const f of Object.values(CHECK_FLAG)) state.verification[f] = false;
@@ -544,12 +544,12 @@ function changeContext({ quiet = false } = {}) {
   return { cs, gates: applicableGates(cs) };
 }
 
-// `/cso`의 기준 커밋을 쓸 수 있는지. 해당 없으면 기준 커밋을 확인하지 않는다(git을 띄우지 않는다).
+// 보안 감사의 기준 커밋을 쓸 수 있는지. 해당 없으면 기준 커밋을 확인하지 않는다(git을 띄우지 않는다).
 function csoUsable(s, gates) {
   return gates.cso.applies ? csoBaseUsable(s.cso_commit, ROOT) : { usable: false, reason: "해당 없음" };
 }
 
-// 다음 `/cso` 안내 한 줄과 안내에 넣을 명령.
+// 다음 보안 감사 안내 한 줄과 안내에 넣을 범위.
 function csoInfo(s, gates) {
   const usable = csoUsable(s, gates);
   return { line: csoGuideLine(gates, usable, s.cso_commit), command: csoCommand(usable, s.cso_commit) };
@@ -758,7 +758,7 @@ const commands = {
     resetVerification(s);
     save(s);
     console.log("✓ start-verification → phase=verification");
-    // status와 같은 적용 판정과 리뷰어를 함께 보여 status를 따로 칠 필요가 없게 한다(다음 /cso 줄 포함).
+    // status와 같은 적용 판정과 리뷰어를 함께 보여 status를 따로 칠 필요가 없게 한다(다음 보안 감사 줄 포함).
     const { cs, gates } = changeContext({ quiet: true });
     printGateLines(s, cs, gates);
     console.log(formatReviewerLine(s));
@@ -843,7 +843,7 @@ const commands = {
     console.log("생략은 `game/**` 변경이 없는 동안만 유효하다 — 그 변경이 생기면 `pass`가 QA 문서를 요구한다");
   },
 
-  // 판단 검사 통과 표시(`/cso`·리뷰). 기록한 뒤 넘길 수 있으면 통합 검사를 돌려 user-verification으로
+  // 판단 검사 통과 표시(보안 감사·리뷰). 기록한 뒤 넘길 수 있으면 통합 검사를 돌려 user-verification으로
   // 넘긴다(tryTransition). QA 확정 게이트와 정본 게이트는 lib/transition.mjs의 decideTransition에 있다.
   pass(args) {
     const s = load();
@@ -858,7 +858,7 @@ const commands = {
     const { cs, gates } = changeContext();
     s.verification = s.verification ?? {};
     if (check === "cso") {
-      // cso_commit은 다음 `/cso --diff --base`의 기준이다. 커밋하지 않은 변경이 있어도 경고하지 않는다 —
+      // cso_commit은 다음 증분 보안 감사(`git diff <커밋>..HEAD`)의 기준이다. 커밋하지 않은 변경이 있어도 경고하지 않는다 —
       // 절차상 거의 항상 있어서 경고가 매번 뜬다. 그때는 기준이 앞선 커밋이 되어 다음 점검이 더 넓게
       // 볼 뿐이다.
       const head = headCommit();
@@ -866,10 +866,10 @@ const commands = {
       if (gates.cso.applies) {
         s.verification.cso_done = true;
       } else {
-        // 해당 없을 때 통과 표시를 적어 두면, 나중에 /cso 대상 파일을 고쳐 해야 하는 상황으로 바뀌었는데
+        // 해당 없을 때 통과 표시를 적어 두면, 나중에 보안 감사 대상 파일을 고쳐 해야 하는 상황으로 바뀌었는데
         // invalidate를 잊었을 때 그 표시 때문에 판정이 그냥 통과한다. 그래서 기준 커밋만 적는다.
         console.log(
-          "`/cso` 해당 없음(`CSO_PATHS`에 해당하는 변경 없음 — `pnpm wf status`로 확인) — 기준 커밋만 기록한다"
+          "보안 감사 해당 없음(`CSO_PATHS`에 해당하는 변경 없음 — `pnpm wf status`로 확인) — 기준 커밋만 기록한다"
         );
       }
     } else {
@@ -973,14 +973,14 @@ const commands = {
     console.log(`✓ canon-skip: ${reason} (HEAD ${headCommit({ short: true }) ?? "알 수 없음"})`);
   },
 
-  // verification 중 코드 변경 → 판단 검사 무효화 (cso 포함, 비대칭 제거). 다음 `/cso`는 cso_commit을
+  // verification 중 코드 변경 → 판단 검사 무효화 (cso 포함, 비대칭 제거). 다음 보안 감사는 cso_commit을
   // 기준으로 쓸 수 있으면 바뀐 부분만 본다.
   invalidate() {
     const s = load();
     requirePhase(s, "verification");
     resetVerification(s);
     save(s);
-    console.log("✓ invalidate: 판단 검사 결과(/cso·리뷰)와 정본 갱신 기록을 지웠다");
+    console.log("✓ invalidate: 판단 검사 결과(보안 감사·리뷰)와 정본 갱신 기록을 지웠다");
     console.log(csoInfo(s, changeContext().gates).line);
   },
 

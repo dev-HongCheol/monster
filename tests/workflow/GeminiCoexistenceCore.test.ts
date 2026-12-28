@@ -457,7 +457,7 @@ describe('CSO_PATHS — Antigravity 설정·훅 경로', () => {
     '.agents/hooks/gate-scripts-agy.mjs',
     '.agents/plugins/example.mjs',
     '.agents/skills/custom/SKILL.md',
-  ])('%s 변경을 /cso 보안 점검 대상으로 판정한다', (changedPath) => {
+  ])('%s 변경을 보안 감사(pass cso) 대상으로 판정한다', (changedPath) => {
     const gates = applicableGates({
       measurable: true,
       base: 'abc1234',
