@@ -30,7 +30,7 @@
 
 ## 1. 자동 검증 결과
 
-통과 근거 (2026-12-28): `pnpm wf start-verification` 기준 Biome 통과(697ms), 전체 타입 검사(`full`) 통과(3,954ms), Vitest 전체 스위트 79파일 **2291/2291** 통과(15,059ms, 실패 0 · 스킵 0), 피처 단위 테스트 **29/29** 통과(`GrowthStatLogic.test.ts` 29/29, 468ms). `check-links` 통과(문서 486개 검사), `check-docs` 통과.
+통과 근거 (2026-12-28, GPT 1~3차 리뷰 수정 후 재검증): `pnpm wf verify` 기준 Biome 통과(843ms), 전체 타입 검사(`full`) 통과(3,733ms), Vitest 전체 스위트 79파일 **2291/2291** 통과(13,460ms, 실패 0 · 스킵 0), 피처 단위 테스트 **29/29** 통과(`GrowthStatLogic.test.ts` 29/29, 479ms). `check-links` 통과(문서 487개 검사), `check-docs` 통과. GPT 3차 재리뷰 `Yes` (C1·I1·I2·I3·I4·M1·M2 해소, M3 보류).
 
 - [x] `GameTypes.ts` 기존 `ISpellData` 무변경 유지 + `SpellPattern` 신규 7종·독립 `IGrowthSpellData`·`SpellSupportConfig` 판별 유니온·스냅샷(`IRoundCodexSnapshot` 포함)·보조 입출력 타입 추가 통과
 - [x] SP 경제 비용 7종(1~4서클 잔가지, 본체 `tierMult` 올맥스 `609,771 SP`, 용량 MVP `Lv.0..6` 누적 `12,669 SP`, 슬롯 `8,000/35,000`, 도감 압축 `Lv.0..2` 하드 제한, 개별 요괴 안전 정수) 및 `canBuyZoneCompression` 자격 분리 통과

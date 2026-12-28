@@ -1,8 +1,8 @@
 # F186b1 성장·경제·스냅샷·보조 4종 순수 코어 코드 리뷰 이슈
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `high`)
-- **리뷰 커밋:** `1813d42f0fc85be22f805fad4c80b3b310c80855..30635693c23d7252d420896fda436d3cbb2c72f7`
-- **최종 판정:** 1차 `No` → 2차 `With fixes` (1차 C1·I1·I2·I3·M1·M2 해소 확인, 신규 I4 수정 후 3차 확인 예정)
+- **리뷰 커밋:** `1813d42f0fc85be22f805fad4c80b3b310c80855..cfa88b65a723629f625b8351ba0531ce3880c9cb`
+- **최종 판정:** 1차 `No` → 2차 `With fixes` → 3차 `Yes` (Critical 0 · Important 0 · Minor 0 신규, M3 보류 유지)
 
 ---
 
@@ -58,3 +58,12 @@
   - 위치: `game/assets/scripts/logic/spell/GrowthStatLogic.ts:404,418,437`
   - 내용: 검증되지 않은 `id`·`memorizeCost`·`subKey`에 `{ toString: null }` 객체가 들어오면 `String()` 변환 중 `TypeError`가 발생해 실패 반환 계약이 깨진다.
   - 수정 내용: 미검증 값의 `String()` 변환을 제거하고 항목 인덱스(`index`)와 검증된 ID만으로 진단 메시지를 구성했으며, 세 필드 각각에 `{ toString: null }` 회귀 테스트를 추가했다.
+
+---
+
+## 3차 재리뷰 (`3063569..cfa88b6`)
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **결과:** I4 완전 해소 확인(`id`·`memorizeCost`·`subKey` 모두 `TypeError` → 지정 실패 코드 반환, 정상 입력 성공 유지). Critical 0 · Important 0 · Minor 0.
+- **기존 보류:** M3(파일 크기 800줄 경고선 초과 — `F186b2` 확장 시 분할 검토).
+- **판정:** `Ready to merge: Yes`.
