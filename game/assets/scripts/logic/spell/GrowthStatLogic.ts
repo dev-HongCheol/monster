@@ -401,7 +401,7 @@ export function buildSaveSpellCatalog(
       return {
         ok: false,
         errorCode: 'invalid_spell_id',
-        message: `유효하지 않은 마법 ID: ${String(spell.id)}`,
+        message: `유효하지 않은 마법 ID(index: ${i})`,
       };
     }
     if (hasOwn(out, spell.id)) {
@@ -415,7 +415,7 @@ export function buildSaveSpellCatalog(
       return {
         ok: false,
         errorCode: 'invalid_memorize_cost',
-        message: `유효하지 않은 메모라이즈 비용(${spell.id}): ${String(spell.memorizeCost)}`,
+        message: `유효하지 않은 메모라이즈 비용(${spell.id})`,
       };
     }
     // 비배열·누락·빈 배열을 그대로 통과시키면 정상 세이브가 손상(invalid_spell_loadout)으로 오인된다.
@@ -434,7 +434,7 @@ export function buildSaveSpellCatalog(
         return {
           ok: false,
           errorCode: 'invalid_sub_upgrade',
-          message: `유효하지 않거나 중복된 잔가지 키(${spell.id}): ${String(subKey)}`,
+          message: `유효하지 않거나 중복된 잔가지 키(${spell.id}, index: ${j})`,
         };
       }
       seenSubs.add(subKey);

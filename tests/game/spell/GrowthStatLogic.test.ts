@@ -666,6 +666,26 @@ describe('GrowthStatLogic — 메모라이즈 상한 · 서클 해금 · 엄격 
       if (!res.ok) expect(res.errorCode).toBe('invalid_sub_upgrade');
     }
 
+    // toString이 null인 악성 객체가 유입돼도 오류 메시지 생성에서 예외 없이 실패 결과를 반환해야 한다.
+    const hostile = { toString: null };
+    const hostileId = buildSaveSpellCatalog([
+      { ...MVP_SPELLS[0], id: hostile as unknown as string },
+    ]);
+    expect(hostileId.ok).toBe(false);
+    if (!hostileId.ok) expect(hostileId.errorCode).toBe('invalid_spell_id');
+
+    const hostileCost = buildSaveSpellCatalog([
+      { ...MVP_SPELLS[0], memorizeCost: hostile as unknown as number },
+    ]);
+    expect(hostileCost.ok).toBe(false);
+    if (!hostileCost.ok) expect(hostileCost.errorCode).toBe('invalid_memorize_cost');
+
+    const hostileSub = buildSaveSpellCatalog([
+      { ...MVP_SPELLS[0], subUpgrades: [hostile as unknown as SpellSubUpgradeKey] },
+    ]);
+    expect(hostileSub.ok).toBe(false);
+    if (!hostileSub.ok) expect(hostileSub.errorCode).toBe('invalid_sub_upgrade');
+
     const built = buildSaveSpellCatalog(MVP_SPELLS);
     expect(built.ok).toBe(true);
     if (!built.ok) return;
