@@ -27,7 +27,7 @@
 
 ## 1. 자동 검증 결과
 
-통과 근거 (2026-12-28, 3차 리뷰 수정 후 재검증): `pnpm wf verify` 기준 Biome 통과(714ms), 전체 타입 검사(`full`) 통과(4,446ms), Vitest 전체 스위트 78파일 **2257/2257** 통과(14,099ms, 실패 0 · 스킵 0), 피처 단위 테스트 **47/47** 통과(`StorageAdapter.test.ts` 47/47, C3 필드 간 불변식 4종 및 I4 케이스별 즉시 상태 불변·I3 분리 테스트 포함).
+통과 근거 (2026-12-28, 주석 정리 리워크 후 재검증): `pnpm wf start-verification` 기준 Biome 통과(963ms), 전체 타입 검사(`full`) 통과(3,909ms), Vitest 전체 스위트 78파일 **2257/2257** 통과(14,993ms, 실패 0 · 스킵 0), 피처 단위 테스트 **47/47** 통과(`StorageAdapter.test.ts` 47/47, 510ms, 5차 재리뷰 `1369fe5` 통과).
 
 - [x] `StorageAdapter.ts` 기본 저장 키·최소 인터페이스(`IStorageBackend`)·생성자 옵션 가드·방어 복사·`classifyStorageError`·`resolveDefaultStorage` 안전 탐색(속성·예외 접근자 방어 포함, I2) 통과
 - [x] D3 폴백 정책(`quota_exceeded`·일시 `storage_error` 및 생성 시 일시 탐색 오류 재탐색 회복 I1, `security_error`·`unavailable` 세션 고정) 통과
