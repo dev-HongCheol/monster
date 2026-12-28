@@ -1,9 +1,9 @@
 # F186a2 `StorageAdapter` 코드 리뷰 이슈 기록
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..1369fe5df81b3a421cf313e8f3e2b6f7d1e21b89` (5차: `3b98e6d..1369fe5`)
-- **리뷰 커밋:** `1369fe5df81b3a421cf313e8f3e2b6f7d1e21b89`
-- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 0, 기존 M4 보류 유지)
+- **검토 범위:** `6bbd98b377f2a6b76d57dd92b3344f3a2eecb3ed..e21df4c6c49961393b97b670a36ed9ddde6d58d5` (6차: `e2c9eff..e21df4c`)
+- **리뷰 커밋:** `e21df4c6c49961393b97b670a36ed9ddde6d58d5`
+- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 1 보류, 기존 M4 보류 유지)
 
 ---
 
@@ -59,3 +59,16 @@
 - **판정:** **`Ready to merge: Yes`** (Critical 0 · Important 0 · Minor 0)
 - **확인 범위:** `3b98e6d..1369fe5` (`StorageAdapter.ts` 주석 29줄에서 내부 계획·리뷰 기호 `D3`~`D6`, `D4-1`~`D4-3`, `I1`~`I3`, `C1-R`, `C2`, `C3` 제거, 실행 로직·`.meta` 변경 0건, `git diff --check` 통과).
 - **비고:** 신규 회귀 없음. 기존 M4 보류 유지.
+
+---
+
+## 6차 재리뷰 (`e21df4c`, `reasoning_effort=medium`)
+
+- **판정:** **`Ready to merge: Yes`** (Critical 0 · Important 0 · Minor 1)
+- **확인 범위:** `e2c9eff..e21df4c` (`IStorageBackend` → `ISyncStorage`, `backend`/`_backend` → `storage`/`_storage`, `_autoResolveBackend` → `_autoResolveStorage`, `_tryEnsureBackend` → `_tryEnsureStorage`, `IMemoryBackendState`/`createMemoryBackend` → `IMemoryStorageState`/`createMemoryStorage` 및 6개 파일 표현 통일, 실행 로직·테스트 단언 변경 0건, `git diff --check` 통과).
+
+| ID | 심각도 | 위치 | 요약 | 상태 |
+|---|---|---|---|---|
+| M5 | Minor | `docs/qa/f186a2-storage-adapter-review-issues.md:16` | 1차 리뷰 행에 구명칭 `_autoResolveBackend`, `_tryEnsureBackend` 잔존 | 보류 (1차 리뷰 시점 기록 보존, 현행 명칭은 6차 재리뷰 절에 대응 기재) |
+
+- **비고:** 기존 `M4` 보류 유지. (참고: 리뷰 출력 중 `StorageAdapter.test.ts` 274·316·929·947행에 1~3차 리뷰 기호 `I1`~`I4`가 남아 있음이 확인됨 — 별도 리워크 없이 이번 PR은 통과 처리.)
