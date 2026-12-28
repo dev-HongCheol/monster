@@ -1,7 +1,7 @@
 # 코드 리뷰 기록 — `security-audit-template`
 
 - **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `high`)
-- **검토 범위:** `71cbe041be4f0741498886391861ad10f0f62322..d2e2bf83cd22a168a6e7dcee1c9d1cbf59500bc8` (1차 리뷰 기준)
+- **검토 범위:** `71cbe041be4f0741498886391861ad10f0f62322..266d256ace143f27a8218c4c6597392ae7a0e672` (최신 2차 리뷰 기준)
 - **대상 파일:** 6개 (`security-auditor.md` 신설, `code-reviewer.md`·`ops-skill-routing.md`·`verification.md`·계획 문서·`.claude/workflow-state.json`)
 - **`.meta` 확인:** 변경 0건
 
@@ -27,3 +27,15 @@
    - **위치:** `docs/development/workflow/verification.md:34-36`
    - **문제:** 6개 절차 문서 합계가 `14,848`자(+45자)로 계획의 자체 목표(+40자 이내)를 3자 초과했다(실제 상한 `14,900`자 이내).
    - **조치:** I-2 수정 과정에서 중복 표현을 함께 정리해 목표 범위 안으로 줄였다.
+
+## 재리뷰 (2차, `266d256`)
+
+- **리뷰어:** GPT (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **검토 범위:** 수정분 `d2e2bf83cd22a168a6e7dcee1c9d1cbf59500bc8..266d256ace143f27a8218c4c6597392ae7a0e672` 및 전체 `71cbe041be4f0741498886391861ad10f0f62322..266d256ace143f27a8218c4c6597392ae7a0e672`
+- **종합 판정:** `Yes` (Critical 0 · Important 0 · Minor 1)
+- **1차 지적 해소 확인:** `I-1`(링크 검사 489개 문서 통과), `I-2`(실제 CLI `change-set.mjs` 범위 동작과 일치), `M-1`(절차 문서 합계 `14,795`자, 기준 대비 −8자) 모두 해결 확인.
+- **잔여 이슈 (보류):**
+  1. **보류 — M-2 (`Minor`): `Low` 심각도 처리 표현 불일치**
+     - **위치:** `docs/development/workflow/verification.md:36`
+     - **문제:** "`Low`는 보류한다"로 단정되어 있어 `security-auditor.md:60`·계획 문서의 "보류 가능" 표현과 어긋난다.
+     - **보류 사유:** 필수 게이트 동작에 영향이 없는 표현 다듬기 제안이며, `verification.md`의 보류 기준(Minor 미수정)에 따라 이번 PR에서는 고치지 않고 다음 절차 문서 손질 시 함께 맞춘다.
