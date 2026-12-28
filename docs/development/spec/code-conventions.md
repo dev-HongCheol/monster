@@ -232,7 +232,7 @@ export class GameManager extends Component {
 | 형태 | 쓰는 곳 | 이유 |
 |------|---------|------|
 | **캐시 + loud-fail** — `start()`/`onEnable()`에서 필드에 잡아 두고, 없으면 `console.error` + `this.enabled = false` | 씬에 고정된 컴포넌트(`GameManager`·`SpellCaster`·`PlayerController`) | 매니저 부재 = **씬 배선 실수**이므로 크게 드러나야 한다. 끄면 조용한 no-op이 반복되지 않는다 |
-| **정적 참조를 진입부에서 호이스트** — `const gm = GameManager.instance; if (!gm) return;` | 풀링 노드(`Projectile`·`EnemyProjectile`·`SpCrystalController`·`EnemyController`)와 항상 돌아야 하는 컴포넌트(`WaveManager`·`EnemySpawner`·`HudController`·`PauseController`) | 풀에서 되살아나는 노드는 `enabled = false`가 다음 생까지 따라붙어 영영 죽는다. 이쪽은 끄지 않고 그 프레임만 건너뛴다 |
+| **정적 참조를 진입부에서 호이스트** — `const gm = GameManager.instance; if (!gm) return;` | 풀링 노드(`Projectile`·`EnemyProjectile`·`EnemyController`)와 항상 돌아야 하는 컴포넌트(`EnemySpawner`·`HudController`·`PauseController`) | 풀에서 되살아나는 노드는 `enabled = false`가 다음 생까지 따라붙어 영영 죽는다. 이쪽은 끄지 않고 그 프레임만 건너뛴다 |
 
 캐시 형태의 예시는 이렇다(Cocos가 모든 `onLoad` 뒤에 `start`를 부르므로 이 시점엔 `instance`가 세팅돼 있다).
 
@@ -283,11 +283,20 @@ update(dt: number) {
 
 > **캐시가 안전한 전제:** `addPersistRootNode`를 쓰지 않아 모든 컴포넌트의 수명이 자기 씬의 수명 안에 있다. **persist root node를 도입하면 이 전제가 깨지므로 캐시 패턴을 재검토해야 한다.**
 
+### 런타임 순환 import 금지 — 콜백으로 방향을 한쪽으로 고정한다
+
+`game/assets/scripts/` 전체에서 런타임(값) 정적 `import`와 `export ... from`은 순환 고리를 만들지 않는다. 모듈 초기화 순서가 꼬이면 Rollup 번들 빌드 경고가 누적되고, 클래스가 정의되기 전에 참조해 런타임 오류가 날 수 있다. 타입만 필요하면 `import type`으로 지우고, 런타임 호출이 서로 얽히면 아래 두 패턴으로 한쪽 방향을 끊는다.
+
+- **하향 주입:** 상위 오케스트레이터(`GameManager`)가 하위 매니저·컴포넌트의 시작·초기화 메서드(`startWave(isPlaying)`, `setIsPlaying(isPlaying)`, `init(..., isPlaying)`)로 콜백을 내려 준다. 하위 계층은 상위 싱글톤을 import하지 않으며, 중간 매니저(`SpDropManager`)는 1회 바인딩 래퍼 필드로 재할당 없이 전달한다.
+- **상향 등록 + 해제 함수 반환:** 상위 오케스트레이터가 하위 컴포넌트의 값을 가끔 읽어야 하면 하위 컴포넌트(`SpellCaster`)가 `start()`에서 공급자 콜백을 등록하고(`registerOwnedSpellsProvider`), 반환된 해제 함수를 `onDestroy()`에서 호출한다. 해제 함수는 현재 등록된 공급자와 일치할 때만 비워 뒤늦은 해제가 새 등록을 지우지 않게 한다.
+
+이 규칙은 `ScriptsStructureGuard.test.ts`의 전역 AST 가드가 예외 없이 검사한다.
+
 ---
 
 ## null 처리
 
-`@property` 필드는 Cocos 직렬화 요구로 `| null` 타입이 강제된다.
+`@property` 필드는 Cocos 직렬화 요구로 `| null` 타입이 강제된다. 배열 속성의 `@property`/`@type` 타입 인자에는 JS 원시 생성자(`String`·`Number`·`Boolean`) 대신 Cocos 내장 타입(`CCString`·`CCFloat`·`CCInteger`·`CCBoolean`)을 쓴다. JS 생성자를 넘기면 Cocos Creator 3.8이 내부적으로 내장 타입으로 바꾸며 매번 경고를 출력하므로, 이 역시 `ScriptsStructureGuard.test.ts`의 전역 AST 가드로 차단한다.
 
 ### onLoad 검증
 

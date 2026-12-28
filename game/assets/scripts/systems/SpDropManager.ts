@@ -44,6 +44,10 @@ export class SpDropManager extends Component {
    * 현재 흡수 반경 getter — 매 스폰마다 새 closure를 만들지 않도록 1회 바인딩해 재사용한다.
    */
   private readonly _pickupRadius = (): number => this._basePickupRadius;
+  /** 게임 진행 여부 콜백 (부팅 시 GameManager가 주입) — SP 결정의 GameManager 역참조를 끊는다. */
+  private _isPlaying: (() => boolean) | null = null;
+  /** 진행 여부 확인 래퍼 — 매 스폰마다 새 closure를 만들지 않도록 1회 바인딩해 재사용한다. */
+  private readonly _checkPlaying = (): boolean => this._isPlaying?.() ?? false;
 
   /** 이번 라운드 동안 흡수·회수한 SP 누적 수집량 */
   get collectedAmount(): number {
@@ -85,12 +89,21 @@ export class SpDropManager extends Component {
   }
 
   onDestroy() {
+    this._isPlaying = null;
     this._activeCrystals.length = 0;
     this._mergeCandidates.length = 0;
     this._crystalPool = null;
     if (SpDropManager.instance === this) {
       SpDropManager.instance = null;
     }
+  }
+
+  /**
+   * SP 결정 비행 가드에 사용할 게임 진행 여부 콜백을 등록한다.
+   * @param isPlaying 현재 게임이 Playing 상태인지 반환하는 콜백
+   */
+  setIsPlaying(isPlaying: () => boolean): void {
+    this._isPlaying = isPlaying;
   }
 
   /**
@@ -144,7 +157,7 @@ export class SpDropManager extends Component {
       this._crystalPool.release(node);
       return;
     }
-    ctrl.init(playerNode, value, this._pickupRadius, this._absorb);
+    ctrl.init(playerNode, value, this._pickupRadius, this._absorb, this._checkPlaying);
     this._activeCrystals.push(ctrl);
   }
 

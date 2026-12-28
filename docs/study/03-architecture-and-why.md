@@ -55,13 +55,14 @@ flowchart TB
 
 ## 3. 순환 import를 끊는 콜백 역주입 패턴
 
-이 저장소에서 반복되는 중요한 관용구다.
+이 저장소에서 반복되는 중요한 관용구다. `tests/game/shared/ScriptsStructureGuard.test.ts`의 전역 AST 가드가 런타임(값) 정적 `import`·`export ... from` 순환 참조 0건을 예외 없이 검사한다.
 
-- `SpCrystalController`는 `SpDropManager`를 **import하지 않는다.** 대신 `init()`에서 `_getPickupRadius`와 `_onAbsorb` 콜백을 받는다.
+- **하향 주입 (`GameManager` → 하위 계층):** `WaveManager`는 `GameManager`를 import하지 않고 `startWave(isPlaying)`으로 진행 여부 콜백을 받는다. `SpCrystalController`도 `SpDropManager`와 `GameManager`를 모두 import하지 않고, `SpDropManager.setIsPlaying()`을 거쳐 `init()`에서 `_getPickupRadius`, `_onAbsorb`, `_isPlaying` 콜백을 주입받는다(중간 매니저 `SpDropManager`는 1회 바인딩 래퍼 `_checkPlaying`을 재사용한다).
+- **상향 등록 + 해제 함수 반환 (`SpellCaster` → `GameManager`):** `GameManager`가 결과 화면 스냅샷을 위해 `SpellCaster`를 직접 import하지 않도록, `SpellCaster.start()`가 `registerOwnedSpellsProvider()`로 공급자 콜백을 등록하고 반환된 해제 함수를 `onDestroy()`에서 호출한다. 해제 함수는 현재 등록된 공급자와 일치할 때만 비워 뒤늦은 해제가 새 등록을 지우지 않는다.
 - `EnemyController`는 `EnemySpawner`나 `EnemyProjectile` 풀을 소유하지 않고, `FireProjectileFn` 콜백과 `_onDespawn` 콜백을 주입받는다.
 - `Projectile`도 `PoolManager`를 모르고 `_onDespawn` 콜백만 부른다.
 
-**효과:** 하위 컴포넌트의 의존성 방향이 단순해지고, 풀 소유권이 단일 매니저(영속 단일 소유자)에 모여 이중 반환·stale 참조가 줄어든다.
+**효과:** `game/assets/scripts/` 전체가 단방향 비순환 그래프로 유지돼 Rollup 순환 참조 경고가 발생하지 않고, 풀 소유권이 단일 매니저(영속 단일 소유자)에 모여 이중 반환·stale 참조가 줄어든다.
 
 ---
 

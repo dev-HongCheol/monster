@@ -1,4 +1,4 @@
-import { _decorator, Component, Label } from 'cc';
+import { _decorator, CCString, Component, Label } from 'cc';
 import { I18n, type ILocalizable } from '../systems/I18n';
 
 const { ccclass, property } = _decorator;
@@ -17,7 +17,7 @@ export class LocalizedLabel extends Component implements ILocalizable {
   key = '';
 
   /** `{name}=value` 형식의 정적 치환 파라미터 (선택, 줄당 하나) */
-  @property({ type: [String], tooltip: '정적 치환: name=value (한 줄에 하나)' })
+  @property({ type: [CCString], tooltip: '정적 치환: name=value (한 줄에 하나)' })
   params: string[] = [];
 
   private _label: Label | null = null;

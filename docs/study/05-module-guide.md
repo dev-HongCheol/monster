@@ -66,7 +66,7 @@ flowchart LR
   PR --> GM & CAM & LC & LS
   EC --> GM & DM & SPM & LE & LC & LSH
   SPM --> DM & POOL & SP & LC
-  SP --> GM & LC
+  SP --> LC
   PC --> DM & GM & LP
   PLS --> PC & LP
   HUD --> GM & WM & DM & SPM & SC & I18N & LU & TH & LSH
@@ -105,12 +105,12 @@ flowchart LR
 ### 1단계 — 뼈대 잡기 (작은 파일, ~20분)
 1. `game/assets/scripts/data/GameTypes.ts` (타입과 enum 전체 감각)
 2. `game/assets/scripts/systems/DataManager.ts` (130줄 — 데이터 로딩 시작)
-3. `game/assets/scripts/systems/WaveManager.ts` (60줄 — 가장 단순한 시스템)
+3. `game/assets/scripts/systems/WaveManager.ts` (63줄 — 가장 단순한 시스템)
 4. `game/assets/scripts/components/player/PlayerController.ts` (54줄 — 중앙 고정 전환 결과)
 5. `game/assets/scripts/components/shared/PoolManager.ts` (72줄 — 풀 패턴 이해)
 
 ### 2단계 — 핵심 루프 (전투·피해·SP, ~40분)
-6. `game/assets/scripts/systems/GameManager.ts` (385줄 — 중심 허브)
+6. `game/assets/scripts/systems/GameManager.ts` (397줄 — 중심 허브)
 7. `game/assets/scripts/logic/combat/SpatialGrid.ts` + `HitboxLogic.ts` + `StatusEffectLogic.ts`
 8. `game/assets/scripts/logic/player/PlayerDamageLogic.ts` (74줄)
 9. `game/assets/scripts/logic/spell/LoadoutLogic.ts` + `FireSchedulerLogic.ts` + `SpellPatternLogic.ts`
