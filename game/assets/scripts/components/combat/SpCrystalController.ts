@@ -1,12 +1,10 @@
 import { _decorator, Color, Component, Node, Sprite } from 'cc';
-import { GameState } from '../../data/GameTypes';
 import {
   resolveSpCrystalVisual,
   SP_CRYSTAL_VISUALS,
   shouldSpawnSpCrystal,
   stepSpCrystal,
 } from '../../logic/combat/SpCrystalLogic';
-import { GameManager } from '../../systems/GameManager';
 
 const { ccclass, property } = _decorator;
 
@@ -53,6 +51,11 @@ export class SpCrystalController extends Component {
    * 현재 흡수 반경을 돌려주는 getter (init에서 주입). null이면 `@property pickupRadius`로 폴백.
    */
   private _getPickupRadius: (() => number) | null = null;
+  /**
+   * 현재 게임이 Playing 상태인지 돌려주는 콜백 (init에서 주입). GameManager 직접 참조로 생기는
+   * 3-노드 순환 import를 끊는다.
+   */
+  private _isPlaying: (() => boolean) | null = null;
   private _sprite: Sprite | null = null;
   /** 스폰 이후 경과 시간 (sec) — 자석 지연·가속 계산에 사용한다. */
   private _ageSec: number = 0;
@@ -68,6 +71,12 @@ export class SpCrystalController extends Component {
     this._sprite = this.getComponent(Sprite);
   }
 
+  onDestroy() {
+    this._isPlaying = null;
+    this._getPickupRadius = null;
+    this._onAbsorb = null;
+  }
+
   /**
    * SP 결정을 초기화한다. 풀에서 꺼낸 직후(또는 instantiate 직후) 반드시 호출한다.
    * 재사용 노드의 상태(추적 대상·SP 수량·스폰 후 경과 시간·시각 스케일/색)를 매번 새로 설정한다.
@@ -75,17 +84,20 @@ export class SpCrystalController extends Component {
    * @param spValue 흡수 시 가산할 SP 수량
    * @param getPickupRadius 현재 흡수 반경을 돌려주는 getter
    * @param onAbsorb 흡수 시 호출할 콜백 (SP 수량·노드·컴포넌트 전달)
+   * @param isPlaying 현재 게임이 Playing 상태인지 반환하는 콜백
    */
   init(
     playerNode: Node,
     spValue: number,
     getPickupRadius: () => number,
     onAbsorb: (spValue: number, node: Node, ctrl: SpCrystalController) => void,
+    isPlaying: () => boolean,
   ): void {
     this.playerNode = playerNode;
     this.spValue = spValue;
     this._getPickupRadius = getPickupRadius;
     this._onAbsorb = onAbsorb;
+    this._isPlaying = isPlaying;
     this._ageSec = 0;
     this._absorbed = false;
     this._applyVisual();
@@ -116,8 +128,7 @@ export class SpCrystalController extends Component {
   // Playing 상태에서만 자석 비행 이동 → 흡수 반경 도달 시 콜백으로 SP 가산 및 풀 반환
   update(dt: number) {
     // 일시정지(Paused) 등 비-Playing 상태에서는 비행·흡수를 멈춘다.
-    const gm = GameManager.instance;
-    if (!gm || gm.state !== GameState.Playing) return;
+    if (!this._isPlaying?.()) return;
     if (this._absorbed || !this.playerNode || !this.playerNode.isValid) return;
 
     const radius = this._getPickupRadius ? this._getPickupRadius() : this.pickupRadius;

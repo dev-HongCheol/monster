@@ -55,6 +55,8 @@ export class SpellCaster extends Component {
   private _gm: GameManager | null = null;
   private _dm: DataManager | null = null;
   private _growth: GrowthStatProvider | null = null;
+  /** GameManager에 등록한 보유 마법 목록 공급자 해제 함수. */
+  private _unregisterOwnedSpells: (() => void) | null = null;
 
   /** 발사체 프리팹 (인스펙터에서 연결) */
   @property(Prefab) bulletPrefab: Prefab | null = null;
@@ -150,6 +152,8 @@ export class SpellCaster extends Component {
   }
 
   onDestroy() {
+    this._unregisterOwnedSpells?.();
+    this._unregisterOwnedSpells = null;
     this._labVfx = null;
     if (SpellCaster.instance === this) {
       SpellCaster.instance = null;
@@ -179,6 +183,8 @@ export class SpellCaster extends Component {
     this._gm = gm;
     this._dm = dm;
     this._growth = growth;
+    this._unregisterOwnedSpells?.();
+    this._unregisterOwnedSpells = gm.registerOwnedSpellsProvider(() => this._loadout.spells);
     // 콜백은 씬을 넘어 살아남을 수 있으므로(로딩 중 재시작) 발화 시점에 자신이 유효한지 확인한다.
     dm.onReady(() => {
       if (!this.isValid) return;

@@ -1,6 +1,5 @@
 import { _decorator, Component, director, warn } from 'cc';
 import type { EnemyController } from '../components/enemy/EnemyController';
-import { SpellCaster } from '../components/spell/SpellCaster';
 import { GameResult, GameState } from '../data/GameTypes';
 import { enemyQueryRadius, SpatialGrid } from '../logic/combat/SpatialGrid';
 import {
@@ -64,6 +63,10 @@ export class GameManager extends Component {
   private _pendingDamageMax: number = 0;
   /** 적 종류별 킬 수 (enemyId → count). EnemyController._startDeath()에서 registerKill로 누적, 결과 화면 스냅샷용. */
   private _killsByType: Record<string, number> = {};
+  /** 결과 화면 스냅샷용 보유 마법 목록 공급자 — SpellCaster가 start()에서 등록한다(순환 import 차단). */
+  private _ownedSpellsProvider: (() => readonly string[]) | null = null;
+  /** 하위 매니저·드롭 컴포넌트에 공유하는 진행 여부 콜백 — 매 프레임·스폰마다 클로저를 새로 만들지 않게 1회 바인딩한다. */
+  private readonly _isPlaying = (): boolean => this.isValid && this._state === GameState.Playing;
 
   get state() {
     return this._state;
@@ -132,6 +135,7 @@ export class GameManager extends Component {
   }
 
   onDestroy() {
+    this._ownedSpellsProvider = null;
     if (GameManager.instance === this) {
       GameManager.instance = null;
     }
@@ -172,7 +176,23 @@ export class GameManager extends Component {
     }
     this._gameTimer = this._roundDurationSec;
     this._started = true;
-    wave.startWave();
+    spDrop.setIsPlaying(this._isPlaying);
+    wave.startWave(this._isPlaying);
+  }
+
+  /**
+   * 결과 화면 스냅샷이 읽을 보유 마법 목록 공급자를 등록한다.
+   * GameManager가 SpellCaster를 직접 참조하면 런타임 순환 import가 생기므로 공급자 쪽에서 상향 등록한다.
+   * @param provider 현재 보유 마법 id 목록을 반환하는 함수
+   * @returns 등록 해제 함수 (현재 등록된 공급자가 일치할 때만 비운다)
+   */
+  registerOwnedSpellsProvider(provider: () => readonly string[]): () => void {
+    this._ownedSpellsProvider = provider;
+    return () => {
+      if (this._ownedSpellsProvider === provider) {
+        this._ownedSpellsProvider = null;
+      }
+    };
   }
 
   /** 활성 적 목록에 등록한다. */
@@ -363,8 +383,8 @@ export class GameManager extends Component {
       kills.push({ name, count });
     }
     GameResult.kills = kills;
-    const ownedIds = SpellCaster.instance?.loadout.spells ?? [];
-    GameResult.spells = GrowthStatProvider.instance?.resultSpellSnapshots(ownedIds) ?? [];
+    const ownedIds = this._ownedSpellsProvider?.() ?? [];
+    GameResult.spells = GrowthStatProvider.instance?.resultSpellSnapshots([...ownedIds]) ?? [];
     GameResult.passiveHpLevel = 0;
     GameResult.passiveHpBonus = 0;
     GameResult.passiveMoveLevel = 0;
