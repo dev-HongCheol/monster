@@ -75,6 +75,20 @@ export enum SpellPattern {
    * (발사체 없음). 기획 §9.2 Orbit. 실제 발동은 SpellCaster._castOrbit(컴포넌트).
    */
   Orbit = 'orbit',
+  /** 관통 투사체 — 직선 비행하며 지정 횟수만큼 적을 관통한다. */
+  Pierce = 'pierce',
+  /** 저속 이동 방전 구체 — 경로 주변 적에게 주기 틱 피해를 준다. */
+  MovingOrb = 'moving_orb',
+  /** 즉발 직선 관통 광선 — 화면 끝까지 한 시전에 적당 1회 타격한다. */
+  Beam = 'beam',
+  /** 지정 낙하 폭발 + 바닥 장판 — 예고 후 폭발하고 지속 장판을 남긴다. */
+  TargetedDrop = 'targeted_drop',
+  /** 지정 폭풍 장판 — 밀집 위치에 지속 장판과 상태이상을 남긴다. */
+  StormZone = 'storm_zone',
+  /** 다중 연쇄 번개 — 적 사이를 전이하며 한 시전에 적당 1회 타격한다. */
+  Chain = 'chain',
+  /** 보조 패시브 — 직접 발사체를 생성하지 않고 시전·방어·피해·쿨다운을 보조한다. */
+  SupportPassive = 'support_passive',
 }
 
 /**
@@ -460,3 +474,219 @@ export interface SaveDataV1 {
 
 /** 라운드 종료 경로 4종 */
 export type RoundEndReason = 'boss_victory' | 'timer_expired' | 'player_death' | 'boss_timeout';
+
+/** 마법 가변 잔가지 강화 키 (Lv.0..5) */
+export type SpellSubUpgradeKey =
+  | 'damage'
+  | 'cooldown'
+  | 'range'
+  | 'duration'
+  | 'projectileCount'
+  | 'chainCount'
+  | 'procChance'
+  | 'effectPower';
+
+/** 마법 역할 태그 (툴팁·가이드 표시용) */
+export type SpellRoleTag = 'melee_defense';
+
+/** 본체 기본 스탯 강화 키 5종 (한계 돌파 2종 제외) */
+export type BodyStatKey = 'maxHpLv' | 'defenseLv' | 'spGainLv' | 'attackLv' | 'castSpeedLv';
+
+/** 보조 4종 고유 설정 판별 유니온 */
+export type SpellSupportConfig =
+  | {
+      kind: 'double_cast';
+      baseProcChance: number;
+      procChancePerLv: number;
+    }
+  | {
+      kind: 'mana_shield';
+      fixedCooldownSec: number;
+      maxUptimeRatio: number;
+      baseDurationSec: number;
+      durationPerLvSec: number;
+      baseDefenseBonus: number;
+      defenseBonusPerLv: number;
+    }
+  | {
+      kind: 'arcane_mark';
+      baseDamageAmp: number;
+      damageAmpPerLv: number;
+    }
+  | {
+      kind: 'sages_eye';
+      baseProcChance: number;
+      procChancePerLv: number;
+      baseInternalCooldownSec: number;
+      internalCooldownDeltaPerLvSec: number;
+      baseCooldownBudgetPct: number;
+      cooldownBudgetPerLvPct: number;
+    };
+
+/** 1~4서클 신규 성장 계약 마법 데이터 (기존 ISpellData와 병존, F186b2에서 통합) */
+export interface IGrowthSpellData {
+  id: string;
+  category: SpellCategory;
+  circle: number;
+  memorizeCost: number;
+  unlockSpCost: number;
+  pattern: SpellPattern;
+  subUpgrades: readonly SpellSubUpgradeKey[];
+  damage: number;
+  cooldown: number;
+  requiredSpellBookId?: string;
+  roleTags?: readonly SpellRoleTag[];
+  projectileSpeed?: number;
+  projectileRadius?: number;
+  projectileCount?: number;
+  spreadAngleDeg?: number;
+  ignoreProjectilePenalty?: boolean;
+  multiHitFollowupRatio?: number;
+  hitEffect?: 'single' | 'explosion';
+  explosionRadius?: number;
+  onHitStatus?: ISpellStatusEffect;
+  orbitRadius?: number;
+  orbGap?: number;
+  rotationSpeedDeg?: number;
+  rehitCooldownSec?: number;
+  lifetimeSec?: number;
+  pierceCount?: number;
+  maxRangePx?: number;
+  tickIntervalSec?: number;
+  effectRadius?: number;
+  beamWidth?: number;
+  telegraphSec?: number;
+  zoneTickDamage?: number;
+  zoneTickIntervalSec?: number;
+  zoneDurationSec?: number;
+  multiDropJitterPx?: number;
+  chainCount?: number;
+  chainRadius?: number;
+  supportConfig?: SpellSupportConfig;
+}
+
+/** 활성 장비·유물의 전역 스탯 보너스 5종 합산 결과 */
+export interface IItemStatBonuses {
+  damageBonus: number;
+  castSpeedBonus: number;
+  spGainBonus: number;
+  maxHpBonus: number;
+  defenseBonus: number;
+}
+
+/** 라운드 시작 시 고정되는 도감 불변 스냅샷 */
+export interface IRoundCodexSnapshot {
+  checkpointTrackIndex: number;
+  zoneCompressionLevels: Record<string, CompressionLevel>;
+  enemyWeightMultipliers: Record<string, number>;
+  enemySpDropLevels: Record<string, number>;
+  enemySpDropMultipliers: Record<string, number>;
+}
+
+/** 보조 4종 런타임 수치 판별 유니온 */
+export type ISpellSupportRuntimeStats =
+  | {
+      kind: 'double_cast';
+      procChance: number;
+    }
+  | {
+      kind: 'mana_shield';
+      fixedCooldownSec: number;
+      shieldDurationSec: number;
+      shieldDefenseBonus: number;
+    }
+  | {
+      kind: 'arcane_mark';
+      damageAmpBonus: number;
+    }
+  | {
+      kind: 'sages_eye';
+      procChance: number;
+      internalCooldownSec: number;
+      cooldownBudgetPct: number;
+    };
+
+/** 단일 마법의 라운드 시작 고정 런타임 스탯 */
+export interface ISpellRuntimeStats {
+  id: string;
+  category: SpellCategory;
+  circle: number;
+  pattern: SpellPattern;
+  roleTags: readonly SpellRoleTag[];
+  effDamage: number;
+  effZoneTickDamage: number;
+  effCooldown: number;
+  projectilePenalty: number;
+  rangeMultiplier: number;
+  durationMultiplier: number;
+  effProjectileCount: number;
+  effChainCount: number;
+  effExplosionRadius: number;
+  effEffectRadius: number;
+  effBeamWidth: number;
+  effChainRadius: number;
+  effLifetimeSec: number;
+  effZoneDurationSec: number;
+  effStatusDurationSec: number;
+  support: ISpellSupportRuntimeStats | null;
+}
+
+/** 라운드 시작 시 1회 계산해 고정하는 전투·도감 통합 스냅샷 */
+export interface IRoundStatSnapshot {
+  effMaxHp: number;
+  baseDefense: number;
+  globalAttackMultiplier: number;
+  globalCastSpeedMultiplier: number;
+  spGainMultiplier: number;
+  spGainBodyLv: number;
+  equipRelicSpBonusBps: number;
+  itemBonuses: IItemStatBonuses;
+  codex: IRoundCodexSnapshot;
+  spells: Record<string, ISpellRuntimeStats>;
+}
+
+/** 현자의 눈 쿨다운 감소 대상 후보 */
+export interface ISagesEyeTarget {
+  spellId: string;
+  category: SpellCategory;
+  remainingSec: number;
+}
+
+/** 현자의 눈 단일 마법 쿨다운 감소 결과 */
+export interface ISagesEyeReduction {
+  spellId: string;
+  appliedPct: number;
+  previousRemainingSec: number;
+  newRemainingSec: number;
+}
+
+/** 현자의 눈 순차 쿨다운 감소 전체 결과 */
+export interface ISagesEyeReductionResult {
+  reductions: ISagesEyeReduction[];
+  consumeInternalCooldown: boolean;
+}
+
+/** 마법 표식 대상 탐색 후보 */
+export interface IArcaneMarkCandidate {
+  id: string;
+  maxHp: number;
+  distanceSq: number;
+  alive: boolean;
+  inView?: boolean;
+}
+
+/** SaveLogic 검증용 마법 카탈로그 어댑터 반환 결과 */
+export type BuildSaveSpellCatalogResult =
+  | {
+      ok: true;
+      spells: Record<string, { memorizeCost: number; allowedSubUpgrades: readonly string[] }>;
+    }
+  | {
+      ok: false;
+      errorCode:
+        | 'duplicate_spell_id'
+        | 'invalid_spell_id'
+        | 'invalid_memorize_cost'
+        | 'invalid_sub_upgrade';
+      message: string;
+    };

@@ -1,6 +1,6 @@
 {
-  "feature": "f186a2-storage-adapter",
-  "phase": "user-verification",
+  "feature": "f186b1-growth-core",
+  "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -8,15 +8,15 @@
     "docs/planning/mvp-rewards-save.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "4f98fc1be683a5e5",
+  "qa_doc_fingerprint": "8a87bde4fa53b46a",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": true
+    "code_review_clean": false
   },
   "docs_delivered": [
-    "user-verification"
+    "verification"
   ],
   "reviewer": "gpt"
 }

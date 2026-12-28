@@ -203,17 +203,18 @@ export interface IItemEffect {
 
 ## 6. `F186a1~d` 구현 분할 경계와 후속 핸드오프
 
-단일 PR 크기를 제한하고 테스트와 스키마를 안전하게 잠그기 위해 `F186`은 아래 5개의 직렬 하위 슬라이스로 분할해 구현한다.
+단일 PR 크기를 제한하고 테스트와 스키마를 안전하게 잠그기 위해 `F186`은 아래 6개의 직렬 하위 슬라이스로 분할해 구현한다.
 
 | 하위 슬라이스 | 소유 모듈 및 JSON | 핵심 단위·회귀 테스트 | 선행 |
 |---|---|---|---|
 | **`F186a1`** | `GameTypes.ts`(세이브·아이템·조건부 효과 타입), `SaveLogic`, `PlayerDamageLogic.applyDefense` | 세이브 초기 생성·안전 직렬화(`serializeSaveData`)·파싱·원자성 불변식(전역 `uid` 중복 엄격 거부·`catalog_not_ready` 분리·ID `64`자/대기열 `10`칸/커밋 전 `64KiB` 상한·깊이 `32`·`__proto__` 차단·`spell_book` 통합·해금/출격 체크포인트 검증·`lastCommittedRoundId` 멱등 no-op), 방어력 양수 피해 최소 하한([`mvp-combat-economy.md`](mvp-combat-economy.md#42-방어력-하한과-라운드-시작-스냅샷-합산식) §4.2) | `F185b` |
 | **`F186a2`** | `StorageAdapter` | `SecurityError`/`QuotaExceededError` 메모리 폴백 및 회복 정책, 손상 세이브 백업(`monster_save_v1_corrupt_backup`)과 데이터 유실 방지 상태 머신(미백업·미확인·저장소 미반영 메모리 우선), `catalog_not_ready` 백업 차단, `serializeSaveData` 실패 시 상태 불변 | `F186a1` |
-| **`F186b`** | `GrowthStatLogic`(구 `EnhancementLogic` 교체), `spells.json`(16종 개편), `DebugEnhancementSeed`·`VfxRecipeLogic` 연동 전환 | 발사체 페널티·`fireball` 면제·후속탄/폭발 규칙, 가변 잔가지·본체 5+2 스냅샷(5종 보너스 합산), 보조 4종 안전 가드([`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2·§3), 기존 연동 테스트 7종(`DebugEnhancementSeed`·`FrostNova`·`Inferno`·`MagicCc`·`MagicExplosion`·`MagicSlow`·`ProjectileCount`) ID 및 계약 전환 | `F186a2` |
-| **`F186c`** | `CalendarSpawnLogic`, `BossEncounterLogic`, `StatusEffectLogic.canEnemyAct`, `enemies.json`(튜닝·`spDrop`), `zone-tracks.json`, `bosses.json` | 5구간 체크포인트·구역별 보스 격파 후 압축·가중치 감쇠 및 최소 확률·스폰 간격, 보스 타이머·부위 약점 파괴/그로기·우측 잡몹 SP 차단·동시 프레임 승패 우선순위([`mvp-combat-economy.md`](mvp-combat-economy.md#5-1구역-트랙-스폰-공식과-이무기-보스전) §5) | `F186b` |
+| **`F186b1`** | `GameTypes.ts`(독립 `IGrowthSpellData`·`SpellSupportConfig`·스냅샷 타입, 기존 `ISpellData` 무변경), `GrowthStatLogic` | SP 비용 7종·도감 압축 구매 자격 분리, 메모라이즈 상한·서클 결계 해금·엄격 `buildSaveSpellCatalog`, 발사체 페널티(`B1`)·`fireball` 면제(`B8`)·후속탄/폭발 비율·시전당 CC 기록, 도감 포함 라운드 스냅샷·정수 비율 SP 반올림, 보조 4종 안전 가드([`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2·§3) | `F186a2` |
+| **`F186b2`** | `spells.json`(16종 개편), `GameTypes.ts`(`ISpellData` 통합), `EnhancementLogic` 제거, `DebugEnhancementSeed`·`VfxRecipeLogic`·런타임·8슬롯·i18n 전환 | `spells.json` 16종 128조합 직결, 미구현 패턴 발사 차단, `card.*_upgrade.*` 가드 상충 해소, 기존 연동 테스트 15종 ID 및 계약 전환, 백로그 `B1`·`B8` 종료 | `F186b1` |
+| **`F186c`** | `CalendarSpawnLogic`, `BossEncounterLogic`, `StatusEffectLogic.canEnemyAct`, `enemies.json`(튜닝·`spDrop`), `zone-tracks.json`, `bosses.json` | 5구간 체크포인트·구역별 보스 격파 후 압축·가중치 감쇠 및 최소 확률·스폰 간격, 보스 타이머·부위 약점 파괴/그로기·우측 잡몹 SP 차단·동시 프레임 승패 우선순위([`mvp-combat-economy.md`](mvp-combat-economy.md#5-1구역-트랙-스폰-공식과-이무기-보스전) §5) | `F186b2` |
 | **`F186d`** | `BossRewardLogic`, `ItemInventoryLogic`, `items.json`(5종·`effects[]`), `DataManager` 신규 JSON 로드·교차 무결성 검증, `PivotRoundLoop.integration.test.ts` | 보스 전용 5종 통합 가중 풀 2회 추첨(빈손 `0%`), 20칸 통합 인벤토리(`spell_book` 1권 1칸)·원자적 교체·해제 차단·보상 화면 `0 SP` 선택 버리기와 `resolvePendingDrops` 2단계 정산·새로고침 복구, 마법책 소비 영구 해금, `1-1→1-10→이무기→드랍→보상정리→커밋→재출격` 종단간 통합 시뮬레이션 | `F186c` |
 
-`F186a1 → F186a2 → F186b → F186c → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.
+`F186a1 → F186a2 → F186b1 → F186b2 → F186c → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.
 
 ---
 
