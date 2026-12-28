@@ -1,9 +1,9 @@
 // 브라우저 스토리지(localStorage) 안전 폴백·손상 원본 백업·원본 보호 3가드 상태 머신.
 // cc 의존 없이 동작하며, SaveLogic의 직렬화·파싱 계약을 재사용한다.
-// 1) D3: quota_exceeded·일시 오류는 후속 save() 재시도로 자동 회복, security_error·unavailable은 세션 고정
-// 2) D4: 미백업 손상 원본 보호, 최초 읽기 미확인 시 덮어쓰기 차단, 미영속 메모리 변경 시 load() 메모리 우선
-// 3) D5: catalog_not_ready는 손상과 분리해 백업·초기화를 절대 실행하지 않는다
-// 4) D6: serializeSaveData/복사 실패 시 메모리·영구 저장본·폴백 상태를 변경하지 않는다
+// 1) quota_exceeded·일시 오류는 후속 save() 재시도로 자동 회복, security_error·unavailable은 세션 고정
+// 2) 미백업 손상 원본 보호, 최초 읽기 미확인 시 덮어쓰기 차단, 미영속 메모리 변경 시 load() 메모리 우선
+// 3) catalog_not_ready는 손상과 분리해 백업·초기화를 절대 실행하지 않는다
+// 4) serializeSaveData/복사 실패 시 메모리·영구 저장본·폴백 상태를 변경하지 않는다
 
 import type { GearSlot, ItemKind, SaveDataV1 } from '../../data/GameTypes';
 import {
@@ -215,7 +215,7 @@ function isValidIntRecord(value: unknown, min: number, max: number): boolean {
 
 /**
  * 카탈로그 없이도 판별 가능한 SaveDataV1 스냅샷의 모든 필수 필드·중첩 수치·아이템·전역 uid 유일성을 검증한다.
- * 실제 저장할 JSON.parse(serialized.raw) 결과를 검사하므로 원본 재읽기 예외(I3)와 toJSON 불일치·중첩 NaN 손상(C1-R)을 함께 막는다.
+ * 실제 저장할 JSON.parse(serialized.raw) 결과를 검사하므로 원본 재읽기 예외와 toJSON 불일치·중첩 NaN 손상을 함께 막는다.
  */
 function hasValidBasicSaveShape(data: unknown): data is SaveDataV1 {
   if (!isPlainRecord(data)) return false;
@@ -312,7 +312,7 @@ function hasValidBasicSaveShape(data: unknown): data is SaveDataV1 {
     return false;
   }
 
-  // C3: 카탈로그 없이도 판별 가능한 필드 간 불변식 (체크포인트·시작/장착 마법·보류 보상 조건)
+  // 카탈로그 없이도 판별 가능한 필드 간 불변식 (체크포인트·시작/장착 마법·보류 보상 조건)
   if (data.codex.checkpointTrackIndex > data.highestUnlockedTrackIndex) return false;
 
   const unlockedSpellIds = data.unlockedSpellIds as string[];
@@ -347,7 +347,7 @@ function readErrorProp(error: object, prop: 'name' | 'code'): unknown {
 
 /**
  * 스토리지 예외 객체를 보안 차단·용량 부족·일반 오류로 분류한다.
- * null·원시값 예외나 접근자가 예외를 던지는 객체가 들어와도 추가 예외를 전파하지 않는다(I2).
+ * null·원시값 예외나 접근자가 예외를 던지는 객체가 들어와도 추가 예외를 전파하지 않는다.
  */
 export function classifyStorageError(
   error: unknown,
@@ -373,7 +373,7 @@ export function classifyStorageError(
 
 /**
  * 호스트 전역의 `localStorage`를 예외 안전하게 탐색해 최소 래퍼로 감싼다.
- * getter 접근뿐 아니라 `getItem`/`setItem` 속성 확인 중 던지는 예외도 포착하며(I2),
+ * getter 접근뿐 아니라 `getItem`/`setItem` 속성 확인 중 던지는 예외도 포착하며,
  * 메서드 분리 호출 시 Illegal invocation이 나지 않도록 원래 객체 수신자를 유지한다.
  */
 export function resolveDefaultStorage(): IResolvedStorage {
@@ -409,11 +409,11 @@ export function resolveDefaultStorage(): IResolvedStorage {
 
 /**
  * SaveDataV1을 영구 스토리지와 인메모리 폴백 사이에서 안전하게 읽고 쓰는 어댑터.
- * 모든 입출력은 방어 복사로 격리하며, D3·D4·D5·D6 원본 보호 불변식을 강제한다.
+ * 모든 입출력은 방어 복사로 격리하며, 폴백 복구·원본 보호·직렬화 실패 불변식을 강제한다.
  */
 export class StorageAdapter {
   private _backend: IStorageBackend | null;
-  /** 기본 탐색이 일시 오류로 실패했을 때 후속 load/save에서 재탐색할지 여부 (I1) */
+  /** 기본 탐색이 일시 오류로 실패했을 때 후속 load/save에서 재탐색할지 여부 */
   private readonly _autoResolveBackend: boolean;
   private readonly _storageKey: string;
   private readonly _corruptBackupKey: string;
@@ -422,11 +422,11 @@ export class StorageAdapter {
   private _memorySave: SaveDataV1 | null = null;
   private _fallbackReason: StorageFallbackReason | null = null;
   private _permanentFallback = false;
-  /** 영구 저장소에 아직 보존하지 못한 손상 원본 문자열 (D4-1) */
+  /** 영구 저장소에 아직 보존하지 못한 손상 원본 문자열 */
   private _unbackedCorruptRaw: string | null = null;
-  /** 최초 getItem 예외로 영구 원본 존재 여부를 확인하지 못한 상태 (D4-2) */
+  /** 최초 getItem 예외로 영구 원본 존재 여부를 확인하지 못한 상태 */
   private _primaryReadUnverified = false;
-  /** 영구 기본 키에 아직 기록되지 않은 최신 메모리 변경 존재 여부 (D4-3) */
+  /** 영구 기본 키에 아직 기록되지 않은 최신 메모리 변경 존재 여부 */
   private _hasUnsavedMemory = false;
 
   constructor(options: IStorageAdapterOptions = {}) {
@@ -460,7 +460,7 @@ export class StorageAdapter {
         this._autoResolveBackend = false;
         this._enterPermanentFallback(resolved.fallbackReason);
       } else {
-        // I1: 일시 탐색 오류는 세션 고정을 피하되 원본 확인 전 영구 쓰기를 막는다.
+        // 일시 탐색 오류는 세션 고정을 피하되 원본 확인 전 영구 쓰기를 막는다.
         this._autoResolveBackend = true;
         this._fallbackReason = resolved.fallbackReason;
         this._primaryReadUnverified = true;
@@ -494,11 +494,11 @@ export class StorageAdapter {
 
   /**
    * 세이브를 불러온다. 카탈로그 사전 준비 검사에 실패하면 스토리지 읽기를 생략하고,
-   * 실제 저장본 파싱 중 카탈로그 콜백 오류가 나도 백업·초기화 없이 기존 읽기 보호 상태를 유지한다(D5·C2).
-   * 미영속 메모리 변경이 있으면 영구 구본으로 롤백하지 않고 메모리 최신 사본을 반환한다(D4-3).
+   * 실제 저장본 파싱 중 카탈로그 콜백 오류가 나도 백업·초기화 없이 기존 읽기 보호 상태를 유지한다.
+   * 미영속 메모리 변경이 있으면 영구 구본으로 롤백하지 않고 메모리 최신 사본을 반환한다.
    */
   load(catalog: ISaveValidationCatalog): StorageLoadResult {
-    // D5 사전 차단: 스토리지 접근 전에 카탈로그 준비 상태를 확인해 정상 세이브의 손상 오인을 막는다.
+    // 스토리지 접근 전에 카탈로그 준비 상태를 먼저 확인해 정상 세이브의 손상 오인을 막는다.
     const catalogProbe = parseSaveData('', catalog, { maxBytes: this._maxBytes });
     if (!catalogProbe.ok && catalogProbe.errorCode === 'catalog_not_ready') {
       return {
@@ -511,12 +511,12 @@ export class StorageAdapter {
       };
     }
 
-    // D4-3: 영구 저장 실패로 메모리에만 최신 진행도가 남아 있으면 영구 구본을 읽지 않는다.
+    // 영구 저장 실패로 메모리에만 최신 진행도가 남아 있으면 영구 구본을 읽지 않는다.
     if (this._hasUnsavedMemory && this._memorySave !== null) {
       return this._okLoadResult('memory_cached', this._memorySave, [], null, false, false);
     }
 
-    // D3: 영구 폴백(security_error·unavailable) 세션에서는 백엔드를 다시 호출하지 않는다.
+    // 영구 폴백(security_error·unavailable) 세션에서는 백엔드를 다시 호출하지 않는다.
     if (this._permanentFallback) {
       if (this._memorySave !== null) {
         return this._okLoadResult('memory_cached', this._memorySave, [], null, false, false);
@@ -526,7 +526,7 @@ export class StorageAdapter {
       return this._okLoadResult('memory_fallback', initial, [], null, false, false);
     }
 
-    // I1: 생성 시점 일시 탐색 실패였다면 후속 load()에서 기본 스토리지를 재탐색한다.
+    // 생성 시점 일시 탐색 실패였다면 후속 load()에서 기본 스토리지를 재탐색한다.
     const backend = this._tryEnsureBackend();
     if (!backend) {
       if (this._memorySave === null) {
@@ -539,7 +539,7 @@ export class StorageAdapter {
     try {
       raw = backend.getItem(this._storageKey);
     } catch (err) {
-      // D4-2: 기존 영구 세이브 존재 여부를 확인하지 못했으므로 후속 save()의 덮어쓰기를 차단한다.
+      // 기존 영구 세이브 존재 여부를 확인하지 못했으므로 후속 save()의 덮어쓰기를 차단한다.
       // 아직 새 저장 전이므로 _hasUnsavedMemory는 false를 유지해 일시 오류 시 재로드를 허용한다.
       this._recordWriteFailure(classifyStorageError(err));
       this._primaryReadUnverified = true;
@@ -568,7 +568,7 @@ export class StorageAdapter {
             message: '저장 값이 문자열이 아니다.',
           } as const);
 
-    // D5·C2 이중 방어: 실제 저장본 검증에서 카탈로그 오류가 나면 읽기 보호 상태를 유지한 채 손상 처리를 생략한다.
+    // 실제 저장본 검증에서 카탈로그 오류가 나면 읽기 보호 상태를 유지한 채 손상 처리를 생략한다.
     if (!parsed.ok && parsed.errorCode === 'catalog_not_ready') {
       return {
         ok: false,
@@ -592,11 +592,11 @@ export class StorageAdapter {
   }
 
   /**
-   * 세이브를 저장한다. 직렬화·복사 실패 시 메모리·영구 저장본·폴백 상태를 바꾸지 않는다(D6).
-   * D4 보호 가드를 통과한 경우에만 영구 기본 키에 기록하며, 일시 폴백은 성공 시 자동 해제한다(D3).
+   * 세이브를 저장한다. 직렬화·복사 실패 시 메모리·영구 저장본·폴백 상태를 바꾸지 않는다.
+   * 원본 보호 가드를 통과한 경우에만 영구 기본 키에 기록하며, 일시 폴백은 성공 시 자동 해제한다.
    */
   save(data: SaveDataV1): StorageSaveResult {
-    // D6: 영구 저장소나 메모리 사본을 건드리기 전에 직렬화 안전성·크기·깊이·오염 키를 먼저 확인한다.
+    // 영구 저장소나 메모리 사본을 건드리기 전에 직렬화 안전성·크기·깊이·오염 키를 먼저 확인한다.
     const serialized = serializeSaveData(data, this._maxBytes);
     if (!serialized.ok) {
       const failure: StorageSaveResult = {
@@ -613,7 +613,7 @@ export class StorageAdapter {
       return failure;
     }
 
-    // C1-R·I3: 원본 data를 다시 읽지 않고, 실제 기록할 serialized.raw를 1회 파싱한 고정 스냅샷으로 검증·복사한다.
+    // 원본 data를 다시 읽지 않고, 실제 기록할 serialized.raw를 1회 파싱한 고정 스냅샷으로 검증·복사한다.
     let snapshot: unknown;
     try {
       snapshot = JSON.parse(serialized.raw);
@@ -667,7 +667,7 @@ export class StorageAdapter {
       };
     }
 
-    // I1: 일시 탐색 실패 상태에서 보안 차단이 드러나면 즉시 영구 고정으로 전환한다.
+    // 일시 탐색 실패 상태에서 보안 차단이 드러나면 즉시 영구 고정으로 전환한다.
     const backend = this._tryEnsureBackend();
     if (!backend) {
       this._memorySave = cloned;
@@ -751,7 +751,7 @@ export class StorageAdapter {
     };
   }
 
-  /** 손상 원본 백업이 영구 저장된 경우에만 기본 키 초기화를 시도한다(D4-1). */
+  /** 손상 원본 백업이 영구 저장된 경우에만 기본 키 초기화를 시도한다. */
   private _handleCorruptRaw(rawText: string, errorCode: SaveErrorCode): StorageLoadResult {
     const initial = createInitialSaveData();
     const backend = this._backend;
@@ -797,7 +797,7 @@ export class StorageAdapter {
     return this._okLoadResult('corrupt_reset', initial, [], errorCode, true, true);
   }
 
-  /** 일시 탐색 실패 상태라면 기본 저장소를 재탐색한다(I1). */
+  /** 일시 탐색 실패 상태라면 기본 저장소를 재탐색한다. */
   private _tryEnsureBackend(): IStorageBackend | null {
     if (this._backend !== null) return this._backend;
     if (!this._autoResolveBackend || this._permanentFallback) return null;
