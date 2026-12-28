@@ -8,7 +8,7 @@ import {
 } from '../../../game/assets/scripts/logic/shared/SaveLogic';
 import {
   classifyStorageError,
-  type IStorageBackend,
+  type ISyncStorage,
   resolveDefaultStorage,
   SAVE_CORRUPT_BACKUP_KEY,
   SAVE_STORAGE_KEY,
@@ -65,22 +65,22 @@ function makeError(name: string, code?: number): Error & { code?: number } {
   return err;
 }
 
-interface IMemoryBackendState {
+interface IMemoryStorageState {
   store: Map<string, string>;
   getCalls: string[];
   setCalls: Array<{ key: string; value: string }>;
   onGet?: (key: string, store: Map<string, string>) => string | null;
   onSet?: (key: string, value: string, store: Map<string, string>) => void;
-  backend: IStorageBackend;
+  storage: ISyncStorage;
 }
 
-function createMemoryBackend(initial: Record<string, string> = {}): IMemoryBackendState {
+function createMemoryStorage(initial: Record<string, string> = {}): IMemoryStorageState {
   const store = new Map<string, string>(Object.entries(initial));
-  const state: IMemoryBackendState = {
+  const state: IMemoryStorageState = {
     store,
     getCalls: [],
     setCalls: [],
-    backend: {
+    storage: {
       getItem: (key) => {
         state.getCalls.push(key);
         if (state.onGet) return state.onGet(key, store);
@@ -99,7 +99,7 @@ function createMemoryBackend(initial: Record<string, string> = {}): IMemoryBacke
   return state;
 }
 
-function clearCallLogs(mem: IMemoryBackendState): void {
+function clearCallLogs(mem: IMemoryStorageState): void {
   mem.getCalls.length = 0;
   mem.setCalls.length = 0;
 }
@@ -116,8 +116,8 @@ afterEach(() => {
 
 describe('StorageAdapter 기본 로드·저장·방어 복사·생성자 가드', () => {
   it('빈 저장소 최초 load는 initialized를 반환하고 불필요한 영구 쓰기를 하지 않는다', () => {
-    const mem = createMemoryBackend();
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const mem = createMemoryStorage();
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const res = adapter.load(makeCatalog());
 
@@ -133,8 +133,8 @@ describe('StorageAdapter 기본 로드·저장·방어 복사·생성자 가드'
   });
 
   it('save → load 왕복과 반환/입력 객체 방어 복사를 보장한다', () => {
-    const mem = createMemoryBackend();
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const mem = createMemoryStorage();
+    const adapter = new StorageAdapter({ storage: mem.storage });
     const catalog = makeCatalog();
     const input = makeSave(350);
 
@@ -175,8 +175,8 @@ describe('StorageAdapter 기본 로드·저장·방어 복사·생성자 가드'
         },
       }),
     );
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: raw });
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: raw });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const res = adapter.load(makeCatalog());
 
@@ -197,7 +197,7 @@ describe('StorageAdapter 기본 로드·저장·방어 복사·생성자 가드'
     ['음수 바이트 상한', { maxBytes: -10 }],
     ['소수 바이트 상한', { maxBytes: 128.5 }],
   ])('잘못된 생성자 옵션(%s)을 거부한다', (_label, options) => {
-    expect(() => new StorageAdapter({ backend: null, ...options })).toThrow();
+    expect(() => new StorageAdapter({ storage: null, ...options })).toThrow();
   });
 });
 
@@ -226,7 +226,7 @@ describe('classifyStorageError 및 resolveDefaultStorage', () => {
     });
 
     const resolved = resolveDefaultStorage();
-    expect(resolved.backend).toBeNull();
+    expect(resolved.storage).toBeNull();
     expect(resolved.fallbackReason).toBe('security_error');
 
     const adapter = new StorageAdapter();
@@ -240,13 +240,13 @@ describe('classifyStorageError 및 resolveDefaultStorage', () => {
       configurable: true,
       value: undefined,
     });
-    expect(resolveDefaultStorage()).toEqual({ backend: null, fallbackReason: 'unavailable' });
+    expect(resolveDefaultStorage()).toEqual({ storage: null, fallbackReason: 'unavailable' });
 
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
       value: { getItem: () => null },
     });
-    expect(resolveDefaultStorage()).toEqual({ backend: null, fallbackReason: 'unavailable' });
+    expect(resolveDefaultStorage()).toEqual({ storage: null, fallbackReason: 'unavailable' });
   });
 
   it('resolveDefaultStorage 래퍼는 원래 localStorage 객체를 this 수신자로 유지해 호출한다', () => {
@@ -266,9 +266,9 @@ describe('classifyStorageError 및 resolveDefaultStorage', () => {
 
     const resolved = resolveDefaultStorage();
     expect(resolved.fallbackReason).toBeNull();
-    expect(resolved.backend).not.toBeNull();
-    resolved.backend?.setItem('k', 'v');
-    expect(resolved.backend?.getItem('k')).toBe('v');
+    expect(resolved.storage).not.toBeNull();
+    resolved.storage?.setItem('k', 'v');
+    expect(resolved.storage?.getItem('k')).toBe('v');
   });
 
   it('I2: localStorage.getItem 접근자 예외와 예외 객체 name 접근자 예외가 외부로 전파되지 않는다', () => {
@@ -296,11 +296,11 @@ describe('classifyStorageError 및 resolveDefaultStorage', () => {
     });
     expect(classifyStorageError(hostileError)).toBe('storage_error');
 
-    const mem = createMemoryBackend();
+    const mem = createMemoryStorage();
     mem.onGet = () => {
       throw hostileError;
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
     const res = adapter.load(makeCatalog());
     expect(res.ok).toBe(true);
     if (!res.ok) return;
@@ -309,12 +309,12 @@ describe('classifyStorageError 및 resolveDefaultStorage', () => {
   });
 });
 
-describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
+describe('폴백 자동 회복 및 메모리 모드 고정 정책', () => {
   it.each([
     ['quota_exceeded', makeError('QuotaExceededError')],
     ['storage_error', new Error('temporary getter failure')],
   ])('I1: 생성 시 localStorage getter가 일시 오류(%s)를 던져도 후속 load 재탐색으로 회복된다', (expectedReason, err) => {
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(777)) });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(777)) });
     let failGetterOnce = true;
     let getterCalls = 0;
     Object.defineProperty(globalThis, 'localStorage', {
@@ -325,7 +325,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
           failGetterOnce = false;
           throw err;
         }
-        return mem.backend;
+        return mem.storage;
       },
     });
 
@@ -337,7 +337,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
       isPrimaryReadUnverified: true,
     });
 
-    // 원본 확인 전에는 save()가 영구 기본 키를 덮어쓰지 못한다.
+    // 기존 저장 데이터 확인 전에는 save()가 세이브 키를 덮어쓰지 못한다.
     const blockedSave = adapter.save(makeSave(1));
     expect(blockedSave).toMatchObject({
       ok: true,
@@ -349,7 +349,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
 
     // 아직 save가 메모리를 수정해 _hasUnsavedMemory=true이므로 별도 인스턴스로 load 회복 경로 검증
     let failAgain = true;
-    const recoverMem = createMemoryBackend({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(888)) });
+    const recoverMem = createMemoryStorage({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(888)) });
     Object.defineProperty(globalThis, 'localStorage', {
       configurable: true,
       get() {
@@ -357,7 +357,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
           failAgain = false;
           throw err;
         }
-        return recoverMem.backend;
+        return recoverMem.storage;
       },
     });
     const recoverAdapter = new StorageAdapter();
@@ -373,7 +373,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
     ['quota_exceeded', makeError('QuotaExceededError')],
     ['storage_error', new Error('temporary io failure')],
   ])('%s로 폴백한 뒤 후속 save 성공 시 폴백이 자동 해제된다', (expectedReason, err) => {
-    const mem = createMemoryBackend();
+    const mem = createMemoryStorage();
     let failOnce = true;
     mem.onSet = (key, value, store) => {
       if (failOnce) {
@@ -382,7 +382,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
       }
       store.set(key, value);
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const first = adapter.save(makeSave(100));
     expect(first).toMatchObject({
@@ -408,12 +408,12 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
     expect(JSON.parse(mem.store.get(SAVE_STORAGE_KEY) ?? '{}').sp).toBe(200);
   });
 
-  it('security_error는 세션 종료까지 영구 고정되고 이후 백엔드를 다시 호출하지 않는다', () => {
-    const mem = createMemoryBackend();
+  it('security_error는 현재 실행 동안 메모리 모드로 고정되고 이후 저장소를 다시 호출하지 않는다', () => {
+    const mem = createMemoryStorage();
     mem.onSet = () => {
       throw makeError('SecurityError');
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
     const catalog = makeCatalog();
 
     const first = adapter.save(makeSave(10));
@@ -443,8 +443,8 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
     expect(mem.setCalls).toEqual([]);
   });
 
-  it('backend: null(unavailable)은 세션 고정으로 동작한다', () => {
-    const adapter = new StorageAdapter({ backend: null });
+  it('storage: null(unavailable)은 현재 실행 동안 메모리 모드로 고정된다', () => {
+    const adapter = new StorageAdapter({ storage: null });
     const catalog = makeCatalog();
 
     const initLoad = adapter.load(catalog);
@@ -470,13 +470,13 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
   });
 
   it('quota_exceeded 재시도 중 security_error가 발생하면 즉시 영구 고정된다', () => {
-    const mem = createMemoryBackend();
+    const mem = createMemoryStorage();
     let step = 0;
     mem.onSet = () => {
       step += 1;
       throw step === 1 ? makeError('QuotaExceededError') : makeError('SecurityError');
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     expect(adapter.save(makeSave(10))).toMatchObject({
       ok: true,
@@ -499,7 +499,7 @@ describe('D3 폴백 자동 회복 및 영구 고정 정책', () => {
   });
 });
 
-describe('D4 원본 보호 3가드 조합', () => {
+describe('데이터 유실 방지 조건 3가지 조합', () => {
   it.each([
     ['구문 오류 JSON', '{broken', 'invalid_json'],
     [
@@ -517,9 +517,9 @@ describe('D4 원본 보호 3가드 조합', () => {
     ],
     ['64KiB 초과 문자열', `{"pad":"${'a'.repeat(MAX_IMPORT_BYTES)}"}`, 'size_limit_exceeded'],
     ['__proto__ 오염 키', '{"__proto__":{"polluted":true}}', 'prototype_pollution'],
-  ])('D4-1: 손상 원본(%s) 백업·기본 키 초기화가 모두 성공하면 corrupt_reset으로 복구된다', (_label, corruptRaw, expectedCode) => {
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: corruptRaw });
-    const adapter = new StorageAdapter({ backend: mem.backend });
+  ])('손상 세이브(%s) 백업·세이브 키 초기화가 모두 성공하면 corrupt_reset으로 복구된다', (_label, corruptRaw, expectedCode) => {
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: corruptRaw });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const res = adapter.load(makeCatalog());
 
@@ -535,9 +535,9 @@ describe('D4 원본 보호 3가드 조합', () => {
     expect(mem.setCalls.map((c) => c.key)).toEqual([SAVE_CORRUPT_BACKUP_KEY, SAVE_STORAGE_KEY]);
   });
 
-  it('D4-1: 백업은 성공했으나 기본 키 초기화만 실패하면 다음 load는 손상본을 재처리하지 않고 save는 기본 키만 재시도한다', () => {
+  it('백업은 성공했으나 세이브 키 초기화만 실패하면 다음 load는 손상 세이브를 재처리하지 않고 save는 세이브 키만 재시도한다', () => {
     const corruptRaw = '{bad-json';
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: corruptRaw });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: corruptRaw });
     let failPrimaryOnce = true;
     mem.onSet = (key, value, store) => {
       if (key === SAVE_STORAGE_KEY && failPrimaryOnce) {
@@ -546,7 +546,7 @@ describe('D4 원본 보호 3가드 조합', () => {
       }
       store.set(key, value);
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
     const catalog = makeCatalog();
 
     const firstLoad = adapter.load(catalog);
@@ -582,9 +582,9 @@ describe('D4 원본 보호 3가드 조합', () => {
     expect(JSON.parse(mem.store.get(SAVE_STORAGE_KEY) ?? '{}').sp).toBe(42);
   });
 
-  it('D4-1: 손상 원본 백업 실패 시 기본 키 덮어쓰기를 차단하고, 백업 재시도 성공 후에만 기본 키를 기록한다', () => {
+  it('손상 세이브 백업 실패 시 세이브 키 덮어쓰기를 차단하고, 백업 재시도 성공 후에만 세이브 키를 기록한다', () => {
     const corruptRaw = '{corrupt-original';
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: corruptRaw });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: corruptRaw });
     let failBackupAttempts = 2;
     mem.onSet = (key, value, store) => {
       if (key === SAVE_CORRUPT_BACKUP_KEY && failBackupAttempts > 0) {
@@ -593,7 +593,7 @@ describe('D4 원본 보호 3가드 조합', () => {
       }
       store.set(key, value);
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const loadRes = adapter.load(makeCatalog());
     expect(loadRes.ok).toBe(true);
@@ -635,9 +635,9 @@ describe('D4 원본 보호 3가드 조합', () => {
     expect(adapter.getStatus().hasPendingCorruptBackup).toBe(false);
   });
 
-  it('M1: 백업 재시도는 성공했으나 기본 키 쓰기가 실패하면 backupPersistedOnRetry를 보고하고 다음 save는 기본 키만 기록한다', () => {
+  it('백업 재시도는 성공했으나 세이브 키 쓰기가 실패하면 backupPersistedOnRetry를 보고하고 다음 save는 세이브 키만 기록한다', () => {
     const corruptRaw = '{corrupt-retry';
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: corruptRaw });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: corruptRaw });
     let failBackupAttempts = 1;
     let failPrimaryAttempts = 1;
     mem.onSet = (key, value, store) => {
@@ -651,7 +651,7 @@ describe('D4 원본 보호 3가드 조합', () => {
       }
       store.set(key, value);
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const loadRes = adapter.load(makeCatalog());
     expect(loadRes).toMatchObject({ ok: true, backupSaved: false, primaryResetPersisted: false });
@@ -685,9 +685,9 @@ describe('D4 원본 보호 3가드 조합', () => {
     expect(JSON.parse(mem.store.get(SAVE_STORAGE_KEY) ?? '{}').sp).toBe(22);
   });
 
-  it('D4-2: 최초 getItem 예외 미확인 상태에서는 save의 기본 키 덮어쓰기를 막고, save 전 load 재시도 성공 시 기존 원본을 복구한다', () => {
+  it('최초 getItem 예외 미확인 상태에서는 save의 세이브 키 덮어쓰기를 막고, save 전 load 재시도 성공 시 기존 저장 데이터를 복구한다', () => {
     const existingRaw = JSON.stringify(makeSave(500));
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: existingRaw });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: existingRaw });
     let failGetOnce = true;
     mem.onGet = (key, store) => {
       if (failGetOnce) {
@@ -698,8 +698,8 @@ describe('D4 원본 보호 3가드 조합', () => {
     };
     const catalog = makeCatalog();
 
-    // 케이스 A: save 전 load 재시도로 정상 원본 복구
-    const recoverAdapter = new StorageAdapter({ backend: mem.backend });
+    // 케이스 A: save 전 load 재시도로 기존 저장 데이터 복구
+    const recoverAdapter = new StorageAdapter({ storage: mem.storage });
     const failedLoad = recoverAdapter.load(catalog);
     expect(failedLoad.ok).toBe(true);
     if (!failedLoad.ok) return;
@@ -715,11 +715,11 @@ describe('D4 원본 보호 3가드 조합', () => {
     expect(recoverAdapter.getStatus().isPrimaryReadUnverified).toBe(false);
 
     // 케이스 B: getItem 예외 지속 시 save가 기존 영구 세이브를 덮어쓰지 않음
-    const blockedMem = createMemoryBackend({ [SAVE_STORAGE_KEY]: existingRaw });
+    const blockedMem = createMemoryStorage({ [SAVE_STORAGE_KEY]: existingRaw });
     blockedMem.onGet = () => {
       throw new Error('read blocked');
     };
-    const blockedAdapter = new StorageAdapter({ backend: blockedMem.backend });
+    const blockedAdapter = new StorageAdapter({ storage: blockedMem.storage });
     blockedAdapter.load(catalog);
     clearCallLogs(blockedMem);
 
@@ -735,12 +735,12 @@ describe('D4 원본 보호 3가드 조합', () => {
     expect(JSON.parse(blockedMem.store.get(SAVE_STORAGE_KEY) ?? '{}').sp).toBe(500);
   });
 
-  it('D4-3: 영구 저장 실패로 미영속 메모리 변경이 있으면 load 재호출 시 구본으로 롤백하지 않고 메모리 최신본을 반환한다', () => {
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(100)) });
+  it('저장소 쓰기 실패로 반영되지 않은 메모리 변경이 있으면 load 재호출 시 이전 저장본으로 되돌리지 않고 메모리 최신본을 반환한다', () => {
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(100)) });
     mem.onSet = () => {
       throw makeError('QuotaExceededError');
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
     const catalog = makeCatalog();
 
     expect(adapter.load(catalog)).toMatchObject({ ok: true, status: 'loaded' });
@@ -757,14 +757,14 @@ describe('D4 원본 보호 3가드 조합', () => {
   });
 });
 
-describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변성', () => {
+describe('catalog_not_ready 손상 미취급 및 직렬화 실패 불변성', () => {
   it.each([
     ['빈 저장소', {}],
     ['정상 저장소', { [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(123)) }],
     ['손상 저장소', { [SAVE_STORAGE_KEY]: '{corrupt' }],
-  ])('D5: 미준비 카탈로그로 %s load 시 백업·초기화·읽기·상태 오염 없이 catalog_not_ready를 반환한다', (_label, initial) => {
-    const mem = createMemoryBackend(initial);
-    const adapter = new StorageAdapter({ backend: mem.backend });
+  ])('미준비 카탈로그로 %s load 시 백업·초기화·읽기·상태 오염 없이 catalog_not_ready를 반환한다', (_label, initial) => {
+    const mem = createMemoryStorage(initial);
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     const res = adapter.load(makeUnreadyCatalog());
 
@@ -782,9 +782,9 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
     expect(mem.store.has(SAVE_CORRUPT_BACKUP_KEY)).toBe(false);
   });
 
-  it('D5: 카탈로그 콜백이 예외를 던져도 손상 처리·백업·초기화를 실행하지 않는다', () => {
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(88)) });
-    const adapter = new StorageAdapter({ backend: mem.backend });
+  it('카탈로그 콜백이 예외를 던져도 손상 처리·백업·초기화를 실행하지 않는다', () => {
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: JSON.stringify(makeSave(88)) });
+    const adapter = new StorageAdapter({ storage: mem.storage });
     const throwingCatalog = makeCatalog({
       isUnlockPairValid: () => {
         throw new Error('catalog crashed');
@@ -803,7 +803,7 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
     const existingRaw = JSON.stringify(
       makeSave(500, { highestUnlockedTrackIndex: 5, highestUnlockedZone: 1 }),
     );
-    const mem = createMemoryBackend({ [SAVE_STORAGE_KEY]: existingRaw });
+    const mem = createMemoryStorage({ [SAVE_STORAGE_KEY]: existingRaw });
     let failGetOnce = true;
     mem.onGet = (key, store) => {
       if (failGetOnce) {
@@ -812,7 +812,7 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
       }
       return store.get(key) ?? null;
     };
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     // 1) 최초 읽기 실패 → _primaryReadUnverified=true, 메모리에 초기본 생성
     const firstLoad = adapter.load(makeCatalog());
@@ -846,8 +846,8 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
   });
 
   it('C1: 필수 필드 누락·NaN·Infinity·잘못된 구조 세이브 저장을 invalid_schema로 거부하고 기존 상태를 보존한다', () => {
-    const mem = createMemoryBackend();
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const mem = createMemoryStorage();
+    const adapter = new StorageAdapter({ storage: mem.storage });
     expect(adapter.save(makeSave(321))).toMatchObject({ ok: true, persisted: true });
     clearCallLogs(mem);
     const rawBefore = mem.store.get(SAVE_STORAGE_KEY);
@@ -945,8 +945,8 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
   });
 
   it('I3: save는 입력 getter를 1회만 읽으며 접근자 예외가 외부로 전파되지 않는다', () => {
-    const mem = createMemoryBackend();
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const mem = createMemoryStorage();
+    const adapter = new StorageAdapter({ storage: mem.storage });
 
     // 1차 읽기만 성공하고 2차 읽기에서 예외를 던지는 getter라도 재읽기가 없으므로 정상 저장된다.
     const flakySave = makeSave(1);
@@ -984,10 +984,10 @@ describe('D5 catalog_not_ready 비손상 보장 및 D6 직렬화 실패 불변�
     expect(adapter.getStatus().hasUnsavedMemory).toBe(false);
   });
 
-  it('D6: 직렬화 크기 초과·순환 참조·금지 키·깊이 초과 save 실패 시 메모리와 영구 저장본·폴백 상태가 불변이다', () => {
+  it('직렬화 크기 초과·순환 참조·금지 키·깊이 초과 save 실패 시 메모리와 저장된 세이브·폴백 상태가 불변이다', () => {
     const initialSave = makeSave(321);
-    const mem = createMemoryBackend();
-    const adapter = new StorageAdapter({ backend: mem.backend });
+    const mem = createMemoryStorage();
+    const adapter = new StorageAdapter({ storage: mem.storage });
     expect(adapter.save(initialSave)).toMatchObject({ ok: true, persisted: true });
     clearCallLogs(mem);
     const rawBefore = mem.store.get(SAVE_STORAGE_KEY);

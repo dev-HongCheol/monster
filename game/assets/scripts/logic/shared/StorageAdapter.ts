@@ -1,9 +1,9 @@
-// 브라우저 스토리지(localStorage) 안전 폴백·손상 원본 백업·원본 보호 3가드 상태 머신.
+// 브라우저 스토리지(localStorage) 안전 폴백·손상 세이브 백업·데이터 유실 방지 상태 머신.
 // cc 의존 없이 동작하며, SaveLogic의 직렬화·파싱 계약을 재사용한다.
-// 1) quota_exceeded·일시 오류는 후속 save() 재시도로 자동 회복, security_error·unavailable은 세션 고정
-// 2) 미백업 손상 원본 보호, 최초 읽기 미확인 시 덮어쓰기 차단, 미영속 메모리 변경 시 load() 메모리 우선
+// 1) quota_exceeded·일시 오류는 후속 save() 재시도로 자동 회복, security_error·unavailable은 현재 실행 동안 메모리 모드 유지
+// 2) 백업되지 않은 손상 세이브 보호, 최초 읽기 미확인 시 덮어쓰기 차단, 저장소에 반영되지 않은 메모리 변경 시 load() 메모리 우선
 // 3) catalog_not_ready는 손상과 분리해 백업·초기화를 절대 실행하지 않는다
-// 4) serializeSaveData/복사 실패 시 메모리·영구 저장본·폴백 상태를 변경하지 않는다
+// 4) serializeSaveData/복사 실패 시 메모리·저장된 세이브·폴백 상태를 변경하지 않는다
 
 import type { GearSlot, ItemKind, SaveDataV1 } from '../../data/GameTypes';
 import {
@@ -31,22 +31,22 @@ import {
 
 /** 정식 세이브 기본 저장 키 */
 export const SAVE_STORAGE_KEY = 'monster_save_v1';
-/** 손상 세이브 원본 보존 백업 키 */
+/** 손상 세이브 백업 키 */
 export const SAVE_CORRUPT_BACKUP_KEY = 'monster_save_v1_corrupt_backup';
 
-/** 최소 스토리지 백엔드 인터페이스 (removeItem 미포함 — 원본 덮어쓰기/삭제 범위 최소화) */
-export interface IStorageBackend {
+/** 최소 동기 저장소 인터페이스 (removeItem 미포함 — 기존 데이터 덮어쓰기/삭제 범위 최소화) */
+export interface ISyncStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
 /** StorageAdapter 생성 옵션 */
 export interface IStorageAdapterOptions {
-  /** 주입 백엔드 (생략 시 호스트 localStorage 자동 탐색, null 명시 시 인메모리 고정) */
-  backend?: IStorageBackend | null;
-  /** 기본 저장 키 (기본값 SAVE_STORAGE_KEY) */
+  /** 주입할 동기 저장소 구현체 (생략 시 호스트 localStorage 자동 탐색, null 명시 시 메모리 모드 고정) */
+  storage?: ISyncStorage | null;
+  /** 정식 세이브 키 (기본값 SAVE_STORAGE_KEY) */
   storageKey?: string;
-  /** 손상 원본 백업 키 (기본값 SAVE_CORRUPT_BACKUP_KEY) */
+  /** 손상 세이브 백업 키 (기본값 SAVE_CORRUPT_BACKUP_KEY) */
   corruptBackupKey?: string;
   /** 세이브 직렬화·파싱 UTF-8 바이트 상한 (기본값 MAX_IMPORT_BYTES) */
   maxBytes?: number;
@@ -83,9 +83,9 @@ export interface IStorageAdapterStatus {
   hasUnsavedMemory: boolean;
 }
 
-/** 기본 스토리지 탐색 결과 */
+/** 기본 저장소 탐색 결과 */
 export interface IResolvedStorage {
-  backend: IStorageBackend | null;
+  storage: ISyncStorage | null;
   fallbackReason: StorageFallbackReason | null;
 }
 
@@ -215,7 +215,7 @@ function isValidIntRecord(value: unknown, min: number, max: number): boolean {
 
 /**
  * 카탈로그 없이도 판별 가능한 SaveDataV1 스냅샷의 모든 필수 필드·중첩 수치·아이템·전역 uid 유일성을 검증한다.
- * 실제 저장할 JSON.parse(serialized.raw) 결과를 검사하므로 원본 재읽기 예외와 toJSON 불일치·중첩 NaN 손상을 함께 막는다.
+ * 실제 저장할 JSON.parse(serialized.raw) 결과를 검사하므로 입력 객체 재읽기 예외와 toJSON 불일치·중첩 NaN 손상을 함께 막는다.
  */
 function hasValidBasicSaveShape(data: unknown): data is SaveDataV1 {
   if (!isPlainRecord(data)) return false;
@@ -378,23 +378,23 @@ export function classifyStorageError(
  */
 export function resolveDefaultStorage(): IResolvedStorage {
   if (typeof globalThis === 'undefined') {
-    return { backend: null, fallbackReason: 'unavailable' };
+    return { storage: null, fallbackReason: 'unavailable' };
   }
 
   try {
     const rawStorage: unknown = (globalThis as { localStorage?: unknown }).localStorage;
     if (typeof rawStorage !== 'object' || rawStorage === null) {
-      return { backend: null, fallbackReason: 'unavailable' };
+      return { storage: null, fallbackReason: 'unavailable' };
     }
 
     const candidate = rawStorage as { getItem?: unknown; setItem?: unknown };
     if (typeof candidate.getItem !== 'function' || typeof candidate.setItem !== 'function') {
-      return { backend: null, fallbackReason: 'unavailable' };
+      return { storage: null, fallbackReason: 'unavailable' };
     }
 
-    const storageObj = rawStorage as IStorageBackend;
+    const storageObj = rawStorage as ISyncStorage;
     return {
-      backend: {
+      storage: {
         getItem: (key: string): string | null => storageObj.getItem(key),
         setItem: (key: string, value: string): void => {
           storageObj.setItem(key, value);
@@ -403,18 +403,18 @@ export function resolveDefaultStorage(): IResolvedStorage {
       fallbackReason: null,
     };
   } catch (err) {
-    return { backend: null, fallbackReason: classifyStorageError(err) };
+    return { storage: null, fallbackReason: classifyStorageError(err) };
   }
 }
 
 /**
- * SaveDataV1을 영구 스토리지와 인메모리 폴백 사이에서 안전하게 읽고 쓰는 어댑터.
- * 모든 입출력은 방어 복사로 격리하며, 폴백 복구·원본 보호·직렬화 실패 불변식을 강제한다.
+ * SaveDataV1을 브라우저 저장소(localStorage 등)와 메모리 폴백 사이에서 안전하게 읽고 쓰는 어댑터.
+ * 모든 입출력은 방어 복사로 격리하며, 폴백 복구·데이터 유실 방지·직렬화 실패 불변식을 강제한다.
  */
 export class StorageAdapter {
-  private _backend: IStorageBackend | null;
+  private _storage: ISyncStorage | null;
   /** 기본 탐색이 일시 오류로 실패했을 때 후속 load/save에서 재탐색할지 여부 */
-  private readonly _autoResolveBackend: boolean;
+  private readonly _autoResolveStorage: boolean;
   private readonly _storageKey: string;
   private readonly _corruptBackupKey: string;
   private readonly _maxBytes: number;
@@ -422,11 +422,11 @@ export class StorageAdapter {
   private _memorySave: SaveDataV1 | null = null;
   private _fallbackReason: StorageFallbackReason | null = null;
   private _permanentFallback = false;
-  /** 영구 저장소에 아직 보존하지 못한 손상 원본 문자열 */
+  /** 저장소에 아직 백업하지 못한 손상 세이브 문자열 */
   private _unbackedCorruptRaw: string | null = null;
-  /** 최초 getItem 예외로 영구 원본 존재 여부를 확인하지 못한 상태 */
+  /** 최초 getItem 예외로 기존 저장 데이터 존재 여부를 확인하지 못한 상태 */
   private _primaryReadUnverified = false;
-  /** 영구 기본 키에 아직 기록되지 않은 최신 메모리 변경 존재 여부 */
+  /** 저장소에 아직 반영되지 않은 최신 메모리 변경 존재 여부 */
   private _hasUnsavedMemory = false;
 
   constructor(options: IStorageAdapterOptions = {}) {
@@ -448,34 +448,34 @@ export class StorageAdapter {
     this._corruptBackupKey = corruptBackupKey;
     this._maxBytes = maxBytes;
 
-    if (options.backend === undefined) {
+    if (options.storage === undefined) {
       const resolved = resolveDefaultStorage();
-      this._backend = resolved.backend;
+      this._storage = resolved.storage;
       if (resolved.fallbackReason === null) {
-        this._autoResolveBackend = false;
+        this._autoResolveStorage = false;
       } else if (
         resolved.fallbackReason === 'security_error' ||
         resolved.fallbackReason === 'unavailable'
       ) {
-        this._autoResolveBackend = false;
+        this._autoResolveStorage = false;
         this._enterPermanentFallback(resolved.fallbackReason);
       } else {
-        // 일시 탐색 오류는 세션 고정을 피하되 원본 확인 전 영구 쓰기를 막는다.
-        this._autoResolveBackend = true;
+        // 일시 탐색 오류는 메모리 모드 고정을 피하되 기존 저장 데이터 확인 전 쓰기를 막는다.
+        this._autoResolveStorage = true;
         this._fallbackReason = resolved.fallbackReason;
         this._primaryReadUnverified = true;
       }
-    } else if (options.backend === null) {
-      this._backend = null;
-      this._autoResolveBackend = false;
+    } else if (options.storage === null) {
+      this._storage = null;
+      this._autoResolveStorage = false;
       this._enterPermanentFallback('unavailable');
     } else {
-      this._backend = options.backend;
-      this._autoResolveBackend = false;
+      this._storage = options.storage;
+      this._autoResolveStorage = false;
     }
   }
 
-  /** 현재 폴백·원본 보호 가드 상태를 구조화 스냅샷으로 반환한다. */
+  /** 현재 폴백·데이터 유실 방지 상태를 구조화 스냅샷으로 반환한다. */
   getStatus(): IStorageAdapterStatus {
     return {
       isMemoryFallback: this._fallbackReason !== null,
@@ -495,7 +495,7 @@ export class StorageAdapter {
   /**
    * 세이브를 불러온다. 카탈로그 사전 준비 검사에 실패하면 스토리지 읽기를 생략하고,
    * 실제 저장본 파싱 중 카탈로그 콜백 오류가 나도 백업·초기화 없이 기존 읽기 보호 상태를 유지한다.
-   * 미영속 메모리 변경이 있으면 영구 구본으로 롤백하지 않고 메모리 최신 사본을 반환한다.
+   * 저장소에 아직 반영되지 않은 메모리 변경이 있으면 이전 저장본으로 되돌리지 않고 메모리 최신 사본을 반환한다.
    */
   load(catalog: ISaveValidationCatalog): StorageLoadResult {
     // 스토리지 접근 전에 카탈로그 준비 상태를 먼저 확인해 정상 세이브의 손상 오인을 막는다.
@@ -511,12 +511,12 @@ export class StorageAdapter {
       };
     }
 
-    // 영구 저장 실패로 메모리에만 최신 진행도가 남아 있으면 영구 구본을 읽지 않는다.
+    // 저장소 쓰기 실패로 메모리에만 최신 진행도가 남아 있으면 이전 저장본을 다시 읽지 않는다.
     if (this._hasUnsavedMemory && this._memorySave !== null) {
       return this._okLoadResult('memory_cached', this._memorySave, [], null, false, false);
     }
 
-    // 영구 폴백(security_error·unavailable) 세션에서는 백엔드를 다시 호출하지 않는다.
+    // 현재 실행 동안 메모리 모드로 고정된 상태(security_error·unavailable)에서는 저장소를 다시 호출하지 않는다.
     if (this._permanentFallback) {
       if (this._memorySave !== null) {
         return this._okLoadResult('memory_cached', this._memorySave, [], null, false, false);
@@ -527,8 +527,8 @@ export class StorageAdapter {
     }
 
     // 생성 시점 일시 탐색 실패였다면 후속 load()에서 기본 스토리지를 재탐색한다.
-    const backend = this._tryEnsureBackend();
-    if (!backend) {
+    const storage = this._tryEnsureStorage();
+    if (!storage) {
       if (this._memorySave === null) {
         this._memorySave = createInitialSaveData();
       }
@@ -537,9 +537,9 @@ export class StorageAdapter {
 
     let raw: unknown;
     try {
-      raw = backend.getItem(this._storageKey);
+      raw = storage.getItem(this._storageKey);
     } catch (err) {
-      // 기존 영구 세이브 존재 여부를 확인하지 못했으므로 후속 save()의 덮어쓰기를 차단한다.
+      // 기존 저장 데이터 존재 여부를 확인하지 못했으므로 후속 save()의 덮어쓰기를 차단한다.
       // 아직 새 저장 전이므로 _hasUnsavedMemory는 false를 유지해 일시 오류 시 재로드를 허용한다.
       this._recordWriteFailure(classifyStorageError(err));
       this._primaryReadUnverified = true;
@@ -592,8 +592,8 @@ export class StorageAdapter {
   }
 
   /**
-   * 세이브를 저장한다. 직렬화·복사 실패 시 메모리·영구 저장본·폴백 상태를 바꾸지 않는다.
-   * 원본 보호 가드를 통과한 경우에만 영구 기본 키에 기록하며, 일시 폴백은 성공 시 자동 해제한다.
+   * 세이브를 저장한다. 직렬화·복사 실패 시 메모리·저장된 세이브·폴백 상태를 바꾸지 않는다.
+   * 데이터 유실 방지 조건을 통과한 경우에만 저장소에 기록하며, 일시 폴백은 성공 시 자동 해제한다.
    */
   save(data: SaveDataV1): StorageSaveResult {
     // 영구 저장소나 메모리 사본을 건드리기 전에 직렬화 안전성·크기·깊이·오염 키를 먼저 확인한다.
@@ -613,7 +613,7 @@ export class StorageAdapter {
       return failure;
     }
 
-    // 원본 data를 다시 읽지 않고, 실제 기록할 serialized.raw를 1회 파싱한 고정 스냅샷으로 검증·복사한다.
+    // 입력 data를 다시 읽지 않고, 실제 기록할 serialized.raw를 1회 파싱한 고정 스냅샷으로 검증·복사한다.
     let snapshot: unknown;
     try {
       snapshot = JSON.parse(serialized.raw);
@@ -667,9 +667,9 @@ export class StorageAdapter {
       };
     }
 
-    // 일시 탐색 실패 상태에서 보안 차단이 드러나면 즉시 영구 고정으로 전환한다.
-    const backend = this._tryEnsureBackend();
-    if (!backend) {
+    // 일시 탐색 실패 상태에서 보안 차단이 드러나면 현재 실행 동안 메모리 모드로 고정한다.
+    const storage = this._tryEnsureStorage();
+    if (!storage) {
       this._memorySave = cloned;
       this._hasUnsavedMemory = true;
       return {
@@ -700,7 +700,7 @@ export class StorageAdapter {
     let backupPersistedOnRetry = false;
     if (this._unbackedCorruptRaw !== null) {
       try {
-        backend.setItem(this._corruptBackupKey, this._unbackedCorruptRaw);
+        storage.setItem(this._corruptBackupKey, this._unbackedCorruptRaw);
         this._unbackedCorruptRaw = null;
         backupPersistedOnRetry = true;
       } catch (err) {
@@ -720,7 +720,7 @@ export class StorageAdapter {
     }
 
     try {
-      backend.setItem(this._storageKey, serialized.raw);
+      storage.setItem(this._storageKey, serialized.raw);
     } catch (err) {
       this._recordWriteFailure(classifyStorageError(err));
       this._memorySave = cloned;
@@ -751,20 +751,20 @@ export class StorageAdapter {
     };
   }
 
-  /** 손상 원본 백업이 영구 저장된 경우에만 기본 키 초기화를 시도한다. */
+  /** 손상 세이브 백업이 저장소에 기록된 경우에만 세이브 키 초기화를 시도한다. */
   private _handleCorruptRaw(rawText: string, errorCode: SaveErrorCode): StorageLoadResult {
     const initial = createInitialSaveData();
-    const backend = this._backend;
-    if (!backend) {
+    const storage = this._storage;
+    if (!storage) {
       this._memorySave = cloneSaveData(initial);
       this._hasUnsavedMemory = true;
       return this._okLoadResult('corrupt_reset', initial, [], errorCode, false, false);
     }
 
     try {
-      backend.setItem(this._corruptBackupKey, rawText);
+      storage.setItem(this._corruptBackupKey, rawText);
     } catch (err) {
-      // 백업 쓰기가 실패하면 원본 보존을 위해 기본 키를 덮어쓰지 않고 _unbackedCorruptRaw에 보관한다.
+      // 백업 쓰기가 실패하면 손상 데이터를 지키기 위해 세이브 키를 덮어쓰지 않고 _unbackedCorruptRaw에 보관한다.
       this._unbackedCorruptRaw = rawText;
       this._recordWriteFailure(classifyStorageError(err));
       this._memorySave = cloneSaveData(initial);
@@ -782,9 +782,9 @@ export class StorageAdapter {
     }
 
     try {
-      backend.setItem(this._storageKey, serialized.raw);
+      storage.setItem(this._storageKey, serialized.raw);
     } catch (err) {
-      // 백업은 성공했으나 기본 키 초기화만 실패하면 다음 load()가 손상 원본을 재처리하지 않도록 메모리 우선 상태를 켠다.
+      // 백업은 성공했으나 세이브 키 초기화만 실패하면 다음 load()가 손상 세이브를 재처리하지 않도록 메모리 우선 상태를 켠다.
       this._recordWriteFailure(classifyStorageError(err));
       this._memorySave = cloneSaveData(initial);
       this._hasUnsavedMemory = true;
@@ -798,14 +798,14 @@ export class StorageAdapter {
   }
 
   /** 일시 탐색 실패 상태라면 기본 저장소를 재탐색한다. */
-  private _tryEnsureBackend(): IStorageBackend | null {
-    if (this._backend !== null) return this._backend;
-    if (!this._autoResolveBackend || this._permanentFallback) return null;
+  private _tryEnsureStorage(): ISyncStorage | null {
+    if (this._storage !== null) return this._storage;
+    if (!this._autoResolveStorage || this._permanentFallback) return null;
 
     const resolved = resolveDefaultStorage();
-    if (resolved.backend !== null) {
-      this._backend = resolved.backend;
-      return resolved.backend;
+    if (resolved.storage !== null) {
+      this._storage = resolved.storage;
+      return resolved.storage;
     }
     if (resolved.fallbackReason === 'security_error' || resolved.fallbackReason === 'unavailable') {
       this._enterPermanentFallback(resolved.fallbackReason);
