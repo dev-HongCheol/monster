@@ -2,7 +2,7 @@
 
 - **브랜치:** `feat/f198-build-warnings`
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`)
-- **최신 검토 커밋:** `fd81e831c76149a0400cc1f2e5c50e93f20c1c48` (기준 `1bc0620aca8435d2cdf502c74e1c1df870bb31e3`)
+- **최신 검토 커밋:** `b21945a641a74ee6a8ffc6f5e8ea77d264c57802` (기준 `1bc0620aca8435d2cdf502c74e1c1df870bb31e3`)
 
 ---
 
@@ -55,3 +55,27 @@
 ### 종합 판정
 
 - **병합 가능 여부:** `With fixes` (I1 수정 후 2차 재리뷰로 확인)
+
+---
+
+## 재리뷰 (2차, `fd81e83..b21945a`, `reasoning_effort=medium`)
+
+### 검토 범위
+
+- **수정분:** `fd81e831c76149a0400cc1f2e5c50e93f20c1c48..b21945a641a74ee6a8ffc6f5e8ea77d264c57802` (문서 3개, 64줄 추가·7줄 삭제)
+- **전체 슬라이스:** `1bc0620aca8435d2cdf502c74e1c1df870bb31e3..b21945a641a74ee6a8ffc6f5e8ea77d264c57802` (변경 파일 11개, 757줄 추가·20줄 삭제)
+- **제외 대상:** 워킹트리 미커밋 `SpCrystal.prefab.meta`, `main.scene`, `.claude/workflow-state.json`
+- **`.meta`·보안 확인:** 변경 0건, 비밀값 노출 및 게이트 우회 정황 없음, CSO 대상 변경 없음
+
+### 확인 결과
+
+- **I1 (Important) — 수정 확인:** 결과 화면 SP 표시 요구가 삭제되고 `HudController.ts`·`GameManager.ts`·`ResultController.ts` 실제 구현과 일치한다.
+- **M1 (Minor) — 수정 확인:** `WaveManager.waveTimer` 디버거 확인 및 웨이브 전환 관찰 방법이 QA 문서에 명시됐다.
+- **M4 (Minor) — 수정 확인:** 계획 문서의 RED 위반 합계가 5건(원시 생성자 1건 + 순환 고리 4개)으로 정정됐다.
+- **M2·M3 (Minor) — 보류 유지:** 현재 67개 스크립트에 모듈 키 충돌과 대상 구문이 없어 보류 판정이 타당하다.
+- **신규 이슈:** Critical 0건, Important 0건, Minor 0건.
+- **BASE vs HEAD 재현:** 검사 스크립트 67개, 원시 생성자 위반 1건 → 0건, 런타임 순환 고리 4건 → 0건, 모듈 키 충돌 0건 → 0건.
+
+### 종합 판정
+
+- **병합 가능 여부:** `Yes`
