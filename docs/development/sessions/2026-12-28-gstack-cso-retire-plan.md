@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-28
 - **브랜치:** `feat/gstack-cso-retire`
-- **상태:** 사용자 검증 중 (`user-verification`, Draft PR 검토 대기)
+- **상태:** 완료 (PR #179)
 - **백로그:** 없음 (전역 `gstack` 1.116.0.0 업그레이드에 따른 도구 정합성 유지보수. `next-up.md` 및 보관 백로그 3종 확인 완료 — 보관 백로그의 기존 `/cso` 언급은 제외)
 - **코드 리뷰어:** `gpt` (확정 — `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`spec/ops-environment.md`](../spec/ops-environment.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`workflow/verification.md`](../workflow/verification.md) · [`workflow/README.md`](../workflow/README.md) — `gstack-cso`(`/cso`) 의존성을 제거하고 일반 보안 감사 요청 기준으로 통일한다
