@@ -197,9 +197,9 @@ SpellCaster ──▶ GameManager (start()에서 registerOwnedSpellsProvider 상
 ## 6. 검증 계획
 
 1. **자동 검증 (TDD RED → GREEN):**
-   - `qa-setup`에서 [`ScriptsStructureGuard.test.ts`](../../../tests/game/shared/ScriptsStructureGuard.test.ts)에 데코레이터 원시 생성자 금지 가드와 런타임 순환 참조 0건 가드를 먼저 추가하고 `pnpm wf ready-impl tests/game/shared/ScriptsStructureGuard.test.ts`로 현재 코드의 위반 4건(`LocalizedLabel` 1건 + 순환 고리 4개)이 RED로 잡히는 것을 확인한다.
+   - `qa-setup`에서 [`ScriptsStructureGuard.test.ts`](../../../tests/game/shared/ScriptsStructureGuard.test.ts)에 데코레이터 원시 생성자 금지 가드와 런타임 순환 참조 0건 가드를 먼저 추가하고 `pnpm wf ready-impl tests/game/shared/ScriptsStructureGuard.test.ts`로 현재 코드의 위반 5건(`LocalizedLabel` 1건 + 순환 고리 4개)이 RED로 잡히는 것을 확인한다.
    - `implementation`에서 프로덕션 6개 파일을 수정해 GREEN을 확인하고 `docs/development/spec/code-conventions.md`를 갱신한다.
    - `verification`에서 `pnpm wf verify`(biome, 전체 타입 검사 `full`, 전체 vitest 회귀), `check-links`, `check-docs` 및 독립 코드 리뷰(`pass review`)를 통과시킨다.
 2. **수동 인게임·에디터 검증 (`docs/qa/f198-build-warnings-test.md`):**
    - Cocos Creator 3.8 에디터에서 프로젝트 재로드 및 프리뷰/빌드 시 `LocalizedLabel` 경고와 `GameManager`/`SpellCaster`/`WaveManager`/`SpDropManager`/`SpCrystalController` 순환 참조 경고가 0건인지 확인한다.
-   - 인게임 정상 플레이 → 일시정지/재개(웨이브 타이머·SP 결정 정지/재개) → SP 흡수 → 사망 또는 승리 결과 화면(보유 마법 목록·SP·웨이브 표시) → 재시작 후 동일 흐름을 확인한다.
+   - 인게임 정상 플레이 → 일시정지/재개(웨이브 타이머·SP 결정 정지/재개) → SP 흡수(인게임 HUD 확인) → 사망 또는 승리 결과 화면(보유 마법 목록·도달 웨이브 표시) → 재시작 후 동일 흐름을 확인한다.
