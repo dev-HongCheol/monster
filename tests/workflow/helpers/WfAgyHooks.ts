@@ -247,7 +247,7 @@ export function runAgyHumanGateHook(
 
 /** Antigravity 세션 시작 점검 훅(`session-check-agy.mjs`) 호출 옵션. */
 export interface AgySessionCheckOptions {
-  /** 가짜 홈에 필수 gstack 스킬(`gstack-cso`, `gstack-browse`)을 배치할지. 기본 `true` */
+  /** 가짜 홈에 필수 gstack 스킬(`gstack-browse`)을 배치할지. 기본 `true` */
   gstackPresent?: boolean;
   /** 가짜 홈에서 gstack 스킬을 배치할 Antigravity 제품 폴더. 기본 `'antigravity-cli'` */
   productDir?: 'antigravity-cli' | 'antigravity' | 'antigravity-ide';
@@ -284,7 +284,7 @@ export function prepareAgySessionCheckInvocation(
   const fakeHome = fs.mkdtempSync(path.join(sandbox, 'home-'));
 
   if (opts.gstackPresent !== false) {
-    for (const skill of ['gstack-cso', 'gstack-browse']) {
+    for (const skill of ['gstack-browse']) {
       const skillDir = path.join(fakeHome, '.gemini', productDir, 'skills', skill);
       const safeSkillDir = assertPathWithinSandbox(fakeHome, skillDir);
       fs.mkdirSync(safeSkillDir, { recursive: true });

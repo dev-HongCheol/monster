@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // @ts-check
 // Antigravity SessionStart 점검 훅.
-// 세션 시작 시 필수 gstack 스킬(`gstack-cso`, `gstack-browse`) 존재 여부와 현재 워크플로우
+// 세션 시작 시 필수 gstack 스킬(`gstack-browse`) 존재 여부와 현재 워크플로우
 // `phase`를 확인한다.
 // 이상이 있으면 Antigravity CLI 호환 `<hook-banner>` `systemMessage`(단일 블록, `metadata` 없음)로
 // 경고를 주입하고, 이상이 없으면 빈 출력 + 종료 코드 0으로 조용히 종료한다.
@@ -12,7 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHookBannerSystemMessage, readPhaseState } from './thinking-gate-agy.mjs';
 
-const REQUIRED_GSTACK_SKILLS = ['gstack-cso', 'gstack-browse'];
+const REQUIRED_GSTACK_SKILLS = ['gstack-browse'];
 
 /** Antigravity 표면별 `~/.gemini/<dir>/skills` 후보(CLI · 2.0 App · IDE). */
 const ANTIGRAVITY_PRODUCT_DIRS = ['antigravity-cli', 'antigravity', 'antigravity-ide'];

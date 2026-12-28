@@ -142,7 +142,7 @@ describe('판정 모듈 단일 진실 및 applicableGates 경계 회귀', () => 
     expect(src).toContain('./lib/test-discovery.mjs');
   });
 
-  it('2단계 게임 테스트는 /cso 비대상이고 각 영역 helpers/는 /cso 대상이다', () => {
+  it('2단계 게임 테스트는 보안 감사(pass cso) 비대상이고 각 영역 helpers/는 대상이다', () => {
     expect(applicableGates(changeSet('tests/game/spell/X.test.ts')).cso.applies).toBe(false);
     expect(applicableGates(changeSet('tests/docs/helpers/DocFs.ts')).cso.applies).toBe(true);
     expect(applicableGates(changeSet('tests/tools/helpers/SpriteMetrics.ts')).cso.applies).toBe(

@@ -151,7 +151,7 @@ describe('W3 — formatGateLines: 적용 판정 출력', () => {
     items: paths.map((p) => ({ status: 'A' as const, path: p })),
   });
 
-  it('검사마다 한 줄 · 갈라진 커밋과 항목 수 · QA 문서 생략 · 다음 /cso', () => {
+  it('검사마다 한 줄 · 갈라진 커밋과 항목 수 · QA 문서 생략 · 다음 보안 감사', () => {
     const cs = changeSet([
       '.claude/lib/x.mjs',
       '.claude/workflow.mjs',
@@ -172,11 +172,11 @@ describe('W3 — formatGateLines: 적용 판정 출력', () => {
       '  cso: 선택(요청 시 · .claude/lib/x.mjs 외 2개)',
       '  qa: 적용 (game/assets/scripts/a.ts)',
       'QA 문서 생략: 없음',
-      '다음 /cso (요청 시): /cso --diff --base 2c41977',
+      '다음 보안 감사 (요청 시): git diff 2c41977..HEAD',
     ]);
   });
 
-  it('해당 없음은 적용 경로를 들고, /cso가 해당 없으면 다음 /cso 줄을 내지 않는다', () => {
+  it('해당 없음은 적용 경로를 들고, 보안 감사가 해당 없으면 다음 보안 감사 줄을 내지 않는다', () => {
     const cs = changeSet(['docs/z.md']);
     const lines = formatGateLines(
       applicableGates(cs),
@@ -227,7 +227,7 @@ describe('W3 — formatGateLines: 적용 판정 출력', () => {
       '  cso: 선택(요청 시 · 변경 집합을 구할 수 없음)',
       '  qa: 적용 (변경 집합을 구할 수 없음)',
       'QA 문서 생략: 없음',
-      '다음 /cso (요청 시): 전체 (기록 없음)',
+      '다음 보안 감사 (요청 시): 전체 (기록 없음)',
     ]);
   });
 });
@@ -244,7 +244,7 @@ describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
     origUvMain = git(uvRepo(), 'rev-parse', 'refs/remotes/origin/main').trim();
   });
 
-  it('옛 형식 상태 파일로 status가 적용 판정 표와 「다음 /cso (요청 시): 전체 (기록 없음)」을 출력하고, approve-pr이 판정을 낸다', () => {
+  it('옛 형식 상태 파일로 status가 적용 판정 표와 「다음 보안 감사 (요청 시): 전체 (기록 없음)」을 출력하고, approve-pr이 판정을 낸다', () => {
     const repo = csoRepo();
     fs.copyFileSync(
       path.join(HERE, 'fixtures/workflow-state/user-verification-legacy.json'),
@@ -254,19 +254,19 @@ describe('W3 — 명령: status · approve-pr · check-meta', SANDBOX, () => {
     expect(st.status, st.stderr).toBe(0);
     expect(st.stdout).toContain('  meta: 해당 없음 (game/assets/** 변경 없음)');
     expect(st.stdout).toContain('  cso: 선택(요청 시 · .claude/wf-sandbox.mjs)');
-    expect(st.stdout).toContain('다음 /cso (요청 시): 전체 (기록 없음)');
+    expect(st.stdout).toContain('다음 보안 감사 (요청 시): 전체 (기록 없음)');
 
     const pr = runWf(repo, ['approve-pr']);
     expect(pr.status, pr.stderr).toBe(0);
     expect(stateOf(repo).phase).toBe('pr-ready');
   });
 
-  it('cso_commit이 HEAD의 조상이면 status가 --diff --base 명령을 출력한다', () => {
+  it('cso_commit이 HEAD의 조상이면 status가 git diff 범위를 출력한다', () => {
     const repo = csoRepo();
     const base = git(repo, 'rev-parse', 'HEAD~1').trim();
     patchState(repo, { cso_commit: base });
     expect(runWf(repo, ['status']).stdout).toContain(
-      `다음 /cso (요청 시): /cso --diff --base ${base}`,
+      `다음 보안 감사 (요청 시): git diff ${base}..HEAD`,
     );
   });
 

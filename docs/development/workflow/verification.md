@@ -1,8 +1,8 @@
 # verification — AI 검증
 
-통합 검사(biome·타입·전체 테스트)는 `start-verification`에서 통과했다. 이 단계의 필수 검사는 `pnpm wf pass review`로 기록하는 코드 리뷰다(`/cso`는 요청 시 선택). `pass review`가 통합 검사를 재실행해 통과하면 `user-verification`으로 넘어가며 코드 편집이 잠긴다. 적용 대상은 `pnpm wf status`에서 확인한다.
+통합 검사(biome·타입·전체 테스트)는 `start-verification`에서 통과했다. 이 단계의 필수 검사는 `pnpm wf pass review`로 기록하는 코드 리뷰다(보안 감사는 요청 시 선택). `pass review`가 통합 검사를 재실행해 통과하면 `user-verification`으로 넘어가며 코드 편집이 잠긴다. 적용 대상은 `pnpm wf status`에서 확인한다.
 
-**중간에 코드를 고쳤으면(리뷰 지적 수정 포함) `pnpm wf invalidate`로 판단 검사 기록을 지우고 리뷰를 다시 한다(`/cso`는 요청 시 재실행).** 고친 코드가 재검토 없이 머지되는 일을 막기 위해서다(biome 형식 수정만 있으면 예외).
+**중간에 코드를 고쳤으면(리뷰 지적 수정 포함) `pnpm wf invalidate`로 판단 검사 기록을 지우고 리뷰를 다시 한다(보안 감사는 요청 시 재실행).** 고친 코드가 재검토 없이 머지되는 일을 막기 위해서다(biome 형식 수정만 있으면 예외).
 
 ## QA 문서 확정 (`check-qa`)
 
@@ -27,11 +27,11 @@
 
 ## 커밋
 
-기능 단위로 순차 커밋한다(husky가 스테이징된 파일에 `biome check --write`를 자동 실행한다). 리뷰·`/cso` 전에 커밋해야 대상 커밋이 고정되고 요청 시 `pass cso` 기준 커밋이 정확해진다. 새 문서를 가리키는 링크는 그 문서를 `git add`해야 링크 검사를 통과한다.
+기능 단위로 순차 커밋한다(husky가 스테이징된 파일에 `biome check --write`를 자동 실행한다). 리뷰·보안 감사 전에 커밋해야 대상 커밋이 고정되고 요청 시 `pass cso` 기준 커밋이 정확해진다. 새 문서를 가리키는 링크는 그 문서를 `git add`해야 링크 검사를 통과한다.
 
 ## 선택 — 보안 (`pass cso`, 요청 시만)
 
-도구별 호출은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `pnpm wf status`에 대상 변경(`CSO_PATHS` — 개발 장비 실행 코드·자동화·의존성)이 있고 사용자가 요청하면 `/cso`로 OWASP·STRIDE 점검을 한다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니며, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 수정 뒤 재점검은 `status`의 「다음 /cso (요청 시)」 명령으로 바뀐 부분만 본다.
+도구별 호출은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `pnpm wf status`에 대상 변경(`CSO_PATHS` — 개발 장비 실행 코드·자동화·의존성)이 있고 사용자가 요청하면 OWASP·STRIDE 보안 감사를 한다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니며, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 수정 뒤 재점검은 `status`의 「다음 보안 감사 (요청 시)」 범위만 본다.
 
 이슈는 `docs/qa/<feature>-security-issues.md`에 기록해 즉시 수정하고 "수정됨" 표시 뒤 `pnpm wf invalidate`를 실행한다. 재실행 시 기존 문서를 보존하고 신규 이슈만 추가하며, 모두 "수정됨"이면 `pnpm wf pass cso`를 실행한다.
 

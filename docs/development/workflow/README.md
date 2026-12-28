@@ -9,7 +9,7 @@
 | `planning` | `planning.md` | 백로그 확인, 요구사항 정리, 계획 문서 작성 | `Gemini 4 Neon (XHigh)` | `xhigh` (최소) | `approve-plan` (사용자 `기획승인`) |
 | `qa-setup` | `qa-setup.md` | QA 문서 + 실패하는 테스트 | `Gemini Helium (High)` 기본 (복잡한 코어·다중 파일 리팩토링 시 `XHigh`) | `high` (최소) | `ready-impl` |
 | `implementation` | `implementation.md` | 구현 (GREEN → REFACTOR) | `Gemini Helium (High)` 기본 (복잡한 코어·다중 파일 리팩토링 시 `XHigh`) | `high` (최소) | `start-verification` |
-| `verification` | `verification.md` | (`/cso`는 요청 시 선택) · 커밋 · 코드 리뷰 | `Gemini Helium (High)` 기본 (`implementation`과 동일 유지) | `high` (최소) | `pass review` (`pass cso` 선택) |
+| `verification` | `verification.md` | (보안 감사는 요청 시 선택) · 커밋 · 코드 리뷰 | `Gemini Helium (High)` 기본 (`implementation`과 동일 유지) | `high` (최소) | `pass review` (`pass cso` 선택) |
 | `user-verification` | `user-verification.md` | Draft PR, 사용자 에디터·인게임 테스트 | `Gemini Helium (Medium)` | `medium` (최소) | `approve-pr` (사용자 `PR승인`) 또는 `rework` |
 | `pr-ready` | `pr-ready.md` | 상태 표시 확정, Draft 해제, 스쿼시 머지 | `Gemini Helium (Medium)` | `medium` (최소) | `pr-done` |
 | `done` | — | 절차 없음 | `Gemini Helium (Medium)` | `medium` (권장, 비차단) | — |
@@ -45,7 +45,7 @@ Antigravity 생각 레벨의 런타임 강제 수치는 `.agents/hooks/thinking-
 
 여러 참/거짓(boolean) 플래그를 AI가 JSON 파일에 직접 쓰는 구조에서는 네 가지 문제가 생긴다. 사용자 검증에서 버그가 나왔을 때 구현으로 돌아갈 전이가 비어 있고, 검증 중 코드를 고쳐도 검사별 초기화 범위가 어긋나며, AI가 상태 파일을 직접 고쳐 게이트를 우회할 수 있고, 새 기능을 시작할 때 이전 기능의 잠금 상태가 그대로 새어 들어온다.
 
-이를 막기 위해 상태의 단일 진실을 `.claude/workflow-state.json`의 `phase` 하나로, 상태 기록 주체를 `.claude/workflow.mjs` CLI 하나로 모았다. `rework`가 사용자 검증에서 구현으로 돌아가는 복귀 경로를 열고, `invalidate`가 검증 중 코드 변경 시 판단 검사(`/cso` · 리뷰) 통과 표시와 정본 갱신 기록을 초기화하며 QA 문서 지문을 새로 찍는다(마지막 통합 검사 기록값과 `cso_commit`은 유지).
+이를 막기 위해 상태의 단일 진실을 `.claude/workflow-state.json`의 `phase` 하나로, 상태 기록 주체를 `.claude/workflow.mjs` CLI 하나로 모았다. `rework`가 사용자 검증에서 구현으로 돌아가는 복귀 경로를 열고, `invalidate`가 검증 중 코드 변경 시 판단 검사(보안 감사 · 리뷰) 통과 표시와 정본 갱신 기록을 초기화하며 QA 문서 지문을 새로 찍는다(마지막 통합 검사 기록값과 `cso_commit`은 유지).
 
 | 파일 | 역할 |
 |---|---|
