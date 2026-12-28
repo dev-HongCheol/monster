@@ -24,7 +24,7 @@ flowchart LR
 |---|---|---|
 | `onLoad()` | 자기 `static instance = this` 등록, 컴포넌트 캐시(`getComponent`), `PoolManager` 생성, 리사이즈/키보드 리스너 등록 | `DataManager`, `GameManager`, `CameraController`, `EnemySpawner`, `PauseController` |
 | `start()` | **다른 컴포넌트의 `onLoad()`가 끝난 뒤** 안전하게 `DataManager.instance` 등을 읽어 `onReady()` 등록 | `GameManager`, `SpellCaster`, `SpDropManager`, `PlayerController`, `GrowthStatProvider` |
-| `update(dt)` | `if (gm.state !== GameState.Playing) return;` 가드 아래 이동/쿨다운/충돌/UI 갱신 | `GameManager`, `SpellCaster`, `Projectile`, `SpCrystalController`, `EnemySpawner` |
+| `update(dt)` | `if (gm.state !== GameState.Playing) return;` 또는 하향 주입된 `if (!this._isPlaying?.()) return;` 가드 아래 이동/쿨다운/충돌/UI 갱신 | `GameManager`, `SpellCaster`, `Projectile`, `EnemySpawner`, `WaveManager`·`SpCrystalController`(콜백) |
 | `@executionOrder(100)` | UI가 게임 로직 뒤에 실행되어 같은 프레임 최신 HP/SP/타이머를 읽도록 보장 | `HudController` |
 | `onDestroy()` | 자기 자신일 때만 `Class.instance = null`, 전역 리스너(`input.off`, `view.off`, `screen.off`) 해제, 콜백 목록 초기화 | `DataManager`, `CameraController`, `PauseController`, `HudController` |
 
@@ -69,3 +69,4 @@ flowchart LR
 5. **`view.getVisibleSize()` 매 프레임 할당:** 호출마다 `new Size()`를 반환하므로 리사이즈 이벤트에서만 종횡비를 캐시한다(`CameraController`).
 6. **`game/tsconfig.json`과 `lib`:** Cocos 기본 `tsconfig.cocos.json`은 ES2015 기준이라 `game/tsconfig.json`에 `"lib": ["ES2017", "DOM", "DOM.Iterable"]`을 명시해야 `Object.entries`/`padStart`가 통과한다.
 7. **COCOS 4 비이전 영역:** 3.8 LTS의 `@ccclass`/`@property` 컴포넌트 계층은 COCOS 4(ECS · PinK IDE)로 그대로 이전되지 않는다. 반면 `scripts/logic/` 순수 TypeScript는 엔진과 무관하게 재사용 가능하다.
+8. **배열 `@property` 타입에 JS 원시 생성자 금지:** `@property({ type: [String] })`처럼 `String`·`Number`·`Boolean`을 넘기면 Cocos Creator 3.8이 내부적으로 내장 타입으로 바꾸며 매번 경고를 출력한다. 대신 `CCString`·`CCFloat`·`CCInteger`·`CCBoolean`을 쓰며(`LocalizedLabel.ts`의 `[CCString]`), `tests/game/shared/ScriptsStructureGuard.test.ts`의 전역 AST 가드가 재발을 차단한다.

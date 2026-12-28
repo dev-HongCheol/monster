@@ -38,7 +38,8 @@ sequenceDiagram
   SC->>DM: start() → onReady(cb)
   SPM->>DM: start() → onReady(cb)
   DM-->>GM: _onDataReady() (HP·타이머 초기화)
-  GM->>WM: startWave() (wave=1, timer=60)
+  GM->>SPM: setIsPlaying(isPlaying)
+  GM->>WM: startWave(isPlaying) (wave=1, timer=60)
   loop 매 프레임 (GameState.Playing)
     ES->>EC: 적 풀 acquire() → init()
     SC->>SC: _scheduler.tick() → buildFirePlan()
@@ -82,10 +83,12 @@ sequenceDiagram
      - `_roundDurationSec = base.roundDurationSec` (`600`, 비정상 시 씬 폴백 `gameDuration`, 최후 기본 `600`)
      - `_gameTimer = 600`
      - `_started = true`
-   - `wave.startWave()` → `_waveNumber = 1`, `_waveTimer = 60`, `_started = true`.
+   - `spDrop.setIsPlaying(this._isPlaying)` — SP 결정이 `GameManager`를 역참조하지 않도록 1회 바인딩 콜백을 중계한다.
+   - `wave.startWave(this._isPlaying)` → `_waveNumber = 1`, `_waveTimer = 60`, `_started = true`.
 2. `SpDropManager.start()` 콜백
    - `_basePickupRadius = player.pickupRadius` (`50`)를 **미리 캐시**한다. (화살표 함수 `_pickupRadius` 안에서 싱글톤이 null이어도 반경 `0`으로 고장 나지 않게 하기 위함.)
-3. `SpellCaster.start()` 콜백
+3. `SpellCaster.start()` 및 콜백
+   - `gm.registerOwnedSpellsProvider(() => this._loadout.spells)`를 등록하고 반환된 해제 함수를 `onDestroy()`에서 호출해, `GameManager`가 `SpellCaster`를 직접 import하지 않고 결과 스냅샷을 읽게 한다.
    - `getLabBridge().resolveStartingSpells(this.startingSpellIds)` 결과를 `_loadout.addSpell(id)`로 채운다.
    - 실험실이 아니면 `_dataReady = true`만 켜고 일반 시전으로 진입.
 4. `PlayerController.onLoad()` / `start()`
@@ -138,7 +141,7 @@ sequenceDiagram
    - `_pruneActiveCrystals()`로 낡은 참조 정리.
    - `_activeCrystals.length >= 80`(`MAX_ACTIVE_SP_CRYSTALS`)이면:
      - `_mergeCandidates` 재사용 버퍼 채우기 → `selectSpMergeTarget()` → 기존 결정 `mergeSp(20)`으로 제자리 병합 후 반환.
-   - 80개 미만이면 `_crystalPool.acquire()` → `ctrl.init(playerNode, 20, this._pickupRadius, this._absorb)` → `_activeCrystals.push(ctrl)`.
+   - 80개 미만이면 `_crystalPool.acquire()` → `ctrl.init(playerNode, 20, this._pickupRadius, this._absorb, this._checkPlaying)` → `_activeCrystals.push(ctrl)`.
 2. `SpCrystalController.update(dt)` (`game/assets/scripts/components/combat/SpCrystalController.ts`)
    - `stepSpCrystal(x, y, targetX, targetY, ageSec, dt, radius)`:
      - 이미 `dist <= 50`이면 즉시 흡수(`absorbed: true`).

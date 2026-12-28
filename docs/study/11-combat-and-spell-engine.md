@@ -12,7 +12,7 @@
 
 ```mermaid
 flowchart TD
-  SC["SpellCaster.ts (566줄)"]
+  SC["SpellCaster.ts (568줄)"]
   LO["LoadoutLogic.ts (MAX_SLOTS=6)"]
   FS["FireSchedulerLogic.ts (마법별 독립 타이머)"]
   SP["SpellPatternLogic.ts (buildFirePlan)"]
