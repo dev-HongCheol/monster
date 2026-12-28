@@ -17,7 +17,7 @@
 | 디자인 리뷰 | `/design-consultation` 또는 `/plan-design-review` |
 | 전체 리뷰 파이프라인 | `/autoplan` |
 | 버그·에러 디버깅 | `/investigate` |
-| 보안 점검 (OWASP + STRIDE) | 일반 보안 감사 요청 (개발 단계 기본 선택 — 사용자 요청 시 실행). 독립 읽기 전용 서브에이전트 또는 `codex exec`에 OWASP·STRIDE·신뢰 경계 보안 감사를 요청한다. 수정 후에는 `pnpm wf status`가 보여 주는 `git diff <커밋>..HEAD` 범위만 재점검한다 |
+| 보안 점검 (OWASP + STRIDE) | [`security-auditor.md`](../templates/security-auditor.md) (요청 시 선택 심층 감사). 코드 리뷰 기본선과 별개로 독립 읽기 전용 에이전트(`codex exec` 또는 서브에이전트)에 신뢰 경계·공급망·실행 환경 감사를 요청한다. 수정 후에는 `pnpm wf status`의 `git diff <커밋>..HEAD` 범위만 증분 재점검한다 |
 | UI 개선 (코드 리뷰가 아니다) | `/design-review` |
 | 복잡한 기능 분해 | `superpowers:brainstorming` |
 | 병렬 구현 (worktree) | `superpowers:dispatching-parallel-agents` |
@@ -81,7 +81,19 @@ pnpm wf set-reviewer --clear
 
 구현 세션에서 리뷰가 끝났는지와 대상 커밋을 확인하고 결과를 검증 절차의 리뷰 문서에 옮긴다. 중단되거나 diff를 읽지 못한 리뷰는 다시 실행한다.
 
-사용자가 보안 점검을 요청하면 같은 worktree의 독립 읽기 전용 서브에이전트나 `codex exec`에 `pnpm wf status`가 표시한 범위(`git diff <커밋>..HEAD` 또는 브랜치 전체 변경)와 OWASP·STRIDE·신뢰 경계 보안 감사 요청을 넘긴다. 결과를 확인한 뒤 `pass cso`로 기록한다.
+### 독립 보안 감사 호출 (요청 시 선택)
+
+상시 코드 리뷰([`code-reviewer.md`](../templates/code-reviewer.md))의 보안 기본선과 달리, 신뢰 경계·OWASP·STRIDE 위협 모델링·공급망 점검이 필요할 때만 사용자가 요청해 실행한다. 감사 기준과 출력 형식은 [`security-auditor.md`](../templates/security-auditor.md)가 소유한다.
+
+1. **범위 확정:** `pnpm wf status`의 「다음 보안 감사 (요청 시)」 줄에서 감사 범위(`git diff <cso_commit>..HEAD` 증분 재점검 또는 `BASE_SHA..HEAD_SHA` 전체 감사)와 `cso` 대상 변경 파일을 확인한다.
+2. **GPT(`codex exec`) 실행:** 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 템플릿 경로, 계획 문서 경로, 감사 방식(`전체 감사`·`증분 재점검`), 감사 범위를 요청에 포함한다. Windows PowerShell에서는 빈 문자열을 파이프로 넘겨 비-TTY 입력 대기를 닫는다. 1차 심층 감사는 `high`를 기본으로 두고, 수정 확인용 증분 재점검에서는 `medium`을 허용한다.
+
+```powershell
+"" | codex exec --ephemeral --sandbox read-only -m gpt-6.3-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 감사 방식: <전체 감사|증분 재점검>. 대상 변경: <cso 대상 파일 요약>. 먼저 docs/development/templates/security-auditor.md를 읽고 그 감사 절차·검토 기준·심각도·출력 형식을 그대로 따라 <AUDIT_SCOPE>와 관련 인접 경계 파일을 감사하라. 파일은 수정하지 마라.'
+```
+
+3. **Gemini · Claude Code(독립 서브에이전트) 실행:** 새 컨텍스트의 읽기 전용 서브에이전트에 [`security-auditor.md`](../templates/security-auditor.md)와 변경 요약·계획 문서·감사 방식·감사 범위·`cso` 대상 파일 요약을 넘긴다. Gemini 1차 심층 감사는 교차 검증을 위해 `Model: "Gemini Neon (High)"` 지정을 권장하고, 증분 재점검에서는 `inherit`을 허용한다.
+4. **자동 폴백과 기록:** GPT 비정상 종료·할당량 소진 시 Gemini 독립 서브에이전트로 전환하는 폴백 원칙은 위 코드 리뷰 절을 따른다. 결과는 `docs/qa/<feature>-security-issues.md`에 기록하고, 필수 수정 항목이 없거나 모두 수정·재점검된 뒤 `pnpm wf pass cso`로 기록한다.
 
 ## 테스트 실행 출력 경량화
 
