@@ -2,7 +2,7 @@
 
 - **리뷰어:** `gemini` (`Gemini Neon (High)` 독립 읽기 전용 서브에이전트 — **폴백:** `codex CLI 미설치 (macOS 워크트리)`)
 - **검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..7135c0f693e9e0ecc7734e1404c55cb08bcdc659`
-- **최종 리뷰 판정:** 3차 최종 확인 대기
+- **최종 리뷰 판정:** `Yes` (3차 최종 확인 통과 — Critical 0 · Important 0 · 신규 Minor 0)
 
 ---
 
@@ -47,3 +47,11 @@
    - **조치(수정됨):** `/** @param {string} p */ const normCmp = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);`로 매개변수 타입을 명시했다.
 2. **`tests/workflow/WfCliCostTrim.test.ts:525` — Windows 비관리자 환경에서 `fs.symlinkSync(..., 'file')` 무보호 호출로 `EPERM` 실패 위험**
    - **조치(수정됨):** 모든 OS에서 동작하는 외부 하위 디렉터리 정션/심볼릭 링크(`outside-sub-link`) 차단을 상시 단언하고, 파일 심볼릭 링크(`evil.test.ts`)는 `try/catch`로 `EPERM`일 때 안전하게 건너뛰도록 감쌌다.
+
+---
+
+## 3차 최종 확인 (`b6da24a..e741cca`)
+
+- **판정:** `Yes` (이슈 없음 — Critical 0 · Important 0 · 신규 Minor 0)
+- **누적 전체 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..e741cca` (`game/**` 및 `.meta` 변경 0건)
+- **확인 결과:** `normCmp` JSDoc 타입 추가로 `tsc -p tsconfig.tests.json --noEmit` 통과(exit 0), `WfCliCostTrim.test.ts` 외부 하위 디렉터리 링크 상시 검증 및 `'file'` 링크 `EPERM` 보호 확인 완료. 1·2차 Important 5건 전부 해소, 1차 Minor 3건은 위 보류 기록 유지.
