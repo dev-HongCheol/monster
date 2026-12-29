@@ -1,8 +1,8 @@
 # F186b1 성장·경제·스냅샷·보조 4종 순수 코어 코드 리뷰 이슈
 
 - **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `high`)
-- **리뷰 커밋:** `1813d42f0fc85be22f805fad4c80b3b310c80855..43ab48848478ac9c632648b7658854ceae726a2e`
-- **최종 판정:** 1차 `No` → 2차 `With fixes` → 3차 `Yes` → 4차 `Yes` (Critical 0 · Important 0 · Minor 0 신규, M3 해소)
+- **리뷰 커밋:** `1813d42f0fc85be22f805fad4c80b3b310c80855..3af5f1d39881bbd6d3b6e6b1a6b8273ad34d405b`
+- **최종 판정:** 1차 `No` → 2차 `With fixes` → 3차 `Yes` → 4차 `Yes` → 5차 `Yes` (Critical 0 · Important 0 · Minor 0 신규, M3 완전 해소)
 
 ---
 
@@ -42,9 +42,9 @@
   - 위치: `docs/planning/mvp-rewards-save.md:162,213`
   - 사유: §6 분할 표와 일관되도록 명백한 담당 슬라이스 표기 불일치를 함께 정리한다.
 
-- **[x] M3 — 해소됨 (4차 리팩토링)** — 파일 크기 800줄 경고선 초과
-  - 위치: `GrowthStatLogic.ts` (987줄 → 4개 모듈 분리), `GrowthStatLogic.test.ts` (import 경로 갱신)
-  - 사유: 4차 커밋(`43ab488`)에서 `GrowthValidationLogic.ts`·`EconomyLogic.ts`·`SupportSpellLogic.ts`·`GrowthStatLogic.ts` 4개 순수 모듈로 분리해 프로덕션 파일 경고선 초과를 해소했다. (`GrowthStatLogic.test.ts` 테스트 파일 분할은 별도 정리 범위로 둔다.)
+- **[x] M3 — 완전 해소됨 (4·5차 리팩토링)** — 파일 크기 800줄 경고선 초과
+  - 위치: `GrowthStatLogic.ts` (987줄 → 4개 모듈 분리), `GrowthStatLogic.test.ts` (1,160줄 → 공용 fixture + 3개 테스트 분리)
+  - 사유: 4차 커밋(`43ab488`)에서 프로덕션 4개 모듈(`GrowthValidationLogic.ts`·`EconomyLogic.ts`·`SupportSpellLogic.ts`·`GrowthStatLogic.ts`)로 분리하고, 5차 커밋(`3af5f1d`)에서 테스트 4개 파일(`growthTestFixtures.ts`·`EconomyLogic.test.ts`·`GrowthStatLogic.test.ts`·`SupportSpellLogic.test.ts`)로 분리해 프로덕션·테스트 파일 모두 800줄 경고선 초과를 해소했다.
 
 ---
 
@@ -76,4 +76,14 @@
 - **검토 범위:** `GrowthValidationLogic.ts`·`EconomyLogic.ts`·`SupportSpellLogic.ts` 신설, `GrowthStatLogic.ts` 분리, `GrowthStatLogic.test.ts` import 경로 갱신 (5개 파일, +653 / -593)
 - **결과:** Critical 0 · Important 0 · Minor 0. TypeScript AST 대조로 분리 전후 선언 54개(함수 37, 변수·상수 15, 타입 2) 모두 보존, 순환 의존성 0건, 검증·주석·JSDoc 보존, 테스트 단언 변경 0건, `.meta` 조기 커밋/UUID 교체 0건, `git diff --check`·strict 타입 검사 통과.
 - **M3 상태:** 프로덕션 파일 4개 모듈 분리 완료로 해소.
+- **판정:** `Ready to merge: Yes`.
+
+---
+
+## 5차 재리뷰 (`eb3d002..3af5f1d` — 테스트 파일 분리 리팩토링)
+
+- **리뷰어:** `gpt` (`codex exec`, `gpt-6.3-astra`, `medium`)
+- **검토 범위:** `growthTestFixtures.ts`·`EconomyLogic.test.ts`·`SupportSpellLogic.test.ts` 신설, `GrowthStatLogic.test.ts` 분리 (4개 파일, +931 / -913)
+- **결과:** Critical 0 · Important 0 · Minor 0. 줄 단위 대조로 `describe` 5개, 테스트 케이스 29건(Economy 16, GrowthStat 8, SupportSpell 5), `expect` 호출 173개, fixture 6개 모두 보존, `vitest.config.ts` 수집 규칙 일치, `.meta` 변경 0건, `git diff --check` 통과.
+- **M3 상태:** 프로덕션·테스트 파일 모두 800줄 경고선 아래로 완전 해소.
 - **판정:** `Ready to merge: Yes`.

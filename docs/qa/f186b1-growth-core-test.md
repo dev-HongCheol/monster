@@ -9,7 +9,7 @@
 
 ## Impact Map
 
-이번 슬라이스는 기존 `ISpellData`와 레거시 `EnhancementLogic`·`spells.json`을 변경하지 않고, `cc` 엔진 의존이 없는 독립 성장 계약(`GameTypes.ts`)과 순수 코어 모듈 4종(`GrowthValidationLogic.ts`·`EconomyLogic.ts`·`SupportSpellLogic.ts`·`GrowthStatLogic.ts`), 단위 테스트(`GrowthStatLogic.test.ts`), 그리고 이전 `F174b` 개명 시 누락된 `SpCrystal.prefab.meta` 동기화 1건만 다룬다.
+이번 슬라이스는 기존 `ISpellData`와 레거시 `EnhancementLogic`·`spells.json`을 변경하지 않고, `cc` 엔진 의존이 없는 독립 성장 계약(`GameTypes.ts`)과 순수 코어 모듈 4종(`GrowthValidationLogic.ts`·`EconomyLogic.ts`·`SupportSpellLogic.ts`·`GrowthStatLogic.ts`), 단위 테스트 3종과 공용 fixture(`growthTestFixtures.ts`·`EconomyLogic.test.ts`·`GrowthStatLogic.test.ts`·`SupportSpellLogic.test.ts`), 그리고 이전 `F174b` 개명 시 누락된 `SpCrystal.prefab.meta` 동기화 1건만 다룬다.
 
 | 파일 | 구분 | 확인 범위 |
 |---|---|---|
@@ -19,7 +19,10 @@
 | `game/assets/scripts/logic/spell/SupportSpellLogic.ts` | 신설 | 보조 4종 안전 가드(`canTriggerEchoSupport`, `resolveSagesEyeReduction`, `selectArcaneMarkTarget`, `applyArcaneMarkDamage`, `computeManaShieldDefense`) |
 | `game/assets/scripts/logic/spell/GrowthStatLogic.ts` | 신설(분리) | `B1`/`B8`·후속 타격 감쇠·시전당 1회 CC 기록, 장비 보너스 합산, 도감 포함 라운드 스냅샷, 런타임 스탯, 정수 비율 SP 반올림 |
 | `game/assets/prefabs/SpCrystal.prefab.meta` | 수정(에디터 생성) | `userData.syncNodeName` `"XPItem"` → `"SpCrystal"` 동기화 반영(`F174b` 개명 누락분) |
-| `tests/game/spell/GrowthStatLogic.test.ts` | 신설 | 16종 × 8잔가지 128조합(51 허용 / 77 금지), 7개 마법 세부 경계, 비용·올맥스(`609,771 SP`)·결합 검산(`530/22/2.26/1.648/2.10`), SP 정수 반올림 회귀(`104`/`14,774`), 도감 스냅샷 불변성, 보조 4종 교차 레벨·동률 RNG·80% 가동률 캡, `SaveLogic`/`applyDefense` 연동 단위 테스트 |
+| `tests/game/spell/growthTestFixtures.ts` | 신설(분리) | 공용 fixture(`ALL_SUB_KEYS`, `MVP_SPELLS`, `EXPECTED_ALLOWED_SUBS`, `SPELL_CATALOG`, `ITEM_CATALOG`, `makeSave`) |
+| `tests/game/spell/EconomyLogic.test.ts` | 신설(분리) | SP 비용 7종·올맥스(`609,771 SP`), 도감 압축 자격, 메모라이즈 상한, 해금 판정, 엄격 카탈로그 어댑터 및 `SaveLogic` 왕복 검증 (16건) |
+| `tests/game/spell/GrowthStatLogic.test.ts` | 신설(분리) | 발사체 페널티(`B1`/`B8`)·후속탄 감쇠·시전당 1회 CC 기록, 16종 × 8잔가지 128조합(51 허용 / 77 금지), 장비 결합 검산(`530/22/2.26/1.648/2.10`), SP 정수 반올림 회귀(`104`/`14,774`), 도감 스냅샷 불변성 (8건) |
+| `tests/game/spell/SupportSpellLogic.test.ts` | 신설(분리) | 보조 4종 안전 가드, 교차 레벨·동률 RNG·`NaN` 방어, 마법 표식 우선순위, 마나 쉴드 방어력·`applyDefense` 조합 (5건) |
 | `docs/planning/mvp-rewards-save.md` | 수정 | §6 구현 분할 표를 `F186b1`·`F186b2` 2분할로 동기화 |
 | `docs/development/next-up.md` | 수정(기획 완료) | `§0` 연속 후속 최상단에 `F186b2` 등록 및 `§1` `F186` 설명 갱신 |
 
@@ -33,7 +36,7 @@
 
 ## 1. 자동 검증 결과
 
-통과 근거 (2026-12-29, 리워크 4개 모듈 분리 후 재검증): `pnpm wf start-verification` 기준 Biome 통과(859ms), 전체 타입 검사(`full`) 통과(4,783ms), Vitest 전체 스위트 79파일 **2291/2291** 통과(15,756ms, 실패 0 · 스킵 0). GPT 4차 재리뷰(`2291f3b..43ab488`) `Yes` (Critical 0 · Important 0 · Minor 0, 선언 54개 AST 보존 · 순환 의존성 0건 · M3 해소).
+통과 근거 (2026-12-29, 리워크 2차 테스트 4개 파일 분리 후 재검증): `pnpm wf start-verification` 기준 Biome 통과(775ms), 전체 타입 검사(`full`) 통과(4,670ms), Vitest 전체 스위트 81파일 **2291/2291** 통과(14,750ms, 실패 0 · 스킵 0). GPT 5차 재리뷰(`eb3d002..3af5f1d`) `Yes` (Critical 0 · Important 0 · Minor 0, `describe` 5개 · 테스트 29건 · `expect` 173개 · fixture 6개 모두 보존 · M3 완전 해소).
 
 - [x] `GameTypes.ts` 기존 `ISpellData` 무변경 유지 + `SpellPattern` 신규 7종·독립 `IGrowthSpellData`·`SpellSupportConfig` 판별 유니온·스냅샷(`IRoundCodexSnapshot` 포함)·보조 입출력 타입 추가 통과
 - [x] SP 경제 비용 7종(1~4서클 잔가지, 본체 `tierMult` 올맥스 `609,771 SP`, 용량 MVP `Lv.0..6` 누적 `12,669 SP`, 슬롯 `8,000/35,000`, 도감 압축 `Lv.0..2` 하드 제한, 개별 요괴 안전 정수) 및 `canBuyZoneCompression` 자격 분리 통과
