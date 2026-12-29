@@ -31,9 +31,9 @@
 
 ## 선택 — 보안 (`pass cso`, 요청 시만)
 
-도구별 호출은 [스킬 라우팅](../spec/ops-skill-routing.md)을 따른다. `pnpm wf status`에 대상 변경(`CSO_PATHS` — 개발 장비 실행 코드·자동화·의존성)이 있고 사용자가 요청하면 OWASP·STRIDE 보안 감사를 한다. 게임 코드는 결제·로그인·외부 연동이 없어 지금은 대상이 아니며, 그런 코드가 들어오면 `CSO_PATHS`에 더한다. 수정 뒤 재점검은 `status`의 「다음 보안 감사 (요청 시)」 범위만 본다.
+대상 변경(`CSO_PATHS`)이 있고 사용자가 요청하면 [보안 감사 템플릿](../templates/security-auditor.md)으로 감사한다([호출 절차](../spec/ops-skill-routing.md#독립-보안-감사-호출-요청-시-선택)). 게임 코드는 현재 대상 밖이며 결제·로그인·외부 연동 추가 시 `CSO_PATHS`에 더한다. `cso_commit`이 유효하면 증분 범위, 없으면 전체 범위를 본다.
 
-이슈는 `docs/qa/<feature>-security-issues.md`에 기록해 즉시 수정하고 "수정됨" 표시 뒤 `pnpm wf invalidate`를 실행한다. 재실행 시 기존 문서를 보존하고 신규 이슈만 추가하며, 모두 "수정됨"이면 `pnpm wf pass cso`를 실행한다.
+이슈는 `docs/qa/<feature>-security-issues.md`에 누적 기록한다. `Critical`·`High`는 수정 후 `pnpm wf invalidate`와 재점검을, `Medium`은 수정 또는 수용 근거 기록을 하며 `Low`는 보류한다. 완료 뒤 `pnpm wf pass cso`를 실행한다.
 
 ## 필수 게이트 — 코드 리뷰 (`pass review`)
 

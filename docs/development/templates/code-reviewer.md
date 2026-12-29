@@ -33,7 +33,7 @@
    - **흐름의 입구 요약:** 새 모듈·파일·핵심 진입 함수에 전체 흐름을 한눈에 파악할 요약이 있는가.
    - **미정의 이름 금지:** 다른 파일이나 문서에만 정의된 이름(키 이름·옵션·계획 절 번호 등)을 설명 없이 그대로 쓰지 않았는가.
    - **「왜」 중심 설명:** 단순 사용 시점이 아니라 왜 그렇게 짰는지와 어긋났을 때의 실패 증상을 적었는가. 비유·지어낸 말, 이번에 건드리지 않은 주석의 훼손, 정본 코드 주석에서의 세션 문서 참조 여부도 함께 본다(`docs/development/spec/code-conventions.md`, `docs/development/spec/docs-writing-style.md`).
-4. **보안 기본선:** diff에 API 키·비밀값 노출이 없는지(발견 시 출력에서 값을 가린다), 셸 인젝션·경로 탈출·권한 및 워크플로 게이트 우회가 없는지 확인한다.
+4. **보안 기본선:** diff에 API 키·비밀값 노출이 없는지(발견 시 출력에서 값을 가린다), 셸 인젝션·경로 탈출·권한 및 워크플로 게이트 우회가 없는지 확인한다. 이 항목은 매 PR 상시 diff 기본선이며, 신뢰 경계 추적·OWASP·STRIDE 위협 모델링 같은 심층 보안 감사는 요청 시 별도 [보안 감사 템플릿](security-auditor.md)이 맡는다.
 5. **변경 영역별 추가 확인 (해당 경로가 바뀐 경우만):**
    - **게임 · Cocos 코드(`game/**`):** 컴포넌트 수명주기, 이벤트·타이머 해제, 풀 재사용, 프레임률 의존성, 씬·프리팹·`.meta`·UUID 정합성(`docs/development/spec/ops-cocos-assets.md`), 그리고 핵심 규약(`logic/`의 `cc` import·표시 문자열 금지, 싱글톤 진입부 1회 조회, 풀링 노드 `this.enabled = false` 금지, `!` 단언 금지 — `docs/development/spec/code-conventions.md`).
    - **도구 · 워크플로 · 훅(`pnpm wf status`의 `cso` 대상 경로 — `.claude/lib/change-set.mjs`의 `CSO_PATHS` 및 실행 스크립트·훅 전반):** 실행 스크립트·훅 변경에 Windows/macOS 셸 이식성, 예외·오류 시 안전 실패(fail-closed) 여부가 지켜졌는지 확인하고, `CSO_PATHS` 해당 변경에 보안 기본선 누락이 없는지 확인한다.
