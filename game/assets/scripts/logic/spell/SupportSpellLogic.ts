@@ -3,10 +3,10 @@
 
 import {
   type IArcaneMarkCandidate,
-  type IGrowthSpellData,
   type ISagesEyeReduction,
   type ISagesEyeReductionResult,
   type ISagesEyeTarget,
+  type ISpellData,
   SpellCategory,
 } from '../../data/GameTypes';
 import { safeNonNegative } from './GrowthValidationLogic';
@@ -16,7 +16,7 @@ import { safeNonNegative } from './GrowthValidationLogic';
  * 메아리 시전(`isEchoCast === true`)과 보조 분류 마법은 무한 연쇄 방지를 위해 제외한다.
  */
 export function canTriggerEchoSupport(
-  spell: Pick<IGrowthSpellData, 'category'>,
+  spell: Pick<ISpellData, 'category'>,
   isEchoCast: boolean,
 ): boolean {
   return !isEchoCast && spell.category !== SpellCategory.Support;

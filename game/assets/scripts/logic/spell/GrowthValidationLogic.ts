@@ -1,7 +1,7 @@
 // 성장·경제·보조 마법 순수 모듈이 공유하는 입력 검증·안전 조회 헬퍼.
 // cc 엔진 의존 없이 동작하며 SaveLogic의 식별자 상한과 ES2017·ES2020 lib 호환성을 유지한다.
 
-import type { IGrowthSpellData } from '../../data/GameTypes';
+import type { ISpellData } from '../../data/GameTypes';
 import { MAX_ID_LENGTH } from '../shared/SaveLogic';
 
 /** 구역별 도감 압축 최대 레벨 */
@@ -64,9 +64,9 @@ export function safeRoundedCost(value: number): number | null {
 
 /** 카탈로그에서 유효한 직접 소유 키에 해당하는 마법 정의만 안전하게 조회한다. */
 export function getSafeSpell(
-  spellCatalog: Readonly<Record<string, IGrowthSpellData>>,
+  spellCatalog: Readonly<Record<string, ISpellData>>,
   spellId: string,
-): IGrowthSpellData | null {
+): ISpellData | null {
   if (!isValidId(spellId) || !hasOwn(spellCatalog, spellId)) return null;
   return spellCatalog[spellId];
 }

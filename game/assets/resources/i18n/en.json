@@ -27,25 +27,28 @@
   "hud.timer": "{time}",
   "hud.sp": "SP {amount}",
 
-  "card.spell_upgrade.name": "Spell Upgrade",
-  "card.spell_upgrade.desc": "{spell} {option} +1",
-  "card.category_upgrade.name": "Category Upgrade",
-  "card.category_upgrade.desc": "{category} {option} +1",
-
   "upgrade.damage": "Damage",
   "upgrade.cooldown": "Cooldown",
-  "upgrade.projectile_count": "Projectiles",
-  "upgrade.range": "Range",
-  "upgrade.duration": "Duration",
 
   "category.fire": "Fire",
   "category.ice": "Ice",
   "category.lightning": "Lightning",
   "category.support": "Support",
 
-  "spell.fireball.name": "Fireball",
+  "spell.fire_bolt.name": "Fire Bolt",
   "spell.ice_missile.name": "Ice Missile",
-  "spell.lightning_bolt.name": "Lightning Bolt",
+  "spell.spark.name": "Spark",
+  "spell.double_cast.name": "Double Cast",
+  "spell.flame_ring.name": "Flame Ring",
+  "spell.ice_lance.name": "Ice Lance",
+  "spell.ball_lightning.name": "Ball Lightning",
+  "spell.mana_shield.name": "Mana Shield",
+  "spell.fireball.name": "Fireball",
   "spell.frost_nova.name": "Frost Nova",
-  "spell.inferno.name": "Inferno"
+  "spell.lightning_bolt.name": "Lightning Bolt",
+  "spell.arcane_mark.name": "Arcane Mark",
+  "spell.flame_pillar.name": "Flame Pillar",
+  "spell.frost_field.name": "Frost Field",
+  "spell.chain_lightning.name": "Chain Lightning",
+  "spell.sages_eye.name": "Sage's Eye"
 }

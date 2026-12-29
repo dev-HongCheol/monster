@@ -1,47 +1,41 @@
 {
-  "individual": {
-    "fireball": {
+  "spellSubLevels": {
+    "fire_bolt": {
       "damage": 0,
       "cooldown": 0,
-      "projectile_count": 0,
-      "range": 0
+      "projectileCount": 0
     },
     "ice_missile": {
       "damage": 0,
       "cooldown": 0,
-      "projectile_count": 0,
+      "projectileCount": 0,
       "duration": 0
     },
-    "lightning_bolt": {
+    "spark": {
       "damage": 0,
       "cooldown": 0,
-      "projectile_count": 0,
+      "projectileCount": 0,
       "duration": 0
+    },
+    "flame_ring": {
+      "damage": 0,
+      "cooldown": 0,
+      "projectileCount": 0,
+      "duration": 0
+    },
+    "fireball": {
+      "damage": 0,
+      "cooldown": 0,
+      "projectileCount": 0,
+      "range": 0
     },
     "frost_nova": {
       "damage": 0,
       "cooldown": 0,
-      "range": 0
-    },
-    "inferno": {
-      "damage": 0,
-      "cooldown": 0,
-      "projectile_count": 0,
       "range": 0,
       "duration": 0
     }
   },
-  "category": {
-    "fire": {
-      "damage": 0,
-      "cooldown": 0,
-      "projectile_count": 0,
-      "range": 0,
-      "duration": 0
-    }
-  },
-  "global": {
-    "damage": 0,
-    "cooldown": 0
-  }
+  "attackLv": 0,
+  "castSpeedLv": 0
 }

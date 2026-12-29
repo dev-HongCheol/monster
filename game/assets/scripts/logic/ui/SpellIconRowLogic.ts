@@ -50,16 +50,16 @@ export function buildSpellIconRow(
 ): (SpellIconSlot | null)[] {
   // 보유 id → 마법 데이터. 데이터에 없는 id는 생략(정합성 가드).
   const spells = ownedIds.map((id) => getSpell(id)).filter((s): s is ISpellData => s !== null);
-  // 티어 오름차순 정렬 — 동률은 인덱스로 타이브레이크해 입력(획득) 순서를 보존한다(명시적 안정 정렬).
+  // 서클 오름차순 정렬 — 동률은 인덱스로 타이브레이크해 입력(획득) 순서를 보존한다(명시적 안정 정렬).
   const sorted = spells
     .map((s, i) => ({ s, i }))
-    .sort((a, b) => a.s.tier - b.s.tier || a.i - b.i)
+    .sort((a, b) => a.s.circle - b.s.circle || a.i - b.i)
     .map((e) => e.s);
   // 정원까지 잘라 슬롯 디스크립터로, 나머지는 빈 슬롯(null)으로 패딩.
   const slots: (SpellIconSlot | null)[] = sorted.slice(0, maxSlots).map((s) => ({
     id: s.id,
     colorRgb: spellCategoryColor(s.category),
-    label: `${categoryInitial(s.category)}${s.tier}`,
+    label: `${categoryInitial(s.category)}${s.circle}`,
   }));
   while (slots.length < maxSlots) slots.push(null);
   return slots;

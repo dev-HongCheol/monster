@@ -4120,7 +4120,7 @@
       "__id__": 108
     },
     "startingSpellIds": [
-      "fireball"
+      "fire_bolt"
     ],
     "explosionVfxPrefab": {
       "__uuid__": "5ebf16f8-b190-4174-8e35-34ff5c29e6f9",

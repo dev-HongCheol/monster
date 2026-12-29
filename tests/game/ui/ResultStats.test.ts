@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SpellCategory, UpgradeOption } from '../../../game/assets/scripts/data/GameTypes';
+import { SpellCategory } from '../../../game/assets/scripts/data/GameTypes';
 import {
   buildResultStats,
   type ResultSpellSnapshot,
@@ -11,15 +11,15 @@ function lv(g: number, c: number, i: number, factor: number) {
   return { g, c, i, factor };
 }
 
-/** 마법 강화 스냅샷 픽스처 — 분류·티어까지 해석 완료(DataManager 비의존). */
+/** 마법 강화 스냅샷 픽스처 — 분류·서클까지 해석 완료(DataManager 비의존). */
 function spellSnap(
   id: string,
   category: SpellCategory,
-  tier: number,
+  circle: number,
   dmg = lv(0, 0, 0, 1),
   cd = lv(0, 0, 0, 1),
 ): ResultSpellSnapshot {
-  return { id, category, tier, dmg, cd };
+  return { id, category, circle, dmg, cd };
 }
 
 /** 통계 스냅샷 기본값 — 각 테스트가 필요한 필드만 덮어쓴다. */
@@ -141,10 +141,7 @@ describe('buildResultStats — 강화 레벨 브레이크다운', () => {
         spells: [spellSnap('fireball', SpellCategory.Fire, 1, lv(1, 1, 1, 2), lv(1, 0, 0, 1.25))],
       }),
     );
-    expect(view.spells[0].upgrades.map((u) => u.option)).toEqual([
-      UpgradeOption.Damage,
-      UpgradeOption.Cooldown,
-    ]);
+    expect(view.spells[0].upgrades.map((u) => u.option)).toEqual(['damage', 'cooldown']);
   });
 
   it('세 티어 레벨을 그대로 내고 총합 필드는 두지 않는다', () => {
@@ -155,7 +152,7 @@ describe('buildResultStats — 강화 레벨 브레이크다운', () => {
     );
     // 합계는 `1 + 2 + 3` 형태로 렌더에 이미 드러나므로 뷰모델에 total을 두지 않는다(toEqual로 형태 고정).
     expect(view.spells[0].upgrades[0]).toEqual({
-      option: UpgradeOption.Damage,
+      option: 'damage',
       global: 1,
       category: 2,
       individual: 3,

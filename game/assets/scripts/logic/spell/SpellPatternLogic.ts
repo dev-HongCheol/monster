@@ -32,10 +32,24 @@ export interface FireContext {
 }
 
 /**
+ * 현재 전투 런타임에 실제 시전·충돌 경로가 구현된 마법 패턴인지 반환한다.
+ * 미구현 패턴(관통·이동 구체·광선·낙하·폭풍·연쇄·보조)은 시전과 쿨다운 소모를 막기 위한 단일 기준이다.
+ */
+export function isImplementedSpellPattern(pattern: SpellPattern): boolean {
+  return (
+    pattern === SpellPattern.Directional ||
+    pattern === SpellPattern.Nova ||
+    pattern === SpellPattern.Orbit
+  );
+}
+
+/**
  * 마법 + 컨텍스트로 이번 발사의 ShotSpec 목록을 만든다 (순수, cc 비의존).
  *
  * - `Directional`: count=1이면 aim 직선 1발, count>=2이면 aim 중심 부채꼴로 균등 분포.
  *   홀수는 중앙 발사체가 정확히 aim, 짝수는 중앙 없이 ± 대칭.
+ * - `Nova`/`Orbit`와 미구현 패턴 7종(`Pierce`·`MovingOrb`·`Beam`·`TargetedDrop`·`StormZone`·
+ *   `Chain`·`SupportPassive`)은 빈 배열을 반환해 잘못된 직선 탄환 발사를 막는다.
  * - 미지정/미지 pattern은 Directional로 폴백(데이터 누락 시 크래시 방지).
  * - aim은 단위벡터 가정(영벡터 가드는 호출자 SpellCaster 책임).
  *
@@ -48,12 +62,16 @@ export function buildFirePlan(spell: ISpellData, ctx: FireContext): ShotSpec[] {
     case SpellPattern.Directional:
       return directionalPlan(spell, ctx);
     case SpellPattern.Nova:
-      // 자기중심 즉발 버스트는 발사체를 만들지 않는다(§9.2). 실제 발동은 SpellCaster._castNova(컴포넌트).
-      return [];
     case SpellPattern.Orbit:
-      // 궤도 회전 오브는 발사체를 만들지 않는다(§9.2). 실제 발동은 SpellCaster._castOrbit(컴포넌트).
+    // 미구현 패턴 7종은 default 폴백(직선 탄환)으로 흘러가지 않도록 명시 차단한다.
+    case SpellPattern.Pierce:
+    case SpellPattern.MovingOrb:
+    case SpellPattern.Beam:
+    case SpellPattern.TargetedDrop:
+    case SpellPattern.StormZone:
+    case SpellPattern.Chain:
+    case SpellPattern.SupportPassive:
       return [];
-    // 후속 패턴(메테오/체인/무작위 폭풍/빔)은 여기에 case 추가.
     default:
       // 미지정/미지 패턴은 Directional로 폴백(데이터 누락 시 크래시 방지)
       return directionalPlan(spell, ctx);
@@ -68,8 +86,8 @@ function directionalPlan(spell: ISpellData, ctx: FireContext): ShotSpec[] {
   return fanDirections(ctx.aimX, ctx.aimY, ctx.count, totalDeg).map(([dirX, dirY]) => ({
     dirX,
     dirY,
-    speed: spell.projectileSpeed,
+    speed: spell.projectileSpeed ?? 0,
     damage: spell.damage,
-    radius: spell.projectileRadius,
+    radius: spell.projectileRadius ?? 0,
   }));
 }

@@ -1,94 +1,71 @@
 import { describe, expect, it } from 'vitest';
-import { UpgradeOption, UpgradeTrack } from '../../../game/assets/scripts/data/GameTypes';
+import {
+  MAX_BODY_STAT_LV,
+  MAX_SPELL_SUB_LV,
+} from '../../../game/assets/scripts/logic/shared/SaveLogic';
 import { parseDebugEnhancementSeed } from '../../../game/assets/scripts/logic/spell/DebugEnhancementSeed';
-import { UPGRADE_CAP } from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
 
 describe('parseDebugEnhancementSeed', () => {
   it('null/undefined/빈 객체는 빈 ops를 반환한다', () => {
-    expect(parseDebugEnhancementSeed(null)).toEqual({ raises: [], globals: [] });
-    expect(parseDebugEnhancementSeed(undefined)).toEqual({ raises: [], globals: [] });
-    expect(parseDebugEnhancementSeed({})).toEqual({ raises: [], globals: [] });
+    expect(parseDebugEnhancementSeed(null)).toEqual({
+      subLevels: [],
+      attackLv: 0,
+      castSpeedLv: 0,
+    });
+    expect(parseDebugEnhancementSeed(undefined)).toEqual({
+      subLevels: [],
+      attackLv: 0,
+      castSpeedLv: 0,
+    });
+    expect(parseDebugEnhancementSeed({})).toEqual({
+      subLevels: [],
+      attackLv: 0,
+      castSpeedLv: 0,
+    });
   });
 
-  it('개별 트랙 레벨을 raise op으로 정규화한다', () => {
+  it('잔가지 레벨과 본체 공격/시전속도 레벨을 정규화한다', () => {
     const ops = parseDebugEnhancementSeed({
-      individual: { inferno: { damage: 2, projectile_count: 3 } },
+      spellSubLevels: {
+        flame_ring: { damage: 2, projectileCount: 3 },
+        frost_nova: { range: 1, duration: 4 },
+      },
+      attackLv: 5,
+      castSpeedLv: 7,
     });
-    expect(ops.raises).toContainEqual({
-      track: UpgradeTrack.Individual,
-      key: 'inferno',
-      option: UpgradeOption.Damage,
-      level: 2,
-    });
-    expect(ops.raises).toContainEqual({
-      track: UpgradeTrack.Individual,
-      key: 'inferno',
-      option: UpgradeOption.ProjectileCount,
-      level: 3,
-    });
+    expect(ops.subLevels).toEqual([
+      { spellId: 'flame_ring', key: 'damage', level: 2 },
+      { spellId: 'flame_ring', key: 'projectileCount', level: 3 },
+      { spellId: 'frost_nova', key: 'range', level: 1 },
+      { spellId: 'frost_nova', key: 'duration', level: 4 },
+    ]);
+    expect(ops.attackLv).toBe(5);
+    expect(ops.castSpeedLv).toBe(7);
   });
 
-  it('분류 트랙도 raise op으로 정규화한다', () => {
-    const ops = parseDebugEnhancementSeed({ category: { fire: { cooldown: 1 } } });
-    expect(ops.raises).toContainEqual({
-      track: UpgradeTrack.Category,
-      key: 'fire',
-      option: UpgradeOption.Cooldown,
-      level: 1,
-    });
-  });
-
-  it('전역 보너스를 global op으로 정규화한다', () => {
-    const ops = parseDebugEnhancementSeed({ global: { damage: 0.1, cooldown: 0.05 } });
-    expect(ops.globals).toContainEqual({ option: UpgradeOption.Damage, bonus: 0.1 });
-    expect(ops.globals).toContainEqual({ option: UpgradeOption.Cooldown, bonus: 0.05 });
-  });
-
-  it('레벨을 0~UPGRADE_CAP 정수로 클램프한다', () => {
+  it('잔가지(0..5)·본체(0..20) 상한 클램프와 소수 내림을 적용한다', () => {
     const ops = parseDebugEnhancementSeed({
-      individual: { inferno: { damage: 99, range: 2.7, duration: -1 } },
+      spellSubLevels: {
+        fire_bolt: { damage: 99, cooldown: 2.9, projectileCount: -1, range: 0 },
+      },
+      attackLv: 99,
+      castSpeedLv: -5,
     });
-    const damage = ops.raises.find((r) => r.option === UpgradeOption.Damage);
-    const range = ops.raises.find((r) => r.option === UpgradeOption.Range);
-    expect(damage?.level).toBe(UPGRADE_CAP);
-    expect(range?.level).toBe(2); // 2.7 → floor 2
-    // duration: -1 → 0 이하라 op 자체가 생기지 않는다
-    expect(ops.raises.some((r) => r.option === UpgradeOption.Duration)).toBe(false);
+    expect(ops.subLevels).toEqual([
+      { spellId: 'fire_bolt', key: 'damage', level: MAX_SPELL_SUB_LV },
+      { spellId: 'fire_bolt', key: 'cooldown', level: 2 },
+    ]);
+    expect(ops.attackLv).toBe(MAX_BODY_STAT_LV);
+    expect(ops.castSpeedLv).toBe(0);
   });
 
-  it('알 수 없는 옵션 문자열은 무시한다', () => {
-    const ops = parseDebugEnhancementSeed({
-      individual: { inferno: { nonsense: 3, damage: 1 } },
-    });
-    expect(ops.raises).toHaveLength(1);
-    expect(ops.raises[0].option).toBe(UpgradeOption.Damage);
-  });
-
-  it('유효하지 않은 전역 보너스(비수치/무한)는 무시한다', () => {
-    const ops = parseDebugEnhancementSeed({
-      global: { damage: Number.POSITIVE_INFINITY, cooldown: 0.05 },
-    });
-    expect(ops.globals).toEqual([{ option: UpgradeOption.Cooldown, bonus: 0.05 }]);
-  });
-
-  it('전역 보너스 0은 op을 만들지 않는다 (레벨 0과 같은 "시드 안 함" 의미)', () => {
-    // 시드 파일은 모든 노브를 0으로 나열한 템플릿이다. 0이 op으로 새면 GrowthStatProvider가
-    // addGlobal(option, 0)을 호출해 보너스 없이 전역 레벨만 1 올린다 —
-    // 결과 화면에 `Lv.1 (+0%)`라는 모순된 값이 찍힌다.
-    const ops = parseDebugEnhancementSeed({ global: { damage: 0, cooldown: 0 } });
-    expect(ops.globals).toEqual([]);
-  });
-
-  it('전역 보너스 0은 걸러도 같은 시드의 유효한 보너스는 남긴다', () => {
-    const ops = parseDebugEnhancementSeed({ global: { damage: 0, cooldown: 0.05 } });
-    expect(ops.globals).toEqual([{ option: UpgradeOption.Cooldown, bonus: 0.05 }]);
-  });
-
-  it('음수 전역 보너스(디버프 시드)는 걸러내지 않는다', () => {
-    // 가드가 `bonus === 0`인 이유. 개별·분류의 `level <= 0`을 그대로 흉내 내 `bonus <= 0`으로
-    // 쓰면 디버프 시드가 조용히 사라진다. EnhancementLogic은 음수 전역 보너스를 상정하고
-    // `MIN_GLOBAL_MULT`로 factor 하한을 잡는다(그쪽 JSDoc: "디버프성 전역 보너스(≤ -1)").
-    const ops = parseDebugEnhancementSeed({ global: { damage: -0.1 } });
-    expect(ops.globals).toEqual([{ option: UpgradeOption.Damage, bonus: -0.1 }]);
+  it('알 수 없는 잔가지 키·금지 키·비수치 값을 무시한다', () => {
+    const malicious = JSON.parse(
+      '{"spellSubLevels":{"__proto__":{"damage":3},"fire_bolt":{"constructor":3,"nonsense":4,"damage":1}},"attackLv":null}',
+    );
+    const ops = parseDebugEnhancementSeed(malicious);
+    expect(ops.subLevels).toEqual([{ spellId: 'fire_bolt', key: 'damage', level: 1 }]);
+    expect(ops.attackLv).toBe(0);
+    expect(ops.castSpeedLv).toBe(0);
   });
 });

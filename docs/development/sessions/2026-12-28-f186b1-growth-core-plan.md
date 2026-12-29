@@ -15,7 +15,7 @@
 
 `F186a1`과 `F186a2`에서 정식 세이브 계약(`SaveDataV1`·`SaveLogic`·`StorageAdapter`)과 방어력 피해 하한(`PlayerDamageLogic.applyDefense`)을 잠갔다. 이제 중앙 고정형 MVP의 성장·경제·라운드 스냅샷을 계산할 순수 코어를 구축해야 한다.
 
-1. **성장·경제·스냅샷 코어 부재:** 현재 코드베이스에는 구 뱀서라이크 카드 드로우용 [`EnhancementLogic.ts`](../../../game/assets/scripts/logic/spell/EnhancementLogic.ts)만 존재한다. 피벗 정본([`mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) §2·§3·§4)이 정의한 가변 잔가지(`Lv.0~5`), 본체 5+2 스탯·한계 돌파, 구역별 도감 압축·개별 요괴 강화 SP 비용, 서클 가로 결계 해금, 본체·잔가지·도감·장비·유물을 라운드 시작 시 한 번에 고정하는 스냅샷 계산 모듈이 없다.
+1. **성장·경제·스냅샷 코어 부재:** 현재 코드베이스에는 구 뱀서라이크 카드 드로우용 `EnhancementLogic.ts`만 존재한다. 피벗 정본([`mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) §2·§3·§4)이 정의한 가변 잔가지(`Lv.0~5`), 본체 5+2 스탯·한계 돌파, 구역별 도감 압축·개별 요괴 강화 SP 비용, 서클 가로 결계 해금, 본체·잔가지·도감·장비·유물을 라운드 시작 시 한 번에 고정하는 스냅샷 계산 모듈이 없다.
 2. **발사체 페널티(`B1`)·폭발 면제(`B8`)·다발 후속 감쇠·보조 4종 안전 가드 미구현:** 곱연산 발사체 페널티 `max(0.25, 0.94^bonus)`, `fireball` 페널티 면제, 동일 시전 후속탄(`15%`)·후속 폭발(`20%`) 및 시전당 적 1회 CC 판정(`spawnId: number` 기준), 그리고 보조 4종(`double_cast`·`sages_eye`·`arcane_mark`·`mana_shield`)의 안전 가드를 담는 순수 로직이 없다.
 3. **신규 마법 성장 계약 및 엄격 세이브 카탈로그 어댑터 부재:** [`GameTypes.ts`](../../../game/assets/scripts/data/GameTypes.ts)의 기존 `ISpellData`는 구 5종 마법(`tier`, `allowsProjectileCount`, 3패턴) 기준이다. 기존 `ISpellData`와 테스트 78개를 깨뜨리지 않고 성장용 독립 계약(`IGrowthSpellData`·`SpellSupportConfig` 판별 유니온)과 [`SaveLogic.ts`](../../../game/assets/scripts/logic/shared/SaveLogic.ts)용 엄격 카탈로그 어댑터(`buildSaveSpellCatalog`)를 먼저 잠가야 한다.
 4. **`F174b` 누락 `.meta` 동기화 포함:** 이전 `F174b` 개명 시 [`SpCrystal.prefab.meta`](../../../game/assets/prefabs/SpCrystal.prefab.meta)의 `userData.syncNodeName`이 `"XPItem"`으로 남아 있다가 Cocos 에디터에서 `"SpCrystal"`로 자동 동기화된 변경 1건을 사용자 요청에 따라 이번 PR에 함께 포함한다.

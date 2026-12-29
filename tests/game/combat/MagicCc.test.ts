@@ -1,12 +1,5 @@
 import { describe, expect, test } from 'vitest';
 import {
-  type ISpellData,
-  SpellCategory,
-  SpellPattern,
-  UpgradeOption,
-  UpgradeTrack,
-} from '../../../game/assets/scripts/data/GameTypes';
-import {
   appliedStrength,
   applyControl,
   ControlStrength,
@@ -18,10 +11,8 @@ import {
   shouldApplyControl,
   tickControl,
 } from '../../../game/assets/scripts/logic/combat/StatusEffectLogic';
-import {
-  EnhancementLogic,
-  UPGRADE_CAP,
-} from '../../../game/assets/scripts/logic/spell/EnhancementLogic';
+import { computeSpellRuntimeStats } from '../../../game/assets/scripts/logic/spell/GrowthStatLogic';
+import { SPELL_CATALOG } from '../spell/growthTestFixtures';
 
 // magic-S3: CC 다중 타이머 해석기 (기획서 §9.4, 백로그 F14). 강도별(슬로우·정지·빙결)
 // 독립 타이머가 동시에 감소하고, 매 순간 살아 있는(남은 > 0) 강도 중 가장 센 것이 적용된다.
@@ -203,66 +194,15 @@ describe('shouldApplyControl — 확률 판정(난수 주입)', () => {
   });
 });
 
-// CC(onHitStatus)를 가진 마법 — 지속(Duration) 강화 적격
-const makeCcSpell = (id: string, category: SpellCategory): ISpellData => ({
-  id,
-  category,
-  tier: 1,
-  damage: 10,
-  projectileSpeed: 400,
-  projectileRadius: 8,
-  cooldown: 0.5,
-  projectileCount: 1,
-  pattern: SpellPattern.Directional,
-  onHitStatus: { kind: 'stun', chance: 0.25, durationSec: 0.6 },
-});
+describe('GrowthStatLogic — spark(정지 CC) 지속시간 잔가지 적용', () => {
+  test('duration 잔가지가 spark의 정지 지속시간을 늘리고, 미허용 마법(fireball)은 무시한다', () => {
+    const sparkBase = computeSpellRuntimeStats(SPELL_CATALOG.spark, {}, 1, 1);
+    const sparkBoosted = computeSpellRuntimeStats(SPELL_CATALOG.spark, { duration: 3 }, 1, 1);
+    expect(sparkBase.effStatusDurationSec).toBeCloseTo(0.6, 8);
+    expect(sparkBoosted.effStatusDurationSec).toBeCloseTo(0.6 * 1.6, 8);
 
-// CC가 없는 마법(폭발 반경만 보유) — 범위 적격이나 지속 부적격
-const makePlainSpell = (id: string, category: SpellCategory): ISpellData => ({
-  id,
-  category,
-  tier: 1,
-  damage: 10,
-  projectileSpeed: 400,
-  projectileRadius: 8,
-  cooldown: 0.5,
-  projectileCount: 1,
-  pattern: SpellPattern.Directional,
-  explosionRadius: 80,
-});
-
-describe('EnhancementLogic.buildUpgradeCards — 지속시간(Duration) 강화 게이트 (A3)', () => {
-  test('CC(onHitStatus)를 가진 마법은 개별 Duration 카드가 생성된다', () => {
-    const e = new EnhancementLogic();
-    const bolt = makeCcSpell('lightning_bolt', SpellCategory.Lightning);
-    const ids = e.buildUpgradeCards([bolt]).map((c) => c.id);
-    expect(ids).toContain('upg_lightning_bolt_duration');
-  });
-
-  test('CC가 없는 마법은 Duration 카드가 생성되지 않는다(폭발만 가진 마법도 제외)', () => {
-    const e = new EnhancementLogic();
-    const fireball = makePlainSpell('fireball', SpellCategory.Fire);
-    const ids = e.buildUpgradeCards([fireball]).map((c) => c.id);
-    expect(ids.some((id) => id.endsWith('_duration'))).toBe(false);
-  });
-
-  test('CC 적격 마법이 있는 분류만 분류 Duration 카드가 생성된다', () => {
-    const e = new EnhancementLogic();
-    const bolt = makeCcSpell('lightning_bolt', SpellCategory.Lightning);
-    const ids = e.buildUpgradeCards([bolt]).map((c) => c.id);
-    expect(ids).toContain('cupg_lightning_duration'); // 번개엔 적격 마법(라이트닝 볼트)이 있음
-    expect(ids).not.toContain('cupg_fire_duration'); // 화염엔 적격 마법 없음
-    expect(ids).not.toContain('cupg_ice_duration');
-  });
-
-  test('Duration 레벨 4(maxed)면 그 마법의 Duration 카드는 제외된다', () => {
-    const e = new EnhancementLogic();
-    const bolt = makeCcSpell('lightning_bolt', SpellCategory.Lightning);
-    for (let i = 0; i < UPGRADE_CAP; i++) {
-      e.raise(UpgradeTrack.Individual, 'lightning_bolt', UpgradeOption.Duration);
-    }
-    const ids = e.buildUpgradeCards([bolt]).map((c) => c.id);
-    expect(ids).not.toContain('upg_lightning_bolt_duration');
-    expect(ids).toContain('upg_lightning_bolt_damage'); // 다른 옵션은 남는다
+    const fireballIgnored = computeSpellRuntimeStats(SPELL_CATALOG.fireball, { duration: 5 }, 1, 1);
+    expect(fireballIgnored.durationMultiplier).toBe(1);
+    expect(fireballIgnored.effStatusDurationSec).toBe(0);
   });
 });
