@@ -1,17 +1,14 @@
 {
-  "feature": "security-audit-template",
+  "feature": "f186b1-growth-core",
   "phase": "pr-ready",
-  "test_skipped": true,
-  "test_skip_reason": "문서·템플릿 전용 변경으로 신규 런타임 코드·동작 변경 없음",
+  "test_skipped": false,
+  "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/development/spec/ops-skill-routing.md",
-    "docs/development/templates/code-reviewer.md",
-    "docs/development/templates/security-auditor.md",
-    "docs/development/workflow/verification.md"
+    "docs/planning/mvp-rewards-save.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": null,
+  "qa_doc_fingerprint": "181ec4ad3e352081",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -21,6 +18,5 @@
   "docs_delivered": [
     "pr-ready"
   ],
-  "reviewer": "gpt",
-  "qa_skip_reason": "문서·템플릿 전용 변경이며 game/** 변경 없음"
+  "reviewer": "gpt"
 }
