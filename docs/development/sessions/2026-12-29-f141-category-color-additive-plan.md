@@ -65,7 +65,7 @@
 
 | 후보 | 화염 (`CAT_FIRE`) | 얼음 (`CAT_ICE`) | 번개 (`CAT_LIGHTNING`) | 보조 (`CAT_SUPPORT`) | 3종 최소 OKLab 거리 (4시야, 기준 `≥ 0.22`) | 비고 |
 |---|---|---|---|---|---|---|
-| **후보 가 (UI 2층 1차)** | `#e34716` | `#66bbe3` | `#f4ea68` | `#5460ba` | `0.239` (얼음-번개, 3형) | 2026-10-29 1차 선정값 · 번개 휘도 `0.793` |
+| **후보 가 (UI 2층 1차)** | `#e34716` | `#66bbe3` | `#f4ea68` | `#5460ba` | `0.239` (얼음-번개, 3형) | 2026-10-29 1차 선정값 · 번개 휘도 `0.791` |
 | **후보 나 (`palette-board` 내장)** | `#e34716` | `#2ebff7` | `#f4ea68` | `#146db7` | `0.226` (얼음-번개, 3형) | 채도 높은 청색 얼음 · 파랑 support |
 | **후보 다 (번개 억제 · 얼음 심청)** | `#dc3d18` | `#46a6df` | `#e4d248` | `#5460ba` | `0.238` (얼음-번개, 3형) | 번개 휘도 `0.631`(-20% 완화) · 패널 대비 전 항목 `≥ 3.01` |
 | **현재 코드 참고 (`SpellVisual.ts`)** | `#ff5a32` | `#5abeff` | `#ffe63c` | `#ffffff` | `0.223` (얼음-번개, 3형) | 비교 기준선 · support 흰색 |
@@ -76,7 +76,7 @@
 
 1. **상단 컨트롤 바:**
    - **시야:** 정상 / 1형 적색약 / 2형 녹색약 / 3형 청색약 / 넷 나란히
-   - **밤 바닥 3종:** `#18223a`(중앙값 쪽 네이비, 휘도 `0.017`) / `#404f6c`(상한 쪽 네이비, 휘도 `0.075`) / `#505050`(띠 상한 회색, 휘도 `0.080`)
+   - **밤 바닥 3종:** `#18223a`(중앙값 쪽 네이비, 휘도 `0.016`) / `#404f6c`(상한 쪽 네이비, 휘도 `0.078`) / `#505050`(띠 상한 회색, 휘도 `0.080`)
    - **입자 1겹 불투명도(`alpha`):** `0.25` ~ `0.60` 슬라이더(기본 `0.38`, `ParticleSystem2D` 중첩 감도 조절용)
    - **겹침 패턴:** `집중 겹침(폭발 중심)` / `소폭 분산(다발 발사체·꼬리)` 토글
    - **상태 초기화 버튼:** `localStorage` 저장값을 지우고 기본값 복원
@@ -142,12 +142,17 @@
 
 | 변경 파일 | 구분 | 예상 규모 |
 |---|---|---|
-| `tools/ui/category-color-additive-board.html` | 신규 | HTML/CSS/JS 약 280줄 (게임 프로덕션 코드 0줄) |
+| `tools/ui/category-color-additive-board.html` | 신규 | HTML/CSS/JS 약 600줄 (게임 프로덕션 코드 0줄) |
 | `docs/planning/design-roadmap.md` | 수정 | 상태·확인 조건 약 6~10줄 |
 | `docs/development/backlog.md` | 수정 | `F141` 1행 갱신 + `F199` · `F200` 2행 추가 |
 | `docs/development/sessions/2026-12-29-f141-category-color-additive-plan.md` | 신규 | 계획 문서 |
+| `docs/qa/f141-category-color-additive-review-issues.md` | 신규 | 독립 코드 리뷰(1~3차) 기록 |
+| `.claude/lib/vitest-compact.mjs` | 수정 | 사용자 승인(옵션 2): macOS `/var` → `/private/var` 심볼릭 링크 환경의 `toPosixRelativeFromRoot` 정규화 |
+| `tests/workflow/helpers/WfAgyHooks.ts` | 수정 | 사용자 승인(옵션 2): 상대 `transcriptPath`의 `process.cwd()` 기준 샌드박스 선택 |
+| `tests/workflow/AgyThinkingGateRuntime.test.ts` | 수정 | 사용자 승인(옵션 2): `process.chdir(txRealParentCwd)` 통일 |
+| `tests/workflow/WfCliCostTrim.test.ts` | 수정 | 심볼릭 링크 루트 매칭·대소문자 보존·외부 링크 차단 회귀 테스트 추가 |
 
-*(참고: Git 비추적 `docs/temp/design-batch/INDEX.md`는 로컬 작업 현황판으로 별도 갱신하며 PR 변경 집합에 포함되지 않는다.)*
+*(참고: Git 비추적 `docs/temp/design-batch/INDEX.md`는 로컬 작업 현황판으로 별도 갱신하며 PR 변경 집합에 포함되지 않는다. 구현 중 `start-verification`에서 드러난 macOS `/var` → `/private/var` 기존 테스트 실패 3건은 사용자 승인 옵션 2에 따라 이번 PR에 함께 수정해 2,293/2,293 통과시켰다.)*
 
 - **핵심 변경 파일 수:** 4개 (기준 5~8개 이내)
 - **예상 프로덕션 코드 줄 수:** 게임 코드 0줄, HTML 비교판 도구 약 280줄 (기준 300~400줄 이내)
