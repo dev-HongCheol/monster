@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-28
 - **브랜치:** `feat/f186b1-growth-core`
-- **상태:** 계획 확정 대기 (`gstack-plan-eng-review` + Codex 외부 설계 리뷰 통과, D1~D5 확정; `spells.json` 16종·레거시 전환은 `F186b2`로 분할 핸드오프)
+- **상태:** 완료 (PR #178, GPT 1~5차 리뷰 `Yes` 통과, 프로덕션·테스트 각 4개 모듈 분리 및 신규 `.meta` 4건 포함)
 - **대상 항목:** `F186b1` ([`next-up.md`](../next-up.md) §1 1순위 `F186`의 기존 `F186b`를 2분할한 1/2 — 전체 `F186a1·F186a2·F186b1·F186b2·F186c·F186d` 6분할 중 3/6, 선행 `F186a2` 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) · [`planning/mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) — `F186b1`·`F186b2` 분할 경계(`mvp-rewards-save.md` §6)를 동기화하고, `mvp-combat-economy.md` §2·§3·§4의 성장·경제·라운드 스냅샷·보조 4종 안전 가드를 순수 코어 모듈로 구현한다
 - **독립 코드 리뷰어:** `gpt` 확정 (`node .claude/workflow.mjs set-reviewer gpt` 기록 완료)
