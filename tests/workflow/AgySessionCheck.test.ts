@@ -61,7 +61,7 @@ function extractUserMarkdowns(stdout: string): string[] {
 
 describe('session-check-agy.mjs — 세션 시작 점검', () => {
   function seedSkills(homeDir: string, productDir = 'antigravity-cli'): void {
-    for (const skill of ['gstack-cso', 'gstack-browse']) {
+    for (const skill of ['gstack-browse']) {
       const skillDir = path.join(homeDir, '.gemini', productDir, 'skills', skill);
       fs.mkdirSync(skillDir, { recursive: true });
       fs.writeFileSync(path.join(skillDir, 'SKILL.md'), `# ${skill}\n`);
@@ -384,5 +384,35 @@ describe('session-check-agy.mjs — 세션 시작 점검', () => {
     });
     expect(res.status).toBe(0);
     expect(res.stdout).toBe('');
+  });
+
+  it('퇴역 회귀: gstack-cso 없이 gstack-browse만 있으면 무경고이고, gstack-browse만 누락되면 gstack-cso를 언급하지 않는 경고를 출력한다', () => {
+    const repo = makeRepo({ phase: 'implementation', git: false });
+    const sandbox = path.dirname(repo);
+    const browseOnlyHome = fs.mkdtempSync(path.join(sandbox, 'browse-only-home-'));
+    seedSkills(browseOnlyHome, 'antigravity-cli');
+
+    // gstack-cso 없이 gstack-browse만 있는 정상 환경 -> 무경고
+    expect(
+      evaluateSessionCheck({ workspacePaths: [repo], cwd: repo }, { homeDir: browseOnlyHome }),
+    ).toBeNull();
+
+    const okCli = runAgySessionCheckHook(repo, { gstackPresent: true });
+    expect(okCli.status).toBe(0);
+    expect(okCli.stdout).toBe('');
+
+    // gstack-browse가 누락된 환경 -> 경고에 gstack-browse는 포함되고 gstack-cso는 포함되지 않음
+    const emptyHome = fs.mkdtempSync(path.join(sandbox, 'empty-home-'));
+    const warnBanner = extractBanner(
+      evaluateSessionCheck({ workspacePaths: [repo], cwd: repo }, { homeDir: emptyHome }),
+    );
+    expect(warnBanner).toContain('gstack-browse');
+    expect(warnBanner).not.toContain('gstack-cso');
+
+    const warnCli = runAgySessionCheckHook(repo, { gstackPresent: false });
+    expect(warnCli.status).toBe(0);
+    const cliMarkdowns = extractUserMarkdowns(warnCli.stdout);
+    expect(cliMarkdowns.some((m) => m.includes('gstack-browse'))).toBe(true);
+    expect(cliMarkdowns.some((m) => m.includes('gstack-cso'))).toBe(false);
   });
 });

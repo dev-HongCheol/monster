@@ -17,7 +17,7 @@
 | 디자인 리뷰 | `/design-consultation` 또는 `/plan-design-review` |
 | 전체 리뷰 파이프라인 | `/autoplan` |
 | 버그·에러 디버깅 | `/investigate` |
-| 보안 점검 (OWASP + STRIDE) | `/cso` (개발 단계 기본 선택 — 사용자 요청 시 실행). 코드를 고친 뒤에는 `/cso --diff --base <커밋>`으로 그 커밋 이후 바뀐 부분만 본다(기준 커밋은 `pnpm wf status`가 보여 준다). gstack이 고장 났으면 멈추고 사용자에게 알린다. 확인을 받은 뒤에만 Claude Code의 `security-review`로 대신한다. 브랜치에서 아직 main에 들어가지 않은 변경을 본다 |
+| 보안 점검 (OWASP + STRIDE) | [`security-auditor.md`](../templates/security-auditor.md) (요청 시 선택 심층 감사). 코드 리뷰 기본선과 별개로 독립 읽기 전용 에이전트(`codex exec` 또는 서브에이전트)에 신뢰 경계·공급망·실행 환경 감사를 요청한다. 유효한 `cso_commit`이 있을 때만 `pnpm wf status`의 `git diff <커밋>..HEAD` 범위로 증분 재점검한다 |
 | UI 개선 (코드 리뷰가 아니다) | `/design-review` |
 | 복잡한 기능 분해 | `superpowers:brainstorming` |
 | 병렬 구현 (worktree) | `superpowers:dispatching-parallel-agents` |
@@ -28,7 +28,7 @@ Claude·Antigravity 공존 기준에서는 외부 워크플로·방법론 스킬
 
 - **조건부 호출 (공통):** `superpowers:systematic-debugging`은 장애나 반복 실패가 발생했을 때만 호출한다. `planning` 단계의 설계 스킬 선택 기준은 아래 [「`planning` 설계 스킬 자율 판단」](#planning-설계-스킬-자율-판단)을 따른다.
 - **내장 규율 대체 (공통):** 구현·검증 단계의 `superpowers`(`executing-plans`·`test-driven-development`·`verification-before-completion`)와 단순 작업의 기획 절차는 매번 외부 스킬을 불러오지 않고, 각 절차 문서(`planning.md`·`qa-setup.md`·`implementation.md`·`verification.md`)에 내장된 규율을 직접 따른다.
-- **Antigravity 전용 활성 경로와 명칭:** Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-cso`, `/gstack-browse`, `/gstack-plan-eng-review` 등)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다. 상시 활성 경로에는 `gstack-cso`(보안 점검, 요청 시 선택)·`gstack-browse`(브라우저 확인)·두 스킬이 공유하는 `gstack` 런타임 루트와 함께 `planning`에서 자주 쓰는 설계 스킬(`gstack-plan-eng-review`·`gstack-plan-design-review` 등)을 유지할 수 있다. 사용하지 않는 나머지 `gstack` 스킬만 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
+- **Antigravity 전용 활성 경로와 명칭:** Antigravity에서는 `gstack` 스킬 이름이 `gstack-*` 접두사(`/gstack-browse`, `/gstack-plan-eng-review` 등)로 노출되며, Windows Git Bash 실행과 CLI 도구명 대응은 루트 `GEMINI.md`를 따른다. 상시 활성 경로에는 `gstack-browse`(브라우저 확인)·`gstack` 런타임 루트와 `planning` 설계 스킬 5종(`gstack-plan-eng-review`·`gstack-plan-design-review`·`gstack-design-consultation`·`gstack-office-hours`·`gstack-plan-ceo-review`, 총 7개)을 유지한다. 사용하지 않는 나머지 `gstack` 스킬만 삭제하지 않고 `skills-disabled/`로 분리 보관한다(설치·분리 절차는 [`ops-environment.md`](ops-environment.md) §2).
 
 ## planning 설계 스킬 자율 판단
 
@@ -81,7 +81,19 @@ pnpm wf set-reviewer --clear
 
 구현 세션에서 리뷰가 끝났는지와 대상 커밋을 확인하고 결과를 검증 절차의 리뷰 문서에 옮긴다. 중단되거나 diff를 읽지 못한 리뷰는 다시 실행한다.
 
-사용자가 보안 점검을 요청하면 같은 worktree에서 `/cso`(Antigravity에서는 `/gstack-cso`)가 동작하는 세션에 `pnpm wf status`가 표시한 범위를 넘긴다. 결과를 확인한 뒤 `pass cso`로 기록한다. 실행할 수 없으면 점검을 대기 상태로 두고 위 표의 대체 절차를 따른다.
+### 독립 보안 감사 호출 (요청 시 선택)
+
+상시 코드 리뷰([`code-reviewer.md`](../templates/code-reviewer.md))의 보안 기본선과 달리, 신뢰 경계·OWASP·STRIDE 위협 모델링·공급망 점검이 필요할 때만 사용자가 요청해 실행한다. 감사 기준과 출력 형식은 [`security-auditor.md`](../templates/security-auditor.md)가 소유한다.
+
+1. **범위 확정:** `pnpm wf status`의 「다음 보안 감사 (요청 시)」 줄과 `cso` 대상 변경 파일을 확인한다. 유효한 기준 커밋이 있어 `git diff <cso_commit>..HEAD`가 출력되면 증분 재점검 범위를 그대로 사용하고, `전체 (기록 없음)`이거나 기준 커밋이 무효이면 `BASE_SHA`(`git merge-base origin/main HEAD`)와 `HEAD_SHA`(`git rev-parse HEAD`)로 전체 감사 범위(`BASE_SHA..HEAD_SHA`)를 확정한다. 최초 감사 중 필수 이슈를 수정할 때는 아직 `pass cso`를 실행하지 않았으므로 수정 뒤에도 전체 감사 범위로 재점검한다.
+2. **GPT(`codex exec`) 실행:** 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 템플릿 경로, 계획 문서 경로, 감사 방식(`전체 감사`·`증분 재점검`), 감사 범위를 요청에 포함한다. Windows PowerShell에서는 빈 문자열을 파이프로 넘겨 비-TTY 입력 대기를 닫는다. 1차 심층 감사는 `high`를 기본으로 두고, 수정 확인용 증분 재점검에서는 `medium`을 허용한다.
+
+```powershell
+"" | codex exec --ephemeral --sandbox read-only -m gpt-6.3-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 감사 방식: <전체 감사|증분 재점검>. 대상 변경: <cso 대상 파일 요약>. 먼저 docs/development/templates/security-auditor.md를 읽고 그 감사 절차·검토 기준·심각도·출력 형식을 그대로 따라 <AUDIT_SCOPE>와 관련 인접 경계 파일을 감사하라. 파일은 수정하지 마라.'
+```
+
+3. **Gemini · Claude Code(독립 서브에이전트) 실행:** 새 컨텍스트의 읽기 전용 서브에이전트에 [`security-auditor.md`](../templates/security-auditor.md)와 변경 요약·계획 문서·감사 방식·감사 범위·`cso` 대상 파일 요약을 넘긴다. Gemini 1차 심층 감사는 교차 검증을 위해 `Model: "Gemini Neon (High)"` 지정을 권장하고, 증분 재점검에서는 `inherit`을 허용한다.
+4. **자동 폴백과 기록:** GPT 비정상 종료·할당량 소진 시 Gemini 독립 서브에이전트로 전환하는 폴백 원칙은 위 코드 리뷰 절을 따른다. 결과는 `docs/qa/<feature>-security-issues.md`에 기록하고, 필수 수정 항목이 없거나 모두 수정·재점검된 뒤 `pnpm wf pass cso`로 기록한다.
 
 ## 테스트 실행 출력 경량화
 
@@ -117,7 +129,7 @@ pnpm wf set-reviewer --clear
 
 ## 도구 스택과의 관계
 
-세 도구는 역할을 나눠 필요할 때 선택해 쓴다. **gstack**은 제품 워크플로(기획 리뷰·설계 검토·QA·보안·배포)를 보조할 때, **superpowers**는 체계적 디버깅·복잡한 기능 분해·병렬 구현 같은 구현 방법론을 보조할 때 조건부로 호출해 쓴다. **Context7 MCP**는 Cocos Creator 공식 문서를 실시간으로 조회한다.
+세 도구는 역할을 나눠 필요할 때 선택해 쓴다. **gstack**은 제품 워크플로(기획 리뷰·설계 검토·QA·배포)를 보조할 때, **superpowers**는 체계적 디버깅·복잡한 기능 분해·병렬 구현 같은 구현 방법론을 보조할 때 조건부로 호출해 쓴다. **Context7 MCP**는 Cocos Creator 공식 문서를 실시간으로 조회한다.
 
 설치 방법은 [`ops-environment.md`](ops-environment.md) §2~§4에 있다. 설치 후에는 에이전트(Claude Code·Antigravity)를 재시작하거나 새 세션을 연다.
 
@@ -129,3 +141,4 @@ pnpm wf set-reviewer --clear
 - **Gemini 1차 코드 리뷰 서브에이전트에 `inherit` 기본값 유지** (2026-12-20 반전) — `Gemini Helium` 메인 세션과 동일 모델로 자체 검증되는 한계 해소
 - **조사 서브에이전트 병렬 다중 위임 및 `planning` 단계 경량 모델(`flash`) 강제 지정** (2026-12-22) — 병렬 위임은 시스템 지침 재적재로 총 토큰 소모를 크게 늘리고, `planning` 단계에서 `flash` 지정은 `thinking-gate-agy.mjs` 최소 레벨(`xhigh`) 차단에 걸려 실행할 수 없음
 - **매 planning 진입마다 설계 스킬 선택을 묻고 대기하는 게이트 도입** (2026-12-27) — 단순 작업에서도 확인 턴을 늘려 흐름을 끊으므로, AI 자율 결정 후 사유 고지·즉시 진행(이의 시 사용자 개입) 채택
+- **`/cso`(`gstack-cso`) 전용 보안 스킬 유지** (2026-12-28 반전) — 업스트림 `gstack` 1.116.0.0(PR #4833)에서 공식 제거되어 독립 읽기 전용 일반 보안 감사 요청으로 대체

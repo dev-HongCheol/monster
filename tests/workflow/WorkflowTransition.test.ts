@@ -2,7 +2,7 @@
  * 워크플로우 다이어트 W2 — 전이 판정(`transition.mjs`), 명령 및 레거시 상태 테스트.
  *
  * `WorkflowDiet.test.ts`에서 W2 전이·명령·레거시 절(`#9`~`#13`)을 분리하고,
- * `WfGateAndHookPolish.test.ts`의 `/cso` 선택 전환 E2E 고유 계약을 `#12`에 통합했다.
+ * `WfGateAndHookPolish.test.ts`의 보안 감사 선택 전환 E2E 고유 계약을 `#12`에 통합했다.
  */
 
 import fs from 'node:fs';
@@ -40,7 +40,7 @@ function gate(applies: boolean) {
   return { applies, matches: applies ? ['x'] : [], rule: '' };
 }
 
-/** 판정 입력. 기본값은 「판단 검사 · 정본 기록이 다 찼고, `/cso` 해당, QA 문서 필요」다. */
+/** 판정 입력. 기본값은 「판단 검사 · 정본 기록이 다 찼고, 보안 감사 해당, QA 문서 필요」다. */
 function input(over: Record<string, unknown> = {}, verification: Record<string, boolean> = {}) {
   return {
     state: {
@@ -60,7 +60,7 @@ function input(over: Record<string, unknown> = {}, verification: Record<string, 
     qa: { required: true, cause: 'no-skip' as const, matches: [] as string[], hint: '' },
     qaDocRel: 'docs/qa/demo-test.md',
     canonDeclared: true,
-    csoCommand: '/cso --diff --base abc1234',
+    csoCommand: 'git diff abc1234..HEAD',
     qaFingerprint: 'f'.repeat(16),
     ...over,
   };
@@ -138,7 +138,7 @@ describe('W2 — decideTransition: 전이 판정', () => {
     expect(d.patch).not.toHaveProperty('cso_commit');
     expect(d.patch).toHaveProperty('ts_check_scope');
     expect(d.blockers[0].message).toContain('통합 검사 실패 — 판단 검사 결과를 지웠다');
-    expect(d.blockers[0].message).toContain('/cso --diff --base abc1234');
+    expect(d.blockers[0].message).toContain('git diff abc1234..HEAD');
   });
 
   it.each([
@@ -154,7 +154,7 @@ describe('W2 — decideTransition: 전이 판정', () => {
     expect(d.blockers[0].message).toContain(word);
   });
 
-  it('/cso가 해당 없으면 cso_done이 거짓이어도 통과한다', () => {
+  it('보안 감사가 해당 없으면 cso_done이 거짓이어도 통과한다', () => {
     const base = input({ qaClean: true, verifyResult: vr('pass') }, { cso_done: false });
     const d = decideTransition({ ...base, gates: { ...base.gates, cso: gate(false) } });
     expect(d.transition).toBe(true);
@@ -257,18 +257,18 @@ describe('W2 — qaRequired: QA 문서가 필요한가', () => {
   });
 });
 
-describe('W2 — csoGuideLine: 다음 /cso 안내', () => {
+describe('W2 — csoGuideLine: 다음 보안 감사 안내', () => {
   it('해당 없음 · 바뀐 부분만 · 처음부터 전체를 구분한다', () => {
     expect(csoGuideLine({ cso: gate(false) }, { usable: true }, 'abc')).toContain('해당 없음');
     expect(csoGuideLine({ cso: gate(true) }, { usable: true }, 'abc')).toBe(
-      '`/cso` 선택(요청 시) — 바뀐 부분만 다시 본다: `/cso --diff --base abc`',
+      '보안 감사 선택(요청 시) — 바뀐 부분만 다시 본다: `git diff abc..HEAD`',
     );
     expect(csoGuideLine({ cso: gate(true) }, { usable: true }, 'abc', true)).toBe(
-      '`/cso`는 바뀐 부분만 다시 본다: `/cso --diff --base abc`',
+      '보안 감사는 바뀐 부분만 다시 본다: `git diff abc..HEAD`',
     );
     const full = csoGuideLine({ cso: gate(true) }, { usable: false, reason: '기록 없음' }, null);
     expect(full).toContain('기록 없음');
-    expect(full).not.toContain('--diff');
+    expect(full).not.toContain('git diff');
   });
 });
 
@@ -294,7 +294,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
     }
   });
 
-  it('/cso가 해당 없을 때 pass cso는 기준 커밋만 적고 cso_done은 거짓으로 둔다', () => {
+  it('보안 감사가 해당 없을 때 pass cso는 기준 커밋만 적고 cso_done은 거짓으로 둔다', () => {
     const repo = qaSetupRepo();
     patchState(repo, { phase: 'verification' });
     const r = runWf(repo, ['pass', 'cso']);
@@ -305,7 +305,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
     expect(s.verification.cso_done).toBe(false);
   });
 
-  it('/cso를 해야 할 때 pass cso는 cso_done·cso_commit을 기록하고 직후 invalidate에서 cso_commit을 보존한다', () => {
+  it('보안 감사를 해야 할 때 pass cso는 cso_done·cso_commit을 기록하고 직후 invalidate에서 cso_commit을 보존한다', () => {
     const repo = csoRepo();
     const r = runWf(repo, ['pass', 'cso']);
     expect(r.status, r.stderr).toBe(0);
@@ -325,13 +325,13 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
     expect(afterInv.cso_commit).toBe(s.cso_commit);
   });
 
-  it('invalidate는 /cso 통과 표시를 지우고 cso_commit과 기록용 값 셋은 남긴다', () => {
+  it('invalidate는 보안 감사 통과 표시를 지우고 cso_commit과 기록용 값 셋은 남긴다', () => {
     const repo = csoRepo();
     const base = git(repo, 'rev-parse', 'HEAD~1').trim();
     patchState(repo, { ...READY, cso_commit: base });
     const r = runWf(repo, ['invalidate']);
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain(`/cso --diff --base ${base}`);
+    expect(r.stdout).toContain(`git diff ${base}..HEAD`);
     const s = stateOf(repo);
     expect(s.verification).toMatchObject({
       cso_done: false,
@@ -356,7 +356,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
     expect(s.verification.cso_done).toBe(false);
   });
 
-  it('cso_commit이 HEAD의 조상이 아니면(리베이스 뒤) invalidate가 전체 /cso를 안내한다', () => {
+  it('cso_commit이 HEAD의 조상이 아니면(리베이스 뒤) invalidate가 전체 보안 감사를 안내한다', () => {
     const repo = csoRepo();
     try {
       git(repo, 'commit', '--quiet', '--allow-empty', '-m', 'c4');
@@ -366,7 +366,7 @@ describe('W2 — 명령: pass · invalidate · skip-qa · verify', SANDBOX, () =
       patchState(repo, { ...READY, cso_commit: gone });
       const r = runWf(repo, ['invalidate']);
       expect(r.stdout).toContain('지금 HEAD의 조상이 아님');
-      expect(r.stdout).not.toContain('--diff');
+      expect(r.stdout).not.toContain('git diff');
     } finally {
       git(repo, 'reset', '--hard', '--quiet', origCsoHead);
     }
@@ -448,12 +448,12 @@ describe('W2 — 옛 형식 상태 파일(새 값이 없다)', SANDBOX, () => {
     expect(r.stdout).toContain('QA 문서 생략: 없음');
   });
 
-  it('invalidate는 전체 /cso를 안내한다', () => {
+  it('invalidate는 전체 보안 감사를 안내한다', () => {
     const repo = withQaRepo();
     patchState(repo, READY);
     const r = runWf(repo, ['invalidate']);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toContain('기록 없음');
-    expect(r.stdout).not.toContain('--diff');
+    expect(r.stdout).not.toContain('git diff');
   });
 });

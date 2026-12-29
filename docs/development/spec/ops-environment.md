@@ -37,7 +37,7 @@ Antigravity(Gemini)를 함께 쓰는 장비에서는 공식 배포 경로로 `ag
 
 ## 2. gstack
 
-Claude Code의 제품 워크플로우 스킬 모음 (기획 리뷰, QA, 보안, 배포 등).
+Claude Code의 제품 워크플로우 스킬 모음 (기획 리뷰, QA, 배포 등).
 
 ```bash
 mkdir -p ~/.claude/skills
@@ -59,11 +59,12 @@ Antigravity에서는 같은 `gstack` 클론에서 호스트 전용 설치만 한
 cd ~/.claude/skills/gstack && ./setup --host agy --no-browser
 ```
 
-- **Windows `gstack-browse` 정션 연결(1회):** `setup --host agy`가 런타임 루트에 `node_modules`를 연결하지 않아 `gstack-browser-ensure`가 실패할 수 있다. PowerShell에서 디렉터리 정션을 한 번 연결하면 `BROWSER_OK`로 통과한다.
+- **자동 업데이트 비활성화(수동 버전 고정 시):** 업데이트 시점을 직접 관리하려면 `./bin/gstack-config set auto_upgrade false`를 실행한다.
+- **Windows `gstack-browse` 정션 연결(구버전·누락 실패 시 1회):** 구버전이나 `node_modules` 누락으로 `gstack-browser-ensure`가 실패할 때만 PowerShell에서 디렉터리 정션을 한 번 연결해 `BROWSER_OK`를 확인한다. 기존 수동 정션이 있다면 업데이트 전에 정션 링크만 해제한다.
   ```powershell
   New-Item -ItemType Junction -Path "$HOME\.gemini\antigravity-cli\skills\gstack\node_modules" -Target "$HOME\.claude\skills\gstack\node_modules"
   ```
-- **스킬 다이어트(권장):** 매 턴 로드되는 스킬 메타데이터 토큰을 줄이려면 `gstack-cso`·`gstack-browse`·`gstack` 루트와 `planning`에서 자주 쓰는 설계 스킬(`gstack-plan-eng-review`·`gstack-plan-design-review` 등)만 활성 경로(`~/.gemini/antigravity-cli/skills/`)에 남기고, 나머지 미사용 스킬은 삭제 대신 인접 폴더(`~/.gemini/antigravity-cli/skills-disabled/`)로 옮겨 보관한다. 필요할 때 해당 폴더만 원래 위치로 되돌리면 즉시 복원되며, 상세 기준은 [`ops-skill-routing.md`](ops-skill-routing.md#스킬-다이어트와-조건부-호출)를 따른다.
+- **스킬 다이어트(권장):** 매 턴 로드되는 스킬 메타데이터 토큰을 줄이려면 `gstack-browse`·`gstack` 루트와 `planning` 설계 스킬 5종(`gstack-plan-eng-review`·`gstack-plan-design-review`·`gstack-design-consultation`·`gstack-office-hours`·`gstack-plan-ceo-review`, 총 7개)만 활성 경로(`~/.gemini/antigravity-cli/skills/`)에 남기고, 나머지 미사용 스킬은 삭제 대신 인접 폴더(`~/.gemini/antigravity-cli/skills-disabled/`)로 옮겨 보관한다. 필요할 때 해당 폴더만 원래 위치로 되돌리면 즉시 복원되며, 상세 기준은 [`ops-skill-routing.md`](ops-skill-routing.md#스킬-다이어트와-조건부-호출)를 따른다.
 
 ---
 
@@ -245,7 +246,6 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 | 커맨드 | 설명 |
 |--------|------|
 | `/review` | 코드 변경사항 검토 |
-| `/cso` | OWASP + STRIDE 보안 감사 |
 | `/investigate` | 버그 근본 원인 디버깅 |
 
 ### QA · 배포
@@ -277,4 +277,4 @@ planning → qa-setup → implementation → verification → user-verification 
 - **단계 확인과 절차 조회:** 현재 상태는 `pnpm wf status`, 단계 절차는 `pnpm wf steps [phase]`로 본다.
 - **사람 게이트:** 사용자가 `기획시작` · `기획승인` · `PR승인` · `리워크`를 지시하면 에이전트가 해당 전이 명령을 실행한다.
 - **문서 · 설계 변경:** `game/**`와 신규 테스트 변경이 없는 PR도 동일한 `pnpm wf` 경로를 타며, `qa-setup`에서 `skip-test` · `skip-qa`를 적용한다.
-- **gstack · superpowers 조건부 호출:** 상시 파이프라인 대신 불확실한 기획 · 보안 변경 · 반복 버그 같은 조건이 맞을 때만 호출한다. 매핑과 판단 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)를 따른다.
+- **gstack · superpowers 조건부 호출:** 상시 파이프라인 대신 불확실한 기획 · UI/설계 검토 · 반복 버그 같은 조건이 맞을 때만 호출한다. 매핑과 판단 기준은 [`ops-skill-routing.md`](ops-skill-routing.md)를 따른다.

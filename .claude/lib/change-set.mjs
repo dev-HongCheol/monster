@@ -3,7 +3,7 @@
  * 변경 집합과 적용 판정.
  *
  * 이 브랜치가 main에서 갈라진 뒤 무엇이 바뀌었는지(변경 집합)를 git에서 구하고, 그 목록으로 검사 네 가지
- * (`.meta` 누락 · 게임 전체 타입 검사 · `/cso` · QA 문서)를 할지 말지 판정한다. 적용 경로의 정본은 이
+ * (`.meta` 누락 · 게임 전체 타입 검사 · 보안 감사(`pass cso`) · QA 문서)를 할지 말지 판정한다. 적용 경로의 정본은 이
  * 파일의 상수와 그 위 주석이다. 판정 결과는 저장하지 않고 부를 때마다 다시 계산한다.
  *
  * 경로 비교는 git pathspec에 맡기지 않고 여기서 한다. 판정 함수가 메모리의 변경 집합만 받아야 테스트가
@@ -34,13 +34,13 @@ import { git as runGit } from './git.mjs';
 // 정책: 개발 장비에서 실행되는 코드·자동화·의존성·공급망·git 실행 동작을 바꾸는 파일.
 //
 // - 테스트 파일(*.test.ts)을 빼는 예외. 테스트도 개발 장비에서 실행되는 코드다. 하지만 넣으면 모든
-//   슬라이스가 만드는 기능 테스트 파일 때문에 /cso가 「해당 없음」으로 나오는 경우가 한 번도 없다
+//   슬라이스가 만드는 기능 테스트 파일 때문에 보안 감사(`pass cso`)가 「해당 없음」으로 나오는 경우가 한 번도 없다
 //   (2026-09-17 결정). 그 대신 프로세스를 띄우는 테스트 코드는 각 영역의 helpers/에 두고(그 폴더는
 //   여기 들어 있다), 「helpers/·fixtures/ 밖의 tests/ 파일은 프로세스를 띄우지 않는다」를 테스트 하나로
 //   지킨다(WorkflowDiet.test.ts). 그 테스트는 프로세스 모듈을 직접 import하는지만 보므로, helpers/의
 //   git 도우미는 받을 수 있는 하위 명령을 허용 목록으로 제한한다(WfSandbox.ts).
 // - 게임 코드(game/**)를 넣지 않는 것도 조건이 붙은 예외다. 지금 게임에는 결제·로그인·서버·외부 연동이
-//   없어서 게임 코드가 바뀌어도 /cso가 찾는 위험(개발 장비에서 명령이 실행되거나 비밀값이 새는 것)이
+//   없어서 게임 코드가 바뀌어도 보안 감사가 찾는 위험(개발 장비에서 명령이 실행되거나 비밀값이 새는 것)이
 //   생기지 않는다. v2가 Steam 유료 출시와 스킨 판매를 계획하므로(백로그 F61), 구매 확인이나 Steam 연동
 //   코드가 게임에 들어오면 그 경로를 여기 더한다. 더하지 않으면 그 코드는 보안 점검 없이 머지된다.
 // - 외부 기여자의 PR을 받기 시작하면 CLAUDE.md · .claude/commands/** · docs/development/workflow/**를
@@ -114,10 +114,15 @@ export const FULL_TYPECHECK_PATHS = [
 export const QA_PATHS = ['game/**'];
 
 /**
- * 코드를 고친 뒤 바뀐 부분만 다시 보는 `/cso` 명령. `invalidate`·`start-verification`·`status`와
- * 테스트가 모두 이 상수를 쓴다. 전체 명령은 `${CSO_DIFF_COMMAND} <기준 커밋>`이다.
+ * 코드를 고친 뒤 바뀐 부분만 다시 볼 git diff 범위를 돌려준다. `invalidate`·`start-verification`·
+ * `status`와 테스트가 모두 이 함수를 쓴다.
+ *
+ * @param {string | null | undefined} csoCommit 상태 파일의 `cso_commit`
+ * @returns {string}
  */
-export const CSO_DIFF_COMMAND = '/cso --diff --base';
+export function formatCsoDiffRange(csoCommit) {
+  return `git diff ${csoCommit}..HEAD`;
+}
 
 /** 변경 집합에서 빼는 파일. 도구가 스스로 쓰는 파일이라 넣으면 모든 슬라이스에 `.claude/**` 변경이 생긴다. */
 const STATE_FILE = '.claude/workflow-state.json';
@@ -325,12 +330,12 @@ export function applicableGates(changeSet) {
 }
 
 /**
- * 상태 파일의 `cso_commit`을 `/cso --diff --base`의 기준으로 쓸 수 있는지.
+ * 상태 파일의 `cso_commit`을 증분 보안 감사(`git diff <기준>..HEAD`)의 기준으로 쓸 수 있는지.
  *
  * 쓸 수 없는 경우는 셋이고 이유가 다르다. 값이 없으면 「기록 없음」. 그 커밋이 지금 `HEAD`의 조상이
  * 아니면(`--is-ancestor`가 1) 리베이스를 했거나 main의 변경이 섞인 것이라, 그 커밋을 기준으로 안내하면
  * 명령이 실패하거나 main의 변경까지 점검 범위에 들어간다. 그 커밋이 지금 저장소에 없으면(128) 다른
- * 장비로 옮긴 경우다. 어느 쪽이든 어떤 검사를 할지는 바꾸지 않고 전체 `/cso`만 안내하므로, 변경 집합을
+ * 장비로 옮긴 경우다. 어느 쪽이든 어떤 검사를 할지는 바꾸지 않고 전체 보안 감사만 안내하므로, 변경 집합을
  * 구할 수 없는 경우(`measurable: false`)와 섞지 않는다.
  *
  * @param {string | null | undefined} csoCommit 상태 파일의 `cso_commit`
