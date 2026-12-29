@@ -1,6 +1,6 @@
 {
   "feature": "security-audit-template",
-  "phase": "user-verification",
+  "phase": "pr-ready",
   "test_skipped": true,
   "test_skip_reason": "문서·템플릿 전용 변경으로 신규 런타임 코드·동작 변경 없음",
   "ts_check_scope": "full",
@@ -19,7 +19,7 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "user-verification"
+    "pr-ready"
   ],
   "reviewer": "gpt",
   "qa_skip_reason": "문서·템플릿 전용 변경이며 game/** 변경 없음"

@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-28
 - **브랜치:** `feat/security-audit-template`
-- **상태:** 사용자 검증 중 (`user-verification`, Draft PR 검토 대기)
+- **상태:** 완료 (PR #180)
 - **백로그:** 없음 (`gstack-cso` 퇴역 후속 품질 보강 유지보수. `next-up.md` 및 보관 백로그 3종 확인 완료)
 - **코드 리뷰어:** `gpt` (확정 — `pnpm wf set-reviewer gpt` 기록 완료)
 - **정본:** [`templates/security-auditor.md`](../templates/security-auditor.md) · [`templates/code-reviewer.md`](../templates/code-reviewer.md) · [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`workflow/verification.md`](../workflow/verification.md) — 상시 코드 리뷰의 보안 기본선과 선택형 심층 보안 감사의 역할 경계를 분리하고 독립 보안 감사 템플릿과 도구별 호출 기준을 확립한다
