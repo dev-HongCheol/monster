@@ -320,6 +320,20 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
 }
 
 /**
+ * 심볼릭 링크를 해소한 실경로를 반환한다. 존재하지 않는 경로 등은 `null`.
+ *
+ * @param {string} target
+ * @returns {string | null}
+ */
+function tryRealpath(target) {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * `root` 기준 `entryName`의 POSIX 상대 경로를 대소문자를 보존해 구한다.
  * 루트 외부 경로이거나 플랫폼 prefix가 맞지 않으면 `null`을 반환한다.
  *
@@ -332,15 +346,28 @@ function toPosixRelativeFromRoot(root, entryName) {
   if (!path.isAbsolute(entryName) && !/^[A-Za-z]:\//.test(normalized)) {
     return normalized;
   }
+  /**
+   * @param {string} base
+   * @param {string} target
+   * @returns {string | null}
+   */
+  const matchRelative = (base, target) => {
+    const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+    const matches =
+      process.platform === 'win32'
+        ? target.toLowerCase().startsWith(prefix.toLowerCase())
+        : target.startsWith(prefix);
+    return matches ? target.slice(prefix.length).split(path.sep).join('/') : null;
+  };
   const resolvedRoot = path.resolve(root);
   const resolvedEntry = path.resolve(entryName);
-  const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
-  const matches =
-    process.platform === 'win32'
-      ? resolvedEntry.toLowerCase().startsWith(prefix.toLowerCase())
-      : resolvedEntry.startsWith(prefix);
-  if (!matches) return null;
-  return resolvedEntry.slice(prefix.length).split(path.sep).join('/');
+  const direct = matchRelative(resolvedRoot, resolvedEntry);
+  if (direct !== null) return direct;
+  // macOS의 `/var`→`/private/var` 같은 상위 심볼릭 링크로 `root`와 `item.name`의 표기가 갈리는 경우를 맞춘다.
+  const realRoot = tryRealpath(resolvedRoot);
+  const realEntry = tryRealpath(resolvedEntry);
+  if (realRoot && realEntry) return matchRelative(realRoot, realEntry);
+  return null;
 }
 
 /**

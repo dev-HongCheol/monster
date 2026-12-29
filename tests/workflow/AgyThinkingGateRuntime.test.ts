@@ -195,12 +195,15 @@ describe('thinking-gate-agy.mjs — CLI 입출력 · 실행 모드 3단 가드 �
     fs.mkdirSync(txParentCwd, { recursive: true });
     fs.mkdirSync(txSubDir, { recursive: true });
     const txAbs = writeTranscriptTokens(txRepo, 'tx-rel.jsonl', 360_000);
+    // macOS의 `/var`→`/private/var` 심볼릭 링크로 `process.cwd()`와 상대 경로 기준이 어긋나는 것을 막는다.
+    const txRealAbs = fs.realpathSync.native(txAbs);
+    const txRealSubDir = fs.realpathSync.native(txSubDir);
     const prevCwd = process.cwd();
     try {
       process.chdir(txParentCwd);
-      const txRel = path.relative(process.cwd(), txAbs);
+      const txRel = path.relative(process.cwd(), txRealAbs);
       expect(path.isAbsolute(txRel)).toBe(false);
-      expect(path.resolve(txSubDir, txRel)).not.toBe(path.resolve(process.cwd(), txRel));
+      expect(path.resolve(txRealSubDir, txRel)).not.toBe(path.resolve(process.cwd(), txRel));
       const prepared = prepareAgyThinkingGateInvocation(txRepo, {
         execCwd: txSubDir,
         modelName: 'gemini-4-neon-xhigh',

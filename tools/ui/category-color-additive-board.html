@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>분류색 가산 블렌딩 비교판</title>
+<style>
+  /* F141 분류색 4종(화염·얼음·번개·support) 가산 블렌딩 육안 판정 보드.
+     색각 행렬(Machado 2009 중증도 1.0)·OKLab 거리·WCAG 대비비·밤 바닥 3종 값은 tools/ui/palette-board.html과 동일하다.
+     Canvas 'lighter'로 1·3·8겹 가산 포화를 먼저 계산한 뒤 색각 행렬을 적용해 물리 순서를 재현한다. */
+  :root { --bg: #111214; --surface: #181a1f; --fg: #d6d6da; --muted: #8e8e96; --line: #2a2b30; --accent: #ebc874; --ok: #8fd18f; --bad: #e38a7a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px 20px 48px; background: var(--bg); color: var(--fg); font: 14px/1.6 "Noto Sans KR", "Malgun Gothic", sans-serif; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 28px 0 6px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .lead { color: var(--muted); margin: 0 0 12px; max-width: 96ch; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; background: var(--surface); border: 1px solid var(--line); padding: 10px 14px; margin-bottom: 14px; }
+  .controls label { color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .controls input[type=range] { width: 130px; accent-color: var(--accent); }
+  select, input[type=text] { background: #1b1c20; color: var(--fg); border: 1px solid var(--line); padding: 4px 7px; font: inherit; }
+  input[type=color] { width: 28px; height: 24px; padding: 0; border: 1px solid var(--line); background: none; cursor: pointer; }
+  button { background: #23242a; color: var(--fg); border: 1px solid var(--line); padding: 5px 12px; font: inherit; cursor: pointer; }
+  button:hover { background: #2f313a; }
+  button.on { background: #3c3a32; border-color: var(--accent); color: #f3ecdc; }
+  .mono { font-family: Consolas, ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+  .hex-input { width: 88px; font-family: Consolas, ui-monospace, monospace; }
+  .note-input { width: 320px; max-width: 100%; }
+  .wrap { overflow-x: auto; padding-bottom: 4px; }
+  .vision-block { margin-bottom: 18px; }
+  .vision-title { font-size: 13px; color: var(--accent); margin: 8px 0 6px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(5, 248px); gap: 10px; align-items: start; }
+  .col-card { border: 1px solid var(--line); background: var(--surface); padding: 8px; }
+  .col-card.selected { border-color: var(--accent); }
+  .col-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; min-height: 46px; }
+  .col-head label { color: var(--fg); font-weight: 600; font-size: 13px; cursor: pointer; display: flex; gap: 6px; align-items: center; }
+  .col-sub { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .cat-row { margin-bottom: 8px; }
+  .cat-row:last-child { margin-bottom: 0; }
+  .cat-label { font-size: 11px; color: var(--muted); margin-bottom: 3px; display: flex; justify-content: space-between; }
+  .tile-row { display: grid; grid-template-columns: repeat(3, 72px); gap: 6px; }
+  .tile { text-align: center; }
+  .tile canvas { display: block; width: 72px; height: 72px; border: 1px solid rgba(255,255,255,0.08); }
+  .tile small { display: block; font-size: 10px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; line-height: 1.25; }
+  .tile small.hot { color: var(--bad); }
+  .ui-grid { display: grid; grid-template-columns: repeat(5, 248px); gap: 10px; }
+  .ui-card { border: 1px solid var(--line); padding: 10px; }
+  .ui-card.selected { border-color: var(--accent); }
+  .ui-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+  .slots { display: flex; gap: 6px; margin-bottom: 8px; }
+  .slot { width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(230,211,163,0.28); }
+  .slot i { display: block; width: 22px; height: 22px; border-radius: 50%; }
+  .chips { padding: 7px 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; font-size: 12px; border: 1px solid rgba(230,211,163,0.25); }
+  .chip { display: flex; align-items: center; gap: 5px; }
+  .chip b { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex: 0 0 9px; }
+  .mini-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .mini-table td, .mini-table th { border-bottom: 1px solid rgba(255,255,255,0.08); padding: 2px 3px; text-align: left; }
+  table.main { border-collapse: collapse; margin: 8px 0 12px; font-variant-numeric: tabular-nums; }
+  table.main th, table.main td { border-bottom: 1px solid var(--line); padding: 5px 10px; text-align: left; }
+  table.main th { color: var(--muted); font-weight: 500; }
+  .ok { color: var(--ok); } .bad { color: var(--bad); } .dim { color: var(--muted); }
+  .custom-editor { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; background: var(--surface); border: 1px solid var(--line); padding: 10px 14px; margin: 8px 0 12px; }
+  .custom-item { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 8px 0; }
+  pre { background: #1b1c20; padding: 10px 12px; border: 1px solid var(--line); overflow-x: auto; white-space: pre-wrap; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+  <h1>분류색 가산 블렌딩 비교판 (F141)</h1>
+  <p class="lead">어두운 밤 바닥 3종 위에서 화염·얼음·번개가 1겹·3겹·8겹 가산 합성될 때 중심부가 얼마나 하얗게 타는지(백화)와 색감이 유지되는지를 비교한다. Canvas 2D <code>lighter</code>로 먼저 가산 포화시킨 뒤 Machado 2009 색각 행렬을 통과시켜 물리 순서를 재현한다. <code>support</code>는 오라 형태라 가산 행에서 제외하고 2절 UI 맥락에서만 함께 비교한다.</p>
+
+  <div class="controls">
+    <label>시야
+      <select id="vision">
+        <option value="0">정상</option>
+        <option value="1">1형 적색약</option>
+        <option value="2">2형 녹색약</option>
+        <option value="3">3형 청색약</option>
+        <option value="all">넷 나란히</option>
+      </select>
+    </label>
+    <label>밤 바닥
+      <select id="floor"></select>
+    </label>
+    <label>입자 1겹 불투명도 <input id="alpha" type="range" min="0.25" max="0.60" step="0.01" value="0.38"> <span id="alphaVal" class="mono">0.38</span></label>
+    <span role="group" aria-label="겹침 패턴">
+      <button id="patCenter" type="button" class="on">집중 겹침 (폭발 중심)</button>
+      <button id="patSpread" type="button">소폭 분산 (다발 발사체·꼬리)</button>
+    </span>
+    <button id="reset" type="button">상태 초기화</button>
+  </div>
+
+  <h2>1. 1겹 · 3겹 · 8겹 가산 블렌딩 비교 (화염 · 얼음 · 번개)</h2>
+  <p class="lead">각 열 머리의 라디오 버튼으로 판정 후보를 고른다. 백화율은 중심 반경(<code>r ≤ 14px</code>)에서 R·G·B 중 2개 이상이 <code>250</code> 이상으로 포화된 픽셀 비율이다. 8겹 백화율이 높거나 번개가 흰 원으로 사라지는지 눈으로 확인한다.</p>
+  <div class="wrap" id="addBoard"></div>
+
+  <h2>2. support 포함 UI 맥락 비교 (HUD 슬롯 · 카드/서재 표식)</h2>
+  <p class="lead">전투 중 오라 형태인 <code>support</code>를 포함해 네 색 전부를 2층 UI 토큰(<code>HUD_PLATE #0a0e18d9</code>, <code>PANEL_BG #161d2e</code>, <code>TEXT_SECONDARY #d0c9b9</code>) 위에 놓는다. HUD 판 대비는 최악 조건인 띠 상한 바닥(<code>#505050</code>) 위 합성 색 기준이며, UI 요소 기준은 <code>3.0:1</code>이다.</p>
+  <div class="wrap" id="uiBoard"></div>
+
+  <h2>3. 분류색 OKLab 거리 검증표 &amp; 직접 미세 조정</h2>
+  <p class="lead">현재 선택된 후보(또는 직접 미세 조정 열)의 화염·얼음·번개 3쌍 × 4시야 OKLab 거리를 검사한다. 기준은 <code>0.22</code> 이상(통과/미달 텍스트 병기)이며, <code>support</code> 쌍은 기준 밖 참고값으로 흐리게 표시한다.</p>
+  <div class="custom-editor" id="customEditor"></div>
+  <div class="wrap" id="oklabTable"></div>
+
+  <h2>4. 판정 기록 및 복사</h2>
+  <div class="row">
+    <label>메모 <input id="memo" type="text" class="note-input" placeholder="예: 후보 다의 번개 눈부심이 줄어듦, 얼음 채도 확인"></label>
+    <button id="copy" type="button">결과 복사</button>
+  </div>
+  <pre id="plain"></pre>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const KEY = 'category-color-additive-board-v1';
+  const HEX_RE = /^#[0-9a-f]{6}$/i;
+
+  // tools/ui/palette-board.html과 동일한 선형 sRGB · Machado 2009 행렬 · OKLab · WCAG 수식
+  const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const enc = v => { v = Math.max(0, Math.min(1, v)); return Math.round((v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255); };
+  const VISIONS = [
+    ['정상', null],
+    ['1형 적색약', [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]]],
+    ['2형 녹색약', [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]]],
+    ['3형 청색약', [[1.255528, -0.076749, -0.178779], [-0.078411, 0.930809, 0.147602], [0.004733, 0.691367, 0.303900]]],
+  ];
+  const parseRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+  const sim = ([r, g, b], m) => {
+    if (!m) return [r, g, b];
+    const R = lin(r), G = lin(g), B = lin(b);
+    return m.map(k => enc(k[0] * R + k[1] * G + k[2] * B));
+  };
+  const oklab = ([r, g, b]) => {
+    const R = lin(r), G = lin(g), B = lin(b);
+    const l = Math.cbrt(0.4122214708 * R + 0.5363325363 * G + 0.0514459929 * B);
+    const m = Math.cbrt(0.2119034982 * R + 0.6806995451 * G + 0.1073969566 * B);
+    const s = Math.cbrt(0.0883024619 * R + 0.2817188376 * G + 0.6299787005 * B);
+    return [
+      0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+      1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+      0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+    ];
+  };
+  const dE = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const over = (fg, a, bg) => fg.map((c, i) => Math.round(c * a + bg[i] * (1 - a)));
+  const rgbCss = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+
+  const FLOORS = [
+    ['#18223a', '중앙값 쪽 네이비'],
+    ['#404f6c', '상한 쪽 네이비'],
+    ['#505050', '띠 상한 회색'],
+  ];
+  const FLOOR_SET = new Set(FLOORS.map(([h]) => h));
+  const BAND_TOP = [80, 80, 80];
+  const PANEL_BG = parseRgb('#161d2e');
+  const HUD_PLATE_RGB = parseRgb('#0a0e18');
+  const HUD_PLATE_A = 0xd9 / 255;
+  const PLATE_WORST = over(HUD_PLATE_RGB, HUD_PLATE_A, BAND_TOP);
+  const TEXT_SECONDARY = parseRgb('#d0c9b9');
+
+  const CATS = [
+    { key: 'fire', label: '화염', token: 'CAT_FIRE' },
+    { key: 'ice', label: '얼음', token: 'CAT_ICE' },
+    { key: 'lightning', label: '번개', token: 'CAT_LIGHTNING' },
+    { key: 'support', label: '보조(support)', token: 'CAT_SUPPORT' },
+  ];
+  const FLY_KEYS = ['fire', 'ice', 'lightning'];
+  const LAYERS = [1, 3, 8];
+  const CANVAS_SIZE = 72;
+  const CENTER_RADIUS = 14;
+  // 결정적 소폭 분산 오프셋 — 매 렌더마다 동일한 배치를 유지한다
+  const SPREAD_OFFSETS = [[0, 0], [-9, -5], [8, 6], [-5, 10], [10, -7], [-11, 2], [4, -10], [1, 9]];
+
+  const BASE_CANDIDATES = [
+    { id: 'cand-a', name: '후보 가 (UI 2층 1차)', colors: { fire: '#e34716', ice: '#66bbe3', lightning: '#f4ea68', support: '#5460ba' } },
+    { id: 'cand-b', name: '후보 나 (palette-board 내장)', colors: { fire: '#e34716', ice: '#2ebff7', lightning: '#f4ea68', support: '#146db7' } },
+    { id: 'cand-c', name: '후보 다 (번개 억제·얼음 심청)', colors: { fire: '#dc3d18', ice: '#46a6df', lightning: '#e4d248', support: '#5460ba' } },
+    { id: 'code', name: '현재 코드 참고 (SpellVisual.ts)', colors: { fire: '#ff5a32', ice: '#5abeff', lightning: '#ffe63c', support: '#ffffff' } },
+  ];
+  const CUSTOM_IDX = BASE_CANDIDATES.length;
+
+  function loadState() {
+    const def = {
+      vision: '0',
+      floor: '#18223a',
+      alpha: 0.38,
+      pattern: 'center',
+      selectedIdx: 0,
+      custom: { ...BASE_CANDIDATES[0].colors },
+      memo: '',
+    };
+    try {
+      const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
+      if (['0', '1', '2', '3', 'all'].includes(raw.vision)) def.vision = raw.vision;
+      if (FLOOR_SET.has(raw.floor)) def.floor = raw.floor;
+      const a = Number(raw.alpha);
+      if (Number.isFinite(a)) def.alpha = Math.max(0.25, Math.min(0.60, a));
+      if (raw.pattern === 'center' || raw.pattern === 'spread') def.pattern = raw.pattern;
+      const idx = Number(raw.selectedIdx);
+      if (Number.isInteger(idx) && idx >= 0 && idx <= CUSTOM_IDX) def.selectedIdx = idx;
+      if (raw.custom && typeof raw.custom === 'object') {
+        for (const c of CATS) {
+          if (typeof raw.custom[c.key] === 'string' && HEX_RE.test(raw.custom[c.key])) {
+            def.custom[c.key] = raw.custom[c.key].toLowerCase();
+          }
+        }
+      }
+      if (typeof raw.memo === 'string') def.memo = raw.memo.slice(0, 500);
+    } catch {
+      // file:// 또는 저장 차단 환경에서는 기본값을 유지한다
+    }
+    return def;
+  }
+
+  const st = loadState();
+  const saveState = () => {
+    try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* 저장 차단 무시 */ }
+  };
+
+  function allCandidates() {
+    return [
+      ...BASE_CANDIDATES,
+      { id: 'custom', name: '직접 미세 조정 (커스텀)', colors: st.custom },
+    ];
+  }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function minFlyingInfo(colors) {
+    let min = Infinity;
+    let pair = '';
+    let vision = '';
+    for (let i = 0; i < FLY_KEYS.length; i++) {
+      for (let j = i + 1; j < FLY_KEYS.length; j++) {
+        const a = parseRgb(colors[FLY_KEYS[i]]);
+        const b = parseRgb(colors[FLY_KEYS[j]]);
+        for (const [vn, m] of VISIONS) {
+          const d = dE(oklab(sim(a, m)), oklab(sim(b, m)));
+          if (d < min) {
+            min = d;
+            pair = `${CATS[i].label}↔${CATS[j].label}`;
+            vision = vn;
+          }
+        }
+      }
+    }
+    return { min, pair, vision };
+  }
+
+  function drawAdditiveTile(canvas, hex, count, visionMatrix) {
+    const ctx = canvas.getContext('2d');
+    const floorRgb = parseRgb(st.floor);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = rgbCss(floorRgb);
+    ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+
+    const [r, g, b] = parseRgb(hex);
+    const radius = 28;
+    const baseCx = CANVAS_SIZE / 2;
+    const baseCy = CANVAS_SIZE / 2;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < count; i++) {
+      const [ox, oy] = st.pattern === 'spread' ? SPREAD_OFFSETS[i % SPREAD_OFFSETS.length] : [0, 0];
+      const cx = baseCx + ox;
+      const cy = baseCy + oy;
+      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+      grad.addColorStop(0, `rgba(${r},${g},${b},${st.alpha})`);
+      grad.addColorStop(0.7, `rgba(${r},${g},${b},0)`);
+      grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    const img = ctx.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    const data = img.data;
+    let centerTotal = 0;
+    let whiteoutCount = 0;
+    const r2 = CENTER_RADIUS * CENTER_RADIUS;
+
+    // 가산 합성 직후(색각 변환 전) 원본 RGB 포화 상태로 백화율을 계산한다
+    for (let y = 0; y < CANVAS_SIZE; y++) {
+      const dy = y - baseCy;
+      for (let x = 0; x < CANVAS_SIZE; x++) {
+        const dx = x - baseCx;
+        const p = (y * CANVAS_SIZE + x) * 4;
+        const cr = data[p];
+        const cg = data[p + 1];
+        const cb = data[p + 2];
+        if (dx * dx + dy * dy <= r2) {
+          centerTotal++;
+          const sat = (cr >= 250 ? 1 : 0) + (cg >= 250 ? 1 : 0) + (cb >= 250 ? 1 : 0);
+          if (sat >= 2) whiteoutCount++;
+        }
+        if (visionMatrix) {
+          const [sr, sg, sb] = sim([cr, cg, cb], visionMatrix);
+          data[p] = sr;
+          data[p + 1] = sg;
+          data[p + 2] = sb;
+        }
+      }
+    }
+    if (visionMatrix) ctx.putImageData(img, 0, 0);
+    return centerTotal > 0 ? Math.round((whiteoutCount / centerTotal) * 100) : 0;
+  }
+
+  function renderAdditiveBoard() {
+    const board = $('addBoard');
+    board.replaceChildren();
+    const candidates = allCandidates();
+    const visList = st.vision === 'all' ? VISIONS : [VISIONS[Number(st.vision)]];
+    const selectedSummary = { fire: [], ice: [], lightning: [] };
+
+    visList.forEach(([vn, m], vIdx) => {
+      const block = el('div', 'vision-block');
+      if (visList.length > 1) block.append(el('div', 'vision-title', `시야: ${vn}`));
+      const grid = el('div', 'grid');
+
+      candidates.forEach((cand, cIdx) => {
+        const card = el('div', `col-card${cIdx === st.selectedIdx ? ' selected' : ''}`);
+        const head = el('div', 'col-head');
+        const label = el('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = `candPick-${vIdx}`;
+        radio.value = String(cIdx);
+        radio.checked = cIdx === st.selectedIdx;
+        radio.addEventListener('change', () => {
+          st.selectedIdx = cIdx;
+          saveState();
+          renderAll();
+        });
+        label.append(radio, document.createTextNode(cand.name));
+        const info = minFlyingInfo(cand.colors);
+        const lLum = lum(parseRgb(cand.colors.lightning)).toFixed(3);
+        const sub = el('div', 'col-sub', `최소 dE ${info.min.toFixed(3)} · 번개 휘도 ${lLum}`);
+        head.append(label, sub);
+        card.append(head);
+
+        for (let k = 0; k < FLY_KEYS.length; k++) {
+          const cat = CATS[k];
+          const catRow = el('div', 'cat-row');
+          const catLabel = el('div', 'cat-label');
+          catLabel.append(el('span', '', cat.label), el('span', 'mono', cand.colors[cat.key]));
+          const tileRow = el('div', 'tile-row');
+
+          for (const layer of LAYERS) {
+            const tile = el('div', 'tile');
+            const canvas = document.createElement('canvas');
+            canvas.width = CANVAS_SIZE;
+            canvas.height = CANVAS_SIZE;
+            const pct = drawAdditiveTile(canvas, cand.colors[cat.key], layer, m);
+            if (vIdx === 0 && cIdx === st.selectedIdx && layer === 8) {
+              selectedSummary[cat.key].push(`${cat.label} ${pct}%`);
+            }
+            const cap = el('small', pct >= 50 ? 'hot' : '', `${layer}겹 · 백화 ${pct}%`);
+            tile.append(canvas, cap);
+            tileRow.append(tile);
+          }
+          catRow.append(catLabel, tileRow);
+          card.append(catRow);
+        }
+        grid.append(card);
+      });
+
+      block.append(grid);
+      board.append(block);
+    });
+    return selectedSummary;
+  }
+
+  function renderUiBoard() {
+    const board = $('uiBoard');
+    board.replaceChildren();
+    const candidates = allCandidates();
+    const m = st.vision === 'all' ? null : VISIONS[Number(st.vision)][1];
+    const floorRgb = parseRgb(st.floor);
+    const panelSim = rgbCss(sim(PANEL_BG, m));
+    const plateSim = rgbCss(sim(over(HUD_PLATE_RGB, HUD_PLATE_A, floorRgb), m));
+    const floorSim = rgbCss(sim(floorRgb, m));
+    const textSim = rgbCss(sim(TEXT_SECONDARY, m));
+
+    candidates.forEach((cand, cIdx) => {
+      const card = el('div', `ui-card${cIdx === st.selectedIdx ? ' selected' : ''}`);
+      card.style.background = floorSim;
+      card.append(el('div', 'ui-title', cand.name));
+
+      const slots = el('div', 'slots');
+      const chips = el('div', 'chips');
+      chips.style.background = panelSim;
+
+      const tbl = el('table', 'mini-table');
+      const hr = el('tr');
+      hr.append(el('th', '', '분류'), el('th', '', '패널'), el('th', '', 'HUD 판'));
+      tbl.append(hr);
+
+      for (const cat of CATS) {
+        const raw = parseRgb(cand.colors[cat.key]);
+        const cSim = rgbCss(sim(raw, m));
+        const slot = el('div', 'slot');
+        slot.style.background = plateSim;
+        const dot = el('i');
+        dot.style.background = cSim;
+        slot.append(dot);
+        slots.append(slot);
+
+        const chip = el('span', 'chip');
+        chip.style.color = textSim;
+        const b = el('b');
+        b.style.background = cSim;
+        chip.append(b, document.createTextNode(cat.key === 'support' ? '보조' : cat.label));
+        chips.append(chip);
+
+        const pr = ratio(raw, PANEL_BG);
+        const hrVal = ratio(raw, PLATE_WORST);
+        const tr = el('tr');
+        tr.append(
+          el('td', '', cat.key === 'support' ? '보조' : cat.label),
+          el('td', pr >= 3 ? 'ok' : 'bad', `${pr.toFixed(2)} ${pr >= 3 ? '통과' : '미달'}`),
+          el('td', hrVal >= 3 ? 'ok' : 'bad', `${hrVal.toFixed(2)} ${hrVal >= 3 ? '통과' : '미달'}`),
+        );
+        tbl.append(tr);
+      }
+
+      card.append(slots, chips, tbl);
+      board.append(card);
+    });
+  }
+
+  function renderCustomEditor() {
+    const editor = $('customEditor');
+    editor.replaceChildren();
+    editor.append(el('strong', '', '직접 미세 조정 값:'));
+
+    for (const cat of CATS) {
+      const wrap = el('label', 'custom-item');
+      wrap.append(document.createTextNode(cat.label));
+      const picker = document.createElement('input');
+      picker.type = 'color';
+      picker.value = st.custom[cat.key];
+      const text = document.createElement('input');
+      text.type = 'text';
+      text.className = 'hex-input';
+      text.value = st.custom[cat.key];
+      text.maxLength = 7;
+
+      picker.addEventListener('input', () => {
+        st.custom[cat.key] = picker.value.toLowerCase();
+        st.selectedIdx = CUSTOM_IDX;
+        text.value = st.custom[cat.key];
+        saveState();
+        renderAll();
+      });
+      text.addEventListener('change', () => {
+        const v = text.value.trim().toLowerCase();
+        if (HEX_RE.test(v)) {
+          st.custom[cat.key] = v;
+          st.selectedIdx = CUSTOM_IDX;
+          picker.value = v;
+          saveState();
+          renderAll();
+        } else {
+          text.value = st.custom[cat.key];
+        }
+      });
+      wrap.append(picker, text);
+      editor.append(wrap);
+    }
+
+    const copyBtn = el('button', '', '현재 선택 후보를 커스텀으로 복사');
+    copyBtn.type = 'button';
+    copyBtn.addEventListener('click', () => {
+      const src = allCandidates()[st.selectedIdx].colors;
+      st.custom = { ...src };
+      st.selectedIdx = CUSTOM_IDX;
+      saveState();
+      renderAll();
+    });
+    editor.append(copyBtn);
+  }
+
+  function renderOklabTable() {
+    const wrap = $('oklabTable');
+    wrap.replaceChildren();
+    const active = allCandidates()[st.selectedIdx];
+    const tbl = el('table', 'main');
+    const thead = el('tr');
+    thead.append(el('th', '', `쌍 (${active.name})`));
+    for (const [vn] of VISIONS) thead.append(el('th', '', vn));
+    thead.append(el('th', '', '최소 · 판정 (≥ 0.22)'));
+    tbl.append(thead);
+
+    for (let i = 0; i < CATS.length; i++) {
+      for (let j = i + 1; j < CATS.length; j++) {
+        const isSupport = CATS[j].key === 'support';
+        const tr = el('tr');
+        const label = `${CATS[i].label} ↔ ${CATS[j].label}${isSupport ? ' (참고·기준 밖)' : ''}`;
+        tr.append(el('td', isSupport ? 'dim' : '', label));
+        const ds = VISIONS.map(([, m]) =>
+          dE(oklab(sim(parseRgb(active.colors[CATS[i].key]), m)), oklab(sim(parseRgb(active.colors[CATS[j].key]), m)))
+        );
+        for (const d of ds) {
+          const cls = isSupport ? 'dim' : d >= 0.22 ? 'ok' : 'bad';
+          tr.append(el('td', cls, `${d.toFixed(3)} ${isSupport ? '' : d >= 0.22 ? '통과' : '미달'}`));
+        }
+        const min = Math.min(...ds);
+        const minCls = isSupport ? 'dim' : min >= 0.22 ? 'ok' : 'bad';
+        const minTxt = isSupport ? `${min.toFixed(3)} (참고)` : `${min.toFixed(3)} ${min >= 0.22 ? '통과' : '미달'}`;
+        tr.append(el('td', minCls, minTxt));
+        tbl.append(tr);
+      }
+    }
+    wrap.append(tbl);
+  }
+
+  function renderPlain(summary) {
+    const active = allCandidates()[st.selectedIdx];
+    const info = minFlyingInfo(active.colors);
+    const whiteoutText = FLY_KEYS.map(k => (summary[k] && summary[k][0]) || `${k} -`).join(' / ');
+    const lines = [
+      `F141 분류색 가산 블렌딩 판정 (${new Date().toLocaleDateString('sv-SE')}, tools/ui/category-color-additive-board.html)`,
+      `선택 후보: ${active.name}`,
+      `색상: fire ${active.colors.fire} / ice ${active.colors.ice} / lightning ${active.colors.lightning} / support ${active.colors.support}`,
+      `조건: 바닥 ${st.floor} / 입자 alpha ${st.alpha.toFixed(2)} / 패턴 ${st.pattern === 'center' ? '집중 겹침' : '소폭 분산'}`,
+      `3종 최소 OKLab 거리(기준 ≥ 0.22): ${info.min.toFixed(3)} (${info.pair}, ${info.vision}) — ${info.min >= 0.22 ? '통과' : '미달'}`,
+      `8겹 중심 백화율(원본 RGB 기준): ${whiteoutText}`,
+      `메모: ${st.memo.trim() || '-'}`,
+    ];
+    const text = lines.join('\n');
+    $('plain').textContent = text;
+    return text;
+  }
+
+  let lastSummary = { fire: [], ice: [], lightning: [] };
+  function renderAll() {
+    $('vision').value = st.vision;
+    $('floor').value = st.floor;
+    $('alpha').value = String(st.alpha);
+    $('alphaVal').textContent = st.alpha.toFixed(2);
+    $('patCenter').classList.toggle('on', st.pattern === 'center');
+    $('patSpread').classList.toggle('on', st.pattern === 'spread');
+    $('memo').value = st.memo;
+    lastSummary = renderAdditiveBoard();
+    renderUiBoard();
+    renderCustomEditor();
+    renderOklabTable();
+    renderPlain(lastSummary);
+  }
+
+  FLOORS.forEach(([hex, name]) => {
+    $('floor').append(new Option(`${name} ${hex} (휘도 ${lum(parseRgb(hex)).toFixed(3)})`, hex));
+  });
+  $('vision').addEventListener('change', e => { st.vision = e.target.value; saveState(); renderAll(); });
+  $('floor').addEventListener('change', e => { st.floor = e.target.value; saveState(); renderAll(); });
+  $('alpha').addEventListener('input', e => { st.alpha = Number(e.target.value); saveState(); renderAll(); });
+  $('patCenter').addEventListener('click', () => { st.pattern = 'center'; saveState(); renderAll(); });
+  $('patSpread').addEventListener('click', () => { st.pattern = 'spread'; saveState(); renderAll(); });
+  $('memo').addEventListener('input', e => { st.memo = e.target.value.slice(0, 500); saveState(); renderPlain(lastSummary); });
+  $('reset').addEventListener('click', () => {
+    try { localStorage.removeItem(KEY); } catch { /* 저장 차단 무시 */ }
+    location.reload();
+  });
+  $('copy').addEventListener('click', async () => {
+    const text = renderPlain(lastSummary);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const sel = window.getSelection();
+      if (sel) sel.selectAllChildren($('plain'));
+    }
+  });
+
+  renderAll();
+</script>
+</body>
+</html>

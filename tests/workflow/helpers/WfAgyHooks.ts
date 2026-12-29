@@ -390,9 +390,14 @@ export function prepareAgyThinkingGateInvocation(
   // 반환된 실경로가 아니라 원본 논리 경로를 유지해 생성 후 재검증한다(링크 샌드박스 오탐 방지).
   const rawCwd = opts.execCwd ?? repo;
   let execCwd = assertPathWithinSandbox(sandbox, rawCwd);
+  // macOS의 `/var`→`/private/var` 심볼릭 링크 환경에서 상대 transcriptPath는 process.cwd() 기준 실경로로 해석된다.
+  const transcriptSandbox =
+    opts.transcriptPath !== undefined && !path.isAbsolute(opts.transcriptPath)
+      ? fs.realpathSync.native(sandbox)
+      : sandbox;
   const safeTranscriptPath =
     opts.transcriptPath !== undefined
-      ? assertPathWithinSandbox(sandbox, opts.transcriptPath)
+      ? assertPathWithinSandbox(transcriptSandbox, opts.transcriptPath)
       : undefined;
   if (!fs.existsSync(execCwd)) {
     fs.mkdirSync(execCwd, { recursive: true });
