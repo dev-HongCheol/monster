@@ -35,9 +35,9 @@ import {
 export const MIN_COOLDOWN_SEC = 0.05;
 /** 오염된 발사체 수치로 프레임이 멈추지 않도록 제한하는 안전 상한 */
 export const MAX_SAFE_PROJECTILES = 64;
-/** 기본 발사체 수 페널티 밑수(B1) */
+/** 발사체 수 1발 증가당 발당 피해에 곱하는 감소 밑수 (다발 군집 이득과 단일 피해 균형) */
 export const PROJECTILE_PENALTY_BASE = 0.94;
-/** 기본 발사체 수 페널티 하한(B1) */
+/** 발사체 수 증가에 따른 곱연산 피해 페널티 최소 하한 */
 export const PROJECTILE_PENALTY_FLOOR = 0.25;
 /** 마나 쉴드 최대 가동률 절대 상한 (상시 유지 방지) */
 export const MANA_SHIELD_MAX_UPTIME_CAP = 0.8;
@@ -46,8 +46,8 @@ const SP_EXACT_DENOMINATOR = 8_000_000;
 const SP_EXACT_HALF_DENOMINATOR = 4_000_000;
 
 /**
- * 발사체 수 강화에 따른 곱연산 피해 페널티(B1)를 반환한다.
- * `fireball`(B8 중복 제거)처럼 `ignoreProjectilePenalty`가 true면 항상 1을 돌려준다.
+ * 발사체 수 강화에 따른 곱연산 피해 페널티를 반환한다.
+ * `fireball`처럼 시전당 적 1회만 폭발 명중하는 마법은 페널티까지 곱하면 단일 피해가 역성장하므로 `ignoreProjectilePenalty`로 면제한다.
  */
 export function projectilePenaltyFor(bonus: number, ignoreProjectilePenalty = false): number {
   if (ignoreProjectilePenalty) return 1;
@@ -205,7 +205,7 @@ function computeSupportRuntimeStats(
 
 /**
  * 단일 마법의 허용 잔가지 레벨과 전역 배율로 라운드 고정 런타임 스탯을 계산한다.
- * `flame_pillar`는 즉발 폭발과 바닥 장판 틱 모두에 발사체 페널티(B1)를 적용한다.
+ * `flame_pillar`는 즉발 폭발과 바닥 장판 틱 모두에 발사체 수 곱연산 페널티를 적용한다.
  */
 export function computeSpellRuntimeStats(
   spell: IGrowthSpellData,
