@@ -2,7 +2,7 @@
 
 - **리뷰어:** `gemini` (`Gemini Neon (High)` 독립 읽기 전용 서브에이전트 — **폴백:** `codex CLI 미설치 (macOS 워크트리)`)
 - **검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..7135c0f693e9e0ecc7734e1404c55cb08bcdc659`
-- **최종 리뷰 판정:** 2차 재리뷰 대기
+- **최종 리뷰 판정:** 3차 최종 확인 대기
 
 ---
 
@@ -33,3 +33,17 @@
    - **처리:** 보류(실사용 결함 없음; 성능·견고성 개선 제안).
 3. **`docs/development/sessions/2026-12-29-f141-category-color-additive-plan.md:67, 78, 138-155` — 계획 문서 본문 휘도 소수점 오차(`0.001~0.003`) 및 옵션 2 변경 파일 3개 반영**
    - **처리:** PR 동결 전(`pr-ready`) 완료 상태 확정 시 실제 수치와 최종 변경 파일 경위를 함께 반영한다.
+
+---
+
+## 2차 재리뷰 (`7135c0f..b6da24a`)
+
+- **판정:** `With fixes` (Critical 0 · Important 2 · Minor 0)
+- **확인 결과:** 1차 Important 3건의 로직·보안·UI 수정은 모두 해소되었다. 다만 2차 수정본에서 아래 2건이 새로 확인되었다.
+
+### Important (2건 — 전부 수정됨)
+
+1. **`.claude/lib/vitest-compact.mjs:373` — `// @ts-check` (`strict: true`) 환경에서 `TS7006` 타입 검사 실패**
+   - **조치(수정됨):** `/** @param {string} p */ const normCmp = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);`로 매개변수 타입을 명시했다.
+2. **`tests/workflow/WfCliCostTrim.test.ts:525` — Windows 비관리자 환경에서 `fs.symlinkSync(..., 'file')` 무보호 호출로 `EPERM` 실패 위험**
+   - **조치(수정됨):** 모든 OS에서 동작하는 외부 하위 디렉터리 정션/심볼릭 링크(`outside-sub-link`) 차단을 상시 단언하고, 파일 심볼릭 링크(`evil.test.ts`)는 `try/catch`로 `EPERM`일 때 안전하게 건너뛰도록 감쌌다.

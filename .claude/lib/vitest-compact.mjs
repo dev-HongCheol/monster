@@ -370,7 +370,8 @@ function toPosixRelativeFromRoot(root, entryName) {
   if (!realRoot) return null;
   const againstRealRoot = matchRelative(realRoot, resolvedEntry);
   if (againstRealRoot !== null) return againstRealRoot;
-  const normCmp = process.platform === 'win32' ? (p) => p.toLowerCase() : (p) => p;
+  /** @param {string} p */
+  const normCmp = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
   const realRootCmp = normCmp(realRoot);
   let cursor = path.dirname(resolvedEntry);
   while (true) {

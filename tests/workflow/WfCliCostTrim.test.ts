@@ -521,8 +521,16 @@ describe('validateJsonRedReport·runCompactVitest — 구조화 JSON 단일 파�
       fs.writeFileSync(targetFile, 'export {};\n');
       fs.symlinkSync(realRepo, linkRepo, process.platform === 'win32' ? 'junction' : 'dir');
 
-      const outsideLink = path.join(base, 'evil.test.ts');
-      fs.symlinkSync(targetFile, outsideLink, 'file');
+      const outsideDirLink = path.join(base, 'outside-sub-link');
+      fs.symlinkSync(
+        path.dirname(targetFile),
+        outsideDirLink,
+        process.platform === 'win32' ? 'junction' : 'dir',
+      );
+      const outsideViaDirLink = path
+        .join(outsideDirLink, path.basename(targetFile))
+        .split(path.sep)
+        .join('/');
 
       const realRootCanonical = fs.realpathSync.native(realRepo);
       const realTargetPosix = path.join(realRootCanonical, TARGET).split(path.sep).join('/');
@@ -547,8 +555,22 @@ describe('validateJsonRedReport·runCompactVitest — 구조화 JSON 단일 파�
       expect(check(realRootCanonical, linkTargetPosix)).toBeNull();
       expect(check(linkRepo, wrongCasePosix)).not.toBeNull();
       expect(check(realRootCanonical, linkWrongCasePosix)).not.toBeNull();
-      expect(check(linkRepo, outsideLink.split(path.sep).join('/'))).not.toBeNull();
-      expect(check(realRootCanonical, outsideLink.split(path.sep).join('/'))).not.toBeNull();
+      expect(check(linkRepo, outsideViaDirLink)).not.toBeNull();
+      expect(check(realRootCanonical, outsideViaDirLink)).not.toBeNull();
+
+      // Windows 비관리자 환경에서는 파일 심볼릭 링크 생성이 EPERM으로 실패할 수 있어 가능할 때만 검증한다.
+      const outsideLink = path.join(base, 'evil.test.ts');
+      let hasFileSymlink = false;
+      try {
+        fs.symlinkSync(targetFile, outsideLink, 'file');
+        hasFileSymlink = true;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EPERM') throw err;
+      }
+      if (hasFileSymlink) {
+        expect(check(linkRepo, outsideLink.split(path.sep).join('/'))).not.toBeNull();
+        expect(check(realRootCanonical, outsideLink.split(path.sep).join('/'))).not.toBeNull();
+      }
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }
