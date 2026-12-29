@@ -16,32 +16,36 @@ import {
   serializeSaveData,
 } from '../../../game/assets/scripts/logic/shared/SaveLogic';
 import {
-  applyArcaneMarkDamage,
   bodyStatUpgradeCost,
-  buildRoundStatSnapshot,
   buildSaveSpellCatalog,
   canBuyZoneCompression,
-  canTriggerEchoSupport,
   canUnlockSpell,
   capacityBreakCost,
-  computeEffectiveSpDrop,
-  computeEnemyWeightMultiplier,
-  computeManaShieldDefense,
-  computeSpellRuntimeStats,
   enemySpDropUpgradeCost,
   enemyWeightUpgradeCost,
   isCircleUnlocked,
-  markCastStatusTarget,
   memorizeLimits,
-  multiHitDamageRatio,
-  projectilePenaltyFor,
-  resolveSagesEyeReduction,
-  selectArcaneMarkTarget,
   slotBreakCost,
   spellSubUpgradeCost,
-  sumActiveItemBonuses,
   zoneCompressionCost,
+} from '../../../game/assets/scripts/logic/spell/EconomyLogic';
+import {
+  buildRoundStatSnapshot,
+  computeEffectiveSpDrop,
+  computeEnemyWeightMultiplier,
+  computeSpellRuntimeStats,
+  markCastStatusTarget,
+  multiHitDamageRatio,
+  projectilePenaltyFor,
+  sumActiveItemBonuses,
 } from '../../../game/assets/scripts/logic/spell/GrowthStatLogic';
+import {
+  applyArcaneMarkDamage,
+  canTriggerEchoSupport,
+  computeManaShieldDefense,
+  resolveSagesEyeReduction,
+  selectArcaneMarkTarget,
+} from '../../../game/assets/scripts/logic/spell/SupportSpellLogic';
 
 const ALL_SUB_KEYS: readonly SpellSubUpgradeKey[] = [
   'damage',
