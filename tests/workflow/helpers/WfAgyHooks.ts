@@ -368,6 +368,25 @@ export interface AgyThinkingGateOptions {
   passCliEvent?: boolean;
 }
 
+function isPathSameOrInside(base: string, target: string): boolean {
+  const resolvedBase = path.resolve(base);
+  const resolvedTarget = path.resolve(target);
+  const rel = path.relative(
+    process.platform === 'win32' ? resolvedBase.toLowerCase() : resolvedBase,
+    process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget,
+  );
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+function pickRelativeTranscriptSandbox(sandbox: string): string {
+  const cwd = path.resolve(process.cwd());
+  // Windows 8.3 짧은 경로 cwd는 논리 sandbox 안에, macOS `/private/var` cwd는 실경로 sandbox 안에 놓인다.
+  if (isPathSameOrInside(sandbox, cwd)) return sandbox;
+  const realSandbox = fs.realpathSync.native(sandbox);
+  if (isPathSameOrInside(realSandbox, cwd)) return realSandbox;
+  return sandbox;
+}
+
 /**
  * Antigravity 생각 레벨 · 컨텍스트 감시 훅(`thinking-gate-agy.mjs`) 실행에 필요한
  * `cwd`·`env`·`input`·`tmpDir`·`eventArgs`를 준비한다.
@@ -390,10 +409,10 @@ export function prepareAgyThinkingGateInvocation(
   // 반환된 실경로가 아니라 원본 논리 경로를 유지해 생성 후 재검증한다(링크 샌드박스 오탐 방지).
   const rawCwd = opts.execCwd ?? repo;
   let execCwd = assertPathWithinSandbox(sandbox, rawCwd);
-  // macOS의 `/var`→`/private/var` 심볼릭 링크 환경에서 상대 transcriptPath는 process.cwd() 기준 실경로로 해석된다.
+  // 상대 transcriptPath는 process.cwd()가 속한 sandbox 표기(논리 또는 실경로) 기준으로 검증한다.
   const transcriptSandbox =
     opts.transcriptPath !== undefined && !path.isAbsolute(opts.transcriptPath)
-      ? fs.realpathSync.native(sandbox)
+      ? pickRelativeTranscriptSandbox(sandbox)
       : sandbox;
   const safeTranscriptPath =
     opts.transcriptPath !== undefined

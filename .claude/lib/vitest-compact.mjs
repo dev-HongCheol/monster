@@ -364,9 +364,24 @@ function toPosixRelativeFromRoot(root, entryName) {
   const direct = matchRelative(resolvedRoot, resolvedEntry);
   if (direct !== null) return direct;
   // macOS의 `/var`→`/private/var` 같은 상위 심볼릭 링크로 `root`와 `item.name`의 표기가 갈리는 경우를 맞춘다.
+  // `entryName` 자체에 `realpath`를 쓰면 APFS·NTFS에서 파일명 대소문자가 정규화되고 외부 파일 링크가 통과하므로,
+  // 먼저 `realRoot`만 대조하고 반대 방향은 상위 디렉터리 별칭이 `realRoot`와 일치할 때만 원본 `entryName` 접미사를 보존한다.
   const realRoot = tryRealpath(resolvedRoot);
-  const realEntry = tryRealpath(resolvedEntry);
-  if (realRoot && realEntry) return matchRelative(realRoot, realEntry);
+  if (!realRoot) return null;
+  const againstRealRoot = matchRelative(realRoot, resolvedEntry);
+  if (againstRealRoot !== null) return againstRealRoot;
+  const normCmp = process.platform === 'win32' ? (p) => p.toLowerCase() : (p) => p;
+  const realRootCmp = normCmp(realRoot);
+  let cursor = path.dirname(resolvedEntry);
+  while (true) {
+    const realCursor = tryRealpath(cursor);
+    if (realCursor && normCmp(realCursor) === realRootCmp) {
+      return matchRelative(cursor, resolvedEntry);
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
   return null;
 }
 

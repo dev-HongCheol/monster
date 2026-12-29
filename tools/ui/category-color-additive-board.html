@@ -433,7 +433,8 @@
     });
   }
 
-  function renderCustomEditor() {
+  const customInputs = {};
+  function initCustomEditor() {
     const editor = $('customEditor');
     editor.replaceChildren();
     editor.append(el('strong', '', '직접 미세 조정 값:'));
@@ -469,6 +470,7 @@
           text.value = st.custom[cat.key];
         }
       });
+      customInputs[cat.key] = { picker, text };
       wrap.append(picker, text);
       editor.append(wrap);
     }
@@ -483,6 +485,20 @@
       renderAll();
     });
     editor.append(copyBtn);
+  }
+
+  function syncCustomEditor() {
+    // 드래그 중인 <input type="color">와 입력 중인 텍스트 포커스를 유지하기 위해 DOM을 재생성하지 않고 값만 동기화한다
+    for (const cat of CATS) {
+      const pair = customInputs[cat.key];
+      if (!pair) continue;
+      if (pair.picker.value.toLowerCase() !== st.custom[cat.key]) {
+        pair.picker.value = st.custom[cat.key];
+      }
+      if (document.activeElement !== pair.text && pair.text.value !== st.custom[cat.key]) {
+        pair.text.value = st.custom[cat.key];
+      }
+    }
   }
 
   function renderOklabTable() {
@@ -548,10 +564,12 @@
     $('memo').value = st.memo;
     lastSummary = renderAdditiveBoard();
     renderUiBoard();
-    renderCustomEditor();
+    syncCustomEditor();
     renderOklabTable();
     renderPlain(lastSummary);
   }
+
+  initCustomEditor();
 
   FLOORS.forEach(([hex, name]) => {
     $('floor').append(new Option(`${name} ${hex} (휘도 ${lum(parseRgb(hex)).toFixed(3)})`, hex));

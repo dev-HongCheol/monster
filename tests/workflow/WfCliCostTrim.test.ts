@@ -510,4 +510,47 @@ describe('validateJsonRedReport·runCompactVitest — 구조화 JSON 단일 파�
     expect(res.notRun).toBe(true);
     expect(res.exitStatus).toBeNull();
   });
+
+  it('validateJsonRedReport는 심볼릭 링크 루트에서도 대소문자를 보존하고 외부 파일 링크를 차단한다', () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-red-sym-'));
+    try {
+      const realRepo = path.join(base, 'real-repo');
+      const linkRepo = path.join(base, 'link-repo');
+      const targetFile = path.join(realRepo, TARGET);
+      fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+      fs.writeFileSync(targetFile, 'export {};\n');
+      fs.symlinkSync(realRepo, linkRepo, process.platform === 'win32' ? 'junction' : 'dir');
+
+      const outsideLink = path.join(base, 'evil.test.ts');
+      fs.symlinkSync(targetFile, outsideLink, 'file');
+
+      const realRootCanonical = fs.realpathSync.native(realRepo);
+      const realTargetPosix = path.join(realRootCanonical, TARGET).split(path.sep).join('/');
+      const linkTargetPosix = path.join(linkRepo, TARGET).split(path.sep).join('/');
+      const wrongCasePosix = path
+        .join(realRootCanonical, 'tests/game/player/savedata.test.ts')
+        .split(path.sep)
+        .join('/');
+      const linkWrongCasePosix = path
+        .join(linkRepo, 'tests/game/player/savedata.test.ts')
+        .split(path.sep)
+        .join('/');
+
+      const check = (root: string, name: string) =>
+        validateJsonRedReport({
+          report: { success: false, testResults: [{ name, status: 'failed' }] },
+          root,
+          expectedTarget: TARGET,
+        });
+
+      expect(check(linkRepo, realTargetPosix)).toBeNull();
+      expect(check(realRootCanonical, linkTargetPosix)).toBeNull();
+      expect(check(linkRepo, wrongCasePosix)).not.toBeNull();
+      expect(check(realRootCanonical, linkWrongCasePosix)).not.toBeNull();
+      expect(check(linkRepo, outsideLink.split(path.sep).join('/'))).not.toBeNull();
+      expect(check(realRootCanonical, outsideLink.split(path.sep).join('/'))).not.toBeNull();
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
 });

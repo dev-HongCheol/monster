@@ -195,12 +195,13 @@ describe('thinking-gate-agy.mjs — CLI 입출력 · 실행 모드 3단 가드 �
     fs.mkdirSync(txParentCwd, { recursive: true });
     fs.mkdirSync(txSubDir, { recursive: true });
     const txAbs = writeTranscriptTokens(txRepo, 'tx-rel.jsonl', 360_000);
-    // macOS의 `/var`→`/private/var` 심볼릭 링크로 `process.cwd()`와 상대 경로 기준이 어긋나는 것을 막는다.
+    // Windows 8.3 짧은 경로와 macOS `/var`→`/private/var` 심볼릭 링크 모두에서 `process.cwd()` 기준을 실경로로 맞춘다.
+    const txRealParentCwd = fs.realpathSync.native(txParentCwd);
     const txRealAbs = fs.realpathSync.native(txAbs);
     const txRealSubDir = fs.realpathSync.native(txSubDir);
     const prevCwd = process.cwd();
     try {
-      process.chdir(txParentCwd);
+      process.chdir(txRealParentCwd);
       const txRel = path.relative(process.cwd(), txRealAbs);
       expect(path.isAbsolute(txRel)).toBe(false);
       expect(path.resolve(txRealSubDir, txRel)).not.toBe(path.resolve(process.cwd(), txRel));
