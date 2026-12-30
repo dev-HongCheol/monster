@@ -2,6 +2,11 @@ import { _decorator, Component, type Node, Vec3 } from 'cc';
 import { GameState } from '../../data/GameTypes';
 import { type ControlStrength, shouldApplyControl } from '../../logic/combat/StatusEffectLogic';
 import { selectExplosionHits } from '../../logic/spell/ExplosionLogic';
+import {
+  type IProjectileCastState,
+  markCastStatusTarget,
+  resolveSingleHitDamage,
+} from '../../logic/spell/GrowthStatLogic';
 import { GameManager } from '../../systems/GameManager';
 import type { EnemyController } from '../enemy/EnemyController';
 import { CameraController } from '../shared/CameraController';
@@ -49,10 +54,12 @@ export class Projectile extends Component {
   private _explosion: ProjectileExplosion | null = null;
   /** 명중 시 거는 상태이상 (없으면 null). 단일 명중 경로에서 확률로 적용한다. */
   private _status: ProjectileStatus | null = null;
+  /** 단일 명중 다발 시전 공유 상태 (1발·폭발형이면 null). 후속탄 감쇠(B1)와 적 1회 CC 추첨에 사용한다. */
+  private _castState: IProjectileCastState | null = null;
 
   /**
    * 발사체를 초기화한다. 풀에서 꺼낸 직후(또는 instantiate 직후) 반드시 호출해야 한다.
-   * 재사용 노드의 상태(방향·속도·데미지·반경·반환 플래그)를 매번 새로 설정한다.
+   * 재사용 노드의 상태(방향·속도·데미지·반경·반환 플래그·시전 공유 상태)를 매번 새로 설정한다.
    * @param direction 이동 방향 (단위 벡터)
    * @param speed 이동 속도 (units/sec)
    * @param damage 적중 시 데미지
@@ -60,6 +67,7 @@ export class Projectile extends Component {
    * @param onDespawn 명중·화면밖 시 호출할 풀 반환 콜백 (자신의 node 전달)
    * @param explosion 명중 시 폭발 설정 — null이면 단일 명중(기존 동작)
    * @param status 명중 시 거는 상태이상(CC) 설정 — null이면 없음(단일 명중 경로에서만 적용)
+   * @param castState 단일 명중 다발 시전 공유 상태 — 1발·폭발형은 null
    */
   init(
     direction: Vec3,
@@ -69,6 +77,7 @@ export class Projectile extends Component {
     onDespawn: (node: Node) => void,
     explosion: ProjectileExplosion | null = null,
     status: ProjectileStatus | null = null,
+    castState: IProjectileCastState | null = null,
   ): void {
     this._direction = direction.clone();
     this._speed = speed;
@@ -78,6 +87,7 @@ export class Projectile extends Component {
     this._despawned = false;
     this._explosion = explosion;
     this._status = status;
+    this._castState = castState;
   }
 
   // 매 프레임 이동 → 적 명중 판정 → 화면 밖 이탈 판정 순으로 처리한다
@@ -107,8 +117,8 @@ export class Projectile extends Component {
    */
   private _checkEnemyHit(gm: GameManager): void {
     const pos = this.node.position;
-    // 그리드가 돌려준 후보 배열은 질의마다 새로 생성되므로, takeDamage → unregisterEnemy가
-    // 원본 적 목록을 변경해도 순회 누락이 없다(기존 [...enemies] 스냅샷 역할을 대체).
+    // 그리드가 돌려준 후보 배열은 질의마다 새로 생성되므로, 명중 처리 중 사망 연출 종료·풀 반환으로
+    // 원본 적 목록이 바뀌어도 순회 누락이 없다.
     for (const enemy of gm.queryEnemiesInRadius(pos.x, pos.y, this._radius)) {
       // isValid는 "파괴되지 않았다"일 뿐 "활성"이 아니다. 그리드는 프레임당 1회만 갱신되는데 적은
       // 프레임 도중 풀로 돌아갈 수 있으므로(사망 연출 종료·EnemySpawner 재활용), 이미 풀에 들어간
@@ -125,8 +135,9 @@ export class Projectile extends Component {
         if (this._explosion) {
           this._detonate(pos, gm);
         } else {
-          // 단일 명중: 데미지 + (설정돼 있으면) 확률 상태이상(정지 등 §9.4).
-          enemy.takeDamage(this._damage);
+          // 단일 명중: 다발 시전 공유 상태가 있으면 동일 적 2발째부터 후속탄 감쇠(B1)를 적용한다.
+          const damage = resolveSingleHitDamage(this._damage, enemy.spawnId, this._castState);
+          enemy.takeDamage(damage);
           this._applyStatus(enemy);
         }
         this._despawn();
@@ -169,6 +180,13 @@ export class Projectile extends Component {
   private _applyStatus(enemy: EnemyController): void {
     const s = this._status;
     if (!s) return;
+    // 다발 시전에서는 첫 명중의 실패 결과까지 기록해 후속 발사체의 상태이상 재추첨 폭주를 차단한다.
+    if (
+      this._castState &&
+      !markCastStatusTarget(this._castState.rolledStatusTargets, enemy.spawnId)
+    ) {
+      return;
+    }
     if (shouldApplyControl(Math.random(), s.chance)) {
       enemy.applyControl(s.strength, s.durationSec);
     }
@@ -195,6 +213,10 @@ export class Projectile extends Component {
   private _despawn(): void {
     if (this._despawned) return;
     this._despawned = true;
+    // 풀에서 대기하는 노드가 이전 시전의 dedup 집합·공유 상태·콜백 참조를 붙잡지 않게 해제한다(F11).
+    this._castState = null;
+    this._explosion = null;
+    this._status = null;
     if (this._onDespawn) this._onDespawn(this.node);
     else this.node.destroy();
   }

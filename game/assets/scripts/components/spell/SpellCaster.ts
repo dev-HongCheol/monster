@@ -9,6 +9,10 @@ import { ControlStrength, shouldApplyControl } from '../../logic/combat/StatusEf
 import { getLabBridge, type ILabNodePool, type ILabVfxSink } from '../../logic/shared/LabPort';
 import { selectExplosionHits } from '../../logic/spell/ExplosionLogic';
 import { FireSchedulerLogic } from '../../logic/spell/FireSchedulerLogic';
+import {
+  createProjectileCastState,
+  type IProjectileCastState,
+} from '../../logic/spell/GrowthStatLogic';
 import { LoadoutLogic } from '../../logic/spell/LoadoutLogic';
 import { OrbitLogic } from '../../logic/spell/OrbitLogic';
 import {
@@ -181,6 +185,15 @@ export class SpellCaster extends Component {
     return this._loadout.addSpell(id);
   }
 
+  /**
+   * 활성 로드아웃 슬롯 정원을 갱신한다 (한계 돌파 6..8 클램프).
+   * @param limit 목표 슬롯 정원
+   * @returns 실제로 적용된 슬롯 정원
+   */
+  setMaxSlots(limit: number): number {
+    return this._loadout.setMaxSlots(limit);
+  }
+
   start() {
     const gm = GameManager.instance;
     const dm = DataManager.instance;
@@ -298,8 +311,13 @@ export class SpellCaster extends Component {
       const explosion = this._buildExplosion(spell, stats);
       // 명중 시 상태이상(CC)을 거는 마법이면 유효 지속까지 계산한 설정을 만든다.
       const status = this._buildStatusEffect(spell, stats);
+      // 단일 명중 다발 시전일 때만 공유 상태를 1회 생성해 후속탄 감쇠(B1)·적 1회 CC 추첨을 보장한다.
+      const castState =
+        !explosion && plan.length > 1
+          ? createProjectileCastState(spell.multiHitFollowupRatio)
+          : null;
       for (const shot of plan) {
-        this._spawnShot(shot, stats.effDamage, spell.category, explosion, status);
+        this._spawnShot(shot, stats.effDamage, spell.category, explosion, status, castState);
       }
     }
 
@@ -561,6 +579,7 @@ export class SpellCaster extends Component {
    * @param category 마법 분류 (발사체 색 틴트용)
    * @param explosion 명중 시 폭발 설정 — null이면 단일 명중
    * @param status 명중 시 상태이상(CC) 설정 — null이면 없음(단일 명중 경로에서만 적용)
+   * @param castState 단일 명중 다발 시전 공유 상태 — 1발·폭발형은 null
    */
   private _spawnShot(
     shot: ShotSpec,
@@ -568,6 +587,7 @@ export class SpellCaster extends Component {
     category: string,
     explosion: ProjectileExplosion | null,
     status: ProjectileStatus | null,
+    castState: IProjectileCastState | null,
   ): void {
     if (!this._bulletPool) return;
 
@@ -597,6 +617,7 @@ export class SpellCaster extends Component {
       this._releaseBullet,
       explosion,
       status,
+      castState,
     );
   }
 }

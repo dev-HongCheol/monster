@@ -1,23 +1,22 @@
 {
-  "feature": "f186b2-spells-migration",
-  "phase": "pr-ready",
+  "feature": "f186b2b-runtime-canon",
+  "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/planning/mvp-rewards-save.md"
+    "docs/planning/magic-system-mage.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "8af826f6a6aa8c59",
+  "qa_doc_fingerprint": "dab2689c927b505b",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": true
+    "code_review_clean": false
   },
   "docs_delivered": [
-    "pr-ready"
+    "verification"
   ],
-  "reviewer": "gemini",
-  "reviewer_fallback_reason": "codex command not found (exit 127)"
+  "reviewer": "gemini"
 }
