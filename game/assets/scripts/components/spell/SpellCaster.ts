@@ -311,7 +311,7 @@ export class SpellCaster extends Component {
       const explosion = this._buildExplosion(spell, stats);
       // 명중 시 상태이상(CC)을 거는 마법이면 유효 지속까지 계산한 설정을 만든다.
       const status = this._buildStatusEffect(spell, stats);
-      // 단일 명중 다발 시전일 때만 공유 상태를 1회 생성해 후속탄 감쇠(B1)·적 1회 CC 추첨을 보장한다.
+      // 단일 명중 다발 시전일 때만 공유 상태를 1회 생성해 2발째부터의 후속탄 피해 감쇠와 적당 1회 상태이상 랜덤 판정을 보장한다.
       const castState =
         !explosion && plan.length > 1
           ? createProjectileCastState(spell.multiHitFollowupRatio)

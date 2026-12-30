@@ -83,7 +83,7 @@
 - **`double_cast` (1서클):** 비-보조·비-메아리 시전에서 일정 확률로 같은 마법을 1회 추가 시전한다.
 - **`mana_shield` (2서클):** 고정 주기마다 제한된 지속 시간(최대 가동률 80%) 동안 방어력 가산을 제공하는 보호막이다.
 - **`arcane_mark` (3서클):** 우선순위 대상 1마리에게 받는 피해 증폭 표식을 부여한다.
-- **`sages_eye` (4서클):** 잔여 쿨다운 내림차순으로 비-보조 마법들의 쿨다운을 순차 차감한다. `FireSchedulerLogic`의 잔여 쿨다운 조회·차감 진입점과 D2 프레임 계약(§10.5) 위에서 동작한다.
+- **`sages_eye` (4서클):** 잔여 쿨다운 내림차순으로 비-보조 마법들의 쿨다운을 순차 차감한다. `FireSchedulerLogic`의 잔여 쿨다운 조회·차감 진입점과 다음 프레임 발동 유예 계약(§10.5) 위에서 동작한다.
 
 ---
 
@@ -117,8 +117,8 @@
 
 - **곱연산 발사체 페널티:** 발사체 수가 늘어날 때마다 발당 피해에 곱연산 페널티를 적용하고 하한으로 급락을 막는다. 밑수·하한 상수는 [`GrowthStatLogic.ts`](../../game/assets/scripts/logic/spell/GrowthStatLogic.ts)의 `projectilePenaltyFor`가 소유한다.
 - **폭발형·연쇄형 면제:** `fireball`처럼 시전당 적 1회만 폭발 명중하는 마법은 페널티까지 곱하면 단일 피해가 역성장하므로 `ignoreProjectilePenalty`로 면제한다. `chain_lightning`도 발사체 수 트랙이 아니라 연쇄 대상 수 트랙을 쓰므로 발사체 페널티를 적용하지 않는다.
-- **동일 적 다발 후속탄 감쇠:** 단일 명중 다발(`fire_bolt`·`ice_missile`·`spark`), 관통(`ice_lance`), 그리고 `flame_pillar`의 다발 낙하 후속 폭발은 같은 시전 안에서 같은 적을 반복 타격할 때 2발째부터 후속탄 비율(`multiHitFollowupRatio`)로 피해를 감쇠한다. 단일 명중 다발 시전에서는 [`SpellCaster.ts`](../../game/assets/scripts/components/spell/SpellCaster.ts)가 시전당 1회 `IProjectileCastState`를 생성해 모든 발사체에 공유하고, [`Projectile.ts`](../../game/assets/scripts/components/spell/Projectile.ts)가 `resolveSingleHitDamage`로 타격 횟수를 추적해 후속탄 감쇠를 적용한다.
-- **시전당 적 1회 상태이상 추첨:** 동일 시전의 여러 발사체가 같은 적을 맞힐 때 상태이상을 발사체마다 추첨하면 정지·슬로우 실질 확률이 폭주한다. `Projectile._applyStatus`는 공유 상태의 `rolledStatusTargets`에 첫 명중의 실패 결과까지 기록(`markCastStatusTarget`)해 후속 발사체의 재추첨과 중복 갱신을 차단한다.
+- **동일 적 다발 후속탄 감쇠:** 단일 명중 다발(`fire_bolt`·`ice_missile`·`spark`), 관통(`ice_lance`), 그리고 `flame_pillar`의 다발 낙하 후속 폭발은 같은 시전 안에서 같은 적을 반복 타격할 때 2발째부터 후속탄 비율(`multiHitFollowupRatio`)로 피해를 감쇠한다. 단일 명중 다발 시전에서는 [`SpellCaster.ts`](../../game/assets/scripts/components/spell/SpellCaster.ts)가 시전당 1회 `IProjectileCastState`를 생성해 모든 발사체에 공유하고, [`Projectile.ts`](../../game/assets/scripts/components/spell/Projectile.ts)가 `resolveSingleHitDamage`로 누적 명중 횟수를 추적해 후속탄 감쇠를 적용한다.
+- **시전당 적 1회 상태이상 랜덤 판정:** 동일 시전의 여러 발사체가 같은 적을 맞힐 때 상태이상을 발사체마다 판정하면 정지·슬로우 실질 확률이 폭주한다. `Projectile._applyStatus`는 공유 상태의 `rolledStatusTargets`에 첫 명중의 실패 결과까지 기록(`markCastStatusTarget`)해 후속 발사체의 중복 판정과 중복 갱신을 차단한다.
 
 ---
 
@@ -127,7 +127,7 @@
 ### 9.1 설계 원칙
 
 1. **패턴과 효과의 직교 조합:** 배치 패턴(`pattern`)과 명중·발동 효과(`hitEffect`·`onHitStatus`·지속 장판 필드 `zoneTickDamage`·`zoneTickIntervalSec`·`zoneDurationSec`)는 독립 축이다. 같은 효과 프리미티브를 여러 패턴이 재사용한다.
-2. **같은 시전의 겹침은 피해를 무단 증식시키지 않는다:** 폭발·노바·연쇄는 적당 시전 1회 중복 제거(§10.2)로 처리하고, 단일 명중 다발은 후속탄 감쇠와 적 1회 상태이상 추첨(§7.6)으로 제어한다. 서로 다른 마법끼리는 독립 가산한다.
+2. **같은 시전의 겹침은 피해를 무단 증식시키지 않는다:** 폭발·노바·연쇄는 적당 시전 1회 중복 제거(§10.2)로 처리하고, 단일 명중 다발은 후속탄 감쇠와 적 1회 상태이상 랜덤 판정(§7.6)으로 제어한다. 서로 다른 마법끼리는 독립 가산한다.
 3. **수치 소유권 분리:** 반경·지속시간·확률·피해량의 실제 값은 `spells.json`과 [`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2가 소유한다.
 
 ### 9.2 배치 패턴 (`SpellPattern`)
@@ -192,12 +192,12 @@
 - **단일 명중 다발형 (`SingleHit`, `plan.length > 1`):** 한 시전의 모든 발사체가 `IProjectileCastState`(`hitCounts` + `rolledStatusTargets`)를 공유한다. 1발 시전과 폭발형은 `castState = null`을 넘겨 불필요한 `Map`·`Set` 할당을 피한다.
 - **풀 반환 시 참조 해제:** `Projectile._despawn()`은 반환 직전 `_castState`·`_explosion`·`_status`를 모두 `null`로 비워, 풀에 대기 중인 노드가 이전 시전의 `Map`·`Set`과 콜백 참조를 붙잡아 메모리 수거를 지연시키지 않도록 막는다.
 
-### 10.5 쿨다운 스케줄러와 D2 프레임 계약
+### 10.5 쿨다운 스케줄러와 다음 프레임 발동 유예 계약
 
 [`FireSchedulerLogic.ts`](../../game/assets/scripts/logic/spell/FireSchedulerLogic.ts)는 보유 마법별 독립 쿨다운을 관리하고, 4서클 보조 마법 `sages_eye`가 잔여 쿨다운을 안전하게 조회·차감할 수 있는 진입점을 제공한다.
 
 - **조회·차감 API:** `getRemaining`, `getAllRemaining`(방어 복사본, Babel loose 호환을 위해 `forEach` 순회), `setRemaining`(미등록·비유한 입력 거부, 음수 `0` 클램프), `applyCooldownReductions`(감소 전용, 역증가·미등록·`NaN` 차단).
-- **D2 프레임 계약:** 쿨다운 중(`prev > 0`)이던 마법이 외부 차감으로 `0`이 되면 `_deferredReady` 집합에 넣어 **같은 프레임 안에서는 `isReady === false`를 유지**하고, 다음 프레임 `tick` 진입 시 유예를 해제한다. 이 계약으로 `SpellCaster.update`의 로드아웃 순회 순서에 따라 어떤 마법은 즉시 발동하고 어떤 마법은 다음 프레임에 발동하는 비결정적 동작을 차단한다. 원래 준비 상태(`prev <= 0`)였던 마법에 `0`을 써도 준비 상태는 유지되고, 유예 중인 마법에 다시 `0`을 써도 유예는 유지된다.
+- **다음 프레임 발동 유예 계약:** 쿨다운 중(`prev > 0`)이던 마법이 외부 차감으로 `0`이 되면 `_deferredReady` 집합에 넣어 **같은 프레임 안에서는 `isReady === false`를 유지**하고, 다음 프레임 `tick` 진입 시 유예를 해제한다. 이 계약으로 `SpellCaster.update`의 로드아웃 순회 순서에 따라 어떤 마법은 즉시 발동하고 어떤 마법은 다음 프레임에 발동하는 비결정적 동작을 차단한다. 원래 준비 상태(`prev <= 0`)였던 마법에 `0`을 써도 준비 상태는 유지되고, 유예 중인 마법에 다시 `0`을 써도 유예는 유지된다.
 
 ---
 
@@ -208,7 +208,7 @@
 - **패턴 분기·미구현 차단:** [`SpellPatternLogic.ts`](../../game/assets/scripts/logic/spell/SpellPatternLogic.ts)
 - **성장·페널티·시전 공유 상태:** [`GrowthStatLogic.ts`](../../game/assets/scripts/logic/spell/GrowthStatLogic.ts)
 - **보조 4종 안전 가드:** [`SupportSpellLogic.ts`](../../game/assets/scripts/logic/spell/SupportSpellLogic.ts)
-- **스케줄러·D2 계약:** [`FireSchedulerLogic.ts`](../../game/assets/scripts/logic/spell/FireSchedulerLogic.ts)
+- **스케줄러·다음 프레임 발동 유예 계약:** [`FireSchedulerLogic.ts`](../../game/assets/scripts/logic/spell/FireSchedulerLogic.ts)
 - **로드아웃 동적 정원:** [`LoadoutLogic.ts`](../../game/assets/scripts/logic/spell/LoadoutLogic.ts)
 
 ---
@@ -219,5 +219,5 @@
 - **구 `EnhancementLogic` 3트랙(개별·분류·전역) 합산 및 선형 발사체 페널티** (2026-12-29 반전) — 단일 `GrowthStatLogic` 완제품 `eff*` 소비, 곱연산 발사체 페널티, `fireball` 페널티 면제 및 후속탄 감쇠 모델 채택
 - **단일 슬롯 max/max CC 모델** (2026-06-21 반전) — 약하고 긴 슬로우가 강한 정지의 잔여 시간을 연장하는 결함으로 강도별 독립 다중 타이머 채택
 - **파이어볼 직격 보너스·프로스트 노바 빙결·인페르노 Aura+DOT 모델** (2026-06-15·2026-06-24 반전) — 파이어볼 폭발 단일 피해, 얼음 빙결은 `frost_field` 집중, `flame_ring`은 궤도형 회전 오브로 확정
-- **쿨다운 `0` 차감 시 같은 프레임 즉시 발동 허용** (2026-12-30) — 로드아웃 순회 순서에 따른 비결정적 발사·연쇄 폭주를 막기 위해 D2 다음 프레임 유예 계약 채택
+- **쿨다운 `0` 차감 시 같은 프레임 즉시 발동 허용** (2026-12-30) — 로드아웃 순회 순서에 따른 비결정적 발사·연쇄 폭주를 막기 위해 다음 프레임 발동 유예 계약 채택
 - **단일 명중 1발 시전에서도 공유 상태(`Map`/`Set`) 무조건 생성** (2026-12-30) — 동일 적 2회 명중이 불가능한 기본 1발 시전의 불필요한 객체 할당을 피하기 위해 `!explosion && plan.length > 1`일 때만 생성

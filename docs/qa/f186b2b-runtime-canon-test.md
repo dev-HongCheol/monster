@@ -14,15 +14,15 @@
 | 로드아웃 · HUD | `game/assets/scripts/logic/spell/LoadoutLogic.ts` | `SaveLogic` 상수 연동 `MAX_LOADOUT_SLOTS = 8`, 동적 `maxSlots`(`6..8` 클램프, 기본 `6`), `setMaxSlots(limit)` 비파괴 축소 |
 | | `game/assets/scripts/logic/ui/SpellIconRowLogic.ts` | `computeSpellContainerWidth(maxSlots, slotSize, gap, rows?)` 추가 및 JSDoc 갱신 |
 | | `game/assets/scripts/ui/HudController.ts` | 8슬롯 1회 생성, 초과 슬롯 비활성화, `_spellRowKey`에 `maxSlots` 포함, 컨테이너 폭(`UITransform`)·`Widget.updateAlignment()`·`Layout.updateLayout()` 동기화 |
-| 스케줄러 | `game/assets/scripts/logic/spell/FireSchedulerLogic.ts` | `getRemaining`, `getAllRemaining`(방어 복사본·`forEach` 순회), `setRemaining`, `applyCooldownReductions`, `_deferredReady` D2 프레임 계약 |
+| 스케줄러 | `game/assets/scripts/logic/spell/FireSchedulerLogic.ts` | `getRemaining`, `getAllRemaining`(방어 복사본·`forEach` 순회), `setRemaining`, `applyCooldownReductions`, `_deferredReady` 다음 프레임 발동 유예 계약 |
 | 투사체 공유 상태 | `game/assets/scripts/logic/spell/GrowthStatLogic.ts` | `IProjectileCastState`, `createProjectileCastState`, `resolveSingleHitDamage` 추가 |
 | | `game/assets/scripts/components/spell/Projectile.ts` | `init(..., castState?)` 수용, 단일 명중 `resolveSingleHitDamage` + `markCastStatusTarget` 적용, `_despawn` 참조 정리(`F11`)·노후 주석 정비(`F5`) |
 | | `game/assets/scripts/components/spell/SpellCaster.ts` | `setMaxSlots(limit)` 공개 위임, 단일 명중 다발 시전(`!explosion && plan.length > 1`) 시 `createProjectileCastState` 1회 생성·공유 |
 | 정본 문서 | `docs/planning/magic-system-mage.md` | 피벗 1~4서클 16종·효과 메커니즘 정본 교체 (`§7.6` 앵커 보존, 표준 4요소 머리말, 최하단 `## 기각된 대안`) |
 | 테스트 (기존 확장) | `tests/game/spell/MagicLoadoutCore.test.ts` | 8슬롯 확장·경계 클램프·비파괴 축소 회귀 테스트 누적 |
 | | `tests/game/ui/SpellIconRow.test.ts` | 7·8슬롯 행 빌드·`computeSpellContainerWidth` 폭 계산 회귀 테스트 누적 |
-| | `tests/game/spell/LoadoutRuntime.test.ts` | 잔여 쿨다운 조회·차감·D2 프레임 계약·`resolveSagesEyeReduction` 직결 회귀 테스트 누적 |
-| | `tests/game/spell/GrowthStatLogic.test.ts` | 실 `spells.json` 기반 `IProjectileCastState`·후속탄 `15%` 감쇠·적 1회 CC 추첨 회귀 테스트 누적 |
+| | `tests/game/spell/LoadoutRuntime.test.ts` | 잔여 쿨다운 조회·차감·다음 프레임 발동 유예 계약·`resolveSagesEyeReduction` 직결 회귀 테스트 누적 |
+| | `tests/game/spell/GrowthStatLogic.test.ts` | 실 `spells.json` 기반 `IProjectileCastState`·후속탄 `15%` 감쇠·적 1회 상태이상 랜덤 판정 회귀 테스트 누적 |
 
 ---
 
@@ -207,7 +207,7 @@
 
 - **기대값:** `applied: 6`, `maxSlots: 6`, `count: 8`, `isFull: true`, `addedExtra: false`, `width: 160`, `x: 536`, `activeSlots: 6`.
 
-### 4. 다발화(`projectileCount: 5`)·후속탄 감쇠(`B1`)·시전당 1회 상태이상·풀 반환 확인
+### 4. 다발화(`projectileCount: 5`)·후속탄 피해 감쇠·시전당 1회 상태이상·풀 반환 확인
 
 `applyDebugSeed`로 단일 명중 3종(`fire_bolt`, `spark`, `ice_missile`)과 폭발형 1종(`fireball`)의 `projectileCount` 잔가지 레벨을 5로 올려 다발 발사를 유도한다. `spells.json` 기본값(`projectileCount: 1`)에 강화 레벨 5가 더해져 4종 모두 시전당 6발이 발사된다.
 
@@ -248,7 +248,7 @@
   - `ice_missile`: `effProjectileCount: 6`, `projectilePenalty: 0.7339`, `effDamage: 13.21`, `followup15Pct: 1.98`
   - `fireball`: `effProjectileCount: 6`, `projectilePenalty: 1`, `effDamage: 115` (폭발형이므로 `multiHitFollowupRatio` 미적용, 시전당 1회 중복 제거로 100% 피해 유지)
 
-- [x] **후속탄 감쇠(`B1`) 및 시전당 1회 상태이상 추첨 실측:** (선택) 아래 관찰 스니펫으로 3초 동안 활성 적이 받은 피해·상태이상 호출을 콘솔에 출력해, 같은 시전 다발 명중 시 1발째만 100% 피해이고 2발째부터는 15% 피해인지와 `spark`(정지)·`ice_missile`(슬로우) 상태이상이 동일 시전의 발수만큼 중복 호출되지 않는지 확인한다.
+- [x] **후속탄 피해 감쇠 및 시전당 1회 상태이상 랜덤 판정 실측:** (선택) 아래 관찰 스니펫으로 3초 동안 활성 적이 받은 피해·상태이상 호출을 콘솔에 출력해, 같은 시전 다발 명중 시 1발째만 100% 피해이고 2발째부터는 15% 피해인지와 `spark`(정지)·`ice_missile`(슬로우) 상태이상이 동일 시전의 발수만큼 중복 호출되지 않는지 확인한다.
 
 ```js
 (() => {
@@ -278,7 +278,7 @@
 
 - **기대값:**
   - 동일 `id`(적)에 연속 명중한 단일 명중 투사체에서 1발째 피해(`23.48` / `13.21` / `10.27`) 이후 같은 시전의 2발째부터 약 15% 피해(`3.52` / `1.98` / `1.54`)가 기록된다.
-  - `spark`·`ice_missile`의 상태이상 호출이 같은 시전 다발 발수(6발)만큼 반복되지 않고 시전당 적 1회 추첨 결과만 반영된다.
+  - `spark`·`ice_missile`의 상태이상 호출이 같은 시전 다발 발수(6발)만큼 반복되지 않고 시전당 적 1회 랜덤 판정 결과만 반영된다.
   - `fireball` 폭발 피해는 `115` 전량(100%)으로 기록된다.
   - (새로고침 없이 플레이를 계속해도 3초 뒤 원본 메서드로 자동 복구된다.)
 

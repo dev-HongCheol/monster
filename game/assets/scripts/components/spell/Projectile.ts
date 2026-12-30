@@ -54,7 +54,7 @@ export class Projectile extends Component {
   private _explosion: ProjectileExplosion | null = null;
   /** 명중 시 거는 상태이상 (없으면 null). 단일 명중 경로에서 확률로 적용한다. */
   private _status: ProjectileStatus | null = null;
-  /** 단일 명중 다발 시전 공유 상태 (1발·폭발형이면 null). 후속탄 감쇠(B1)와 적 1회 CC 추첨에 사용한다. */
+  /** 단일 명중 다발 시전 공유 상태 (1발·폭발형이면 null). 2발째부터의 후속탄 피해 감쇠와 적당 1회 상태이상 랜덤 판정에 사용한다. */
   private _castState: IProjectileCastState | null = null;
 
   /**
@@ -135,7 +135,7 @@ export class Projectile extends Component {
         if (this._explosion) {
           this._detonate(pos, gm);
         } else {
-          // 단일 명중: 다발 시전 공유 상태가 있으면 동일 적 2발째부터 후속탄 감쇠(B1)를 적용한다.
+          // 단일 명중: 다발 시전 공유 상태가 있으면 동일 적 2발째부터 후속탄 피해 감쇠를 적용한다.
           const damage = resolveSingleHitDamage(this._damage, enemy.spawnId, this._castState);
           enemy.takeDamage(damage);
           this._applyStatus(enemy);
@@ -180,7 +180,7 @@ export class Projectile extends Component {
   private _applyStatus(enemy: EnemyController): void {
     const s = this._status;
     if (!s) return;
-    // 다발 시전에서는 첫 명중의 실패 결과까지 기록해 후속 발사체의 상태이상 재추첨 폭주를 차단한다.
+    // 다발 시전에서는 첫 명중의 실패 결과까지 기록해 후속 발사체의 상태이상 중복 판정 폭주를 차단한다.
     if (
       this._castState &&
       !markCastStatusTarget(this._castState.rolledStatusTargets, enemy.spawnId)
@@ -213,7 +213,7 @@ export class Projectile extends Component {
   private _despawn(): void {
     if (this._despawned) return;
     this._despawned = true;
-    // 풀에서 대기하는 노드가 이전 시전의 dedup 집합·공유 상태·콜백 참조를 붙잡지 않게 해제한다(F11).
+    // 풀에서 대기하는 노드가 이전 시전의 dedup 집합·공유 상태·콜백 참조를 붙잡지 않게 해제한다.
     this._castState = null;
     this._explosion = null;
     this._status = null;

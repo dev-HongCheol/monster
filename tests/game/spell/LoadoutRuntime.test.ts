@@ -109,7 +109,7 @@ describe('FireSchedulerLogic', () => {
     expect(scheduler.getRemaining('fire_bolt')).toBe(0);
   });
 
-  it('D2 프레임 계약: 쿨다운 중 0으로 차감된 마법은 같은 프레임에 발동하지 않고 다음 tick에 준비된다', () => {
+  it('다음 프레임 발동 유예 계약: 쿨다운 중 0으로 차감된 마법은 같은 프레임에 발동하지 않고 다음 tick에 준비된다', () => {
     scheduler.tick(0.016, ['fire_bolt', 'ice_missile']);
     scheduler.consume('fire_bolt', 2.0);
     // ice_missile은 이미 준비 상태(prev <= 0)

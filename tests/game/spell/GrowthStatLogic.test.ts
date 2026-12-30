@@ -23,7 +23,7 @@ import {
   SPELL_CATALOG,
 } from './growthTestFixtures';
 
-describe('GrowthStatLogic — 발사체 페널티(B1/B8) · 후속탄 감쇠 · 시전당 CC 기록', () => {
+describe('GrowthStatLogic — 발사체 페널티 · 후속탄 감쇠 · 시전당 상태이상 판정 기록', () => {
   it('projectilePenaltyFor는 0.94^bonus와 하한 0.25, fireball 면제를 따른다', () => {
     expect(projectilePenaltyFor(0)).toBe(1);
     expect(projectilePenaltyFor(5)).toBeCloseTo(0.94 ** 5, 10);
@@ -52,7 +52,7 @@ describe('GrowthStatLogic — 발사체 페널티(B1/B8) · 후속탄 감쇠 · 
     expect(markCastStatusTarget(rolled, 1.5)).toBe(false);
   });
 
-  it('실제 spells.json(fire_bolt·ice_missile·spark) 시전 공유 상태로 후속탄 15% 감쇠와 1회 CC 추첨을 보장한다', () => {
+  it('실제 spells.json(fire_bolt·ice_missile·spark) 시전 공유 상태로 후속탄 15% 감쇠와 1회 상태이상 랜덤 판정을 보장한다', () => {
     for (const id of ['fire_bolt', 'ice_missile', 'spark'] as const) {
       const spell = SPELL_CATALOG[id];
       const baseDamage = spell.damage;
@@ -91,7 +91,7 @@ describe('GrowthStatLogic — 발사체 페널티(B1/B8) · 후속탄 감쇠 · 
       expect(resolveSingleHitDamage(baseDamage, 12, castState)).toBeCloseTo(baseDamage, 10);
     }
 
-    // 동일 시전 내 1발째 상태이상 추첨이 실패해도 2·3발째 재추첨을 막고, 다른 적은 독립 추첨한다
+    // 동일 시전 내 1발째 상태이상 랜덤 판정이 실패해도 2·3발째 중복 판정을 막고, 다른 적은 독립 판정한다
     const sparkCast = createProjectileCastState(SPELL_CATALOG.spark.multiHitFollowupRatio);
     let attemptsOn10 = 0;
     let attemptsOn11 = 0;

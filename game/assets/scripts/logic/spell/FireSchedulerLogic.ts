@@ -6,7 +6,7 @@ import type { ISagesEyeReduction } from '../../data/GameTypes';
  * - 보유 마법 각각 독립 쿨다운 타이머로 자동 발사
  * - 타깃이 없어 발사하지 못하면(`consume` 미호출) 쿨다운이 소모되지 않아
  *   적 등장 즉시 발사된다 (기존 단일 발사 `_attackTimer` 동작 보존)
- * - 쿨다운 중 외부 차감으로 0이 된 마법은 같은 프레임에 즉시 발동하지 않고 다음 tick부터 발동한다(D2 프레임 계약)
+ * - 쿨다운 중 외부 차감으로 0이 된 마법은 같은 프레임에 즉시 발동하지 않고 다음 tick부터 발동한다(다음 프레임 발동 유예 계약)
  */
 export class FireSchedulerLogic {
   /** 마법 id → 남은 쿨다운(sec). <= 0 이면 발사 준비됨. */
