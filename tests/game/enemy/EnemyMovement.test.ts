@@ -9,6 +9,7 @@ import {
   LungeState,
   lungeMovement,
   lungeReach,
+  stepToward,
   tickLunge,
   type Vec2,
   vectorToAngle,
@@ -184,6 +185,87 @@ describe('MovementLogic — 텔레그래프·마커 기하', () => {
     expect(vectorToAngle({ x: 1, y: 0 })).toBeCloseTo(0);
     expect(vectorToAngle({ x: 0, y: 1 })).toBeCloseTo(90);
     expect(Math.abs(vectorToAngle({ x: -1, y: 0 }))).toBeCloseTo(180);
+  });
+});
+
+// ────────────────────────────── 목표 접근 스텝 (F200) ──────────────────────────────
+
+describe('MovementLogic — 목표 접근 스텝(stepToward)', () => {
+  it('maxStep < dist일 때 목표 방향으로 정확히 maxStep만큼 이동한다', () => {
+    const axial = stepToward({ x: 100, y: 0 }, { x: 0, y: 0 }, 15);
+    expect(axial.x).toBeCloseTo(85);
+    expect(axial.y).toBeCloseTo(0);
+
+    const diagonal = stepToward({ x: 3, y: 4 }, { x: 0, y: 0 }, 2.5);
+    expect(diagonal.x).toBeCloseTo(1.5);
+    expect(diagonal.y).toBeCloseTo(2);
+  });
+
+  it('maxStep >= dist일 때 목표를 지나치지 않고 정확히 target에 착지한다', () => {
+    const exact = stepToward({ x: 4, y: 0 }, { x: 0, y: 0 }, 4);
+    expect(exact).toEqual({ x: 0, y: 0 });
+
+    const overshoot = stepToward({ x: 1.5, y: -2.0 }, { x: 0, y: 0 }, 4.67);
+    expect(overshoot).toEqual({ x: 0, y: 0 });
+
+    const nonOrigin = stepToward({ x: 10, y: 20 }, { x: 11, y: 19 }, 5);
+    expect(nonOrigin).toEqual({ x: 11, y: 19 });
+  });
+
+  it('이미 목표 좌표(dist === 0)에 있으면 동일 좌표를 반환한다', () => {
+    expect(stepToward({ x: 12.5, y: -3.25 }, { x: 12.5, y: -3.25 }, 10)).toEqual({
+      x: 12.5,
+      y: -3.25,
+    });
+  });
+
+  it.each([
+    ['maxStep === 0', { x: 10, y: 0 }, { x: 0, y: 0 }, 0],
+    ['maxStep < 0', { x: 10, y: 0 }, { x: 0, y: 0 }, -5],
+    ['maxStep === NaN', { x: 10, y: 0 }, { x: 0, y: 0 }, Number.NaN],
+    ['maxStep === Infinity', { x: 10, y: 0 }, { x: 0, y: 0 }, Number.POSITIVE_INFINITY],
+    ['current 비유한', { x: Number.NaN, y: 2 }, { x: 0, y: 0 }, 5],
+    ['target 비유한', { x: 10, y: 2 }, { x: Number.POSITIVE_INFINITY, y: 0 }, 5],
+  ])('%s 입력이면 current를 그대로 반환한다', (_label, current, target, maxStep) => {
+    const next = stepToward(current, target, maxStep);
+    if (Number.isNaN(current.x)) {
+      expect(Number.isNaN(next.x)).toBe(true);
+    } else {
+      expect(next.x).toBe(current.x);
+    }
+    expect(next.y).toBe(current.y);
+  });
+
+  it.each([
+    ['dalgyal', 1 / 60],
+    ['dalgyal', 1 / 30],
+    ['dalgyal', 0.2],
+    ['jangsanbeom', 1 / 60],
+    ['jangsanbeom', 1 / 30],
+    ['jangsanbeom', 0.2],
+  ])('%s 추격 시 dt=%s에서 반대 부호 진동 없이 (0, 0)에 정지한다', (enemyId, dt) => {
+    const enemy = ENEMIES.find((e) => e.id === enemyId);
+    expect(enemy, `enemies.json에 '${enemyId}'가 없다`).toBeDefined();
+    const speed = enemy?.speed ?? 0;
+    expect(speed).toBeGreaterThan(0);
+
+    const target: Vec2 = { x: 0, y: 0 };
+    let pos: Vec2 = { x: 10, y: 0 };
+    let arrived = false;
+
+    for (let frame = 0; frame < 120; frame++) {
+      pos = stepToward(pos, target, speed * dt);
+      expect(pos.x).toBeGreaterThanOrEqual(0);
+      expect(pos.y).toBe(0);
+      if (pos.x === 0 && pos.y === 0) {
+        arrived = true;
+      } else {
+        expect(arrived, '도달 뒤 다시 목표로 이동하면 안 된다').toBe(false);
+      }
+    }
+
+    expect(arrived).toBe(true);
+    expect(pos).toEqual(target);
   });
 });
 

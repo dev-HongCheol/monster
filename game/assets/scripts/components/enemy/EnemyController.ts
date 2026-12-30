@@ -32,6 +32,7 @@ import {
   LungeState,
   lungeMovement,
   lungeReach,
+  stepToward,
   tickLunge,
   type Vec2,
   vectorToAngle,
@@ -726,6 +727,8 @@ export class EnemyController extends Component {
 
   /**
    * 플레이어 방향으로 이동한다. 컨트롤(CC) 강도에 따라 감속(슬로우)하거나 멈춘다(정지·빙결, §9.4).
+   * 남은 거리 이하에서는 `stepToward`가 목표 좌표에 정확히 착지시켜 빠른 적의 중심 오버슈트 떨림을
+   * 막고, 이미 도착한 프레임에는 `setPosition` 호출을 건너뛴다.
    * @param dt 프레임 경과 시간 (sec)
    * @param applied 이번 프레임 적용 강도 (update에서 틱 이후 산출해 주입)
    */
@@ -736,12 +739,11 @@ export class EnemyController extends Component {
     if (speedFactor === 0) return;
     const myPos = this.node.position;
     const targetPos = this.playerNode.position;
-    const dir = new Vec3();
-    Vec3.subtract(dir, targetPos, myPos);
-    if (dir.lengthSqr() < 1) return;
-    dir.normalize();
     const step = this._data.speed * speedFactor * dt;
-    this.node.setPosition(myPos.x + dir.x * step, myPos.y + dir.y * step, myPos.z);
+    const next = stepToward(myPos, targetPos, step);
+    if (next.x !== myPos.x || next.y !== myPos.y) {
+      this.node.setPosition(next.x, next.y, myPos.z);
+    }
   }
 
   /**
