@@ -814,6 +814,9 @@
       },
       {
         "__id__": 22
+      },
+      {
+        "__id__": 89
       }
     ],
     "_prefab": null,
@@ -1772,10 +1775,10 @@
     },
     "_enabled": true,
     "__prefab": null,
-    "_alignFlags": 45,
+    "_alignFlags": 21,
     "_target": null,
-    "_left": 280,
-    "_right": 280,
+    "_left": 0,
+    "_right": 0,
     "_top": 110,
     "_bottom": 90,
     "_horizontalCenter": 0,
@@ -1786,7 +1789,7 @@
     "_isAbsBottom": true,
     "_isAbsHorizontalCenter": true,
     "_isAbsVerticalCenter": true,
-    "_originalWidth": 240,
+    "_originalWidth": 720,
     "_originalHeight": 250,
     "_alignMode": 2,
     "_lockFlags": 0,
@@ -3051,5 +3054,35 @@
   {
     "__type__": "cc.PostSettingsInfo",
     "_toneMappingType": 0
+  },
+  {
+    "__type__": "cc.Widget",
+    "_name": "",
+    "_objFlags": 0,
+    "__editorExtras__": {},
+    "node": {
+      "__id__": 19
+    },
+    "_enabled": true,
+    "__prefab": null,
+    "_alignFlags": 45,
+    "_target": null,
+    "_left": 0,
+    "_right": 0,
+    "_top": 0,
+    "_bottom": 0,
+    "_horizontalCenter": 0,
+    "_verticalCenter": 0,
+    "_isAbsLeft": true,
+    "_isAbsRight": true,
+    "_isAbsTop": true,
+    "_isAbsBottom": true,
+    "_isAbsHorizontalCenter": true,
+    "_isAbsVerticalCenter": true,
+    "_originalWidth": 720,
+    "_originalHeight": 520,
+    "_alignMode": 2,
+    "_lockFlags": 0,
+    "_id": "a7B3cD9eF1gH2iJ4kL5mN8"
   }
 ]
