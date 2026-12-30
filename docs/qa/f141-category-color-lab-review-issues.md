@@ -2,7 +2,8 @@
 
 > - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트 `Gemini Neon (High)`)
 > - **1차 검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..828c5f5da12ebd1f25c36eda590e975cbcbaf1e6` (13개 파일, `.meta` 변경 0건)
-> - **1차 판정:** `With fixes` (Critical 0 · Important 2 · Minor 5)
+> - **최종 검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..49aeb3c` (2차 증분 `828c5f5..49aeb3c`)
+> - **최종 판정:** `Yes` (1차 `With fixes` → I1·I2 수정 완료 · 2차 재리뷰 신규 이슈 0건)
 
 ---
 
@@ -37,3 +38,13 @@
 ### 정책 · 설계 의견 (기록 전용)
 1. `?lab=compare&method=ba` 상태에서 `K` 키를 누르면 `ba1` 기준 색 비교 행이 생성되며 `J` 키 다음 방식 URL은 `ga`로 안전하게 순환한다. 정책 변경 여부는 사용자 판단 사항이다.
 2. `f61721d` 패치 파일 2개가 `CSO_PATHS`에 포함되어 있으나, `pnpm wf status` 기준 `cso`는 **선택(요청 시)**이다. 사용자가 별도 보안 감사를 요청하면 진행할 수 있다.
+
+---
+
+## 2차 재리뷰 (`828c5f5..49aeb3c`)
+
+- **리뷰어:** `gemini` (동일 독립 읽기 전용 서브에이전트 `Gemini Neon (High)`)
+- **I1 (해소됨):** `VfxColorLab.test.ts`에 `#2ebff7`+`#5460ba` 단언과 제외 조합 주석이 추가되었고, 계획서 §2·§5.1과 QA §4의 서술이 실측 수치와 일치한다.
+- **I2 (해소됨):** `VfxRecipeLogic.ts`의 `parseLabUrl` 정본 JSDoc에 `color`·`floor`·`hex` 사양과 예시가 반영되었고, `buildCompareUrl` `@param colorOpts`가 추가되었다.
+- **신규 이슈:** 없음 (`.meta` 변경 0건, 회귀 없음).
+- **종합 판정:** `Ready to merge: Yes`
