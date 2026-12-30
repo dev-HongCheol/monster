@@ -2,8 +2,8 @@
 
 > - **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트 `Gemini Neon (High)`)
 > - **1차 검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..828c5f5da12ebd1f25c36eda590e975cbcbaf1e6` (13개 파일, `.meta` 변경 0건)
-> - **최종 검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..49aeb3c` (2차 증분 `828c5f5..49aeb3c`)
-> - **최종 판정:** `Yes` (1차 `With fixes` → I1·I2 수정 완료 · 2차 재리뷰 신규 이슈 0건)
+> - **최종 검토 범위:** `e0144ce037496460cf0cf922d9fd8204d48fa4d6..dd08d70` (2차 증분 `828c5f5..49aeb3c`, 3차 리워크 증분 `10e611e..dd08d70`)
+> - **최종 판정:** `Yes` (1차 `With fixes` → I1·I2 수정 완료 · 2차·3차 재리뷰 Critical/Important 신규 이슈 0건)
 
 ---
 
@@ -47,4 +47,23 @@
 - **I1 (해소됨):** `VfxColorLab.test.ts`에 `#2ebff7`+`#5460ba` 단언과 제외 조합 주석이 추가되었고, 계획서 §2·§5.1과 QA §4의 서술이 실측 수치와 일치한다.
 - **I2 (해소됨):** `VfxRecipeLogic.ts`의 `parseLabUrl` 정본 JSDoc에 `color`·`floor`·`hex` 사양과 예시가 반영되었고, `buildCompareUrl` `@param colorOpts`가 추가되었다.
 - **신규 이슈:** 없음 (`.meta` 변경 0건, 회귀 없음).
+- **종합 판정:** `Ready to merge: Yes`
+
+---
+
+## 3차 재리뷰 (`10e611e..dd08d70`, 리워크)
+
+- **리뷰어:** `gemini` (독립 읽기 전용 서브에이전트)
+- **검토 범위:** 증분 `10e611e..dd08d70` (전체 분기점 `e0144ce..dd08d70`, 커밋된 `.meta` 변경 0건, `VfxColorLabLogic.ts.meta`는 untracked 미커밋 상태 유지)
+- **강점:** 얼음 7종 4행 2페이지 분할(`ICE_PAGE_IDS`·`nextColorStep`·`getColorComparePage`)로 카메라 줌아웃 방지(`halfHeight=704.25`), `_rebuildBoard()` 정리 및 `VfxColorLabLogic.ts` 순수성 유지, `ra` 전용 중앙 영역 격리(`liveHalf=340`, `clearRadius=240`, 더미 `3`마리), L1-8 조합 단언 및 주석·JSDoc 동시 갱신.
+- **Critical / Important:** 없음.
+- **Minor (보류 — 코드 변경 없음):**
+  - M6: `docs/qa/f141-category-color-lab-test.md:63`, `tests/game/lab/VfxColorLab.test.ts:198` — 얼음 후보에서 현행(`#5abeff`)·기각(`#7fd6ff`) 제외 후 설명 불일치 → QA 문서는 즉시 보정, 테스트 제목은 보류.
+  - M7: `docs/qa/f141-category-color-lab-test.md:5, 94` 및 5.1~5.4절 — 얼음 1/2·2/2 페이지 설명 및 체크 상태 정합성 → QA 문서에서 즉시 보정.
+  - M8: `VfxLab.ts:1008-1025`, `VfxColorLabLogic.ts:302-319` — `J` 키 출력(`formatColorVerdictText`)에 페이지 라벨·`size` 미포함 → 선택 개선으로 보류.
+  - M9: `tests/game/lab/VfxColorLab.test.ts:496` — `COMPARE_RA_DUMMY_COUNT` 리터럴 `3` 단언 미포함 → 저영향 제안으로 보류.
+- **정책 · 설계 의견 (기록 전용):**
+  - 후속 `F146`·`F191`에서 잠정 색(얼음·번개) 변경 시 최종 4색 조합에 대한 L1-8 재검증 필요.
+  - `colorCategory !== null`이면서 `rep`이 없는 비정상 데이터 경로에서 `_colorPageCount`·`_colorPageLabel` 잔류 가능(실발생 가능성 낮음).
+  - 기존 800줄 초과 파일(`VfxCompareBoard.ts`·`VfxLab.ts`·`VfxRecipeLogic.ts`)은 소급 분할 대상 외.
 - **종합 판정:** `Ready to merge: Yes`
