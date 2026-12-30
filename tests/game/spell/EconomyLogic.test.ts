@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type {
   BodyStatKey,
-  IGrowthSpellData,
+  ISpellData,
   SpellSubUpgradeKey,
 } from '../../../game/assets/scripts/data/GameTypes';
 import {
@@ -275,7 +275,7 @@ describe('EconomyLogic — 메모라이즈 상한 · 서클 해금 · 엄격 카
     if (!badSub.ok) expect(badSub.errorCode).toBe('invalid_sub_upgrade');
 
     // 비객체 항목과 비배열·누락·빈 배열 subUpgrades는 정상 세이브 보호를 위해 전체 실패해야 한다.
-    const badEntry = buildSaveSpellCatalog([null as unknown as IGrowthSpellData]);
+    const badEntry = buildSaveSpellCatalog([null as unknown as ISpellData]);
     expect(badEntry.ok).toBe(false);
     if (!badEntry.ok) expect(badEntry.errorCode).toBe('invalid_spell_id');
 

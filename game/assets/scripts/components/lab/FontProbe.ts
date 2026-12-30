@@ -615,20 +615,33 @@ export class FontProbe extends Component {
     return {};
   }
 
-  /** 실제 카드 설명 문구(마법 · 분류 조합 포함) 가운데 상자 폭에서 가장 높이 쌓이는 것. */
+  /** 실제 마법명 · 분류 · 강화 옵션 조합 문구 가운데 상자 폭에서 가장 높이 쌓이는 것. */
   private _tallestCard(font: TTFFont | null): string {
     const cat = this._ko;
     const options = ['upgrade.damage', 'upgrade.cooldown'].map((k) => cat.t(k));
-    const spells = ['fireball', 'ice_missile', 'lightning_bolt', 'frost_nova', 'inferno'].map(
-      (id) => cat.t(`spell.${id}.name`),
-    );
+    const spells = [
+      'fire_bolt',
+      'ice_missile',
+      'spark',
+      'double_cast',
+      'flame_ring',
+      'ice_lance',
+      'ball_lightning',
+      'mana_shield',
+      'fireball',
+      'frost_nova',
+      'lightning_bolt',
+      'arcane_mark',
+      'flame_pillar',
+      'frost_field',
+      'chain_lightning',
+      'sages_eye',
+    ].map((id) => cat.t(`spell.${id}.name`));
     const categories = ['fire', 'ice', 'lightning', 'support'].map((c) => cat.t(`category.${c}`));
     const candidates = [
-      ...pairs(spells, options).map(([spell, option]) =>
-        cat.t('card.spell_upgrade.desc', { spell, option }),
-      ),
-      ...pairs(categories, options).map(([category, option]) =>
-        cat.t('card.category_upgrade.desc', { category, option }),
+      ...pairs(spells, options).map(([spell, option]) => `${spell} ${option} +1레벨`),
+      ...pairs(categories, options).map(
+        ([category, option]) => `${category} 마법 ${option} +1레벨`,
       ),
     ];
     const probe = this._measureNode();

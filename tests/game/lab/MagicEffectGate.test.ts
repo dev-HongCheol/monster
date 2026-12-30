@@ -412,15 +412,14 @@ describe('VfxRecipeLogic — 수 계산', () => {
 
 describe('VfxRecipeLogic — maxLoadSeed (계획 §7.1)', () => {
   const spells = [
-    { id: 'fireball', category: 'fire', allowsProjectileCount: undefined },
-    { id: 'frost_nova', category: 'ice', allowsProjectileCount: false },
+    { id: 'fireball', category: 'fire', subUpgrades: ['damage', 'projectileCount'] },
+    { id: 'frost_nova', category: 'ice', subUpgrades: ['damage', 'range', 'duration'] },
   ] as unknown as ISpellData[];
 
-  it('발사체 수를 허용하는 마법만 개별 4 + 분류 4로 채운다', () => {
+  it('projectileCount 잔가지를 허용하는 마법만 상한 레벨(5)로 채운다', () => {
     const seed = maxLoadSeed(spells);
-    expect(seed.individual?.fireball?.projectile_count).toBe(4);
-    expect(seed.category?.fire?.projectile_count).toBe(4);
-    expect(seed.individual?.frost_nova).toBeUndefined();
+    expect(seed.spellSubLevels?.fireball?.projectileCount).toBe(5);
+    expect(seed.spellSubLevels?.frost_nova).toBeUndefined();
   });
 });
 
@@ -501,12 +500,12 @@ describe('VfxRecipeLogic — parseLabUrl 값', () => {
     expect(parseLabUrl('?lab=measure&counts=200,200', RECIPES).errors).toHaveLength(1);
   });
 
-  it('비교판 가운데서 쏘는 마법은 그 방식을 쓰는 v1 대표 마법이다(마는 게임 코드가 없어 비어 있다)', () => {
+  it('비교판 가운데서 쏘는 마법은 그 방식을 쓰는 대표 마법이다(마는 게임 코드가 없어 비어 있다)', () => {
     expect(compareSpellIds('ga')).toEqual(['fireball']);
-    expect(compareSpellIds('na')).toEqual(['inferno']);
+    expect(compareSpellIds('na')).toEqual(['flame_ring']);
     expect(compareSpellIds('da')).toEqual(['frost_nova']);
     expect(compareSpellIds('ra')).toEqual(['ice_missile']);
-    expect(compareSpellIds('ba')).toEqual(['ice_missile', 'lightning_bolt']);
+    expect(compareSpellIds('ba')).toEqual(['ice_missile', 'spark']);
     expect(compareSpellIds('ma')).toEqual([]);
   });
 

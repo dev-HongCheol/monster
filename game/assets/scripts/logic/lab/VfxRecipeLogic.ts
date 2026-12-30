@@ -1,6 +1,5 @@
-import { UpgradeOption } from '../../data/GameTypes';
+import { MAX_SPELL_SUB_LV } from '../shared/SaveLogic';
 import type { IDebugEnhancementSeed } from '../spell/DebugEnhancementSeed';
-import { UPGRADE_CAP } from '../spell/EnhancementLogic';
 import type { IFontProbeFont, IFontProbeParse } from './UiFontProbeLogic';
 import {
   type ColorCategoryKey,
@@ -690,10 +689,10 @@ export function compareSpawnClearRadius(method: MethodKey | null | undefined): n
 /** 방식별로 비교판 가운데서 쏘는 마법 — 그 방식의 v1 대표(`art-direction.md` §3.1(카테고리별 제작 방식)). 마는 게임 코드가 없다. */
 const COMPARE_SPELLS: Readonly<Record<MethodKey, readonly string[]>> = {
   ga: ['fireball'],
-  na: ['inferno'],
+  na: ['flame_ring'],
   da: ['frost_nova'],
   ra: ['ice_missile'],
-  ba: ['ice_missile', 'lightning_bolt'],
+  ba: ['ice_missile', 'spark'],
   ma: [],
 };
 
@@ -751,24 +750,22 @@ export function compareGrid(
 }
 
 /**
- * 「최대 강화」 부하 시드 — 발사체 수를 허용하는 마법마다 개별 · 분류 트랙을 상한까지 채운다.
- * 더블 캐스팅은 아직 구현되지 않아 넣지 않는다. `GrowthStatProvider.applyDebugSeed`에 넘긴다.
+ * 「최대 강화」 부하 시드 — `projectileCount` 잔가지를 허용하는 마법마다 상한 레벨까지 채운다.
+ * `GrowthStatProvider.applyDebugSeed`에 넘긴다.
  */
 export function maxLoadSeed(
   spells: readonly {
     readonly id: string;
     readonly category: string;
-    readonly allowsProjectileCount?: boolean;
+    readonly subUpgrades: readonly string[];
   }[],
 ): IDebugEnhancementSeed {
-  const individual: Record<string, Record<string, number>> = {};
-  const category: Record<string, Record<string, number>> = {};
+  const spellSubLevels: Record<string, Record<string, number>> = {};
   for (const s of spells) {
-    if (s.allowsProjectileCount === false) continue;
-    individual[s.id] = { [UpgradeOption.ProjectileCount]: UPGRADE_CAP };
-    category[s.category] = { [UpgradeOption.ProjectileCount]: UPGRADE_CAP };
+    if (!s.subUpgrades.includes('projectileCount')) continue;
+    spellSubLevels[s.id] = { projectileCount: MAX_SPELL_SUB_LV };
   }
-  return { individual, category };
+  return { spellSubLevels };
 }
 
 /**

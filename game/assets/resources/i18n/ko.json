@@ -50,39 +50,28 @@
     "params": ["amount"]
   },
 
-  "card.spell_upgrade.name": { "message": "마법 강화", "desc": "개별(선택 마법) 강화 카드 이름" },
-  "card.spell_upgrade.desc": {
-    "message": "{spell} {option} +1레벨",
-    "desc": "개별 강화 카드 설명. {spell}=마법명(spell.* 해석값), {option}=강화 옵션명(upgrade.* 해석값)",
-    "params": ["spell", "option"]
-  },
-  "card.category_upgrade.name": { "message": "분류 강화", "desc": "분류 강화 카드 이름" },
-  "card.category_upgrade.desc": {
-    "message": "{category} 마법 {option} +1레벨",
-    "desc": "분류 강화 카드 설명. {category}=분류명(category.* 해석값), {option}=강화 옵션명(upgrade.* 해석값)",
-    "params": ["category", "option"]
-  },
-
   "upgrade.damage": { "message": "데미지", "desc": "강화 옵션명 — 1발 피해량 ↑" },
   "upgrade.cooldown": { "message": "쿨다운", "desc": "강화 옵션명 — 자동 시전 간격 ↓" },
-  "upgrade.projectile_count": {
-    "message": "발사체 수",
-    "desc": "강화 옵션명 — 동시 발사 수 +1(발사체당 데미지 페널티)"
-  },
-  "upgrade.range": { "message": "범위", "desc": "강화 옵션명 — 폭발·범위 반경 ↑" },
-  "upgrade.duration": {
-    "message": "지속시간",
-    "desc": "강화 옵션명 — DOT·CC(슬로우·정지·빙결) 지속 ↑"
-  },
 
   "category.fire": { "message": "화염", "desc": "마법 분류명" },
   "category.ice": { "message": "얼음", "desc": "마법 분류명" },
   "category.lightning": { "message": "번개", "desc": "마법 분류명" },
   "category.support": { "message": "보조", "desc": "마법 분류명" },
 
-  "spell.fireball.name": { "message": "파이어볼", "desc": "마법 이름" },
+  "spell.fire_bolt.name": { "message": "파이어 볼트", "desc": "마법 이름" },
   "spell.ice_missile.name": { "message": "아이스 미사일", "desc": "마법 이름" },
-  "spell.lightning_bolt.name": { "message": "라이트닝 볼트", "desc": "마법 이름" },
+  "spell.spark.name": { "message": "스파크", "desc": "마법 이름" },
+  "spell.double_cast.name": { "message": "더블 캐스팅", "desc": "마법 이름" },
+  "spell.flame_ring.name": { "message": "플레임 링", "desc": "마법 이름" },
+  "spell.ice_lance.name": { "message": "아이스 랜스", "desc": "마법 이름" },
+  "spell.ball_lightning.name": { "message": "볼 라이트닝", "desc": "마법 이름" },
+  "spell.mana_shield.name": { "message": "마나 쉴드", "desc": "마법 이름" },
+  "spell.fireball.name": { "message": "파이어볼", "desc": "마법 이름" },
   "spell.frost_nova.name": { "message": "프로스트 노바", "desc": "마법 이름" },
-  "spell.inferno.name": { "message": "인페르노", "desc": "마법 이름" }
+  "spell.lightning_bolt.name": { "message": "라이트닝 볼트", "desc": "마법 이름" },
+  "spell.arcane_mark.name": { "message": "마법 표식", "desc": "마법 이름" },
+  "spell.flame_pillar.name": { "message": "화염 기둥", "desc": "마법 이름" },
+  "spell.frost_field.name": { "message": "서리 지대", "desc": "마법 이름" },
+  "spell.chain_lightning.name": { "message": "체인 라이트닝", "desc": "마법 이름" },
+  "spell.sages_eye.name": { "message": "현자의 눈", "desc": "마법 이름" }
 }

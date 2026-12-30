@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { SpellPattern } from '../../../game/assets/scripts/data/GameTypes';
+import { DEFAULT_STARTING_SPELL_ID } from '../../../game/assets/scripts/logic/shared/SaveLogic';
+import { buildSaveSpellCatalog } from '../../../game/assets/scripts/logic/spell/EconomyLogic';
 import {
   buildRoundStatSnapshot,
   computeEffectiveSpDrop,
@@ -49,6 +52,32 @@ describe('GrowthStatLogic — 발사체 페널티(B1/B8) · 후속탄 감쇠 · 
 });
 
 describe('GrowthStatLogic — 16종 128조합 · 도감 포함 스냅샷 · SP 반올림 회귀', () => {
+  it('실제 spells.json 16종이 카탈로그 검증·시작 마법 불변식·패턴별 필수 반경을 만족한다', () => {
+    expect(MVP_SPELLS).toHaveLength(16);
+    expect(buildSaveSpellCatalog(MVP_SPELLS).ok).toBe(true);
+
+    const starter = SPELL_CATALOG[DEFAULT_STARTING_SPELL_ID];
+    expect(starter).toBeDefined();
+    expect(starter.circle).toBe(1);
+    expect(starter.memorizeCost).toBe(2);
+    expect(starter.unlockSpCost).toBe(0);
+    expect(starter.requiredSpellBookId).toBeUndefined();
+
+    for (const spell of MVP_SPELLS) {
+      if (
+        spell.pattern === SpellPattern.Directional ||
+        spell.pattern === SpellPattern.Orbit ||
+        spell.pattern === SpellPattern.Pierce
+      ) {
+        expect(spell.projectileRadius ?? 0, `${spell.id}.projectileRadius`).toBeGreaterThan(0);
+      }
+      if (spell.pattern === SpellPattern.Nova) {
+        expect(spell.effectRadius ?? 0, `${spell.id}.effectRadius`).toBeGreaterThan(0);
+      }
+    }
+    expect(SPELL_CATALOG.flame_ring.orbGap).toBe(-0.1);
+  });
+
   it('정본 16종 × 8잔가지 = 128조합(51 허용 / 77 금지) 화이트리스트를 엄격 적용한다', () => {
     let allowedCount = 0;
     let deniedCount = 0;

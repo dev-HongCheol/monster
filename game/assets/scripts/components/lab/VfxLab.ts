@@ -849,9 +849,12 @@ export class VfxLab extends Component {
     const dm = DataManager.instance;
     const refs: ICompareRefs = {
       burstRadius: dm?.getSpell('fireball')?.explosionRadius ?? 70,
-      novaRadius: dm?.getSpell('frost_nova')?.explosionRadius ?? 120,
-      orbitRadius: dm?.getSpell('inferno')?.orbitRadius ?? 80,
-      orbitDegPerSec: dm?.getSpell('inferno')?.rotationSpeedDeg ?? 120,
+      novaRadius:
+        dm?.getSpell('frost_nova')?.effectRadius ??
+        dm?.getSpell('frost_nova')?.explosionRadius ??
+        120,
+      orbitRadius: dm?.getSpell('flame_ring')?.orbitRadius ?? 80,
+      orbitDegPerSec: dm?.getSpell('flame_ring')?.rotationSpeedDeg ?? 180,
       projectileSpeed: dm?.getSpell('ice_missile')?.projectileSpeed ?? 450,
     };
     const ctrl = director.getScene()?.getComponentInChildren(CameraController) ?? null;
