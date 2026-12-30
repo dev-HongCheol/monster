@@ -883,6 +883,12 @@ export function labOffMode(): ILabMode {
  * - `sizeScale=<방식>:<배율>,…` · `countScale=<방식>:<배율>,…` — 후보의 크기 · 알갱이 수에 곱하는 배율.
  *   tune을 적용한 뒤에 곱한다
  * - `block=<초>` — 측정의 켬 · 끔 블록 하나의 길이. 기본 10
+ * - `color=fire|ice|lightning` — 비교판(`lab=compare`) 전용 분류색 비교 모드. 대표 레시피 1종 위에
+ *   해당 분류 후보 4종(`VfxColorLabLogic.ts`)을 세로로 나란히 비교한다
+ * - `floor=navy|navyHigh|bandTop|black` — 비교판(`lab=compare`) 전용 왼쪽 절반 밤 바닥 띠 색.
+ *   생략하면 `color` 지정 시 `'navy'`(`#18223a`), 미지정 시 `'black'`(`#000000`)이다
+ * - `hex=<6자리 16진수>` — `lab=compare`이면서 `color`가 켜졌을 때만 허용하는 즉석 비교 색(`#` 선택).
+ *   소문자 `#rrggbb`로 정규화해 5번째 행에 추가한다
  *
  * pick · tune은 손으로 쓰기보다 비교판의 `J` 출력을 그대로 붙이는 값이다. sizeScale · countScale은 `J`
  * 출력에 없고, 측정이 상한을 넘었을 때 사람이 손으로 붙여 줄인 후보를 다시 재는 값이다.
@@ -904,6 +910,7 @@ export function labOffMode(): ILabMode {
  *
  * **예**
  * - `?lab=compare&method=na` — 계속 뿜기 방식의 후보를 비교한다
+ * - `?lab=compare&method=ga&color=fire&floor=navy` — 화염 분류색 후보를 밤 중앙값 네이비 바닥에서 비교한다
  * - `?lab=measure&only=ga&counts=200` — 적 200마리에서 터짐 방식의 비용만 잰다
  * - `?lab=measure&off=ui&font=UiSans&weight=500` — HUD에 UiSans 500을 입혀 HUD의 비용을 잰다
  * - `?lab=font` — 폰트 판정 화면을 연다
@@ -1386,6 +1393,7 @@ export function buildMeasureUrl(
  * 다듬은 결과가 마지막 측정 URL에 모두 남게 한다.
  * @param base 페이지 주소(쿼리 없이)
  * @param method 다음에 볼 방식
+ * @param colorOpts 선택 색 비교 옵션(`color` · `floor` · `hex`). 지정한 항목만 쿼리에 직렬화한다
  */
 export function buildCompareUrl(
   base: string,

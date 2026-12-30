@@ -58,7 +58,7 @@ Canvas
 
 | 묶음 | 확인하는 것 |
 |---|---|
-| 후보 세트·L1-8 | 화염·얼음·번개 각 4후보 유효성·중복 없음, UI 2층 후보 가·현행 코드·기각 기준선 포함, 후보 1·2 조합(support `#5460ba`·`#146db7` 포함)이 정상·1형·2형·3형 시야에서 OKLab 거리 `≥ 0.22` 및 패널 `#161d2e` 대비 `≥ 3.0` |
+| 후보 세트·L1-8 | 화염·얼음·번개 각 4후보 유효성·중복 없음, UI 2층 후보 가·현행 코드·기각 기준선 포함, 후보 1·2의 실사용 3개 얼음×support 조합(`#66bbe3`+`#5460ba`, `#2ebff7`+`#146db7`, `#2ebff7`+`#5460ba`)이 정상·1·2·3형 시야에서 OKLab 거리 `≥ 0.22` 및 패널 `#161d2e` 대비 `≥ 3.0`(교차 `#66bbe3`+`#146db7`은 3형 `0.2086`으로 제외) |
 | 바닥 띠·순환·정규화 | `FLOOR_BANDS` 4단계(`#18223a`·`#404f6c`·`#505050`·`#000000`), `nextFloorBand`·`nextColorCategory` 순환, 타입 가드, `normalizeHexColor`, `parseHexRgb` |
 | 비교 행·판정 텍스트 | `buildColorCompareCandidates` 원본 불변성 및 4행/`customHex` 5행 생성, `formatColorVerdictText` 필수 필드 출력 |
 | URL 확장·하위 호환 | `labOffMode` 기본값, `color` 지정 시 기본 바닥 `'navy'`·미지정 시 `'black'`, 유효한 `color`·`floor`·`hex` 해석, 잘못된 모드(`measure`·`font`)·값·`color` 없는 `hex` 오류 차단, `buildCompareUrl` 4인자 호환·5인자 직렬화 |

@@ -202,12 +202,14 @@ describe('VfxColorLabLogic — 후보 세트와 L1-8 검증', () => {
     ]);
   });
 
-  it('후보 1·2 짝 조합(후보 가 #66bbe3+support #5460ba, 후보 나 #2ebff7+support #146db7)이 네 시야에서 OKLab 0.22 이상·패널 대비 3.0 이상을 만족한다', () => {
+  it('후보 1·2 실사용 조합(후보 가 짝 #66bbe3+#5460ba, 후보 나 짝 #2ebff7+#146db7, support 고정 교차 #2ebff7+#5460ba)이 네 시야에서 OKLab 0.22 이상·패널 대비 3.0 이상을 만족한다', () => {
     const fires = COLOR_CANDIDATES.fire.slice(0, 2);
     const lightnings = COLOR_CANDIDATES.lightning.slice(0, 2);
+    // 교차 조합 #66bbe3 + #146db7은 3형 색각 OKLab 거리가 0.2086(< 0.22)이라 제외한다
     const iceSupportPairs: readonly (readonly [string, string])[] = [
       [COLOR_CANDIDATES.ice[0].color, '#5460ba'],
       [COLOR_CANDIDATES.ice[1].color, '#146db7'],
+      [COLOR_CANDIDATES.ice[1].color, '#5460ba'],
     ];
 
     for (const f of fires) {
