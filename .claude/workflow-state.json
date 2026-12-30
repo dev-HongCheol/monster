@@ -1,5 +1,5 @@
 {
-  "feature": "f186b1-growth-core",
+  "feature": "f186b2-spells-migration",
   "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
@@ -8,7 +8,7 @@
     "docs/planning/mvp-rewards-save.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "181ec4ad3e352081",
+  "qa_doc_fingerprint": "8af826f6a6aa8c59",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -18,5 +18,6 @@
   "docs_delivered": [
     "pr-ready"
   ],
-  "reviewer": "gpt"
+  "reviewer": "gemini",
+  "reviewer_fallback_reason": "codex command not found (exit 127)"
 }

@@ -20,12 +20,26 @@ import {
 } from '../helpers/ScriptAst';
 
 describe('P-2b 타입·모듈 절단 정적 계약 (AST)', () => {
-  it('전체 게임 스크립트에 삭제된 모듈 참조 5종, data/cards·data/experience 로드, IXPData 참조가 0건이다', () => {
+  it('전체 게임 스크립트에 삭제된 모듈·경로·구 카드 타입 참조가 0건이다', () => {
     const files = getAllScriptSourceFiles();
     expect(files.length).toBeGreaterThan(0);
 
-    const forbiddenModules = ['DeckLogic', 'ExperienceLogic', 'CardSelectPanel'];
+    const forbiddenModules = [
+      'DeckLogic',
+      'ExperienceLogic',
+      'CardSelectPanel',
+      'EnhancementLogic',
+    ];
     const forbiddenDataPaths = new Set(['data/cards', 'data/experience']);
+    const forbiddenIdentifiers = new Set([
+      'IXPData',
+      'SpellTier',
+      'UpgradeOption',
+      'UpgradeTrack',
+      'IUpgradeEffect',
+      'ICardEffect',
+      'ICardData',
+    ]);
     const violations: string[] = [];
 
     for (const { relPath, sourceFile } of files) {
@@ -39,8 +53,11 @@ describe('P-2b 타입·모듈 절단 정적 계약 (AST)', () => {
           violations.push(`${relPath}: forbidden data path "${lit}"`);
         }
       }
-      if (collectIdentifiers(sourceFile).has('IXPData')) {
-        violations.push(`${relPath}: forbidden identifier "IXPData"`);
+      const ids = collectIdentifiers(sourceFile);
+      for (const bad of forbiddenIdentifiers) {
+        if (ids.has(bad)) {
+          violations.push(`${relPath}: forbidden identifier "${bad}"`);
+        }
       }
     }
 
@@ -84,16 +101,13 @@ describe('P-2b i18n 카탈로그·실험실 정합', () => {
     'card.move_speed_up.desc',
     'card.pickup_range_up.name',
     'card.pickup_range_up.desc',
-  ] as const;
-
-  const PRESERVED_UPGRADE_KEYS = [
     'card.spell_upgrade.name',
     'card.spell_upgrade.desc',
     'card.category_upgrade.name',
     'card.category_upgrade.desc',
   ] as const;
 
-  it('ko.json과 en.json에서 삭제된 12개 키가 없고 P-3a 경계 키 4개는 유지된다', () => {
+  it('ko.json과 en.json에서 삭제된 카드·레벨 16개 키가 모두 제거됐다', () => {
     const ko = JSON.parse(
       fs.readFileSync(path.join(ROOT, 'game/assets/resources/i18n/ko.json'), 'utf8'),
     ) as Record<string, unknown>;
@@ -105,14 +119,9 @@ describe('P-2b i18n 카탈로그·실험실 정합', () => {
     const remainingEn = REMOVED_KEYS.filter((k) => k in en);
     expect(remainingKo).toEqual([]);
     expect(remainingEn).toEqual([]);
-
-    for (const key of PRESERVED_UPGRADE_KEYS) {
-      expect(key in ko, `ko.json에 ${key}가 P-3a 전까지 유지돼야 한다`).toBe(true);
-      expect(key in en, `en.json에 ${key}가 P-3a 전까지 유지돼야 한다`).toBe(true);
-    }
   });
 
-  it('FontProbe._tallestCard()가 삭제된 정적 카드 5종을 참조하지 않는다', () => {
+  it('FontProbe._tallestCard()가 삭제된 카드 키와 구 inferno 마법을 참조하지 않는다', () => {
     const sf = getScriptSourceFile('game/assets/scripts/components/lab/FontProbe.ts');
     let tallestCardMethod: ts.MethodDeclaration | null = null;
     function visit(node: ts.Node): void {
@@ -131,20 +140,21 @@ describe('P-2b i18n 카탈로그·실험실 정합', () => {
     const literals = tallestCardMethod
       ? collectStringLiterals(tallestCardMethod)
       : new Set<string>();
-    const removedCardIds = [
+    const removedLiterals = [
       'damage_boost',
       'cooldown_reduce',
       'hp_up',
       'move_speed_up',
       'pickup_range_up',
+      'card.spell_upgrade.desc',
+      'card.category_upgrade.desc',
+      'inferno',
     ];
-    for (const id of removedCardIds) {
-      expect(literals.has(id), `FontProbe._tallestCard에 삭제된 카드 id "${id}"가 남아 있다`).toBe(
+    for (const id of removedLiterals) {
+      expect(literals.has(id), `FontProbe._tallestCard에 삭제된 문자열 "${id}"가 남아 있다`).toBe(
         false,
       );
     }
-    expect(literals.has('card.spell_upgrade.desc')).toBe(true);
-    expect(literals.has('card.category_upgrade.desc')).toBe(true);
   });
 });
 

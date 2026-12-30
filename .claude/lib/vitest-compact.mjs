@@ -320,6 +320,20 @@ function collectDiagnosticLines(stdoutLines, stderrLines, maxLines) {
 }
 
 /**
+ * 심볼릭 링크를 해소한 실경로를 반환한다. 존재하지 않는 경로 등은 `null`.
+ *
+ * @param {string} target
+ * @returns {string | null}
+ */
+function tryRealpath(target) {
+  try {
+    return fs.realpathSync.native(target);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * `root` 기준 `entryName`의 POSIX 상대 경로를 대소문자를 보존해 구한다.
  * 루트 외부 경로이거나 플랫폼 prefix가 맞지 않으면 `null`을 반환한다.
  *
@@ -332,15 +346,44 @@ function toPosixRelativeFromRoot(root, entryName) {
   if (!path.isAbsolute(entryName) && !/^[A-Za-z]:\//.test(normalized)) {
     return normalized;
   }
+  /**
+   * @param {string} base
+   * @param {string} target
+   * @returns {string | null}
+   */
+  const matchRelative = (base, target) => {
+    const prefix = base.endsWith(path.sep) ? base : base + path.sep;
+    const matches =
+      process.platform === 'win32'
+        ? target.toLowerCase().startsWith(prefix.toLowerCase())
+        : target.startsWith(prefix);
+    return matches ? target.slice(prefix.length).split(path.sep).join('/') : null;
+  };
   const resolvedRoot = path.resolve(root);
   const resolvedEntry = path.resolve(entryName);
-  const prefix = resolvedRoot.endsWith(path.sep) ? resolvedRoot : resolvedRoot + path.sep;
-  const matches =
-    process.platform === 'win32'
-      ? resolvedEntry.toLowerCase().startsWith(prefix.toLowerCase())
-      : resolvedEntry.startsWith(prefix);
-  if (!matches) return null;
-  return resolvedEntry.slice(prefix.length).split(path.sep).join('/');
+  const direct = matchRelative(resolvedRoot, resolvedEntry);
+  if (direct !== null) return direct;
+  // macOS의 `/var`→`/private/var` 같은 상위 심볼릭 링크로 `root`와 `item.name`의 표기가 갈리는 경우를 맞춘다.
+  // `entryName` 자체에 `realpath`를 쓰면 APFS·NTFS에서 파일명 대소문자가 정규화되고 외부 파일 링크가 통과하므로,
+  // 먼저 `realRoot`만 대조하고 반대 방향은 상위 디렉터리 별칭이 `realRoot`와 일치할 때만 원본 `entryName` 접미사를 보존한다.
+  const realRoot = tryRealpath(resolvedRoot);
+  if (!realRoot) return null;
+  const againstRealRoot = matchRelative(realRoot, resolvedEntry);
+  if (againstRealRoot !== null) return againstRealRoot;
+  /** @param {string} p */
+  const normCmp = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const realRootCmp = normCmp(realRoot);
+  let cursor = path.dirname(resolvedEntry);
+  while (true) {
+    const realCursor = tryRealpath(cursor);
+    if (realCursor && normCmp(realCursor) === realRootCmp) {
+      return matchRelative(cursor, resolvedEntry);
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  return null;
 }
 
 /**

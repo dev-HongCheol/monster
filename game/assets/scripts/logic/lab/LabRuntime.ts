@@ -32,9 +32,9 @@ import {
 export const MEASURE_SPELL_IDS: readonly string[] = [
   'fireball',
   'ice_missile',
-  'lightning_bolt',
+  'spark',
   'frost_nova',
-  'inferno',
+  'flame_ring',
 ];
 
 /**

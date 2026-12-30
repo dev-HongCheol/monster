@@ -45,14 +45,14 @@ export interface ILabVfxSink<TNode = unknown> {
 export interface ILabSpellRef {
   readonly id: string;
   readonly category: string;
-  readonly allowsProjectileCount?: boolean;
+  readonly subUpgrades: readonly string[];
 }
 
 /** 실험실 최대 부하 시드 구조 (`GrowthStatProvider.applyDebugSeed`와 호환) */
 export interface ILabEnhancementSeed {
-  individual?: Record<string, Record<string, number>>;
-  category?: Record<string, Record<string, number>>;
-  global?: Record<string, number>;
+  spellSubLevels?: Record<string, Record<string, number>>;
+  attackLv?: number;
+  castSpeedLv?: number;
 }
 
 /** `SpellCaster`가 실험실 컴포넌트 부착·비교판 연결에 넘기는 호스트 정보 */

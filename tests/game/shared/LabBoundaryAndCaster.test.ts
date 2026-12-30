@@ -124,7 +124,7 @@ function makeRecordingAdapter() {
 }
 
 function makeSpellLookup(
-  spells: Record<string, { id: string; category: string; allowsProjectileCount?: boolean }>,
+  spells: Record<string, { id: string; category: string; subUpgrades: readonly string[] }>,
 ) {
   let lookups = 0;
   return {
@@ -154,7 +154,7 @@ describe('F153b LabPort SpellCaster 확장 기본 계약', () => {
 
     const defaultIds = ['fireball', 'ice_missile'];
     const lookup = makeSpellLookup({
-      fireball: { id: 'fireball', category: 'fire', allowsProjectileCount: true },
+      fireball: { id: 'fireball', category: 'fire', subUpgrades: ['projectileCount'] },
     });
     expect(bridge.isVfxOff()).toBe(false);
     expect(bridge.resolveStartingSpells(defaultIds)).toBe(defaultIds);
@@ -176,7 +176,7 @@ describe('F153b createLabBridge SpellCaster 연동 및 수명주기', () => {
     const bridge = createLabBridge(adapter);
     const defaultIds = ['fireball'];
     const lookup = makeSpellLookup({
-      fireball: { id: 'fireball', category: 'fire', allowsProjectileCount: true },
+      fireball: { id: 'fireball', category: 'fire', subUpgrades: ['projectileCount'] },
     });
     const host = {
       casterNode: { tag: 'player' } as IFakeNode,
@@ -219,9 +219,9 @@ describe('F153b createLabBridge SpellCaster 연동 및 수명주기', () => {
     expect(MEASURE_SPELL_IDS).toEqual([
       'fireball',
       'ice_missile',
-      'lightning_bolt',
+      'spark',
       'frost_nova',
-      'inferno',
+      'flame_ring',
     ]);
     expect(bridge.mountCaster(host)).toBeNull();
     expect(calls).toEqual([{ kind: 'font' }]);
@@ -231,8 +231,8 @@ describe('F153b createLabBridge SpellCaster 연동 및 수명주기', () => {
     const { adapter, calls, fakeSink, liveCounts } = makeRecordingAdapter();
     const bridge = createLabBridge(adapter);
     const lookup = makeSpellLookup({
-      fireball: { id: 'fireball', category: 'fire', allowsProjectileCount: true },
-      frost_nova: { id: 'frost_nova', category: 'ice', allowsProjectileCount: false },
+      fireball: { id: 'fireball', category: 'fire', subUpgrades: ['damage', 'projectileCount'] },
+      frost_nova: { id: 'frost_nova', category: 'ice', subUpgrades: ['damage', 'range'] },
     });
     const host = {
       casterNode: { tag: 'player' } as IFakeNode,
@@ -243,9 +243,8 @@ describe('F153b createLabBridge SpellCaster 연동 및 수명주기', () => {
     await bridge.resolveLab(makeFakeLoader(), '?lab=measure&load=max');
     expect(bridge.resolveStartingSpells(['fireball'])).toEqual(MEASURE_SPELL_IDS);
     const seed = bridge.buildMaxLoadSeed(['fireball', 'frost_nova', 'missing'], lookup.getSpell);
-    expect(seed?.individual?.fireball).toBeDefined();
-    expect(seed?.individual?.frost_nova).toBeUndefined();
-    expect(seed?.category?.fire).toBeDefined();
+    expect(seed?.spellSubLevels?.fireball).toEqual({ projectileCount: 5 });
+    expect(seed?.spellSubLevels?.frost_nova).toBeUndefined();
 
     const mounted = bridge.mountCaster(host);
     expect(mounted).toBe(fakeSink);

@@ -9,7 +9,7 @@ import {
   Prefab,
   RichText,
 } from 'cc';
-import { GameResult, UpgradeOption } from '../data/GameTypes';
+import { GameResult } from '../data/GameTypes';
 import type { I18nParams } from '../logic/shared/I18nLogic';
 import {
   buildResultStats,
@@ -142,7 +142,7 @@ export class ResultController extends Component {
 
   /** 강화 한 줄: `데미지 (+201%) = <색>전역</> + <색>분류</> + <색>개별</>` (RichText color 태그). */
   private _upgradeLine(u: ResultUpgradeView): string {
-    const optionKey = u.option === UpgradeOption.Damage ? 'upgrade.damage' : 'upgrade.cooldown';
+    const optionKey = u.option === 'damage' ? 'upgrade.damage' : 'upgrade.cooldown';
     const sign = u.effectPct >= 0 ? '+' : '';
     const g = `<color=${TIER_COLOR.global}>${u.global}</color>`;
     const c = `<color=${TIER_COLOR.category}>${u.category}</color>`;

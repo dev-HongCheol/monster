@@ -7,6 +7,7 @@ import {
 import {
   buildFirePlan,
   DEFAULT_SPREAD_ANGLE_DEG,
+  isImplementedSpellPattern,
   type ShotSpec,
 } from '../../../game/assets/scripts/logic/spell/SpellPatternLogic';
 
@@ -18,7 +19,10 @@ function spell(overrides: Partial<ISpellData> = {}): ISpellData {
   return {
     id: 'fireball',
     category: SpellCategory.Fire,
-    tier: 1,
+    circle: 3,
+    memorizeCost: 6,
+    unlockSpCost: 1600,
+    subUpgrades: ['damage', 'cooldown', 'projectileCount', 'range'],
     damage: 25,
     projectileSpeed: 500,
     projectileRadius: 8,
@@ -143,5 +147,28 @@ describe('buildFirePlan — 패턴 폴백', () => {
     (s as unknown as { pattern: string }).pattern = 'bogus_pattern';
     const plan = buildFirePlan(s, { ...AIM, count: 3 });
     expect(plan).toHaveLength(3);
+  });
+});
+
+describe('buildFirePlan — 미구현 패턴 7종 명시 차단', () => {
+  it.each([
+    SpellPattern.Directional,
+    SpellPattern.Nova,
+    SpellPattern.Orbit,
+  ])('구현 패턴 %s는 isImplementedSpellPattern이 true다', (pattern) => {
+    expect(isImplementedSpellPattern(pattern)).toBe(true);
+  });
+
+  it.each([
+    SpellPattern.Pierce,
+    SpellPattern.MovingOrb,
+    SpellPattern.Beam,
+    SpellPattern.TargetedDrop,
+    SpellPattern.StormZone,
+    SpellPattern.Chain,
+    SpellPattern.SupportPassive,
+  ])('미구현 패턴 %s는 차단되고 빈 발사 계획을 반환한다', (pattern) => {
+    expect(isImplementedSpellPattern(pattern)).toBe(false);
+    expect(buildFirePlan(spell({ pattern }), { ...AIM, count: 3 })).toEqual([]);
   });
 });

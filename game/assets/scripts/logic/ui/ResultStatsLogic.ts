@@ -1,6 +1,9 @@
-import { type SpellCategory, UpgradeOption } from '../../data/GameTypes';
+import type { SpellCategory } from '../../data/GameTypes';
 import { formatTimer } from './HudFormatLogic';
 import { categoryInitial } from './SpellIconRowLogic';
+
+/** 결과 화면 임시 표시용 강화 옵션 키 */
+export type ResultUpgradeOption = 'damage' | 'cooldown';
 
 /**
  * 결과 화면 런 통계 조립 순수 로직 — cc import 없음(docs/development/spec/code-conventions.md 폴더 구조).
@@ -31,8 +34,8 @@ export interface ResultSpellSnapshot {
   id: string;
   /** 분류 — 티어 라벨(분류 이니셜)용 */
   category: SpellCategory;
-  /** 등급 — 티어 라벨·정렬용 */
-  tier: number;
+  /** 서클 — 라벨·정렬용 */
+  circle: number;
   /** 데미지 옵션 티어 레벨 + 배율 */
   dmg: UpgradeTierSnapshot;
   /** 쿨다운 옵션 티어 레벨 + 배율 */
@@ -74,7 +77,7 @@ export interface ResultStatsInput {
 /** 마법 강화 브레이크다운 한 줄(옵션별). */
 export interface ResultUpgradeView {
   /** 강화 옵션 — 데미지 또는 쿨다운 */
-  option: UpgradeOption.Damage | UpgradeOption.Cooldown;
+  option: ResultUpgradeOption;
   /** 전역 레벨 */
   global: number;
   /** 분류 레벨 */
@@ -131,7 +134,7 @@ function cooldownPct(factor: number): number {
 
 /** 한 옵션의 브레이크다운 뷰를 조립한다(세 티어 레벨 + 최종 효과 %). */
 function upgradeView(
-  option: UpgradeOption.Damage | UpgradeOption.Cooldown,
+  option: ResultUpgradeOption,
   tiers: UpgradeTierSnapshot,
   effectPct: number,
 ): ResultUpgradeView {
@@ -158,17 +161,17 @@ export function buildResultStats(input: ResultStatsInput): ResultStatsView {
     .map((e) => e.k);
   const killTotal = kills.reduce((sum, k) => sum + k.count, 0);
 
-  // 마법: 티어 오름차순(동률은 입력=획득 순서 보존). 라벨 + 강화 브레이크다운.
+  // 마법: 서클 오름차순(동률은 입력=획득 순서 보존). 라벨 + 강화 브레이크다운.
   const spells: ResultSpellView[] = input.spells
     .map((snap, idx) => ({ snap, idx }))
-    .sort((a, b) => a.snap.tier - b.snap.tier || a.idx - b.idx)
+    .sort((a, b) => a.snap.circle - b.snap.circle || a.idx - b.idx)
     .map(({ snap }) => ({
       id: snap.id,
-      tierLabel: `${categoryInitial(snap.category)}${snap.tier}`,
+      tierLabel: `${categoryInitial(snap.category)}${snap.circle}`,
       nameKey: `spell.${snap.id}.name`,
       upgrades: [
-        upgradeView(UpgradeOption.Damage, snap.dmg, damagePct(snap.dmg.factor)),
-        upgradeView(UpgradeOption.Cooldown, snap.cd, cooldownPct(snap.cd.factor)),
+        upgradeView('damage', snap.dmg, damagePct(snap.dmg.factor)),
+        upgradeView('cooldown', snap.cd, cooldownPct(snap.cd.factor)),
       ],
     }));
 

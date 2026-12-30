@@ -3,11 +3,11 @@
 
 import {
   type CompressionLevel,
-  type IGrowthSpellData,
   type IItemData,
   type IItemStatBonuses,
   type IRoundCodexSnapshot,
   type IRoundStatSnapshot,
+  type ISpellData,
   type ISpellRuntimeStats,
   type ISpellSupportRuntimeStats,
   type SaveDataV1,
@@ -61,7 +61,7 @@ export function projectilePenaltyFor(bonus: number, ignoreProjectilePenalty = fa
  */
 export function multiHitDamageRatio(
   hitIndex: number,
-  spell: Pick<IGrowthSpellData, 'multiHitFollowupRatio'>,
+  spell: Pick<ISpellData, 'multiHitFollowupRatio'>,
 ): number {
   if (typeof hitIndex !== 'number' || !Number.isSafeInteger(hitIndex) || hitIndex < 0) {
     return 0;
@@ -143,7 +143,7 @@ function getAllowedSubLevel(
 }
 
 function computeSupportRuntimeStats(
-  spell: IGrowthSpellData,
+  spell: ISpellData,
   procChanceLv: number,
   effectPowerLv: number,
   durationLv: number,
@@ -208,7 +208,7 @@ function computeSupportRuntimeStats(
  * `flame_pillar`는 즉발 폭발과 바닥 장판 틱 모두에 발사체 수 곱연산 페널티를 적용한다.
  */
 export function computeSpellRuntimeStats(
-  spell: IGrowthSpellData,
+  spell: ISpellData,
   rawSubLevels: Readonly<Record<string, number>> | undefined,
   globalAttackMult: number,
   globalCastSpeedMult: number,
@@ -336,7 +336,7 @@ function buildCodexSnapshot(codex: SaveDataV1['codex']): IRoundCodexSnapshot {
  */
 export function buildRoundStatSnapshot(
   save: SaveDataV1,
-  spellCatalog: Readonly<Record<string, IGrowthSpellData>>,
+  spellCatalog: Readonly<Record<string, ISpellData>>,
   itemCatalog: Readonly<Record<string, IItemData>>,
   basePlayerMaxHp: number,
 ): IRoundStatSnapshot {

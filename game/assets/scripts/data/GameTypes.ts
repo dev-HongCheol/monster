@@ -1,5 +1,3 @@
-import type { I18nParams } from '../logic/shared/I18nLogic';
-
 /** 게임 전체 상태 */
 export enum GameState {
   Playing,
@@ -32,31 +30,6 @@ export enum SpellCategory {
   Ice = 'ice',
   Lightning = 'lightning',
   Support = 'support',
-}
-
-/** 마법 등급 (기획 § 2) — 1~4 */
-export type SpellTier = 1 | 2 | 3 | 4;
-
-/**
- * 강화 옵션 5종 (기획 § 7.1) — JSON/카탈로그 문자열과 일치.
- *
- * 안정적 taxonomy로 5종 전부 정의한다. `Damage`·`Cooldown`·`ProjectileCount`가 카드·적용에 배선됨.
- * `Range`·`Duration`은 splash/AOE/DOT 효과 레이어가 생기면 매트릭스·적용을 연결한다(후속).
- */
-export enum UpgradeOption {
-  Damage = 'damage',
-  Cooldown = 'cooldown',
-  ProjectileCount = 'projectile_count',
-  Range = 'range',
-  Duration = 'duration',
-}
-
-/** 강화 트랙 (기획 § 6.1) — 개별(선택 마법) / 분류. 두 트랙은 독립 관리(§ 7.2). */
-export enum UpgradeTrack {
-  /** 선택 마법 1종에만 적용 */
-  Individual = 'individual',
-  /** 해당 분류 마법 전체에 적용 */
-  Category = 'category',
 }
 
 /**
@@ -103,123 +76,6 @@ export interface ISpellStatusEffect {
   chance: number;
   /** 기본 지속시간 (sec) — 지속(Duration) 강화가 곱하는 대상(§10.3 A3) */
   durationSec: number;
-}
-
-/**
- * 마법 데이터 (spells.json 항목) — 언어 중립.
- * 표시명은 `spell.<id>.name` 카탈로그 키로 해석한다(데이터에 표시 문자열 없음).
- */
-export interface ISpellData {
-  id: string;
-  /** 분류 (화염/얼음/번개/보조) */
-  category: SpellCategory;
-  /** 등급 (1~4) */
-  tier: SpellTier;
-  /** 1발 데미지 */
-  damage: number;
-  /** 발사체 이동 속도 (units/sec) */
-  projectileSpeed: number;
-  /** 발사체 충돌 반경 */
-  projectileRadius: number;
-  /** 자동 사격 쿨다운 (sec) */
-  cooldown: number;
-  /** 동시 발사 수(기본). 유효 발사체 수 = 이 값 + 강화 보너스 */
-  projectileCount: number;
-  /** 발사 패턴 (미지정/미지 값은 Directional 폴백) */
-  pattern: SpellPattern;
-  /** count>=2일 때 총 부채꼴 각도(deg). 생략 시 DEFAULT_SPREAD_ANGLE_DEG */
-  spreadAngleDeg?: number;
-  /**
-   * 발사체 수 강화 허용 여부 (기획 §8). 자기중심 즉발 광역(프로스트 노바)만 `false` —
-   * 부채꼴로 퍼질 방향이 없어 발사체 수가 의미 없다. (인페르노는 궤도형이라 오브 수 = 발사체 수 ✅.)
-   * 생략 시 허용(기본 true).
-   */
-  allowsProjectileCount?: boolean;
-  /**
-   * 명중 시 효과 (기획 §9.3·§11). `'explosion'`이면 명중 지점 반경 폭발(직격 피해 없이 폭발만),
-   * 생략/`'single'`이면 단일 명중. 폭발형은 `explosionRadius`가 필요하다.
-   */
-  hitEffect?: 'single' | 'explosion';
-  /**
-   * 기본 폭발 반경 (units). `hitEffect='explosion'`일 때 사용한다. 범위(Range) 강화가
-   * 곱하는 대상이며(§10.3·A3), 이 필드 유무가 범위 강화 카드 적격을 가른다.
-   */
-  explosionRadius?: number;
-  /**
-   * 명중 시 거는 상태이상(CC) — 라이트닝 볼트의 확률 정지 등(§9.4·§11). 이 필드 유무가
-   * 지속시간(Duration) 강화 카드 적격을 가른다(§10.3 A3, `isDurationCapable`).
-   */
-  onHitStatus?: ISpellStatusEffect;
-  /**
-   * 궤도(Orbit) 패턴 — 오브가 도는 기본(최소) 링 반경 (units). 동적 링 확장의 바닥값이며(오브 수·크기로
-   * 겹침 회피 시 더 커짐), 이 필드 유무가 범위(Range) 강화 카드 적격을 가른다(§10.3, `isRangeCapable`).
-   * 범위 강화가 곱하는 대상은 오브 크기(`projectileRadius`)다.
-   */
-  orbitRadius?: number;
-  /**
-   * 궤도(Orbit) 패턴 — 인접 오브 간격 여유 비율 (생략 시 기본 `ORB_GAP`=0.15). 동적 링이 오브끼리
-   * 안 겹치게 둘 때 쓰는 여유다. **음수면 겹침을 허용**해, 오브가 많을수록(간격 항 지배) 링이 그만큼
-   * 안쪽으로 당겨진다(발사체 많을 때 조금씩 겹치며 가까이). 오브가 적을 땐 바닥값(`orbitRadius`)·
-   * 파묻힘 여유가 지배해 영향이 거의 없다. 소비처: `OrbitLogic.ringRadius`.
-   */
-  orbGap?: number;
-  /** 궤도(Orbit) 패턴 — 오브 회전 속도 (deg/sec). 고정값(강화 대상 아님). */
-  rotationSpeedDeg?: number;
-  /** 궤도(Orbit) 패턴 — 같은 (오브, 적) 짝의 재타격 락아웃 (sec). 매 프레임 도배 방지(§6.1). */
-  rehitCooldownSec?: number;
-  /**
-   * 궤도(Orbit) 패턴 — 오브 활성 수명 (sec). 시전 후 이 시간 동안 돌고 전부 사라진다. 이 필드 유무가
-   * 지속시간(Duration) 강화 카드 적격을 가른다(§10.3 A3, `isDurationCapable`). 지속 강화가 곱하는 대상.
-   */
-  lifetimeSec?: number;
-}
-
-/** 강화 카드가 올릴 대상 — 트랙·옵션·대상 키(개별=spellId, 분류=category) (기획 § 6.1·§ 8) */
-export interface IUpgradeEffect {
-  track: UpgradeTrack;
-  option: UpgradeOption;
-  /** 개별 트랙=마법 id, 분류 트랙=분류 값(SpellCategory) */
-  target: string;
-}
-
-/** 카드 효과 수치 */
-export interface ICardEffect {
-  /** 최대 HP 추가량 (플레이어 강화) */
-  maxHpBonus?: number;
-  /** 이동속도 보너스 factor 가산 (가산·상한 없음, 예: 0.10 → 속도 ×1.10) */
-  moveSpeedBonus?: number;
-  /** 픽업범위 보너스 factor 가산 (가산·상한 없음, 예: 0.30 → 반경 ×1.30) */
-  pickupRangeBonus?: number;
-  /** 전역(플레이어) 데미지 factor 가산 — 모든 마법 공통, 위계상 개별·분류보다 작다(예: 0.05 → ×1.05) */
-  damageMult?: number;
-  /** 전역(플레이어) 쿨다운 factor 가산 — 양수=단축(예: 0.05 → 쿨다운 ÷1.05) */
-  cooldownMult?: number;
-  /** 강화 카드(type='upgrade')가 +1레벨 올릴 트랙/옵션/대상 */
-  upgrade?: IUpgradeEffect;
-}
-
-/**
- * 카드 데이터 (cards.json 항목 + 드로우 시 합성되는 마법 추가 카드) — 언어 중립.
- *
- * 표시명/설명은 카탈로그 키(`nameKey`/`descKey`)로 해석한다. cards.json은 `id`+`type`+`effect`만
- * 가지며, 표시 키는 `buildDrawPool`이 id 파생(정적 카드) 또는 합성(마법 카드) 시 부여한다.
- */
-export interface ICardData {
-  id: string;
-  /**
-   * enhancement/passive는 cards.json 정적 카드, magic은 미보유 마법에서 동적 합성,
-   * upgrade는 개별/분류 강화 카드(보유 마법·분류 × 옵션)에서 동적 합성.
-   */
-  type: 'enhancement' | 'passive' | 'magic' | 'upgrade';
-  effect: ICardEffect;
-  /** type='magic'일 때 부여할 마법 id (spells.json) */
-  spellId?: string;
-  /** 표시 이름 카탈로그 키 (buildDrawPool에서 부여). 정적 카드=`card.<id>.name`, 마법=`spell.<id>.name` */
-  nameKey?: string;
-  /** 표시 설명 카탈로그 키. 정적 카드=`card.<id>.desc`, 마법=`card.add_magic` */
-  descKey?: string;
-  /** 설명 치환 파라미터 (마법 카드: `{ category: 'category.<cat>', tier }`) */
-  descParams?: I18nParams;
 }
 
 /**
@@ -336,13 +192,13 @@ export const GameResult = {
   /** 적 종류별 킬 (이름 해석 완료 — 미존재 적 제외). 스냅샷 시점 DataManager로 해석해 result 씬 비의존 */
   kills: [] as { name: string; count: number }[],
   /**
-   * 보유 마법별 강화 스냅샷 — 분류·티어(라벨용) + 데미지·쿨다운의 전역(g)/분류(c)/개별(i) 레벨 + 최종 배율(factor).
+   * 보유 마법별 강화 스냅샷 — 분류·서클(라벨용) + 데미지·쿨다운의 본체(g)/잔가지(i) 레벨 + 최종 배율(factor).
    * ResultStatsLogic.ResultSpellSnapshot과 구조 동일(구조적 호환 — 순환 import 회피용 인라인 타입).
    */
   spells: [] as {
     id: string;
     category: SpellCategory;
-    tier: number;
+    circle: number;
     dmg: { g: number; c: number; i: number; factor: number };
     cd: { g: number; c: number; i: number; factor: number };
   }[],
@@ -523,8 +379,8 @@ export type SpellSupportConfig =
       cooldownBudgetPerLvPct: number;
     };
 
-/** 1~4서클 신규 성장 계약 마법 데이터 (기존 ISpellData와 병존, F186b2에서 통합) */
-export interface IGrowthSpellData {
+/** 1~4서클 마법 데이터 (spells.json 항목) — 언어 중립 */
+export interface ISpellData {
   id: string;
   category: SpellCategory;
   circle: number;

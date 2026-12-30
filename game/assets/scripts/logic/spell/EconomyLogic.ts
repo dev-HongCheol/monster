@@ -6,7 +6,7 @@ import type {
   BuildSaveSpellCatalogResult,
   CompressionLevel,
   IBodyUpgrades,
-  IGrowthSpellData,
+  ISpellData,
   SaveDataV1,
   SpellSubUpgradeKey,
 } from '../../data/GameTypes';
@@ -246,7 +246,7 @@ export function memorizeLimits(
 export function isCircleUnlocked(
   circle: number,
   unlockedSpellIds: readonly string[],
-  spellCatalog: Readonly<Record<string, IGrowthSpellData>>,
+  spellCatalog: Readonly<Record<string, ISpellData>>,
 ): boolean {
   if (!isSafeIntInRange(circle, 1, Number.MAX_SAFE_INTEGER)) return false;
   if (circle === 1) return true;
@@ -264,7 +264,7 @@ export function isCircleUnlocked(
 export function canUnlockSpell(
   spellId: string,
   save: Pick<SaveDataV1, 'sp' | 'unlockedSpellIds' | 'itemInventory'>,
-  spellCatalog: Readonly<Record<string, IGrowthSpellData>>,
+  spellCatalog: Readonly<Record<string, ISpellData>>,
 ): SpellUnlockResult {
   const spell = getSafeSpell(spellCatalog, spellId);
   if (!spell || !Number.isSafeInteger(spell.unlockSpCost) || spell.unlockSpCost < 0) {
@@ -303,9 +303,7 @@ export function canUnlockSpell(
  * 마법 배열을 SaveLogic 검증용 카탈로그로 변환한다.
  * 불량 항목이 1건이라도 있으면 부분 누락으로 정상 세이브를 손상 오인하지 않도록 전체 실패를 반환한다.
  */
-export function buildSaveSpellCatalog(
-  spells: readonly IGrowthSpellData[],
-): BuildSaveSpellCatalogResult {
+export function buildSaveSpellCatalog(spells: readonly ISpellData[]): BuildSaveSpellCatalogResult {
   if (!Array.isArray(spells)) {
     return {
       ok: false,
