@@ -50,10 +50,10 @@
 
 | 서클 | 화염 (`fire`) | 얼음 (`ice`) | 번개 (`lightning`) | 보조 (`support`) |
 |---|---|---|---|---|
-| **1** | `fire_bolt` (파이어 볼트) | `ice_missile` (아이스 미사일) | `spark` (스파크) | `double_cast` (더블 캐스트) |
-| **2** | `flame_ring` (화염 고리) | `ice_lance` (아이스 랜스) | `ball_lightning` (구전번개) | `mana_shield` (마나 쉴드) |
+| **1** | `fire_bolt` (파이어 볼트) | `ice_missile` (아이스 미사일) | `spark` (스파크) | `double_cast` (더블 캐스팅) |
+| **2** | `flame_ring` (플레임 링) | `ice_lance` (아이스 랜스) | `ball_lightning` (볼 라이트닝) | `mana_shield` (마나 쉴드) |
 | **3** | `fireball` (파이어볼) | `frost_nova` (프로스트 노바) | `lightning_bolt` (라이트닝 볼트) | `arcane_mark` (마법 표식) |
-| **4** | `flame_pillar` (불기둥) | `frost_field` (빙결 지대) | `chain_lightning` (체인 라이트닝) | `sages_eye` (현자의 눈) |
+| **4** | `flame_pillar` (화염 기둥) | `frost_field` (서리 지대) | `chain_lightning` (체인 라이트닝) | `sages_eye` (현자의 눈) |
 
 ### 3.2 화염 분류
 
@@ -67,7 +67,7 @@
 - **`ice_missile` (1서클):** 단일 직선 발사체이며 명중 시 확률로 슬로우를 건다.
 - **`ice_lance` (2서클):** 직선 경로의 여러 적을 꿰뚫는 관통형 발사체다.
 - **`frost_nova` (3서클):** 플레이어 중심 즉발 광역 버스트이며 범위 내 적에게 슬로우를 건다.
-- **`frost_field` (4서클):** 지속 빙결 지대를 형성해 범위 내 적에게 빙결을 건다.
+- **`frost_field` (4서클):** 지속 서리 지대를 형성해 범위 내 적에게 빙결을 건다.
 
 ### 3.4 번개 분류
 
@@ -81,7 +81,7 @@
 보조 4종은 공격 마법과 같은 로드아웃 슬롯과 메모라이즈 용량을 점유하며, 구체 수치와 안전 가드 계약은 [`mvp-combat-economy.md`](mvp-combat-economy.md#3-보조-4종-안전-가드와-상태-이상-계약) §3이 소유한다.
 
 - **`double_cast` (1서클):** 비-보조·비-메아리 시전에서 일정 확률로 같은 마법을 1회 추가 시전한다.
-- **`mana_shield` (2서클):** 고정 주기 동안 방어력 가산을 제공하는 보호막이다.
+- **`mana_shield` (2서클):** 고정 주기마다 제한된 지속 시간(최대 가동률 80%) 동안 방어력 가산을 제공하는 보호막이다.
 - **`arcane_mark` (3서클):** 우선순위 대상 1마리에게 받는 피해 증폭 표식을 부여한다.
 - **`sages_eye` (4서클):** 잔여 쿨다운 내림차순으로 비-보조 마법들의 쿨다운을 순차 차감한다. `FireSchedulerLogic`의 잔여 쿨다운 조회·차감 진입점과 D2 프레임 계약(§10.5) 위에서 동작한다.
 
@@ -117,7 +117,7 @@
 
 - **곱연산 발사체 페널티:** 발사체 수가 늘어날 때마다 발당 피해에 곱연산 페널티를 적용하고 하한으로 급락을 막는다. 밑수·하한 상수는 [`GrowthStatLogic.ts`](../../game/assets/scripts/logic/spell/GrowthStatLogic.ts)의 `projectilePenaltyFor`가 소유한다.
 - **폭발형·연쇄형 면제:** `fireball`처럼 시전당 적 1회만 폭발 명중하는 마법은 페널티까지 곱하면 단일 피해가 역성장하므로 `ignoreProjectilePenalty`로 면제한다. `chain_lightning`도 발사체 수 트랙이 아니라 연쇄 대상 수 트랙을 쓰므로 발사체 페널티를 적용하지 않는다.
-- **동일 적 다발 후속탄 감쇠:** 단일 명중 다발(`fire_bolt`·`ice_missile`·`spark`)과 관통(`ice_lance`) 및 지속 화염 기둥(`flame_pillar`)은 같은 시전 안에서 같은 적을 반복 타격할 때 2발째부터 후속탄 비율(`multiHitFollowupRatio`)로 피해를 감쇠한다. 단일 명중 다발 시전에서는 [`SpellCaster.ts`](../../game/assets/scripts/components/spell/SpellCaster.ts)가 시전당 1회 `IProjectileCastState`를 생성해 모든 발사체에 공유하고, [`Projectile.ts`](../../game/assets/scripts/components/spell/Projectile.ts)가 `resolveSingleHitDamage`로 타격 횟수를 추적해 후속탄 감쇠를 적용한다.
+- **동일 적 다발 후속탄 감쇠:** 단일 명중 다발(`fire_bolt`·`ice_missile`·`spark`), 관통(`ice_lance`), 그리고 `flame_pillar`의 다발 낙하 후속 폭발은 같은 시전 안에서 같은 적을 반복 타격할 때 2발째부터 후속탄 비율(`multiHitFollowupRatio`)로 피해를 감쇠한다. 단일 명중 다발 시전에서는 [`SpellCaster.ts`](../../game/assets/scripts/components/spell/SpellCaster.ts)가 시전당 1회 `IProjectileCastState`를 생성해 모든 발사체에 공유하고, [`Projectile.ts`](../../game/assets/scripts/components/spell/Projectile.ts)가 `resolveSingleHitDamage`로 타격 횟수를 추적해 후속탄 감쇠를 적용한다.
 - **시전당 적 1회 상태이상 추첨:** 동일 시전의 여러 발사체가 같은 적을 맞힐 때 상태이상을 발사체마다 추첨하면 정지·슬로우 실질 확률이 폭주한다. `Projectile._applyStatus`는 공유 상태의 `rolledStatusTargets`에 첫 명중의 실패 결과까지 기록(`markCastStatusTarget`)해 후속 발사체의 재추첨과 중복 갱신을 차단한다.
 
 ---
@@ -126,7 +126,7 @@
 
 ### 9.1 설계 원칙
 
-1. **패턴과 효과의 직교 조합:** 배치 패턴(`pattern`)과 명중·발동 효과(`hitEffect`·`onHitStatus`·`zoneEffect`)는 독립 축이다. 같은 효과 프리미티브를 여러 패턴이 재사용한다.
+1. **패턴과 효과의 직교 조합:** 배치 패턴(`pattern`)과 명중·발동 효과(`hitEffect`·`onHitStatus`·지속 장판 필드 `zoneTickDamage`·`zoneTickIntervalSec`·`zoneDurationSec`)는 독립 축이다. 같은 효과 프리미티브를 여러 패턴이 재사용한다.
 2. **같은 시전의 겹침은 피해를 무단 증식시키지 않는다:** 폭발·노바·연쇄는 적당 시전 1회 중복 제거(§10.2)로 처리하고, 단일 명중 다발은 후속탄 감쇠와 적 1회 상태이상 추첨(§7.6)으로 제어한다. 서로 다른 마법끼리는 독립 가산한다.
 3. **수치 소유권 분리:** 반경·지속시간·확률·피해량의 실제 값은 `spells.json`과 [`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2가 소유한다.
 
@@ -203,7 +203,7 @@
 
 ## 12. 조합형 구현 모델
 
-마법은 개별 클래스가 아니라 `pattern` × `hitEffect` × `onHitStatus` × `zoneEffect` 프리미티브 조합과 `spells.json` 데이터로 만든다. 새 메커니즘이 생길 때만 순수 로직 모듈과 `SpellCaster` 디스패치 분기를 한 번 추가하고, 기존 프리미티브 조합으로 표현되는 새 마법은 데이터와 i18n 키만 추가한다.
+마법은 개별 클래스가 아니라 `pattern` × `hitEffect` × `onHitStatus` × 지속 장판(`zoneTickDamage`·`zoneTickIntervalSec`·`zoneDurationSec`) 프리미티브 조합과 `spells.json` 데이터로 만든다. 새 메커니즘이 생길 때만 순수 로직 모듈과 `SpellCaster` 디스패치 분기를 한 번 추가하고, 기존 프리미티브 조합으로 표현되는 새 마법은 데이터와 i18n 키만 추가한다.
 
 - **패턴 분기·미구현 차단:** [`SpellPatternLogic.ts`](../../game/assets/scripts/logic/spell/SpellPatternLogic.ts)
 - **성장·페널티·시전 공유 상태:** [`GrowthStatLogic.ts`](../../game/assets/scripts/logic/spell/GrowthStatLogic.ts)

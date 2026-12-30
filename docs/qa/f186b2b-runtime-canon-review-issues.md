@@ -1,0 +1,43 @@
+# F186b2b 독립 코드 리뷰 기록
+
+- **브랜치:** `feat/f186b2b-runtime-canon`
+- **리뷰어:** `gemini` (`Gemini Neon (High)` 읽기 전용 서브에이전트)
+- **기준 커밋(BASE):** `83033a11a18e7d1b3243e12f9932e3a19beab381`
+- **1차 리뷰 커밋(HEAD):** `8f9cd853fb6a0f186c79afe1c5b376d08419bf79`
+- **`.meta` 확인:** 변경 0건, 신규 `.ts` 파일 0건
+
+---
+
+## 1차 리뷰 결과 (`83033a1..8f9cd85`)
+
+### 종합 판정
+
+- **병합 가능 여부:** With fixes (Critical 0건 · Important 3건 · Minor 4건)
+- 런타임 코드 7종과 회귀 테스트 4종은 결함 없이 구현됐으나, 계획 문서의 깨진 앵커 1건과 `magic-system-mage.md`의 마법 한글명 5종·존재하지 않는 `zoneEffect` 필드명 표기를 수정해야 한다.
+
+### Important
+
+1. **[수정됨] 계획 문서 깨진 앵커로 `check-links` 실패**
+   - **위치:** `docs/development/sessions/2026-12-30-f186b2b-runtime-canon-plan.md:175`
+   - **내용:** `mvp-rewards-save.md#5-신규-데이터-json-계약과-교차-무결성`을 실제 헤딩 앵커(`#5-신규확장-json-5종-스키마-계약과-참조-무결성`)로 수정했다. 커밋 전 미추적 상태여서 이전 `check-links`에서 누락됐던 점을 바로잡았다.
+2. **[수정됨] `magic-system-mage.md` 마법 한글명 5종 불일치**
+   - **위치:** `docs/planning/magic-system-mage.md:45-50,61`
+   - **내용:** `ko.json`과 `mvp-combat-economy.md` §2.2 공식명에 맞춰 `더블 캐스트`→`더블 캐스팅`, `화염 고리`→`플레임 링`, `구전번개`→`볼 라이트닝`, `불기둥`→`화염 기둥`, `빙결 지대`→`서리 지대`로 통일했다.
+3. **[수정됨] `magic-system-mage.md` 미존재 스키마 필드명 `zoneEffect` 표기**
+   - **위치:** `docs/planning/magic-system-mage.md:122,199`
+   - **내용:** `ISpellData`와 `spells.json`에 없는 `` `zoneEffect` `` 표기를 실제 장판 필드 묶음(`zoneTickDamage`·`zoneTickIntervalSec`·`zoneDurationSec`)으로 교체했다.
+
+### Minor
+
+1. **[수정됨] `mana_shield` 요약 문구 상시 유지 오독 여지**
+   - **위치:** `docs/planning/magic-system-mage.md:74`
+   - **내용:** "고정 주기마다 제한된 지속 시간(최대 가동률 80%) 동안 방어력 가산을 제공하는 보호막이다."로 명확히 수정했다.
+2. **[수정됨] `flame_pillar` 후속탄 감쇠 적용 대상 모호성**
+   - **위치:** `docs/planning/magic-system-mage.md:106`
+   - **내용:** "`flame_pillar`의 다발 낙하 후속 폭발"로 대상을 명확히 적었다.
+3. **[보류] `Projectile._checkEnemyHit` 인라인 주석 사망/해제 타이밍 정밀도**
+   - **위치:** `game/assets/scripts/components/spell/Projectile.ts:120-121`
+   - **사유:** 런타임 오작동이 없는 설명 다듬기 항목이므로 이번 슬라이스 코드 변경 범위를 유지하고 보류한다.
+4. **[보류] `HudController._syncSpellContainerLayout`의 `Layout` 좌우 패딩 미합산**
+   - **위치:** `game/assets/scripts/ui/HudController.ts:212-226`
+   - **사유:** 현재 `main.scene`의 `SpellSlotContainer`는 `_paddingLeft: 0`, `_paddingRight: 0`이라 오작동이 없으며, 추후 에디터에서 좌우 패딩을 부여할 때 함께 반영하도록 보류한다.
