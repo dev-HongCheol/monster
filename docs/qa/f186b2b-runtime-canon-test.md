@@ -52,7 +52,7 @@
 
 ## 1. 자동 검증
 
-**통과 근거:** 2026-12-30 (리워크 재검증) · 피처 신규 13/13 (4개 소유 파일 52/52) · 전체 2254/2254 통과 (79개 파일, 실패 0, 스킵 0, `start-verification` 18,184ms · `biome` 통과 651ms · `typecheck` full 통과 3,761ms · `check-links` 498개 문서 0건 · `check-docs` 정합).
+**통과 근거:** 2026-12-31 (주석·용어 정리 재검증) · 피처 신규 13/13 (4개 소유 파일 52/52) · 전체 2254/2254 통과 (79개 파일, 실패 0, 스킵 0, `start-verification` 19,674ms · `biome` 통과 797ms · `typecheck` full 통과 4,866ms · `check-links` 498개 문서 0건 · `check-docs` 정합).
 
 - [x] `pnpm exec biome check` — 오류 0건
 - [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과
