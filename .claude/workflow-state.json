@@ -5,8 +5,8 @@
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [],
-  "canon_skip_reason": "실험실 비교 규약 정본은 VfxColorLabLogic.ts JSDoc이며, 분류색 3종 정본(art-direction.md·art-asset-spec.md·design-roadmap.md)은 사용자 인게임 판정 완료 후 반영한다",
-  "qa_doc_fingerprint": "76289d0adc2af72f",
+  "canon_skip_reason": "실험실 비교 규약 정본은 VfxColorLabLogic.ts JSDoc이며, 얼음과 번개 최종 색은 F60 4단계 및 F191 실제 이펙트 제작 시 재검토하기로 확정되어 분류색 정본은 최종 확정 시 일괄 반영한다.",
+  "qa_doc_fingerprint": "dc5ce66b1c52e2eb",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
