@@ -73,11 +73,11 @@ Position, Content Size, Anchor, 레이어, 형제 순서는 변경하지 않는�
 
 코드 단위 테스트로 확인할 수 없는 Cocos 인게임 동작·시각 스케일·콘솔 로그만 점검한다.
 
-- [ ] **에디터 로드 및 `main.scene` 점검:** Cocos Creator에서 프로젝트를 열었을 때 `EnhancementLogic.ts` 삭제에 따른 Missing Script 경고나 고아 `.meta` 경고가 콘솔에 출력되지 않는다.
-- [ ] **시작 마법 `fire_bolt` 발사:** `main.scene` 플레이 시작 시 `Canvas/Player`가 `fireball` 폭발탄이 아니라 1서클 `fire_bolt` 단일 직선 투사체를 발사하고, HUD 마법 아이콘 슬롯에 1서클 화염 라벨(`F1`)로 표시된다.
-- [ ] **`frost_nova` 반경 확대 및 확정 슬로우:** `debug-enhancements.json` 또는 테스트 시드로 `frost_nova`를 장착해 시전했을 때, 기존 120 기준보다 커진 150 반경에 맞춰 노바 VFX 스케일이 확대되고 범위 안 적에게 피해와 확정 슬로우(2.5초)가 함께 적용된다.
-- [ ] **`flame_ring` 오브 크기·회전:** `flame_ring` 장착 시 오브가 `NaN` 없이 정상 크기(기본 반경 14 기준)로 2개 회전하고, `projectileCount` 시드 적용 시 겹침 간격(`orbGap: -0.1`)에 맞춰 링이 구성된다.
-- [ ] **`fireball` 3서클 폭발:** `fireball` 장착 시 3서클 수치(피해 115, 폭발 반경 105)에 맞춰 폭발 VFX가 비례 확대되고 `projectileCount` 잔가지 시드를 넣어도 발사체 피해가 감소하지 않는다(페널티 면제).
-- [ ] **미구현 패턴 7종 무음 차단:** `pierce`·`moving_orb`·`beam`·`targeted_drop`·`storm_zone`·`chain`·`support_passive` 마법 중 하나를 시작 마법에 넣어 시전해도 빈 투사체나 NaN 오브젝트가 생성되지 않고, 마법 ID당 경고 로그가 정확히 1회만 출력된다.
-- [ ] **실험실 씬(`vfx-lab` · `font-probe`) 동작:** VFX 실험실의 비교·부하 측정(`flame_ring`·`spark` 포함)과 폰트 프로브 최대 높이 측정이 누락 i18n 키(`card.*_upgrade.desc`, `spell.inferno.name`) 오류 없이 렌더링된다.
-- [ ] **임시 결과 화면(`result.scene`) 표시:** 라운드 종료 후 결과 화면에서 보유 마법이 서클(`circle`) 기준과 `damage`·`cooldown` 옵션 줄로 오류 없이 표시된다.
+- [x] **에디터 로드 및 `main.scene` 점검:** Cocos Creator에서 프로젝트를 열었을 때 `EnhancementLogic.ts` 삭제에 따른 Missing Script 경고나 고아 `.meta` 경고가 콘솔에 출력되지 않는다.
+- [x] **시작 마법 `fire_bolt` 발사:** `main.scene` 플레이 시작 시 `Canvas/Player`가 `fireball` 폭발탄이 아니라 1서클 `fire_bolt` 단일 직선 투사체를 발사하고, HUD 마법 아이콘 슬롯에 1서클 화염 라벨(`F1`)로 표시된다.
+- [x] **`frost_nova` 반경 확대 및 확정 슬로우:** `debug-enhancements.json` 또는 테스트 시드로 `frost_nova`를 장착해 시전했을 때, 기존 120 기준보다 커진 150 반경에 맞춰 노바 VFX 스케일이 확대되고 범위 안 적에게 피해와 확정 슬로우(2.5초)가 함께 적용된다.
+- [x] **`flame_ring` 오브 크기·회전:** `flame_ring` 장착 시 오브가 `NaN` 없이 정상 크기(기본 반경 14 기준)로 2개 회전하고, `projectileCount` 시드 적용 시 겹침 간격(`orbGap: -0.1`)에 맞춰 링이 구성된다.
+- [x] **`fireball` 3서클 폭발:** `fireball` 장착 시 3서클 수치(피해 115, 폭발 반경 105)에 맞춰 폭발 VFX가 비례 확대되고 `projectileCount` 잔가지 시드를 넣어도 발사체 피해가 감소하지 않는다(페널티 면제).
+- [x] **미구현 패턴 7종 무음 차단:** `pierce`·`moving_orb`·`beam`·`targeted_drop`·`storm_zone`·`chain`·`support_passive` 마법 중 하나를 시작 마법에 넣어 시전해도 빈 투사체나 NaN 오브젝트가 생성되지 않고, 마법 ID당 경고 로그가 정확히 1회만 출력된다.
+- [x] **실험실 씬(`vfx-lab` · `font-probe`) 동작:** VFX 실험실의 비교·부하 측정(`flame_ring`·`spark` 포함)과 폰트 프로브 최대 높이 측정이 누락 i18n 키(`card.*_upgrade.desc`, `spell.inferno.name`) 오류 없이 렌더링된다.
+- [x] **임시 결과 화면(`result.scene`) 표시:** 라운드 종료 후 결과 화면에서 보유 마법이 서클(`circle`) 기준과 `damage`·`cooldown` 옵션 줄로 오류 없이 표시된다.

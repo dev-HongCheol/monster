@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-29
 - **브랜치:** `feat/f186b2-spells-migration`
-- **상태:** 계획 중 (사용자 결정 D1·D2·D3 확정)
+- **상태:** 완료 (2026-12-30, 사용자 결정 D1·D2·D3 확정)
 - **대상 항목:** `F186b2a` ([`next-up.md`](../next-up.md) §0 최우선 연속 후속 `F186b2`를 2분할한 1/2 — 전체 `F186a1·F186a2·F186b1·F186b2a·F186b2b·F186c·F186d` 7분할 중 4/7, 선행 `F186b1` 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) — §5 `spells.json` 16종 스키마 계약을 실제 데이터·`ISpellData`·런타임에 반영하고 §6 분할 표를 `F186b2a`·`F186b2b`로 동기화한다. ([`planning/magic-system-mage.md`](../../planning/magic-system-mage.md) 본문 교체와 `B1`·`B8` 백로그 마감은 연속 후속 `F186b2b`에서 수행한다.)
 - **독립 코드 리뷰어:** `gpt` 확정 (`node .claude/workflow.mjs set-reviewer gpt` 기록 완료)
