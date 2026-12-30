@@ -1,14 +1,12 @@
 {
-  "feature": "f186b2-spells-migration",
+  "feature": "f141-category-color-lab",
   "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
-  "canon_updated": [
-    "docs/planning/mvp-rewards-save.md"
-  ],
-  "canon_skip_reason": null,
-  "qa_doc_fingerprint": "8af826f6a6aa8c59",
+  "canon_updated": [],
+  "canon_skip_reason": "실험실 비교 규약 정본은 VfxColorLabLogic.ts JSDoc이며, 얼음과 번개 최종 색은 F60 4단계 및 F191 실제 이펙트 제작 시 재검토하기로 확정되어 분류색 정본은 최종 확정 시 일괄 반영한다.",
+  "qa_doc_fingerprint": "dc5ce66b1c52e2eb",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -18,6 +16,5 @@
   "docs_delivered": [
     "pr-ready"
   ],
-  "reviewer": "gemini",
-  "reviewer_fallback_reason": "codex command not found (exit 127)"
+  "reviewer": "gemini"
 }

@@ -1,6 +1,7 @@
 import { _decorator, Color, Component, Node, ParticleSystem2D, Sprite, UITransform } from 'cc';
 import { LabRuntime } from '../../logic/lab/LabRuntime';
 import { NodeFactoryPool } from '../../logic/lab/NodeFactoryPool';
+import { parseHexRgb } from '../../logic/lab/VfxColorLabLogic';
 import {
   emitterSettings,
   type IVfxRecipe,
@@ -208,6 +209,11 @@ export class LabVfxSink extends Component {
       sprite.sizeMode = Sprite.SizeMode.CUSTOM;
       sprite.spriteFrame = frame;
     }
+    if (sprite) {
+      const rgb = parseHexRgb(r.color);
+      _projTint.set(rgb[0], rgb[1], rgb[2], 255);
+      sprite.color = _projTint;
+    }
     let tail = bullet.getChildByName('LabTail');
     // 비교판이 후보를 바꿨으면 옛 꼬리를 버리고 새로 단다 — 꼬리는 발사체마다 하나라 풀이 없다
     if (tail && this._nodeGen.get(tail) !== this._gen) {
@@ -305,6 +311,8 @@ function poseRing(factory: VfxFactory, g: IRing): void {
 
 /** 색 대입용 칸 하나 — 고리마다 매 프레임 새 `Color`를 만들면 측정 켬 블록에 쓰레기가 쌓인다 */
 const _tint = new Color();
+/** 발사체 틴트 재사용 버퍼 — 발사마다 `Color` 객체를 만들지 않는다 */
+const _projTint = new Color();
 
 /**
  * 스프라이트의 색은 그대로 두고 불투명도만 바꾼다. `sprite.color`는 대입해야 렌더 데이터가 갱신되므로
