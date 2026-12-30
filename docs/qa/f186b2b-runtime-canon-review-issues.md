@@ -3,7 +3,8 @@
 - **브랜치:** `feat/f186b2b-runtime-canon`
 - **리뷰어:** `gemini` (`Gemini Neon (High)` 읽기 전용 서브에이전트)
 - **기준 커밋(BASE):** `83033a11a18e7d1b3243e12f9932e3a19beab381`
-- **1차 리뷰 커밋(HEAD):** `8f9cd853fb6a0f186c79afe1c5b376d08419bf79`
+- **최신 리뷰 커밋(HEAD):** `4b8dfbd6cdbbaaceca2830748dcb4e3ea55d1aad`
+- **1차 리뷰 커밋:** `8f9cd853fb6a0f186c79afe1c5b376d08419bf79`
 - **`.meta` 확인:** 변경 0건, 신규 `.ts` 파일 0건
 
 ---
@@ -41,3 +42,16 @@
 4. **[보류] `HudController._syncSpellContainerLayout`의 `Layout` 좌우 패딩 미합산**
    - **위치:** `game/assets/scripts/ui/HudController.ts:212-226`
    - **사유:** 현재 `main.scene`의 `SpellSlotContainer`는 `_paddingLeft: 0`, `_paddingRight: 0`이라 오작동이 없으며, 추후 에디터에서 좌우 패딩을 부여할 때 함께 반영하도록 보류한다.
+
+---
+
+## 2차 수정 확인 재리뷰 (`8f9cd85..4b8dfbd`)
+
+### 종합 판정
+
+- **병합 가능 여부:** Yes (Critical 0건 · Important 0건 · 신규 차단 Minor 0건)
+- Important 3건(계획 문서 깨진 앵커, 마법 한글명 5종 통일, `zoneEffect` 필드명 교체)과 문서 Minor 2건(`mana_shield` 요약, `flame_pillar` 후속탄 대상)이 모두 정확히 반영됐고, `check-links`(498개 문서 0건)와 `.meta` 변경 0건을 확인했다.
+
+### 참고 메모
+
+- `[보류 가능]` `docs/planning/magic-system-mage.md:84`의 `(최대 가동률 80%)` 표기는 다른 보조 마법 요약이 수치를 생략하고 `mvp-combat-economy.md` §3에 위임한 것과 비교해 소소한 비대칭이나, 상한 가드의 핵심 설명으로 무해하며 병합을 막지 않는다.

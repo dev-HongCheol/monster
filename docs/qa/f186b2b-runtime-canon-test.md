@@ -52,12 +52,12 @@
 
 ## 1. 자동 검증
 
-**통과 근거:** 2026-12-30 · 피처 신규 13/13 (4개 소유 파일 52/52) · 전체 2254/2254 통과 (79개 파일, 스킵 0 · `biome` 통과 · `typecheck` full 통과 · `check-links` 497개 문서 0건 · `check-docs` 정합).
+**통과 근거:** 2026-12-30 · 피처 신규 13/13 (4개 소유 파일 52/52) · 전체 2254/2254 통과 (79개 파일, 스킵 0 · `biome` 통과 · `typecheck` full 통과 · `check-links` 498개 문서 0건 · `check-docs` 정합).
 
 - [x] `pnpm exec biome check` — 오류 0건
 - [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과
 - [x] `pnpm exec vitest run` — 파일 79개 · 2,254/2,254 통과 (스킵 0)
-- [x] `node .claude/workflow.mjs check-links` — 문서 497개 깨진 링크 0건
+- [x] `node .claude/workflow.mjs check-links` — 문서 498개 깨진 링크 0건
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합
 
 ---
