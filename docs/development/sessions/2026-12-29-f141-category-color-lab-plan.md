@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-29
 - **브랜치:** `feat/f141-category-color-lab`
-- **상태:** 계획 검토 대기
+- **상태:** 완료
 - **정본:** [`art-direction.md`](../../design/spec/art-direction.md) §3.1 · §4.2, [`art-asset-spec.md`](../../design/spec/art-asset-spec.md) §7.2, [`design-roadmap.md`](../../planning/design-roadmap.md) §3.3 L2-3 · §4.1 · §9 — 사용자 인게임 판정 완료 후 확정된 분류색 3종(화염·얼음·번개)과 가산 이펙트 판정 완료 상태를 반영한다(본편 코드 반영은 후속 `F146`이 맡는다). 실험실 색 비교 규약의 정본은 `game/assets/scripts/logic/lab/VfxColorLabLogic.ts` JSDoc이다.
 - **관련 백로그:** [`backlog.md`](../backlog.md) `F141`(이 슬라이스에서 가산 이펙트 최종 판정 완료), [`backlog-implement.md`](../backlog-implement.md) `F146`(확정 색의 본편 `SpellVisual.ts`·`Theme.ts` 반영 후속)
 
