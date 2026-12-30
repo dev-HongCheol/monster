@@ -11,23 +11,23 @@ import {
   UITransform,
 } from 'cc';
 import {
-  buildColorCompareCandidates,
   type ColorCategoryKey,
   type FloorBandKey,
+  getColorComparePage,
   getFloorBand,
   type IColorCandidate,
   type IFloorBand,
-  nextColorCategory,
+  nextColorStep,
   nextFloorBand,
   parseHexRgb,
 } from '../../logic/lab/VfxColorLabLogic';
 import {
   applyOverrides,
-  COMPARE_LIVE_HALF,
   chainPoints,
   classColorName,
   compareColumns,
   compareGrid,
+  compareLiveHalf,
   emitterSettings,
   type ICompareGrid,
   type ITuneFields,
@@ -167,6 +167,9 @@ export class VfxCompareBoard extends Component {
   private _aspect = 16 / 9;
   private _minHalfHeight = 360;
   private _colorCategory: ColorCategoryKey | null = null;
+  private _colorPage = 0;
+  private _colorPageCount = 1;
+  private _colorPageLabel: string | null = null;
   private _floorBand: FloorBandKey = 'black';
   private _customHex: string | null = null;
   private _floorSprites: Sprite[] = [];
@@ -180,6 +183,21 @@ export class VfxCompareBoard extends Component {
   /** 현재 색 비교 분류. null이면 기존 레시피 비교판 모드 */
   get colorCategory(): ColorCategoryKey | null {
     return this._colorCategory;
+  }
+
+  /** 현재 색 비교 페이지 번호(0부터 시작) */
+  get colorPage(): number {
+    return this._colorPage;
+  }
+
+  /** 현재 색 비교 전체 페이지 수 */
+  get colorPageCount(): number {
+    return this._colorPageCount;
+  }
+
+  /** 현재 색 비교 페이지 표시 라벨(예: `A안`, `B안`). 단일 페이지면 null */
+  get colorPageLabel(): string | null {
+    return this._colorPageLabel;
   }
 
   /** 현재 바닥 띠 키 */
@@ -249,6 +267,7 @@ export class VfxCompareBoard extends Component {
     this._aspect = aspect;
     this._minHalfHeight = minHalfHeight;
     this._colorCategory = colorLab?.category ?? null;
+    this._colorPage = 0;
     this._floorBand = colorLab?.floor ?? 'black';
     this._customHex = colorLab?.customHex ?? null;
     this._rebuildBoard();
@@ -284,20 +303,30 @@ export class VfxCompareBoard extends Component {
         const applied = init
           ? applyOverrides(rep, init.tune, init.sizeScale, init.countScale)
           : rep;
-        this._rows = buildColorCompareCandidates(applied, this._colorCategory, this._customHex).map(
-          ({ recipe, candidate }) => ({
-            base: recipe,
-            tune: {},
-            sizeScale: 1,
-            countScale: 1,
-            color: null,
-            candidate,
-            copies: [],
-          }),
+        const page = getColorComparePage(
+          applied,
+          this._colorCategory,
+          this._colorPage,
+          this._customHex,
         );
+        this._colorPage = page.page;
+        this._colorPageCount = page.pageCount;
+        this._colorPageLabel = page.pageLabel;
+        this._rows = page.rows.map(({ recipe, candidate }) => ({
+          base: recipe,
+          tune: {},
+          sizeScale: 1,
+          countScale: 1,
+          color: null,
+          candidate,
+          copies: [],
+        }));
       }
       this._selected = 0;
     } else {
+      this._colorPage = 0;
+      this._colorPageCount = 1;
+      this._colorPageLabel = null;
       this._rows = this._allCandidates.map((base) => ({
         base,
         tune: { ...(this._initial[base.id]?.tune ?? {}) },
@@ -331,7 +360,7 @@ export class VfxCompareBoard extends Component {
       this._cellRadius(),
       this._aspect,
       this._minHalfHeight,
-      COMPARE_LIVE_HALF,
+      compareLiveHalf(this._method),
     );
     this._drawGuides();
     this.replay();
@@ -411,11 +440,13 @@ export class VfxCompareBoard extends Component {
   }
 
   /**
-   * `K` 키로 레시피 비교 ↔ 화염 ↔ 얼음 ↔ 번개 모드를 전환한다.
+   * `K` 키로 레시피 비교 ↔ 화염 ↔ 얼음(A안/B안 페이지) ↔ 번개 모드를 전환한다.
    * @returns 전환된 색 비교 분류(레시피 비교 모드로 돌아오면 null)
    */
   cycleColorCategory(): ColorCategoryKey | null {
-    this._colorCategory = nextColorCategory(this._colorCategory);
+    const next = nextColorStep(this._colorCategory, this._colorPage);
+    this._colorCategory = next.category;
+    this._colorPage = next.page;
     this._rebuildBoard();
     return this._colorCategory;
   }

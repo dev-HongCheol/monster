@@ -10,12 +10,14 @@
 
 | 변경 파일 | 확인 범위 |
 |---|---|
-| `game/assets/scripts/logic/lab/VfxColorLabLogic.ts` | **신규.** 분류별 색 후보 4종, 밤 바닥 띠 4단계, hex 정규화·RGB 변환, 비교 행 복제, 판정 문구 포매팅. `cc` import 없음. |
-| `game/assets/scripts/logic/lab/VfxRecipeLogic.ts` | `ILabMode`에 `colorCategory` · `floor` · `customHex` 추가, `parseLabUrl` 검증 규칙, `FONT_LAB_FORBIDDEN` 확장, `buildCompareUrl` 선택 5번째 인자 추가. 회귀 기준: `color` 없는 기존 URL과 `CLASS_COLORS`·`nextClassColor`·`classColorName` 동작 불변. |
-| `game/assets/scripts/components/lab/VfxCompareBoard.ts` | 색 후보 비교 모드(`_colorCategory !== null`), 왼쪽 절반 밤 바닥 띠 스프라이트(`_floorSprites`), `cycleFloorBand()`·`cycleColorCategory()`, `_rebuildBoard()` 정리, 행 제목 색 표시. 회귀 기준: `color` 미지정 시 기존 레시피 비교판과 「현재」 행 유지. |
-| `game/assets/scripts/components/lab/VfxLab.ts` | `COMPARE_KEYS` 안내 문구, `KeyK`(색 비교 전환)·`KeyB`(바닥 띠 전환), 색 비교 모드에서 `KeyC` 무시, HUD 모드·바닥 줄 표시, `_panelText()`의 `C` 키 반영 및 색 비교 판정 문구·다음 URL 출력. |
+| `game/assets/scripts/logic/lab/VfxColorLabLogic.ts` | **신규.** 분류별 색 후보(화염·번개 4종, 얼음 7종: A안 4종+B안 3종), 4행 페이지 분할(`getColorPageCount`·`getColorComparePage`·`nextColorStep`), 밤 바닥 띠 4단계, hex 정규화·RGB 변환, 비교 행 복제, 판정 문구 포매팅. `cc` import 없음. |
+| `game/assets/scripts/logic/lab/VfxRecipeLogic.ts` | `ILabMode`에 `colorCategory` · `floor` · `customHex` 추가, `parseLabUrl` 검증 규칙, `FONT_LAB_FORBIDDEN` 확장, `buildCompareUrl` 선택 5번째 인자, `ra` 비교판 전용 `compareLiveHalf`·`compareDummyCount`·`compareSpawnClearRadius` 및 `measureSpawnPoint` 선택 인자 `clearRadius` 추가. 회귀 기준: `color` 없는 기존 URL과 `ra` 외 방식·측정 모드·`CLASS_COLORS` 동작 불변. |
+| `game/assets/scripts/logic/lab/LabRuntime.ts` | `pickSpawnPoint`에서 비교판일 때 방식별 절반 폭(`compareLiveHalf`)·최소 비움 반지름(`compareSpawnClearRadius`) 전달. 회귀 기준: 측정 모드 및 `ra` 외 방식 스폰 거리 불변. |
+| `game/assets/scripts/components/lab/VfxCompareBoard.ts` | 색 후보 비교 모드(`_colorCategory !== null`), 얼음 A안/B안 4행 페이지 전환(`_colorPage` · `K` 순환), 왼쪽 절반 밤 바닥 띠 스프라이트(`_floorSprites`), `cycleFloorBand()`·`cycleColorCategory()`, `ra` 격자 `leftReserve` 연동, `_rebuildBoard()` 정리, 행 제목 색 표시. 회귀 기준: `color` 미지정 시 기존 레시피 비교판과 「현재」 행 유지. |
+| `game/assets/scripts/components/lab/VfxLab.ts` | `COMPARE_KEYS` 안내 문구, `KeyK`(색 비교·페이지 전환)·`KeyB`(바닥 띠 전환), 색 비교 모드에서 `KeyC` 무시, 방식별 더미 적 수(`compareDummyCount`), HUD 모드(페이지)·바닥·`size` 표시, `_panelText()`의 `C` 키 반영 및 색 비교 판정 문구·다음 URL 출력. |
 | `game/assets/scripts/components/lab/LabVfxSink.ts` | `projectile()`에서 재사용 `Color` 버퍼로 실전 `ra` 발사체 스프라이트에 `r.color` 틴트 적용. 회귀 기준: 실험실이 꺼진 보통 게임의 발사체 색(`SpellCaster._spawnShot`) 무영향. |
-| `tests/game/lab/VfxColorLab.test.ts` | **신규.** 색 후보 무결성, L1-8 색각·대비 불변조건, 바닥 띠·분류 순환, hex 정규화, 판정 텍스트, `parseLabUrl`·`buildCompareUrl` 확장 검증. |
+| `game/assets/resources/data/vfx-lab.json` | 번개 대표 레시피(`ma2`) `size`를 `0.6` → `1.581`로 상향(사용자 인게임 확인 값). |
+| `tests/game/lab/VfxColorLab.test.ts` | **신규.** 색 후보 무결성, 얼음 A안 4종 및 화염·번개 조합 L1-8 색각·대비 불변조건, 얼음 4행 페이지 분할·`nextColorStep`, `ra` 비교판 전용 거리·더미 수·`measureSpawnPoint` 경계, 바닥 띠·분류 순환, hex 정규화, 판정 텍스트, `parseLabUrl`·`buildCompareUrl` 확장 검증. |
 
 > **씬 · 프리팹 · 아트 PNG는 고치지 않는다.** 실험실 노드는 기존과 동일하게 코드가 실행 중에만 만든다.
 
@@ -47,21 +49,21 @@ Canvas
 
 | 대상 | 확인 항목 | 상태 |
 |---|---|---|
-| `game/assets/scripts/logic/lab/VfxColorLabLogic.ts.meta` | 사용자 인게임 검증 시 Cocos Creator 3.8.8로 워크트리 `game/`을 열거나 빌드해 자동 생성 (`PR승인` 후 `approve-pr` 전 커밋·푸시) | ❌ 미생성(사용자 검증 단계) |
+| `game/assets/scripts/logic/lab/VfxColorLabLogic.ts.meta` | Cocos Creator 3.8.8 빌드로 생성 확인됨 (`PR승인` 후 `approve-pr` 전 커밋·푸시 대기) | ⏳ 생성 확인(`PR승인` 시 커밋) |
 | `SpellCaster`(Player) 기존 연결 | `bulletParent` · `explosionVfxPrefab` · `novaVfxPrefab` · `orbVfxPrefab` · `startingSpellIds` 변경 없음 | ✅ 기존 연결 |
 
 ---
 
 ## 4. 자동 테스트로 검증 (`tests/game/lab/VfxColorLab.test.ts`)
 
-**통과 근거:** 2026-12-30, 피처 30/30 (`VfxColorLab.test.ts`), 전체 스위트 2323/2323(스킵 0) — `biome` 통과, `typecheck`(`full`) 통과.
+**통과 근거:** 2026-12-30, 피처 33/33 (`VfxColorLab.test.ts`), `tests/game/lab` 275/275, 전체 스위트 2326/2326(스킵 0) — `biome` 통과, `typecheck`(`full`) 통과.
 
 | 묶음 | 확인하는 것 |
 |---|---|
-| 후보 세트·L1-8 | 화염·얼음·번개 각 4후보 유효성·중복 없음, UI 2층 후보 가·현행 코드·기각 기준선 포함, 후보 1·2의 실사용 3개 얼음×support 조합(`#66bbe3`+`#5460ba`, `#2ebff7`+`#146db7`, `#2ebff7`+`#5460ba`)이 정상·1·2·3형 시야에서 OKLab 거리 `≥ 0.22` 및 패널 `#161d2e` 대비 `≥ 3.0`(교차 `#66bbe3`+`#146db7`은 3형 `0.2086`으로 제외) |
-| 바닥 띠·순환·정규화 | `FLOOR_BANDS` 4단계(`#18223a`·`#404f6c`·`#505050`·`#000000`), `nextFloorBand`·`nextColorCategory` 순환, 타입 가드, `normalizeHexColor`, `parseHexRgb` |
-| 비교 행·판정 텍스트 | `buildColorCompareCandidates` 원본 불변성 및 4행/`customHex` 5행 생성, `formatColorVerdictText` 필수 필드 출력 |
-| URL 확장·하위 호환 | `labOffMode` 기본값, `color` 지정 시 기본 바닥 `'navy'`·미지정 시 `'black'`, 유효한 `color`·`floor`·`hex` 해석, 잘못된 모드(`measure`·`font`)·값·`color` 없는 `hex` 오류 차단, `buildCompareUrl` 4인자 호환·5인자 직렬화 |
+| 후보 세트·L1-8 | `[x]` 화염·번개 각 4후보, 얼음 7후보(A안 4종+B안 3종) 유효성·중복 없음, UI 2층 후보 가·현행 코드·기각 기준선 포함, 얼음 A안 4종과 화염(`#e34716`)·번개(`#f4ea68`)·support(`#5460ba`) 조합 및 화염·번개 후보 1·2+후보 가 얼음(`#66bbe3`)+support(`#5460ba`) 조합이 정상·1·2·3형 시야에서 OKLab 거리 `≥ 0.22` 및 패널 `#161d2e` 대비 `≥ 3.0` |
+| 바닥 띠·순환·정규화 | `[x]` `FLOOR_BANDS` 4단계(`#18223a`·`#404f6c`·`#505050`·`#000000`), `nextFloorBand`·`nextColorCategory`·`nextColorStep` 순환, 얼음 4행 페이지 분할(`getColorPageCount`·`getColorComparePage`), 타입 가드, `normalizeHexColor`, `parseHexRgb` |
+| 비교 행·판정 텍스트 | `[x]` `buildColorCompareCandidates` 원본 불변성 및 분류별 후보/`customHex` +1행 생성, `formatColorVerdictText` 필수 필드 출력 |
+| URL 확장·`ra` 전용 조정·하위 호환 | `[x]` `labOffMode` 기본값, `color` 지정 시 기본 바닥 `'navy'`·미지정 시 `'black'`, 유효한 `color`·`floor`·`hex` 해석, 잘못된 모드(`measure`·`font`)·값·`color` 없는 `hex` 오류 차단, `buildCompareUrl` 4인자 호환·5인자 직렬화, `ra` 비교판 전용 `compareLiveHalf`(340)·`compareDummyCount`(3)·`compareSpawnClearRadius`(240) 및 `measureSpawnPoint(..., clearRadius)` |
 
 ---
 
@@ -103,8 +105,8 @@ Canvas
 
 ### 5.5 최종 판정 기록
 
-| 분류 | 후보 | 확정 hex | 판정 메모 |
+| 분류 | 후보 | 확정/잠정 hex | 판정 메모 |
 |---|---|---|---|
-| 화염 (`fire`) | 후보 가 `#e34716` / 진붉음 `#d63318` 등 판정 대기 | 미확정 | `[ ]` 인게임 판정 대기 |
-| 얼음 (`ice`) | 후보 가 `#66bbe3` / 후보 나 `#2ebff7` 등 판정 대기 | 미확정 | `[ ]` 인게임 판정 대기 |
-| 번개 (`lightning`) | 후보 가 `#f4ea68` / 완화 `#eecd32` 등 판정 대기 | 미확정 | `[ ]` 인게임 판정 대기 |
+| 화염 (`fire`) | 후보 가 `#e34716` | **확정 `#e34716`** | `[x]` 가산 겹침 육안 차이 미미, UI 2층 L1-8 기준 통과 후보 가로 확정 |
+| 얼음 (`ice`) | A안 4종 / B안 3종 (2페이지) | **잠정 `#66bbe3`** | `[x]` 단색 임시 `shard`로 얼음 느낌·형태 판정 한계 확인 — `F60` 4단계 · `F191` 발사체 재디자인 및 `da` 노바 임팩트 보강과 함께 최종 색 확정 |
+| 번개 (`lightning`) | 후보 가 `#f4ea68` / 지금 코드 `#ffe63c` | **잠정 `#f4ea68`** | `[x]` 육안 차이 미미, 실험실 `ma2` `size: 1.581` 반영 완료 — `F60` 4단계 · `F191` 실제 번개 이펙트 제작 시 최종 색 재검토 |

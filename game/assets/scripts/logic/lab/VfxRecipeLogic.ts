@@ -667,6 +667,26 @@ export const COMPARE_LIVE_HALF = 260;
 /** 비교판 가운데에 세우는 더미 적 수. 가운데 터짐 · 상태 표시가 여럿 겹쳐 보일 만큼이다. */
 export const COMPARE_DUMMY_COUNT = 12;
 
+/** `ra` 발사체 비교판 전용 — 적이 가깝고 많으면 날아가는 몸체·꼬리가 가려져 거리를 넓히고 수를 줄인다. */
+export const COMPARE_RA_LIVE_HALF = 340;
+export const COMPARE_RA_DUMMY_COUNT = 3;
+export const COMPARE_RA_SPAWN_CLEAR_RADIUS = 240;
+
+/** 방식별 비교판 가운데 실제 마법 자리의 절반 폭(units). */
+export function compareLiveHalf(method: MethodKey | null | undefined): number {
+  return method === 'ra' ? COMPARE_RA_LIVE_HALF : COMPARE_LIVE_HALF;
+}
+
+/** 방식별 비교판 가운데에 세우는 더미 적 수. */
+export function compareDummyCount(method: MethodKey | null | undefined): number {
+  return method === 'ra' ? COMPARE_RA_DUMMY_COUNT : COMPARE_DUMMY_COUNT;
+}
+
+/** 방식별 비교판 가운데에서 플레이어 주변을 비워 두는 원의 반지름(px). */
+export function compareSpawnClearRadius(method: MethodKey | null | undefined): number {
+  return method === 'ra' ? COMPARE_RA_SPAWN_CLEAR_RADIUS : MEASURE_SPAWN_CLEAR_RADIUS;
+}
+
 /** 방식별로 비교판 가운데서 쏘는 마법 — 그 방식의 v1 대표(`art-direction.md` §3.1(카테고리별 제작 방식)). 마는 게임 코드가 없다. */
 const COMPARE_SPELLS: Readonly<Record<MethodKey, readonly string[]>> = {
   ga: ['fireball'],
@@ -1532,26 +1552,28 @@ const MEASURE_SPAWN_VIEW_FILL = 0.9;
  * 마법도 한 점에서만 터져 실제 판(적이 화면에 퍼진 상태)과 다른 부하를 잰다. 그래서 측정 모드는
  * 화면 안에 고르게 흩어 놓고 적을 제자리에 세운다.
  *
- * 플레이어 주변 `MEASURE_SPAWN_CLEAR_RADIUS` 원 안에 떨어진 점은 원 둘레로 밀어낸다. 정확히
+ * 플레이어 주변 `clearRadius` 원 안에 떨어진 점은 원 둘레로 밀어낸다. 정확히
  * 플레이어 자리면 방향이 없으므로 오른쪽 둘레로 보낸다.
  * @param field center = 플레이어 위치, viewHalfW · viewHalfH = 카메라 뷰 절반(px)
  * @param u 가로 난수(0~1)
  * @param v 세로 난수(0~1)
+ * @param clearRadius 플레이어 주변 최소 비움 반지름(px, 기본 `MEASURE_SPAWN_CLEAR_RADIUS`)
  */
 export function measureSpawnPoint(
   field: { center: { x: number; y: number }; viewHalfW: number; viewHalfH: number },
   u: number,
   v: number,
+  clearRadius = MEASURE_SPAWN_CLEAR_RADIUS,
 ): { x: number; y: number } {
   const dx = (u * 2 - 1) * field.viewHalfW * MEASURE_SPAWN_VIEW_FILL;
   const dy = (v * 2 - 1) * field.viewHalfH * MEASURE_SPAWN_VIEW_FILL;
   const d = Math.hypot(dx, dy);
-  if (d >= MEASURE_SPAWN_CLEAR_RADIUS) return { x: field.center.x + dx, y: field.center.y + dy };
+  if (d >= clearRadius) return { x: field.center.x + dx, y: field.center.y + dy };
   const ux = d > 0 ? dx / d : 1;
   const uy = d > 0 ? dy / d : 0;
   return {
-    x: field.center.x + ux * MEASURE_SPAWN_CLEAR_RADIUS,
-    y: field.center.y + uy * MEASURE_SPAWN_CLEAR_RADIUS,
+    x: field.center.x + ux * clearRadius,
+    y: field.center.y + uy * clearRadius,
   };
 }
 

@@ -45,7 +45,7 @@ import {
   applyOverrides,
   buildCompareUrl,
   buildMeasureUrl,
-  COMPARE_DUMMY_COUNT,
+  compareDummyCount,
   discardSeconds,
   formatTune,
   type ILabError,
@@ -748,9 +748,19 @@ export class VfxLab extends Component {
       const colorCat = this._board?.colorCategory ?? null;
       const floorBand = getFloorBand(this._board?.floorBand ?? mode.floor);
       const selectedCand = this._board?.selectedColorCandidate ?? null;
-      const modeLabel = colorCat ? `색 비교(${COLOR_CATEGORY_NAMES[colorCat]})` : '레시피 비교';
+      const selectedEff = this._board?.selectedEffective ?? null;
+      const pageCount = this._board?.colorPageCount ?? 1;
+      const pageLabel = this._board?.colorPageLabel;
+      const pageInfo =
+        colorCat && pageCount > 1
+          ? ` ${(this._board?.colorPage ?? 0) + 1}/${pageCount}${pageLabel ? ` — ${pageLabel}` : ''}`
+          : '';
+      const modeLabel = colorCat
+        ? `색 비교(${COLOR_CATEGORY_NAMES[colorCat]}${pageInfo})`
+        : '레시피 비교';
+      const sizeInfo = selectedEff ? ` · size ${selectedEff.size}` : '';
       const selectedLine = selectedCand
-        ? `고른 칸: ${selectedCand.label} (${selectedCand.color}) — ${selectedCand.note}`
+        ? `고른 칸: ${selectedCand.label} (${selectedCand.color})${sizeInfo} — ${selectedCand.note}`
         : `고른 칸: ${base ? `${base.id} · 다듬은 값 ${tuned || '없음'}` : '-'}`;
       lines.push(
         `이펙트 비교판 — ${method} = ${METHOD_NAMES[method]}`,
@@ -759,7 +769,7 @@ export class VfxLab extends Component {
         selectedLine,
         method === 'ma'
           ? '가운데: 마는 게임에 마법이 없어 격자로만 본다'
-          : `가운데: 캐릭터가 ▶ 고른 칸의 후보로 실제 마법을 쏜다(더미 적 ${COMPARE_DUMMY_COUNT}마리, 피해 0)`,
+          : `가운데: 캐릭터가 ▶ 고른 칸의 후보로 실제 마법을 쏜다(더미 적 ${compareDummyCount(method)}마리, 피해 0)`,
         '오른쪽 격자: 자홍색 원 = 판정 원(실제 피해 반경) · 칸 오른쪽 밝은 조각 = 밝은 바닥에서 보이나',
         COMPARE_KEYS,
         legend,
@@ -852,7 +862,7 @@ export class VfxLab extends Component {
     // 가운데 실제 마법과 같은 공장을 써야 HUD 알갱이 수에 둘이 함께 잡힌다
     const factory = this.getComponent(LabVfxSink)?.factory ?? new VfxFactory();
     LabRuntime.liveCounts = () => factory.liveCounts();
-    LabRuntime.targetAlive = COMPARE_DUMMY_COUNT;
+    LabRuntime.targetAlive = compareDummyCount(method);
 
     const boardNode = new Node('VfxCompare');
     world.addChild(boardNode);

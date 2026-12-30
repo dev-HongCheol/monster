@@ -6,18 +6,31 @@ import {
   COLOR_CATEGORY_NAMES,
   FLOOR_BANDS,
   formatColorVerdictText,
+  getColorComparePage,
+  getColorPageCount,
   getFloorBand,
   isColorCategory,
   isFloorBand,
   nextColorCategory,
+  nextColorStep,
   nextFloorBand,
   normalizeHexColor,
   parseHexRgb,
 } from '../../../game/assets/scripts/logic/lab/VfxColorLabLogic';
 import {
   buildCompareUrl,
+  COMPARE_DUMMY_COUNT,
+  COMPARE_LIVE_HALF,
+  COMPARE_RA_DUMMY_COUNT,
+  COMPARE_RA_LIVE_HALF,
+  COMPARE_RA_SPAWN_CLEAR_RADIUS,
+  compareDummyCount,
+  compareLiveHalf,
+  compareSpawnClearRadius,
   type IVfxRecipe,
   labOffMode,
+  MEASURE_SPAWN_CLEAR_RADIUS,
+  measureSpawnPoint,
   parseLabUrl,
 } from '../../../game/assets/scripts/logic/lab/VfxRecipeLogic';
 
@@ -164,15 +177,16 @@ const TEST_RECIPES: IVfxRecipe[] = [
 // ===========================================================================
 
 describe('VfxColorLabLogic — 후보 세트와 L1-8 검증', () => {
-  it('화염·얼음·번개 세 분류 모두 중복 없는 유효한 #rrggbb 후보 4종을 가진다', () => {
+  it('화염·번개는 4종, 얼음은 A안 4종+B안 3종(총 7종)의 중복 없는 유효한 #rrggbb 후보를 가진다', () => {
     expect(COLOR_CATEGORIES).toEqual(['fire', 'ice', 'lightning']);
     expect(COLOR_CATEGORY_NAMES).toEqual({ fire: '화염', ice: '얼음', lightning: '번개' });
 
+    const expectedCounts = { fire: 4, ice: 7, lightning: 4 };
     for (const cat of COLOR_CATEGORIES) {
       const list = COLOR_CANDIDATES[cat];
-      expect(list).toHaveLength(4);
+      expect(list).toHaveLength(expectedCounts[cat]);
       const colors = list.map((c) => c.color);
-      expect(new Set(colors).size).toBe(4);
+      expect(new Set(colors).size).toBe(expectedCounts[cat]);
       for (const c of list) {
         expect(c.color).toMatch(/^#[0-9a-f]{6}$/);
         expect(c.id.length).toBeGreaterThan(0);
@@ -181,7 +195,7 @@ describe('VfxColorLabLogic — 후보 세트와 L1-8 검증', () => {
     }
   });
 
-  it('분류별 후보에 UI 2층 후보 가·현행 코드·기각 기준선이 모두 포함된다', () => {
+  it('분류별 후보에 UI 2층 후보 가·A안/B안 얼음 후보·현행 코드·기각 기준선이 포함된다', () => {
     expect(COLOR_CANDIDATES.fire.map((c) => c.color)).toEqual([
       '#e34716',
       '#d63318',
@@ -190,9 +204,12 @@ describe('VfxColorLabLogic — 후보 세트와 L1-8 검증', () => {
     ]);
     expect(COLOR_CANDIDATES.ice.map((c) => c.color)).toEqual([
       '#66bbe3',
-      '#2ebff7',
-      '#5abeff',
-      '#7fd6ff',
+      '#81b2d5',
+      '#58c0d5',
+      '#80b5ff',
+      '#d4f1ff',
+      '#b8ebff',
+      '#a6e4f7',
     ]);
     expect(COLOR_CANDIDATES.lightning.map((c) => c.color)).toEqual([
       '#f4ea68',
@@ -202,29 +219,45 @@ describe('VfxColorLabLogic — 후보 세트와 L1-8 검증', () => {
     ]);
   });
 
-  it('후보 1·2 실사용 조합(후보 가 짝 #66bbe3+#5460ba, 후보 나 짝 #2ebff7+#146db7, support 고정 교차 #2ebff7+#5460ba)이 네 시야에서 OKLab 0.22 이상·패널 대비 3.0 이상을 만족한다', () => {
+  it('얼음 A안 4종은 화염 후보 가(#e34716)·번개 후보 가(#f4ea68)·support(#5460ba)와 네 시야에서 OKLab 0.22 이상·패널 대비 3.0 이상을 만족한다', () => {
+    const fire = COLOR_CANDIDATES.fire[0].color;
+    const lightning = COLOR_CANDIDATES.lightning[0].color;
+    const support = '#5460ba';
+    const iceOptionA = COLOR_CANDIDATES.ice.slice(0, 4);
+
+    for (const ice of iceOptionA) {
+      const set = [fire, ice.color, lightning, support].map(parseHexRgb);
+      for (const rgb of set) {
+        expect(contrastRatio(rgb, PANEL_BG)).toBeGreaterThanOrEqual(3.0);
+      }
+      for (const [, matrix] of MACHADO_MATRICES) {
+        const simmed = set.map((rgb) => simulateCvd(rgb, matrix));
+        for (let a = 0; a < simmed.length; a++) {
+          for (let b = a + 1; b < simmed.length; b++) {
+            expect(oklabDist(simmed[a], simmed[b])).toBeGreaterThanOrEqual(0.22);
+          }
+        }
+      }
+    }
+  });
+
+  it('화염·번개 후보 1·2와 후보 가 얼음(#66bbe3)·support(#5460ba) 조합이 네 시야에서 OKLab 0.22 이상·패널 대비 3.0 이상을 만족한다', () => {
     const fires = COLOR_CANDIDATES.fire.slice(0, 2);
     const lightnings = COLOR_CANDIDATES.lightning.slice(0, 2);
-    // 교차 조합 #66bbe3 + #146db7은 3형 색각 OKLab 거리가 0.2086(< 0.22)이라 제외한다
-    const iceSupportPairs: readonly (readonly [string, string])[] = [
-      [COLOR_CANDIDATES.ice[0].color, '#5460ba'],
-      [COLOR_CANDIDATES.ice[1].color, '#146db7'],
-      [COLOR_CANDIDATES.ice[1].color, '#5460ba'],
-    ];
+    const ice = COLOR_CANDIDATES.ice[0].color;
+    const support = '#5460ba';
 
     for (const f of fires) {
       for (const l of lightnings) {
-        for (const [ice, support] of iceSupportPairs) {
-          const set = [f.color, ice, l.color, support].map(parseHexRgb);
-          for (const rgb of set) {
-            expect(contrastRatio(rgb, PANEL_BG)).toBeGreaterThanOrEqual(3.0);
-          }
-          for (const [, matrix] of MACHADO_MATRICES) {
-            const simmed = set.map((rgb) => simulateCvd(rgb, matrix));
-            for (let a = 0; a < simmed.length; a++) {
-              for (let b = a + 1; b < simmed.length; b++) {
-                expect(oklabDist(simmed[a], simmed[b])).toBeGreaterThanOrEqual(0.22);
-              }
+        const set = [f.color, ice, l.color, support].map(parseHexRgb);
+        for (const rgb of set) {
+          expect(contrastRatio(rgb, PANEL_BG)).toBeGreaterThanOrEqual(3.0);
+        }
+        for (const [, matrix] of MACHADO_MATRICES) {
+          const simmed = set.map((rgb) => simulateCvd(rgb, matrix));
+          for (let a = 0; a < simmed.length; a++) {
+            for (let b = a + 1; b < simmed.length; b++) {
+              expect(oklabDist(simmed[a], simmed[b])).toBeGreaterThanOrEqual(0.22);
             }
           }
         }
@@ -257,6 +290,41 @@ describe('VfxColorLabLogic — 바닥 띠·색 정규화·순환', () => {
     expect(nextColorCategory('fire')).toBe('ice');
     expect(nextColorCategory('ice')).toBe('lightning');
     expect(nextColorCategory('lightning')).toBeNull();
+  });
+
+  it('얼음은 4행 유지를 위해 A안/B안 2페이지로 나뉘고 K 키 순환이 페이지를 먼저 넘긴다', () => {
+    expect(getColorPageCount('fire')).toBe(1);
+    expect(getColorPageCount('ice')).toBe(2);
+    expect(getColorPageCount('lightning')).toBe(1);
+
+    expect(nextColorStep(null, 0)).toEqual({ category: 'fire', page: 0 });
+    expect(nextColorStep('fire', 0)).toEqual({ category: 'ice', page: 0 });
+    expect(nextColorStep('ice', 0)).toEqual({ category: 'ice', page: 1 });
+    expect(nextColorStep('ice', 1)).toEqual({ category: 'lightning', page: 0 });
+    expect(nextColorStep('lightning', 0)).toEqual({ category: null, page: 0 });
+
+    const base = makeRecipe({ id: 'ra1', method: 'ra', color: '#7fd6ff' });
+    const p0 = getColorComparePage(base, 'ice', 0);
+    expect(p0.pageLabel).toBe('A안');
+    expect(p0.rows.map((r) => r.recipe.color)).toEqual([
+      '#66bbe3',
+      '#81b2d5',
+      '#58c0d5',
+      '#80b5ff',
+    ]);
+
+    const p1 = getColorComparePage(base, 'ice', 1);
+    expect(p1.pageLabel).toBe('B안');
+    expect(p1.rows.map((r) => r.recipe.color)).toEqual([
+      '#66bbe3',
+      '#d4f1ff',
+      '#b8ebff',
+      '#a6e4f7',
+    ]);
+
+    const p1Custom = getColorComparePage(base, 'ice', 1, 'e0f4ff');
+    expect(p1Custom.rows).toHaveLength(5);
+    expect(p1Custom.rows[4].recipe.color).toBe('#e0f4ff');
   });
 
   it('타입 가드가 허용 값만 통과시킨다', () => {
@@ -295,18 +363,21 @@ describe('VfxColorLabLogic — 바닥 띠·색 정규화·순환', () => {
 // ===========================================================================
 
 describe('VfxColorLabLogic — buildColorCompareCandidates & formatColorVerdictText', () => {
-  it('원본 레시피를 변형하지 않고 후보 4종(customHex 지정 시 5종)을 만든다', () => {
+  it('원본 레시피를 변형하지 않고 분류별 후보 목록(customHex 지정 시 +1종)을 만든다', () => {
     const base = makeRecipe({ id: 'ga1', method: 'ga', color: '#ff6a2a', count: 64 });
-    const four = buildColorCompareCandidates(base, 'ice');
-    expect(four).toHaveLength(4);
-    expect(four.map((row) => row.recipe.color)).toEqual([
+    const iceRows = buildColorCompareCandidates(base, 'ice');
+    expect(iceRows).toHaveLength(7);
+    expect(iceRows.map((row) => row.recipe.color)).toEqual([
       '#66bbe3',
-      '#2ebff7',
-      '#5abeff',
-      '#7fd6ff',
+      '#81b2d5',
+      '#58c0d5',
+      '#80b5ff',
+      '#d4f1ff',
+      '#b8ebff',
+      '#a6e4f7',
     ]);
-    expect(four.every((row) => row.recipe.count === 64)).toBe(true);
-    expect(four.every((row) => row.recipe !== base)).toBe(true);
+    expect(iceRows.every((row) => row.recipe.count === 64)).toBe(true);
+    expect(iceRows.every((row) => row.recipe !== base)).toBe(true);
     expect(base.color).toBe('#ff6a2a');
 
     const five = buildColorCompareCandidates(base, 'lightning', 'EECD32');
@@ -413,5 +484,35 @@ describe('VfxRecipeLogic — color · floor · hex URL 확장', () => {
     expect(parsed.searchParams.get('color')).toBe('lightning');
     expect(parsed.searchParams.get('floor')).toBe('navyHigh');
     expect(parsed.searchParams.get('hex')).toBe('#eecd32');
+  });
+
+  it('ra 비교판은 더미 수 3마리·최소 거리 240·절반 폭 340을 쓰고 다른 방식은 기본값을 유지한다', () => {
+    expect(COMPARE_RA_LIVE_HALF).toBe(340);
+    expect(COMPARE_RA_SPAWN_CLEAR_RADIUS).toBe(240);
+    expect(compareLiveHalf('ra')).toBe(COMPARE_RA_LIVE_HALF);
+    expect(compareLiveHalf('ga')).toBe(COMPARE_LIVE_HALF);
+    expect(compareLiveHalf(null)).toBe(COMPARE_LIVE_HALF);
+
+    expect(compareDummyCount('ra')).toBe(COMPARE_RA_DUMMY_COUNT);
+    expect(compareDummyCount('na')).toBe(COMPARE_DUMMY_COUNT);
+    expect(compareDummyCount(null)).toBe(COMPARE_DUMMY_COUNT);
+
+    expect(compareSpawnClearRadius('ra')).toBe(COMPARE_RA_SPAWN_CLEAR_RADIUS);
+    expect(compareSpawnClearRadius('da')).toBe(MEASURE_SPAWN_CLEAR_RADIUS);
+
+    const ptDefault = measureSpawnPoint(
+      { center: { x: 0, y: 0 }, viewHalfW: 420, viewHalfH: 420 },
+      0.5,
+      0.5,
+    );
+    expect(Math.hypot(ptDefault.x, ptDefault.y)).toBeCloseTo(MEASURE_SPAWN_CLEAR_RADIUS);
+
+    const ptRa = measureSpawnPoint(
+      { center: { x: 0, y: 0 }, viewHalfW: 420, viewHalfH: 420 },
+      0.5,
+      0.5,
+      COMPARE_RA_SPAWN_CLEAR_RADIUS,
+    );
+    expect(Math.hypot(ptRa.x, ptRa.y)).toBeCloseTo(COMPARE_RA_SPAWN_CLEAR_RADIUS);
   });
 });

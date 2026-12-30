@@ -11,7 +11,8 @@ import {
   parseFontProbeConfig,
 } from './UiFontProbeLogic';
 import {
-  COMPARE_LIVE_HALF,
+  compareLiveHalf,
+  compareSpawnClearRadius,
   compareSpellIds,
   hasLabParam,
   type ILabError,
@@ -247,9 +248,12 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
     /** 실험 판일 때 비교판/측정 반경 기준의 스폰 좌표를 계산한다. */
     pickSpawnPoint(ctx, u, v) {
       if (!isLabStage()) return null;
-      const half = isCompareMode()
-        ? { viewHalfW: COMPARE_LIVE_HALF, viewHalfH: COMPARE_LIVE_HALF }
+      const compare = isCompareMode();
+      const liveHalf = compare ? compareLiveHalf(LabRuntime.mode.method) : 0;
+      const half = compare
+        ? { viewHalfW: liveHalf, viewHalfH: liveHalf }
         : { viewHalfW: ctx.viewHalfW, viewHalfH: ctx.viewHalfH };
+      const clearRadius = compare ? compareSpawnClearRadius(LabRuntime.mode.method) : undefined;
       return measureSpawnPoint(
         {
           center: { x: ctx.playerPos.x, y: ctx.playerPos.y },
@@ -258,6 +262,7 @@ export function createLabBridge(adapter?: ILabCasterAdapter): ILabBridge {
         },
         u,
         v,
+        clearRadius,
       );
     },
     /** 실험실이 HUD 라벨 텍스트 갱신을 소유 중인지 반환한다. */
