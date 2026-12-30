@@ -3,7 +3,7 @@
 - **브랜치:** `feat/f186b2b-runtime-canon`
 - **리뷰어:** `gemini` (`Gemini Neon (High)` 읽기 전용 서브에이전트)
 - **기준 커밋(BASE):** `83033a11a18e7d1b3243e12f9932e3a19beab381`
-- **최신 리뷰 커밋(HEAD):** `4b8dfbd6cdbbaaceca2830748dcb4e3ea55d1aad`
+- **최신 리뷰 커밋(HEAD):** `cf731e77c2409bf7b4c53dac0f80b1d883261445`
 - **1차 리뷰 커밋:** `8f9cd853fb6a0f186c79afe1c5b376d08419bf79`
 - **`.meta` 확인:** 변경 0건, 신규 `.ts` 파일 0건
 
@@ -55,3 +55,24 @@
 ### 참고 메모
 
 - `[보류 가능]` `docs/planning/magic-system-mage.md:84`의 `(최대 가동률 80%)` 표기는 다른 보조 마법 요약이 수치를 생략하고 `mvp-combat-economy.md` §3에 위임한 것과 비교해 소소한 비대칭이나, 상한 가드의 핵심 설명으로 무해하며 병합을 막지 않는다.
+
+---
+
+## 3차 QA 문서 보완 재리뷰 (`4b8dfbd..cf731e7`)
+
+### 종합 판정
+
+- **병합 가능 여부:** Yes (Critical 0건 · Important 0건 · Minor 3건 비차단 보류)
+- `docs/qa/f186b2b-runtime-canon-test.md`의 1~4번 브라우저 콘솔 스니펫이 실제 `main.scene` 계층(`UICanvas/HUD/SpellSlotContainer`), Cocos 3.8 문자열 컴포넌트 조회(`'cc.UITransform'`·`'cc.Widget'`), `SpellCaster`/`HudController`/`GrowthStatProvider`/`DataManager`/`EnemyController` 시그니처, `spells.json` 16종 카탈로그 수치(`0.94^5 = 0.7339`), 문서 규약 및 `.meta` 변경 0건(`83033a1..cf731e7`)과 모두 일치한다.
+
+### Minor (비차단 보류)
+
+1. **[보류] 4번 첫 번째 스니펫 null 가드 비대칭**
+   - **위치:** `docs/qa/f186b2b-runtime-canon-test.md:222-246`
+   - **사유:** `DataManager` 준비 완료(`dmReady: true`) 상태에서 사용하는 QA 스니펫이며 이미 실측 통과를 마쳤으므로 이번 문서 보완에서 추가 수정 없이 보류한다.
+2. **[보류] 4번 기대값 설명의 사소한 혼동 요소**
+   - **위치:** `docs/qa/f186b2b-runtime-canon-test.md:248-252,281-285`
+   - **사유:** `flame_ring`·`frost_nova` 혼입 가능성·`fireball`의 `followup15Pct` 표시 값·나열 순서 차이는 런타임/데이터 오류가 아닌 표시 다듬기이므로 보류한다.
+3. **[보류] 4번 3초 관찰 스니펫 중복 실행 시 래퍼 체인 가능성**
+   - **위치:** `docs/qa/f186b2b-runtime-canon-test.md:257-280`
+   - **사유:** 단일 실행 후 3초 대기하는 정상 절차에서 문제가 없으므로 보류한다.
