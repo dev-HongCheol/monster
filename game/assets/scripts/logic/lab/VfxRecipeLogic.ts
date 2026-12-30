@@ -2,6 +2,13 @@ import { UpgradeOption } from '../../data/GameTypes';
 import type { IDebugEnhancementSeed } from '../spell/DebugEnhancementSeed';
 import { UPGRADE_CAP } from '../spell/EnhancementLogic';
 import type { IFontProbeFont, IFontProbeParse } from './UiFontProbeLogic';
+import {
+  type ColorCategoryKey,
+  type FloorBandKey,
+  isColorCategory,
+  isFloorBand,
+  normalizeHexColor,
+} from './VfxColorLabLogic';
 
 /**
  * 이펙트 방식 키 여섯(`art-direction.md` §3.1(카테고리별 제작 방식)).
@@ -120,6 +127,12 @@ export interface ILabMode {
   cache: 'none' | 'char';
   /** UI 몫 측정의 문자열 바꾸기 — worst는 HUD 라벨 넷을 매 프레임, real은 타이머만 1초에 한 번 */
   drive: 'worst' | 'real';
+  /** 색 비교 모드 분류(fire · ice · lightning). null이면 기존 레시피 비교판 */
+  colorCategory: ColorCategoryKey | null;
+  /** 비교판 왼쪽 절반 밤 바닥 띠 단계 */
+  floor: FloorBandKey;
+  /** URL `hex=`로 추가한 사용자 지정 비교 색(`#rrggbb`). 없으면 null */
+  customHex: string | null;
   /** 오류가 있어 실험실을 시작하지 않는다(오류 상자만 띄운다) */
   startBlocked: boolean;
 }
@@ -164,6 +177,9 @@ const FONT_LAB_FORBIDDEN = [
   'weight',
   'cache',
   'drive',
+  'color',
+  'floor',
+  'hex',
 ] as const;
 
 const DEFAULT_COUNTS = [63, 200, 400];
@@ -830,6 +846,9 @@ export function labOffMode(): ILabMode {
     weight: null,
     cache: 'none',
     drive: 'worst',
+    colorCategory: null,
+    floor: 'black',
+    customHex: null,
     startBlocked: false,
   };
 }
@@ -1051,9 +1070,88 @@ export function parseLabUrl(
   }
 
   parseUiParams(params, mode, errors, fontProbe);
+  parseColorParams(params, mode, errors);
 
   mode.startBlocked = errors.length > 0;
   return { mode, errors };
+}
+
+/** 비교판 색 비교 파라미터(color · floor · hex)를 읽는다. */
+function parseColorParams(params: URLSearchParams, mode: ILabMode, errors: ILabError[]): void {
+  const color = params.get('color');
+  if (color !== null) {
+    if (mode.kind !== 'compare') {
+      errors.push(
+        labError(
+          `color=${color}는 비교판(lab=compare)에서만 쓸 수 있다`,
+          '분류색 비교 모드는 compare 전용이다',
+          'URL을 ?lab=compare&method=ga&color=fire처럼 고치거나 color를 지운다',
+        ),
+      );
+    } else if (!isColorCategory(color)) {
+      errors.push(
+        labError(
+          `color=${color}을 모른다`,
+          '색 비교 분류는 fire · ice · lightning 셋뿐이다',
+          'color=fire · ice · lightning 중 하나를 넣는다',
+        ),
+      );
+    } else {
+      mode.colorCategory = color;
+    }
+  }
+
+  const floor = params.get('floor');
+  if (floor !== null) {
+    if (mode.kind !== 'compare') {
+      errors.push(
+        labError(
+          `floor=${floor}는 비교판(lab=compare)에서만 쓸 수 있다`,
+          '바닥 띠 전환은 compare 전용이다',
+          'URL에서 floor를 지우거나 lab=compare를 쓴다',
+        ),
+      );
+    } else if (!isFloorBand(floor)) {
+      errors.push(
+        labError(
+          `floor=${floor}을 모른다`,
+          '바닥 띠 값은 navy · navyHigh · bandTop · black 넷뿐이다',
+          'floor=navy · navyHigh · bandTop · black 중 하나를 넣는다',
+        ),
+      );
+    } else {
+      mode.floor = floor;
+    }
+  } else if (mode.colorCategory !== null) {
+    // 색 비교 모드는 밤 바닥 가독성 판정이 기본 목적이므로 L1-3 중앙값 네이비로 시작한다
+    mode.floor = 'navy';
+  }
+
+  const hex = params.get('hex');
+  if (hex !== null) {
+    if (mode.kind !== 'compare' || mode.colorCategory === null) {
+      errors.push(
+        labError(
+          `hex=${hex}는 색 비교 모드에서만 쓸 수 있다`,
+          '사용자 지정 색은 lab=compare와 color=fire|ice|lightning이 함께 있을 때만 5번째 행에 올라간다',
+          'color를 지정하거나 URL에서 hex를 지운다',
+        ),
+      );
+    } else {
+      const normalized = normalizeHexColor(hex);
+      if (!normalized) {
+        errors.push(
+          labError(
+            `hex=${hex}을 읽을 수 없다`,
+            'hex는 6자리 16진수(rrggbb 또는 #rrggbb)여야 한다',
+            'hex=eecd32처럼 6자리 16진수로 고친다',
+          ),
+        );
+      } else {
+        mode.customHex = normalized;
+      }
+    }
+  }
 }
 
 /** `load` 파라미터를 읽는다(비교판 · 측정 · 판정 화면 공통). */
@@ -1294,11 +1392,22 @@ export function buildCompareUrl(
   method: MethodKey,
   picks: Partial<Record<MethodKey, string>>,
   tune: TuneMap,
+  colorOpts?: {
+    color?: ColorCategoryKey | null;
+    floor?: FloorBandKey | null;
+    hex?: string | null;
+  },
 ): string {
   const params = new URLSearchParams();
   params.set('lab', 'compare');
   params.set('method', method);
   setPickAndTune(params, picks, tune);
+  if (colorOpts?.color) params.set('color', colorOpts.color);
+  if (colorOpts?.floor) params.set('floor', colorOpts.floor);
+  if (colorOpts?.hex) {
+    const normalized = normalizeHexColor(colorOpts.hex);
+    if (normalized) params.set('hex', normalized);
+  }
   return `${base}?${params.toString()}`;
 }
 

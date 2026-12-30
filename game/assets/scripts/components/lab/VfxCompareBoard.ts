@@ -11,6 +11,17 @@ import {
   UITransform,
 } from 'cc';
 import {
+  buildColorCompareCandidates,
+  type ColorCategoryKey,
+  type FloorBandKey,
+  getFloorBand,
+  type IColorCandidate,
+  type IFloorBand,
+  nextColorCategory,
+  nextFloorBand,
+  parseHexRgb,
+} from '../../logic/lab/VfxColorLabLogic';
+import {
   applyOverrides,
   COMPARE_LIVE_HALF,
   chainPoints,
@@ -69,6 +80,8 @@ interface IRow {
   countScale: number;
   /** `C` 키로 바꿔 본 분류색. null이면 레시피 색 */
   color: string | null;
+  /** 색 비교 모드일 때 후보 메타데이터. 레시피 비교 모드면 null */
+  candidate: IColorCandidate | null;
   copies: ICopy[];
 }
 
@@ -146,10 +159,42 @@ export class VfxCompareBoard extends Component {
   private _back: Node | null = null;
   private _front: Node | null = null;
   private _fx: Node | null = null;
+  private _allCandidates: readonly IVfxRecipe[] = [];
+  private _pickedId: string | undefined = undefined;
+  private _initial: Readonly<
+    Record<string, { tune: ITuneFields; sizeScale: number; countScale: number }>
+  > = {};
+  private _aspect = 16 / 9;
+  private _minHalfHeight = 360;
+  private _colorCategory: ColorCategoryKey | null = null;
+  private _floorBand: FloorBandKey = 'black';
+  private _customHex: string | null = null;
+  private _floorSprites: Sprite[] = [];
+  private readonly _floorColor = new Color();
 
   /** 격자가 쓰는 뷰 세로 절반 — `VfxLab`이 카메라 orthoHeight로 맞춘다 */
   get halfHeight(): number {
     return this._grid?.halfHeight ?? 0;
+  }
+
+  /** 현재 색 비교 분류. null이면 기존 레시피 비교판 모드 */
+  get colorCategory(): ColorCategoryKey | null {
+    return this._colorCategory;
+  }
+
+  /** 현재 바닥 띠 키 */
+  get floorBand(): FloorBandKey {
+    return this._floorBand;
+  }
+
+  /** 현재 선택된 색 비교 후보 메타데이터. 레시피 비교 모드면 null */
+  get selectedColorCandidate(): IColorCandidate | null {
+    return this._rows[this._selected]?.candidate ?? null;
+  }
+
+  /** 현재 행들의 색 비교 후보 목록(레시피 비교 모드면 빈 배열) */
+  get colorCandidates(): IColorCandidate[] {
+    return this._rows.map((r) => r.candidate).filter((c): c is IColorCandidate => c !== null);
   }
 
   /** 고른 행의 원본 레시피. 「현재」 행이면 null */
@@ -192,50 +237,102 @@ export class VfxCompareBoard extends Component {
     prefabs: ICurrentPrefabs,
     aspect: number,
     minHalfHeight: number,
+    colorLab?: { category: ColorCategoryKey | null; floor: FloorBandKey; customHex: string | null },
   ): void {
     this._method = method;
     this._factory = factory;
     this._refs = refs;
     this._prefabs = prefabs;
-    this._rows = candidates.map((base) => ({
-      base,
-      tune: { ...(initial[base.id]?.tune ?? {}) },
-      sizeScale: initial[base.id]?.sizeScale ?? 1,
-      countScale: initial[base.id]?.countScale ?? 1,
-      color: null,
-      copies: [],
-    }));
-    if (this._currentPrefab()) {
-      this._rows.push({
-        base: null,
-        tune: {},
-        sizeScale: 1,
-        countScale: 1,
-        color: null,
-        copies: [],
-      });
+    this._allCandidates = candidates;
+    this._pickedId = pickedId;
+    this._initial = initial;
+    this._aspect = aspect;
+    this._minHalfHeight = minHalfHeight;
+    this._colorCategory = colorLab?.category ?? null;
+    this._floorBand = colorLab?.floor ?? 'black';
+    this._customHex = colorLab?.customHex ?? null;
+    this._rebuildBoard();
+  }
+
+  /** 기존 자식과 복사본을 정리하고 현재 모드(레시피/색 비교)에 맞춰 격자를 다시 만든다. */
+  private _rebuildBoard(): void {
+    for (const row of this._rows) for (const c of row.copies) c.dispose();
+    this._rows = [];
+    this._floorSprites = [];
+
+    if (!this._back) {
+      // 뒤 그림(배경 조각 · 더미) → 이펙트 → 앞 그림(판정 원) 순서로 형제를 둔다
+      this._back = new Node('Back');
+      this.node.addChild(this._back);
+      this._fx = new Node('Fx');
+      this.node.addChild(this._fx);
+      this._front = new Node('Front');
+      this.node.addChild(this._front);
+    } else {
+      this._back.destroyAllChildren();
+      this._fx?.destroyAllChildren();
+      this._front?.destroyAllChildren();
     }
-    this._selected = Math.max(
-      0,
-      this._rows.findIndex((r) => r.base?.id === pickedId),
-    );
+
+    if (this._colorCategory !== null) {
+      const rep =
+        this._allCandidates.find((r) => r.id === this._pickedId) ??
+        this._allCandidates.find((r) => r.picked) ??
+        this._allCandidates[0];
+      if (rep) {
+        const init = this._initial[rep.id];
+        const applied = init
+          ? applyOverrides(rep, init.tune, init.sizeScale, init.countScale)
+          : rep;
+        this._rows = buildColorCompareCandidates(applied, this._colorCategory, this._customHex).map(
+          ({ recipe, candidate }) => ({
+            base: recipe,
+            tune: {},
+            sizeScale: 1,
+            countScale: 1,
+            color: null,
+            candidate,
+            copies: [],
+          }),
+        );
+      }
+      this._selected = 0;
+    } else {
+      this._rows = this._allCandidates.map((base) => ({
+        base,
+        tune: { ...(this._initial[base.id]?.tune ?? {}) },
+        sizeScale: this._initial[base.id]?.sizeScale ?? 1,
+        countScale: this._initial[base.id]?.countScale ?? 1,
+        color: null,
+        candidate: null,
+        copies: [],
+      }));
+      if (this._currentPrefab()) {
+        this._rows.push({
+          base: null,
+          tune: {},
+          sizeScale: 1,
+          countScale: 1,
+          color: null,
+          candidate: null,
+          copies: [],
+        });
+      }
+      this._selected = Math.max(
+        0,
+        this._rows.findIndex((r) => r.base?.id === this._pickedId),
+      );
+    }
+
     // 격자는 가운데 실제 마법 자리(캐릭터 둘레)를 비우고 그 오른쪽에 붙인다
     this._grid = compareGrid(
       this._rows.length,
       3,
       this._cellRadius(),
-      aspect,
-      minHalfHeight,
+      this._aspect,
+      this._minHalfHeight,
       COMPARE_LIVE_HALF,
     );
-
-    // 뒤 그림(배경 조각 · 더미) → 이펙트 → 앞 그림(판정 원) 순서로 형제를 둔다
-    this._back = new Node('Back');
-    this.node.addChild(this._back);
-    this._fx = new Node('Fx');
-    this.node.addChild(this._fx);
-    this._front = new Node('Front');
-    this.node.addChild(this._front);
     this._drawGuides();
     this.replay();
   }
@@ -291,6 +388,8 @@ export class VfxCompareBoard extends Component {
    * @returns 바꾼 색의 이름. 「현재」 행이면 null
    */
   cycleSelectedColor(): string | null {
+    // 색 비교 모드에서는 각 행이 고정 비교 후보이므로 C 순환으로 덮어쓰지 않는다
+    if (this._colorCategory !== null) return null;
     const row = this._rows[this._selected];
     if (!row?.base) return null;
     const next = nextClassColor(this._effective(row).color);
@@ -298,6 +397,27 @@ export class VfxCompareBoard extends Component {
       r.color = next.color;
     });
     return next.name;
+  }
+
+  /**
+   * `B` 키 바닥 띠를 다음 단계로 전환하고 스프라이트만 갱신해 파티클 재생을 끊지 않는다.
+   * @returns 새 바닥 띠 정보
+   */
+  cycleFloorBand(): IFloorBand {
+    const next = nextFloorBand(this._floorBand);
+    this._floorBand = next.key;
+    this._applyFloorBand();
+    return next;
+  }
+
+  /**
+   * `K` 키로 레시피 비교 ↔ 화염 ↔ 얼음 ↔ 번개 모드를 전환한다.
+   * @returns 전환된 색 비교 분류(레시피 비교 모드로 돌아오면 null)
+   */
+  cycleColorCategory(): ColorCategoryKey | null {
+    this._colorCategory = nextColorCategory(this._colorCategory);
+    this._rebuildBoard();
+    return this._colorCategory;
   }
 
   /** 고른 행 하나를 고치고 모든 행을 처음부터 다시 재생한다. 「현재」 행이면 아무것도 안 한다. */
@@ -327,9 +447,12 @@ export class VfxCompareBoard extends Component {
     this._rows.forEach((row, ri) => {
       const r = row.base ? this._effective(row) : null;
       const cols = this._columns(r);
-      const head = r
-        ? `${r.id} · ${classColorName(r.color)} · ${r.blend === 'add' ? '가산' : '알파'} · 수 ${r.count} · 크기 ${r.size} · 수명 ${r.life}${r.speed !== undefined ? ` · 속도 ${r.speed}` : ''}`
-        : '현재(지금 게임 프리팹)';
+      const head =
+        r && row.candidate
+          ? `${row.candidate.label} (${row.candidate.color}) · ${r.id} · ${r.blend === 'add' ? '가산' : '알파'}`
+          : r
+            ? `${r.id} · ${classColorName(r.color)} · ${r.blend === 'add' ? '가산' : '알파'} · 수 ${r.count} · 크기 ${r.size} · 수명 ${r.life}${r.speed !== undefined ? ` · 속도 ${r.speed}` : ''}`
+            : '현재(지금 게임 프리팹)';
       const top = g.cells[ri][0].y + g.cellH / 2 - 2;
       out.push({
         text: head,
@@ -401,6 +524,16 @@ export class VfxCompareBoard extends Component {
     const patchH = g.cellH - LABEL_SPACE;
     for (const row of g.cells)
       for (const c of row) {
+        const floorSp = guide(
+          back,
+          solid,
+          this._floorColor,
+          g.cellW / 2,
+          patchH,
+          c.x - g.cellW / 4,
+          c.y - LABEL_SPACE / 2,
+        );
+        this._floorSprites.push(floorSp);
         guide(
           back,
           solid,
@@ -412,6 +545,7 @@ export class VfxCompareBoard extends Component {
         );
         if (this._method === 'ba') guide(back, solid, DUMMY, DUMMY_PX, DUMMY_PX, c.x, c.y);
       }
+    this._applyFloorBand();
     if (this._method === 'ma') {
       // 번개가 거쳐 갈 더미 적 — 0번(시전 자리)은 적이 아니라 비운다
       const cols = this._columns(null);
@@ -433,6 +567,20 @@ export class VfxCompareBoard extends Component {
           const d = (judge * cols[ci].radiusScale * 2) / GUIDE_RING_RATIO;
           guide(front, ring, JUDGE_RING, d, d, c.x, c.y);
         });
+    }
+  }
+
+  /** 현재 바닥 띠 색을 왼쪽 절반 스프라이트에 반영한다. 순검정이면 꺼서 카메라 배경을 그대로 보인다. */
+  private _applyFloorBand(): void {
+    if (this._floorBand === 'black') {
+      for (const sp of this._floorSprites) sp.node.active = false;
+      return;
+    }
+    const rgb = parseHexRgb(getFloorBand(this._floorBand).color);
+    this._floorColor.set(rgb[0], rgb[1], rgb[2], 255);
+    for (const sp of this._floorSprites) {
+      sp.color = this._floorColor;
+      sp.node.active = true;
     }
   }
 
@@ -514,7 +662,7 @@ function guide(
   h: number,
   x: number,
   y: number,
-): void {
+): Sprite {
   const node = new Node('Guide');
   node.addComponent(UITransform).setContentSize(w, h);
   const sp = node.addComponent(Sprite);
@@ -523,6 +671,7 @@ function guide(
   sp.color = color;
   parent.addChild(node);
   node.setPosition(x, y, 0);
+  return sp;
 }
 
 /** 가: 터짐 방출기. 주기마다 다시 뿜고, 속도는 판정 원 반경에 맞춘다. */

@@ -36,6 +36,12 @@ import {
   uiBlockFlags,
 } from '../../logic/lab/UiFontProbeLogic';
 import {
+  COLOR_CATEGORIES,
+  COLOR_CATEGORY_NAMES,
+  formatColorVerdictText,
+  getFloorBand,
+} from '../../logic/lab/VfxColorLabLogic';
+import {
   applyOverrides,
   buildCompareUrl,
   buildMeasureUrl,
@@ -91,7 +97,9 @@ const DRIVE_LABELS = ['hp', 'wave', 'timer', 'level'] as const;
 const MEASURE_KEYS = 'Space 측정 시작 · Esc 중단(그 회차는 무효)';
 /** 비교판 키 안내 한 줄. 숫자 키의 뜻은 `tuneKeyAction` JSDoc이 정본이다. */
 const COMPARE_KEYS =
-  'Tab · Shift+Tab 후보 고르기 · 1/2 수 · 3/4 크기 · 5/6 수명 · 7/8 속도(−/+10%) · C 색(화염 · 얼음 · 번개) · 0 되돌림 · J 값 출력 · P PNG · R 다시 재생';
+  'Tab · Shift+Tab 후보 고르기 · 1/2 수 · 3/4 크기 · 5/6 수명 · 7/8 속도(−/+10%) · C 색(레시피 모드) · K 색 비교(화염·얼음·번개) · B 바닥 띠 · 0 되돌림 · J 값 출력 · P PNG · R 다시 재생';
+/** 색 비교 `J` 출력의 다음 방식 순환(status 전용 `ba`는 제외). */
+const COLOR_COMPARE_METHODS: readonly MethodKey[] = ['ga', 'na', 'da', 'ra', 'ma'];
 
 /** 비교판 칸 글자 색 — 고른 행은 노랑 */
 const LABEL_COLOR = '#f2f2f2';
@@ -191,6 +199,7 @@ export class VfxLab extends Component {
   compareHost: ICompareHost | null = null;
   private _board: VfxCompareBoard | null = null;
   private _camera: Camera | null = null;
+  private _cameraCtrl: CameraController | null = null;
   private _labels: HTMLDivElement | null = null;
   private _panel: HTMLTextAreaElement | null = null;
   /** `P`를 눌렀다 — 다음 `EVENT_AFTER_DRAW`에서 그려진 화면을 받는다 */
@@ -736,10 +745,18 @@ export class VfxLab extends Component {
       const method = mode.method ?? 'ga';
       const base = this._board?.selectedBase;
       const tuned = formatTune({ [method]: this._board?.selectedTune ?? {} });
+      const colorCat = this._board?.colorCategory ?? null;
+      const floorBand = getFloorBand(this._board?.floorBand ?? mode.floor);
+      const selectedCand = this._board?.selectedColorCandidate ?? null;
+      const modeLabel = colorCat ? `색 비교(${COLOR_CATEGORY_NAMES[colorCat]})` : '레시피 비교';
+      const selectedLine = selectedCand
+        ? `고른 칸: ${selectedCand.label} (${selectedCand.color}) — ${selectedCand.note}`
+        : `고른 칸: ${base ? `${base.id} · 다듬은 값 ${tuned || '없음'}` : '-'}`;
       lines.push(
         `이펙트 비교판 — ${method} = ${METHOD_NAMES[method]}`,
+        `모드: ${modeLabel} · 바닥: ${floorBand.label} (${floorBand.color})`,
         `드로우콜 ${director.root?.device.numDrawCalls ?? '-'} · ${liveText()}`,
-        `고른 칸: ${base ? `${base.id} · 다듬은 값 ${tuned || '없음'}` : '-'}`,
+        selectedLine,
         method === 'ma'
           ? '가운데: 마는 게임에 마법이 없어 격자로만 본다'
           : `가운데: 캐릭터가 ▶ 고른 칸의 후보로 실제 마법을 쏜다(더미 적 ${COMPARE_DUMMY_COUNT}마리, 피해 0)`,
@@ -828,6 +845,7 @@ export class VfxLab extends Component {
       projectileSpeed: dm?.getSpell('ice_missile')?.projectileSpeed ?? 450,
     };
     const ctrl = director.getScene()?.getComponentInChildren(CameraController) ?? null;
+    this._cameraCtrl = ctrl;
     this._camera = ctrl?.getComponent(Camera) ?? null;
     const canvas = game.canvas;
     const aspect = canvas && canvas.height > 0 ? canvas.width / canvas.height : 16 / 9;
@@ -849,6 +867,7 @@ export class VfxLab extends Component {
       host.prefabs,
       aspect,
       ctrl?.orthoHeight ?? 360,
+      { category: mode.colorCategory, floor: mode.floor, customHex: mode.customHex },
     );
     this._board = board;
     // 컨트롤러 값도 함께 바꿔야 벽 클램프가 넓어진 뷰로 계산된다
@@ -896,7 +915,16 @@ export class VfxLab extends Component {
       this._togglePanel(true);
     } else if (e.code === 'KeyP') {
       this._capturePending = true;
+    } else if (e.code === 'KeyB') {
+      board.cycleFloorBand();
+    } else if (e.code === 'KeyK') {
+      board.cycleColorCategory();
+      if (this._cameraCtrl) this._cameraCtrl.orthoHeight = board.halfHeight;
+      if (this._camera) this._camera.orthoHeight = board.halfHeight;
+      this._followCamera();
+      this._syncLive();
     } else if (e.code === 'KeyC') {
+      if (board.colorCategory !== null) return;
       board.cycleSelectedColor();
       this._syncLive();
     } else if (e.code === 'KeyR') {
@@ -956,7 +984,42 @@ export class VfxLab extends Component {
     else delete tune[method];
     const page = `${location.origin}${location.pathname}`;
     const next = METHOD_KEYS[(METHOD_KEYS.indexOf(method) + 1) % METHOD_KEYS.length];
-    const effective: IVfxRecipe = { ...applyOverrides(base, rowTune), picked: true };
+    const effective: IVfxRecipe = {
+      ...(board.selectedEffective ?? applyOverrides(base, rowTune)),
+      picked: true,
+    };
+    const colorCat = board.colorCategory;
+    const selectedCand = board.selectedColorCandidate;
+    if (colorCat && selectedCand) {
+      const nextCat =
+        COLOR_CATEGORIES[(COLOR_CATEGORIES.indexOf(colorCat) + 1) % COLOR_CATEGORIES.length];
+      const nextMethodIdx = COLOR_COMPARE_METHODS.indexOf(method);
+      const nextColorMethod =
+        COLOR_COMPARE_METHODS[(nextMethodIdx + 1) % COLOR_COMPARE_METHODS.length];
+      const colorOpts = { color: colorCat, floor: board.floorBand, hex: mode.customHex };
+      const verdict = formatColorVerdictText({
+        method,
+        recipeId: base.id,
+        blend: effective.blend,
+        category: colorCat,
+        floor: board.floorBand,
+        selected: selectedCand,
+        candidates: board.colorCandidates,
+      });
+      return [
+        verdict,
+        '',
+        `[다음 분류 URL — ${COLOR_CATEGORY_NAMES[nextCat]}]`,
+        buildCompareUrl(page, method, picks, tune, {
+          color: nextCat,
+          floor: board.floorBand,
+          hex: mode.customHex,
+        }),
+        '',
+        `[다음 방식 URL — ${nextColorMethod} = ${METHOD_NAMES[nextColorMethod]}]`,
+        buildCompareUrl(page, nextColorMethod, picks, tune, colorOpts),
+      ].join('\n');
+    }
     return [
       '[레시피 JSON — vfx-lab.json의 이 후보 줄을 바꿀 때]',
       JSON.stringify(effective, null, 2),
