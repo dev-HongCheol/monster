@@ -1,12 +1,15 @@
 {
-  "feature": "f200-f199-bugfixes",
-  "phase": "pr-ready",
-  "test_skipped": false,
-  "test_skip_reason": null,
+  "feature": "gemini-review-tier-default",
+  "phase": "user-verification",
+  "test_skipped": true,
+  "test_skip_reason": "문서 전용 슬라이스(ops-skill-routing.md·planning.md)로 실행 코드·순수 로직 변경 없음",
   "ts_check_scope": "full",
-  "canon_updated": [],
-  "canon_skip_reason": "기존 전투·화면 비율 정본을 어기던 버그 수정 및 F118 대기열 폐기이며, 추격 스텝 불변식은 MovementLogic.ts JSDoc에 기록했다.",
-  "qa_doc_fingerprint": "b08e0c09a77cbc03",
+  "canon_updated": [
+    "docs/development/spec/ops-skill-routing.md",
+    "docs/development/workflow/planning.md"
+  ],
+  "canon_skip_reason": null,
+  "qa_doc_fingerprint": null,
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -14,7 +17,8 @@
     "code_review_clean": true
   },
   "docs_delivered": [
-    "pr-ready"
+    "user-verification"
   ],
-  "reviewer": "gemini"
+  "reviewer": "gemini",
+  "qa_skip_reason": "game/** 변경 없는 문서 전용 슬라이스(자동 문서·링크·글자 수 검사로 검증)"
 }
