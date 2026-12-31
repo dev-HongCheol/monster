@@ -2,7 +2,7 @@
 
 - **날짜:** 2026-12-31
 - **브랜치:** `feat/docs-f206-surround-compare`
-- **상태:** 기획승인 대기
+- **상태:** 완료
 - **정본:** 없음 — 백로그 등록·중복 ID 재번호 및 로컬 정적 비교 도구(`tools/art/`)와 안내 문서만 반영하며 정본 명세를 바꾸지 않는다
 - **관련 백로그:** [`backlog.md`](../backlog.md) `F206`(신규 등록) · `F143`(분할 승계 ID 동기화), [`next-up.md`](../next-up.md) `§0` `F207`(구 `F201b` 재번호)
 
@@ -124,8 +124,8 @@
 
 ## 6. 구현 작업 체크리스트
 
-- [ ] **T1 (`qa-setup`)** — `skip-test`·`skip-qa` 사유 선언 후 `implementation` 전이
-- [ ] **T2 (`implementation`)** — [`backlog.md`](../backlog.md) `## E`에 `F206` 추가 및 `F143` 분할 승계 `F207` 동기화
-- [ ] **T3 (`implementation`)** — [`next-up.md`](../next-up.md) `§0` 2행 `F201b` → `F207` 재번호 및 `2,048`바이트 이내 확인
-- [ ] **T4 (`implementation`)** — `tools/art/surround-compare.html`·`tools/README.md` 최종 점검 및 `wf canon-skip` 선언
-- [ ] **T5 (`verification`)** — `wf verify`·`wf check-links`·`wf check-docs`·중복 ID 0건 확인 및 독립 리뷰(`inherit`) 통과
+- [x] **T1 (`qa-setup`)** — `skip-test`·`skip-qa` 사유 선언 후 `implementation` 전이
+- [x] **T2 (`implementation`)** — [`backlog.md`](../backlog.md) `## E`에 `F206` 추가 및 `F143` 분할 승계 `F207` 동기화
+- [x] **T3 (`implementation`)** — [`next-up.md`](../next-up.md) `§0` 2행 `F201b` → `F207` 재번호 및 `2,048`바이트 이내 확인
+- [x] **T4 (`implementation`)** — `tools/art/surround-compare.html`·`tools/README.md` 최종 점검 및 `wf canon-skip` 선언
+- [x] **T5 (`verification`)** — `wf verify`·`wf check-links`·`wf check-docs`·중복 ID 0건 확인 및 독립 리뷰(`inherit`) 통과
