@@ -77,7 +77,7 @@
 | `003-testing-strategy.md` | [`docs/development/spec/code-conventions.md`](../spec/code-conventions.md#테스트-전략) (`## 테스트 전략`) |
 | `004-workflow-state-machine.md` | [`docs/development/workflow/README.md`](../workflow/README.md#설계-원칙과-경계) (`## 설계 원칙과 경계`) |
 | `005-i18n-approach.md` | [`docs/development/spec/code-i18n.md`](../spec/code-i18n.md#0-방식-선택--자체-경량-t) §0 |
-| `006-collision-hitbox.md` | [`docs/development/spec/game-combat.md`](../spec/game-combat.md#1-형태--플레이어는-사각형-적-진영은-원) §1 |
+| `006-collision-hitbox.md` | [`docs/development/spec/game-combat.md`](../spec/game-combat.md) §1 |
 | `007-skin-hitbox-independence.md` | [`docs/development/spec/game-combat.md`](../spec/game-combat.md#3-판정-수치는-데이터의-고정값이다--스킨과-무관하다) §3 |
 
 ---

@@ -3,7 +3,7 @@
   "speed": 300,
   "collisionRadius": 20,
   "pickupRadius": 50,
-  "hurtboxHalfWidth": 14,
-  "hurtboxHalfHeight": 35,
+  "hurtboxRadius": 34,
+  "hurtboxOffsetY": -10,
   "roundDurationSec": 600
 }

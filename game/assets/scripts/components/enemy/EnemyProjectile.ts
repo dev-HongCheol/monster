@@ -1,6 +1,6 @@
 import { _decorator, Component, type Node, Vec3 } from 'cc';
 import { GameState } from '../../data/GameTypes';
-import { circleIntersectsBox } from '../../logic/combat/HitboxLogic';
+import { circleIntersectsCircle } from '../../logic/combat/HitboxLogic';
 import { DataManager } from '../../systems/DataManager';
 import { GameManager } from '../../systems/GameManager';
 import { CameraController } from '../shared/CameraController';
@@ -30,9 +30,10 @@ export class EnemyProjectile extends Component {
   private _radius: number = 12;
   /** 충돌 판정 대상 플레이어 노드 */
   private _playerNode: Node | null = null;
-  /** 플레이어 피해 히트박스 반너비·반높이 (px) — init에서 DataManager로부터 캐시(docs/development/spec/game-combat.md §1). */
-  private _playerHurtboxHalfW: number = 0;
-  private _playerHurtboxHalfH: number = 0;
+  /** 플레이어 피해 원 반지름 (px) — init에서 DataManager로부터 캐시(docs/development/spec/game-combat.md §1·§3). */
+  private _playerHurtboxRadius: number = 0;
+  /** 플레이어 피해 원 중심 Y 오프셋 (px, Cocos +Y 위쪽 기준 음수=발밑 방향). */
+  private _playerHurtboxOffsetY: number = 0;
   /** 풀 반환 콜백 (init에서 주입). null이면 destroy로 폴백. */
   private _onDespawn: ((node: Node) => void) | null = null;
   /** 이미 반환/소멸 처리됐는지 — 이중 반환 방어(멱등). */
@@ -65,8 +66,8 @@ export class EnemyProjectile extends Component {
     // 데이터가 없으면 플레이어 피해 박스가 0이 되어 명중 범위가 발사체 반지름만 남을 뿐이고,
     // 그 상황은 다른 곳에서 이미 시끄럽게 신고된다.
     const pd = DataManager.instance?.playerData;
-    this._playerHurtboxHalfW = pd?.hurtboxHalfWidth ?? 0;
-    this._playerHurtboxHalfH = pd?.hurtboxHalfHeight ?? 0;
+    this._playerHurtboxRadius = pd?.hurtboxRadius ?? 0;
+    this._playerHurtboxOffsetY = pd?.hurtboxOffsetY ?? 0;
     this._onDespawn = onDespawn;
     this._despawned = false;
   }
@@ -100,16 +101,15 @@ export class EnemyProjectile extends Component {
     if (!this._playerNode?.isValid) return;
     const pos = this.node.position;
     const pp = this._playerNode.position;
-    // 발사체(원) 대 플레이어(피해 박스) 겹침 — 이동 충돌과 별개 축이다(docs/development/spec/game-combat.md §1).
+    // 발사체(원) 대 플레이어(발밑 쪽 오프셋 원) 겹침 판정(docs/development/spec/game-combat.md §1·§3).
     if (
-      circleIntersectsBox(
+      circleIntersectsCircle(
         pos.x,
         pos.y,
         this._radius,
         pp.x,
-        pp.y,
-        this._playerHurtboxHalfW,
-        this._playerHurtboxHalfH,
+        pp.y + this._playerHurtboxOffsetY,
+        this._playerHurtboxRadius,
       )
     ) {
       gm.damagePlayer(this._damage);
