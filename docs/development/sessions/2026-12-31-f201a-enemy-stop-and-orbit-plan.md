@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-31
 - **브랜치:** `feat/f201a-enemy-stop-and-orbit`
-- **상태:** 계획 확정 대기 (`기획승인` 전 · 단일 PR 유지 예외 확정)
+- **상태:** 완료
 - **대상 항목:** `F201a` (선행 슬라이스 · [`backlog.md`](../backlog.md) `F143` 1차 분할 승계 · `F66 ③` 오프셋 해소 반영, 후속 `F201b`는 [`next-up.md`](../next-up.md) `§0` 대기)
 - **정본:** [`spec/game-combat.md`](../spec/game-combat.md) · [`design/spec/art-asset-spec.md`](../../design/spec/art-asset-spec.md) · [`design/spec/art-direction.md`](../../design/spec/art-direction.md) — 플레이어 피격 판정을 발밑 쪽 오프셋 원형(`hurtboxRadius=34`, `hurtboxOffsetY=-10`)으로 전환하고, 접촉 추격(`chase`·`zigzag`) 적의 원형 외곽 정지 경계 규칙과 바닥 텔레그래프 마커 제거 정책(본체 붉은 점멸 유지)을 반영한다
 - **설계 방식:** 직전 `gstack-plan-eng-review` 1회 + HTML 시각 비교(`surround-compare.html`) 기반 원형 전환 방법 1 내장 설계 재점검(피격 판정·적 이동·발사체·프리팹·정본 3종의 경계 계약과 엣지 케이스 전수 대조)
