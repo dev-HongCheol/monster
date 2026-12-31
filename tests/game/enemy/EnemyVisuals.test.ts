@@ -41,28 +41,42 @@ describe('hitFlashBlend — 피격 플래시 블렌드 [0,1]', () => {
   });
 });
 
-describe('deathScale — 사망 팝 스케일 배율', () => {
+describe('deathScale — 사망 단조 축소 스케일 배율', () => {
   const DUR = 0.3;
-  const PEAK = 1.3;
+  const END_SCALE = 0.5;
 
   it('시작(elapsed=0)은 1 (기준 크기)', () => {
-    expect(deathScale(0, DUR, PEAK)).toBeCloseTo(1, 5);
+    expect(deathScale(0, DUR, END_SCALE)).toBeCloseTo(1, 5);
   });
 
-  it('중간(p=0.5)은 peak에 도달', () => {
-    expect(deathScale(DUR / 2, DUR, PEAK)).toBeCloseTo(PEAK, 5);
+  it('중간(p=0.5)은 1과 endScale의 선형 중간값', () => {
+    expect(deathScale(DUR / 2, DUR, END_SCALE)).toBeCloseTo(0.75, 5);
   });
 
-  it('끝(elapsed=duration)은 다시 1로 복귀', () => {
-    expect(deathScale(DUR, DUR, PEAK)).toBeCloseTo(1, 5);
+  it('끝(elapsed=duration)은 endScale까지 축소된다', () => {
+    expect(deathScale(DUR, DUR, END_SCALE)).toBeCloseTo(END_SCALE, 5);
   });
 
-  it('duration 초과도 종료값 1 부근 (클램프)', () => {
-    expect(deathScale(DUR * 2, DUR, PEAK)).toBeCloseTo(1, 5);
+  it('단조 감소한다', () => {
+    const a = deathScale(DUR * 0.25, DUR, END_SCALE);
+    const b = deathScale(DUR * 0.5, DUR, END_SCALE);
+    const c = deathScale(DUR * 0.75, DUR, END_SCALE);
+    expect(a).toBeGreaterThan(b);
+    expect(b).toBeGreaterThan(c);
+    expect(c).toBeGreaterThan(END_SCALE);
+  });
+
+  it('duration 초과와 음수 elapsed를 안전하게 클램프한다', () => {
+    expect(deathScale(DUR * 2, DUR, END_SCALE)).toBeCloseTo(END_SCALE, 5);
+    expect(deathScale(-0.1, DUR, END_SCALE)).toBeCloseTo(1, 5);
+  });
+
+  it('음수 endScale은 0으로 방어한다', () => {
+    expect(deathScale(DUR, DUR, -0.5)).toBe(0);
   });
 
   it('duration<=0이면 1', () => {
-    expect(deathScale(0.1, 0, PEAK)).toBe(1);
+    expect(deathScale(0.1, 0, END_SCALE)).toBe(1);
   });
 });
 

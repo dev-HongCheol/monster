@@ -1,4 +1,4 @@
-import { _decorator, Color, Component, Node, Prefab, Sprite, Vec3 } from 'cc';
+import { _decorator, Color, Component, Node, Prefab, Sprite, SpriteFrame, Vec3 } from 'cc';
 import { GameState, type IEnemyAttackData, type IEnemyData } from '../../data/GameTypes';
 import { fanDirections, radialDirections } from '../../logic/combat/FireGeometry';
 import { circleIntersectsCircle } from '../../logic/combat/HitboxLogic';
@@ -42,13 +42,16 @@ import { getLabBridge } from '../../logic/shared/LabPort';
 import { DataManager } from '../../systems/DataManager';
 import { GameManager } from '../../systems/GameManager';
 import { SpDropManager } from '../../systems/SpDropManager';
+import { EnemyVisualRig } from './EnemyVisualRig';
 
 const { ccclass, property } = _decorator;
 
 /** 제어(CC) 중 baseTint를 적용 강도의 CC 색 쪽으로 섞는 비율 (placeholder, §14). */
 const CC_TINT_BLEND = 0.6;
-/** 피격 플래시가 섞는 흰색 (틴트 블렌드 대상). */
+/** 피격 플래시가 섞는 흰색 (단색 사각형 경로 틴트 블렌드 대상). */
 const FLASH_COLOR = new Color(255, 255, 255, 255);
+/** 원색 스프라이트 리그에서 피격이 읽히도록 섞는 고대비 연분홍-흰 틴트. */
+const RIG_FLASH_COLOR = new Color(255, 190, 210, 255);
 /** 돌진·공격 윈드업 텔레그래프 색 (placeholder, §6) — 곧 공격함을 알리는 빨강. */
 const TELEGRAPH_COLOR = new Color(255, 64, 64, 255);
 /** 유격(kite) 데드존 절반 폭(px, placeholder §14) — 선호 사거리 ±이 폭 안에선 정지(떨림 억제). */
@@ -87,8 +90,14 @@ export class EnemyController extends Component {
   @property flashDuration: number = 0.12;
   /** 사망 팝/페이드 연출 지속시간 (sec) */
   @property deathDuration: number = 0.25;
-  /** 사망 팝의 최대 스케일 배율 (기준 크기 대비) */
-  @property deathPopScale: number = 1.3;
+  /** 사망 연출 종료 시 스케일 배율 (단조 축소, 기본 0.5) */
+  @property deathEndScale: number = 0.5;
+  /** 파일럿 처녀귀신 1조각 SpriteFrame (미연결 시 사각형 폴백) */
+  @property(SpriteFrame) cheonyeoIdle: SpriteFrame | null = null;
+  /** 파일럿 두억시니 몸통 SpriteFrame (미연결 시 사각형 폴백) */
+  @property(SpriteFrame) dueokshiniBody: SpriteFrame | null = null;
+  /** 파일럿 두억시니 앞팔+몽둥이 SpriteFrame (미연결 시 사각형 폴백) */
+  @property(SpriteFrame) dueokshiniArm: SpriteFrame | null = null;
 
   collisionRadius: number = 25;
   /** 풀 재사용마다 증가하는 개체 식별자 — 폭발 등 시전 단위 dedup의 안정 id(§10.2). reset마다 새 값. */
@@ -104,6 +113,8 @@ export class EnemyController extends Component {
   private readonly _scratchHurtbox: HurtboxCircle = { centerX: 0, centerY: 0, radius: 0 };
   /** Sprite 참조 (색·페이드 적용 대상). onLoad에서 캐시 */
   private _sprite: Sprite | null = null;
+  private _visualRig: EnemyVisualRig | null = null;
+  private _useVisualRig: boolean = false;
   /** 데이터에서 읽은 기준 색(tint) — 플래시/페이드의 기준값 */
   private readonly _baseTint: Color = new Color(255, 255, 255, 255);
   /** 데이터에서 읽은 기준 스케일(threatScale) */
@@ -159,6 +170,7 @@ export class EnemyController extends Component {
   // 활성 등록은 onEnable, 데이터·시각·연출 상태 적용은 reset()이 담당한다(재사용마다 재적용 필요).
   onLoad() {
     this._sprite = this.getComponent(Sprite);
+    this._visualRig = new EnemyVisualRig(this.node);
   }
 
   // 활성화(최초 + 풀 재사용)마다 활성 적 목록에 자신을 등록한다.
@@ -211,6 +223,9 @@ export class EnemyController extends Component {
     this._attackLockDir.x = 0;
     this._attackLockDir.y = 0;
     this._fireProjectileFn = fireProjectile;
+    this._useVisualRig = false;
+    this._visualRig?.deactivate();
+    if (this._sprite) this._sprite.enabled = true;
     // 데이터 조회는 위의 리셋 필드를 **전부 세운 뒤** 한다 — 여기서 값이 없어도 풀에서 되살아난
     // 노드에 이전 생의 상태(_despawned·_dead·이동 FSM)가 남지 않는다.
     const dm = DataManager.instance;
@@ -251,10 +266,24 @@ export class EnemyController extends Component {
       this._control = tickControl(this._control, dt);
     }
     const applied = appliedStrength(this._control);
+    const { x: prevX, y: prevY } = this.node.position;
     this._move(dt, applied);
+    const moved = this.node.position.x !== prevX || this.node.position.y !== prevY;
     this._tickEnemyAttack(dt, applied);
-    this._checkContactDamage(applied);
+    const inContact = this._checkContactDamage(applied);
     this._updateTint(applied);
+    if (this._useVisualRig && this._visualRig) {
+      const pp = this.playerNode?.position;
+      this._visualRig.updateAlive(dt, {
+        canAnimate: moveSpeedFactor(applied) !== 0,
+        moved,
+        moveDx: moved ? this.node.position.x - prevX : pp ? pp.x - this.node.position.x : 0,
+        inContact,
+        lockDirX: this._attackLockDir.x,
+        telegraphProgress: this._windupActive ? this._windupBlendVal : 0,
+        flashRatio: this._flashing ? hitFlashBlend(this._flashElapsed, this.flashDuration) : 0,
+      });
+    }
   }
 
   /**
@@ -303,8 +332,24 @@ export class EnemyController extends Component {
     this._returnToPool();
   }
 
-  /** 데이터의 색(tint)·크기(threatScale)를 Sprite/node에 적용한다(스폰 시 1회). */
+  /** 데이터의 색(tint)·크기(threatScale) 또는 파일럿 시각 리그를 적용한다(스폰 시 1회). */
   private _applyVisualBaseline(data: IEnemyData): void {
+    const rig = this._visualRig;
+    this._useVisualRig = !!rig?.bind(
+      data.id,
+      this.spawnId,
+      this.cheonyeoIdle,
+      this.dueokshiniBody,
+      this.dueokshiniArm,
+    );
+    if (this._sprite) this._sprite.enabled = !this._useVisualRig;
+    if (this._useVisualRig) {
+      this._baseScale = 1;
+      this.node.setScale(1, 1, 1);
+      this._baseTint.set(255, 255, 255, 255);
+      rig?.applyColor(this._baseTint);
+      return;
+    }
     this._baseScale = data.threatScale ?? 1;
     this.node.setScale(this._baseScale, this._baseScale, 1);
     this._baseTint.fromHEX(data.tint ?? '#FFFFFF');
@@ -312,26 +357,32 @@ export class EnemyController extends Component {
     if (this._sprite) this._sprite.color = this._baseTint;
   }
 
-  /** 피격 플래시 진행: 경과시간으로 흰색 블렌드를 계산해 적용하고, 끝나면 원래색으로 복귀. */
+  /** 활성 시각 대상(파일럿 리그 또는 루트 Sprite)에 색·알파를 적용한다. */
+  private _setVisualColor(color: Readonly<Color>): void {
+    if (this._useVisualRig) this._visualRig?.applyColor(color);
+    else if (this._sprite) this._sprite.color = color;
+  }
+
+  /** 피격 플래시 진행: 경과시간으로 블렌드를 계산해 적용하고, 끝나면 원래색으로 복귀. */
   private _updateFlash(dt: number): void {
-    if (!this._flashing || !this._sprite) return;
+    if (!this._flashing || (!this._useVisualRig && !this._sprite)) return;
     this._flashElapsed += dt;
     const blend = hitFlashBlend(this._flashElapsed, this.flashDuration);
-    this._applyTintBlend(FLASH_COLOR, blend);
+    this._applyTintBlend(this._useVisualRig ? RIG_FLASH_COLOR : FLASH_COLOR, blend);
     if (this._flashElapsed >= this.flashDuration) {
       this._flashing = false;
-      this._sprite.color = this._baseTint; // 원래 tint로 정확히 복귀
+      this._setVisualColor(this._baseTint);
     }
   }
 
   /**
-   * baseTint를 target 색 쪽으로 blend 비율만큼 보간해 Sprite에 적용한다. blend=0이면 baseTint.
-   * 피격 플래시(흰색)·윈드업 텔레그래프(빨강)·CC 틴트가 공유하는 색 적용 경로.
+   * baseTint를 target 색 쪽으로 blend 비율만큼 보간해 활성 시각 대상에 적용한다.
+   * 피격 플래시·윈드업 텔레그래프(빨강)·CC 틴트가 공유하는 색 적용 경로.
    * @param target 섞을 목표 색
    * @param blend 0~1 보간 비율
    */
   private _applyTintBlend(target: Color, blend: number): void {
-    if (!this._sprite) return;
+    if (!this._useVisualRig && !this._sprite) return;
     const b = this._baseTint;
     this._scratchColor.set(
       Math.round(b.r + (target.r - b.r) * blend),
@@ -339,12 +390,12 @@ export class EnemyController extends Component {
       Math.round(b.b + (target.b - b.b) * blend),
       b.a,
     );
-    this._sprite.color = this._scratchColor;
+    this._setVisualColor(this._scratchColor);
   }
 
   /**
    * 사망 연출을 시작한다: 목록에서 제외(투사체·접촉 무시), SP 결정 1회 드롭, 연출 타이머 리셋.
-   * 이후 update가 _updateDeath로 팝/페이드를 진행하고 끝나면 노드를 제거한다.
+   * 이후 update가 _updateDeath로 축소/페이드를 진행하고 끝나면 노드를 제거한다.
    */
   private _startDeath(): void {
     this._dead = true;
@@ -357,23 +408,21 @@ export class EnemyController extends Component {
     // 윈드업 중 사망 시 텔레그래프 틴트 래치를 해제한다.
     this._windupActive = false;
     this._telegraphTinted = false;
-    if (this._sprite) this._sprite.color = this._baseTint; // 플래시 중 사망 시 기준색에서 페이드 시작
+    this._setVisualColor(this._baseTint);
   }
 
-  /** 사망 연출 진행: 팝(스케일)+페이드(알파). 종료 시 노드 제거. */
+  /** 사망 연출 진행: 단조 축소(스케일)+페이드(알파). 종료 시 풀로 반환. */
   private _updateDeath(dt: number): void {
     this._deathElapsed += dt;
-    const s = deathScale(this._deathElapsed, this.deathDuration, this.deathPopScale);
-    this.node.setScale(this._baseScale * s, this._baseScale * s, 1);
-    if (this._sprite) {
-      const a = deathAlpha(this._deathElapsed, this.deathDuration);
-      const b = this._baseTint;
-      this._scratchColor.set(b.r, b.g, b.b, Math.round(255 * a));
-      this._sprite.color = this._scratchColor;
+    const s = deathScale(this._deathElapsed, this.deathDuration, this.deathEndScale);
+    const a = Math.round(255 * deathAlpha(this._deathElapsed, this.deathDuration));
+    this._scratchColor.set(this._baseTint.r, this._baseTint.g, this._baseTint.b, a);
+    if (this._useVisualRig) this._visualRig?.applyDeath(s, this._scratchColor);
+    else {
+      this.node.setScale(this._baseScale * s, this._baseScale * s, 1);
+      if (this._sprite) this._sprite.color = this._scratchColor;
     }
-    if (isDeathDone(this._deathElapsed, this.deathDuration)) {
-      this._returnToPool();
-    }
+    if (isDeathDone(this._deathElapsed, this.deathDuration)) this._returnToPool();
   }
 
   /** 사망 연출 종료 시 풀로 반환한다(콜백 없으면 destroy 폴백). 이중 호출은 무시(멱등). */
@@ -617,6 +666,7 @@ export class EnemyController extends Component {
    * @param atk 이 적의 공격 데이터(피해·melee 부채꼴 각·사거리)
    */
   private _strikeMelee(atk: IEnemyAttackData): void {
+    if (this._useVisualRig) this._visualRig?.triggerSwing();
     const melee = atk.melee;
     if (!this.playerNode || !melee) return;
     const myPos = this.node.position;
@@ -705,27 +755,25 @@ export class EnemyController extends Component {
    * 플레이어와 접촉 거리 내에 있으면 접촉 피해를 피격 게이트에 제출한다(전역 i-frame + 틱당 max).
    * 초당값을 넘기면 게이트가 틱 길이로 환산하므로 dt가 필요 없다. 빙결 상태면 접촉 피해를 차단한다(§9.4).
    * @param applied 이번 프레임 적용 강도 (update에서 틱 이후 산출해 주입)
+   * @returns 접촉 중이면 true (파일럿 리그의 박치기 연출 조건에 재사용)
    */
-  private _checkContactDamage(applied: ControlStrength): void {
-    if (!this.playerNode || !this._data) return;
+  private _checkContactDamage(applied: ControlStrength): boolean {
+    if (!this.playerNode || !this._data) return false;
     // 빙결만 접촉 피해를 막는다(완전 무력화). 정지·슬로우는 닿아 있으면 그대로 아프다.
-    if (!dealsContactDamage(applied)) return;
+    if (!dealsContactDamage(applied)) return false;
     const ep = this.node.position;
     const pp = this.playerNode.position;
     // 적(원, collisionRadius) 대 플레이어(발밑 쪽 오프셋 원) 겹침 판정(docs/development/spec/game-combat.md §1·§3).
-    if (
-      circleIntersectsCircle(
-        ep.x,
-        ep.y,
-        this.collisionRadius,
-        pp.x,
-        pp.y + this._playerHurtboxOffsetY,
-        this._playerHurtboxRadius,
-      )
-    ) {
-      // 반환값을 쓰지 않는 호출이라 옵셔널 체이닝이 안전하다.
-      GameManager.instance?.damagePlayerContact(this._data.contactDamagePerSec);
-    }
+    const hit = circleIntersectsCircle(
+      ep.x,
+      ep.y,
+      this.collisionRadius,
+      pp.x,
+      pp.y + this._playerHurtboxOffsetY,
+      this._playerHurtboxRadius,
+    );
+    if (hit) GameManager.instance?.damagePlayerContact(this._data.contactDamagePerSec);
+    return hit;
   }
 
   /**
@@ -736,7 +784,7 @@ export class EnemyController extends Component {
    * @param applied 이번 프레임 적용 강도 (update에서 틱 이후 산출해 주입)
    */
   private _updateTint(applied: ControlStrength): void {
-    if (!this._sprite || this._flashing) return; // 플래시가 색을 소유
+    if ((!this._useVisualRig && !this._sprite) || this._flashing) return; // 플래시가 색을 소유
     if (this._windupActive) {
       this._applyTintBlend(TELEGRAPH_COLOR, this._windupBlendVal);
       this._telegraphTinted = true;
@@ -747,7 +795,7 @@ export class EnemyController extends Component {
       this._ccTinted = true;
       this._telegraphTinted = false;
     } else if (this._ccTinted || this._telegraphTinted) {
-      this._sprite.color = this._baseTint;
+      this._setVisualColor(this._baseTint);
       this._ccTinted = false;
       this._telegraphTinted = false;
     }
