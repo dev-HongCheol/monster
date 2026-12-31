@@ -4,22 +4,29 @@ import {
   Component,
   instantiate,
   Label,
+  Layout,
   Node,
   Prefab,
   ProgressBar,
   Sprite,
+  UITransform,
+  Widget,
 } from 'cc';
 import { SpellCaster } from '../components/spell/SpellCaster';
 import { getLabBridge } from '../logic/shared/LabPort';
-import { MAX_SLOTS } from '../logic/spell/LoadoutLogic';
+import { MAX_LOADOUT_SLOTS, MAX_SLOTS } from '../logic/spell/LoadoutLogic';
 import { barRatio, formatNumber, formatTimer } from '../logic/ui/HudFormatLogic';
-import { buildSpellIconRow, type SpellIconSlot } from '../logic/ui/SpellIconRowLogic';
+import {
+  buildSpellIconRow,
+  computeSpellContainerWidth,
+  type SpellIconSlot,
+} from '../logic/ui/SpellIconRowLogic';
 import { DataManager } from '../systems/DataManager';
 import { GameManager } from '../systems/GameManager';
 import { I18n } from '../systems/I18n';
 import { SpDropManager } from '../systems/SpDropManager';
 import { WaveManager } from '../systems/WaveManager';
-import { COLORS } from './Theme';
+import { COLORS, SIZES } from './Theme';
 
 const { ccclass, executionOrder, property } = _decorator;
 
@@ -37,15 +44,17 @@ export class HudController extends Component {
   @property(Label) levelLabel: Label | null = null;
   @property(ProgressBar) hpBar: ProgressBar | null = null;
   @property(ProgressBar) xpBar: ProgressBar | null = null;
-  /** 마법 슬롯 한 칸 프리팹 (분류색 Sprite + 티어 Label). MAX_SLOTS개 복제한다. */
+  /** 마법 슬롯 한 칸 프리팹 (분류색 Sprite + 티어 Label). MAX_LOADOUT_SLOTS개 복제한다. */
   @property(Prefab) spellSlotPrefab: Prefab | null = null;
-  /** 슬롯들이 붙는 부모 노드 (가로 Layout 권장). */
+  /** 슬롯들이 붙는 부모 노드 (고정 행 그리드 Layout 권장). */
   @property(Node) spellSlotContainer: Node | null = null;
 
-  /** 인스턴스화한 슬롯 노드들 (길이 MAX_SLOTS). */
+  /** 인스턴스화한 슬롯 노드들 (길이 MAX_LOADOUT_SLOTS). */
   private _spellSlots: Node[] = [];
-  /** 마지막으로 그린 보유 마법 서명(id join) — 바뀔 때만 슬롯을 재빌드한다. */
+  /** 마지막으로 그린 보유 마법 서명(maxSlots|id join) — 바뀔 때만 슬롯을 재빌드한다. */
   private _spellRowKey: string | null = null;
+  /** 마지막으로 컨테이너 폭·정렬을 맞춘 활성 슬롯 정원 (씬 기본값 6). */
+  private _lastMaxSlots: number = MAX_SLOTS;
   /** 실험실 포트에 등록한 HUD 제어 핸들 해제 함수. 자신의 핸들일 때만 해제한다. */
   private _unregisterLabHud: (() => void) | null = null;
 
@@ -151,33 +160,66 @@ export class HudController extends Component {
     if (this.levelLabel.string !== next) this.levelLabel.string = next;
   }
 
-  /** 슬롯 프리팹을 MAX_SLOTS개 인스턴스화해 컨테이너에 붙인다(로드 1회). MAX_SLOTS만 바꾸면 칸 수가 따라 변한다. */
+  /**
+   * 슬롯 프리팹을 MAX_LOADOUT_SLOTS(8)개 인스턴스화해 컨테이너에 붙인다(로드 1회).
+   * 기본 6슬롯 초과분(6..7번)은 초기 비활성화해 두고, 런타임 정원이 확장될 때 노출한다.
+   */
   private _initSpellSlots(): void {
     if (!this.spellSlotPrefab || !this.spellSlotContainer) return;
-    for (let i = 0; i < MAX_SLOTS; i++) {
+    for (let i = 0; i < MAX_LOADOUT_SLOTS; i++) {
       const node = instantiate(this.spellSlotPrefab);
+      // 7·8번 슬롯은 한계 돌파 전 숨겨 둬 기본 6슬롯 레이아웃(3열×2행)을 유지한다.
+      if (i >= MAX_SLOTS) node.active = false;
       this.spellSlotContainer.addChild(node);
       this._spellSlots.push(node);
     }
   }
 
   /**
-   * 보유 마법이 바뀌었을 때만(id 서명 비교) 아이콘 행을 재빌드한다. 보유·티어는 카드 픽에서만
-   * 변하므로 매 프레임 서명만 비교하고, 달라졌을 때 순수 로직으로 슬롯 배열을 만들어 노드에 적용한다.
+   * 활성 슬롯 정원이나 보유 마법이 바뀌었을 때만 아이콘 행을 재빌드한다.
+   * 정원이 달라지면 컨테이너 폭과 Widget/Layout 정렬을 함께 갱신해 오른쪽 잘림을 막는다.
    */
   private _updateSpellRow(): void {
     if (this._spellSlots.length === 0) return;
     const caster = SpellCaster.instance;
     const dm = DataManager.instance;
     if (!caster || !dm?.isReady) return;
+    const maxSlots = Math.min(this._spellSlots.length, caster.loadout.maxSlots);
     const ownedIds = caster.loadout.spells;
-    const key = ownedIds.join(',');
-    if (key === this._spellRowKey) return; // 보유 마법 미변경 → 재빌드 생략
+    const key = `${maxSlots}|${ownedIds.join(',')}`;
+    if (key === this._spellRowKey) return; // 정원·보유 마법 미변경 → 재빌드 생략
     this._spellRowKey = key;
-    const row = buildSpellIconRow(ownedIds, (id) => dm.getSpell(id), MAX_SLOTS);
+    const row = buildSpellIconRow(ownedIds, (id) => dm.getSpell(id), maxSlots);
     for (let i = 0; i < this._spellSlots.length; i++) {
-      this._applySlot(this._spellSlots[i], row[i]);
+      const node = this._spellSlots[i];
+      const active = i < maxSlots;
+      node.active = active;
+      if (active) this._applySlot(node, row[i]);
     }
+    if (maxSlots !== this._lastMaxSlots) {
+      this._lastMaxSlots = maxSlots;
+      this._syncSpellContainerLayout(maxSlots);
+    }
+  }
+
+  /**
+   * 활성 슬롯 정원에 맞춰 컨테이너 폭을 갱신하고 우하단 Widget 정렬과 그리드 Layout을 즉시 반영한다.
+   * 씬의 Widget은 `ON_WINDOW_RESIZE`라 런타임 폭 변경 후 자동 재정렬되지 않으므로 `updateAlignment()`를 수동 호출한다.
+   */
+  private _syncSpellContainerLayout(maxSlots: number): void {
+    const container = this.spellSlotContainer;
+    if (!container) return;
+    const uiTransform = container.getComponent(UITransform);
+    const layout = container.getComponent(Layout);
+    const rows =
+      layout && layout.constraint === Layout.Constraint.FIXED_ROW && layout.constraintNum > 0
+        ? layout.constraintNum
+        : 2;
+    const gap = layout ? layout.spacingX : SIZES.GAP;
+    const width = computeSpellContainerWidth(maxSlots, SIZES.SKILL_SLOT, gap, rows);
+    if (uiTransform) uiTransform.setContentSize(width, uiTransform.height);
+    container.getComponent(Widget)?.updateAlignment();
+    layout?.updateLayout();
   }
 
   /** 슬롯 노드 하나에 슬롯 데이터를 적용한다 — 채운 칸은 분류색 + 티어 라벨, 빈 칸은 placeholder 톤 + 빈 라벨. */
