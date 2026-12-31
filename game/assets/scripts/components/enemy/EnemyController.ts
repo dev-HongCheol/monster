@@ -1,7 +1,7 @@
-import { _decorator, Color, Component, Graphics, Node, Prefab, Sprite, Vec3 } from 'cc';
+import { _decorator, Color, Component, Node, Prefab, Sprite, Vec3 } from 'cc';
 import { GameState, type IEnemyAttackData, type IEnemyData } from '../../data/GameTypes';
 import { fanDirections, radialDirections } from '../../logic/combat/FireGeometry';
-import { circleIntersectsBox } from '../../logic/combat/HitboxLogic';
+import { circleIntersectsCircle } from '../../logic/combat/HitboxLogic';
 import {
   appliedStrength,
   ControlStrength,
@@ -17,7 +17,6 @@ import {
   type AttackParams,
   AttackState,
   coneHitsTarget,
-  meleeConeMarkerArc,
   tickAttack,
 } from '../../logic/enemy/EnemyAttackLogic';
 import {
@@ -27,15 +26,15 @@ import {
   isDeathDone,
 } from '../../logic/enemy/EnemyVisualLogic';
 import {
+  type HurtboxCircle,
   kiteDirection,
   type LungeParams,
   LungeState,
   lungeMovement,
-  lungeReach,
+  stepOutsidePlayerCircle,
   stepToward,
   tickLunge,
   type Vec2,
-  vectorToAngle,
   windupBlend,
   zigzagDirection,
 } from '../../logic/enemy/MovementLogic';
@@ -50,12 +49,8 @@ const { ccclass, property } = _decorator;
 const CC_TINT_BLEND = 0.6;
 /** 피격 플래시가 섞는 흰색 (틴트 블렌드 대상). */
 const FLASH_COLOR = new Color(255, 255, 255, 255);
-/** 돌진 윈드업 텔레그래프 색 (placeholder, §6) — 곧 들이받음을 알리는 빨강. */
+/** 돌진·공격 윈드업 텔레그래프 색 (placeholder, §6) — 곧 공격함을 알리는 빨강. */
 const TELEGRAPH_COLOR = new Color(255, 64, 64, 255);
-/** 돌진 바닥 마커(LungeMarker)의 기준 폭(px) — 런타임 X 스케일 = lungeReach / (이 값 × 부모 스케일). */
-const MARKER_BASE_WIDTH = 100;
-/** 근접 휘두르기 부채꼴 마커 색 (placeholder, §6·§14) — 반투명 빨강 범위 오버레이. 최종 이펙트는 아트 단계. */
-const MELEE_MARKER_COLOR = new Color(255, 64, 64, 110);
 /** 유격(kite) 데드존 절반 폭(px, placeholder §14) — 선호 사거리 ±이 폭 안에선 정지(떨림 억제). */
 const KITE_DEADZONE_BAND = 40;
 
@@ -94,10 +89,6 @@ export class EnemyController extends Component {
   @property deathDuration: number = 0.25;
   /** 사망 팝의 최대 스케일 배율 (기준 크기 대비) */
   @property deathPopScale: number = 1.3;
-  /** 돌진 바닥 경로 마커 노드 (돌진 적만 사용, 인스펙터에서 연결 — 미연결 시 마커 없이 동작) */
-  @property(Node) lungeMarker: Node | null = null;
-  /** 근접 휘두르기 부채꼴 범위 마커 노드 (휘두르기 적만 사용, 인스펙터에서 연결 — 미연결 시 마커 없이 동작) */
-  @property(Node) meleeConeMarker: Node | null = null;
 
   collisionRadius: number = 25;
   /** 풀 재사용마다 증가하는 개체 식별자 — 폭발 등 시전 단위 dedup의 안정 id(§10.2). reset마다 새 값. */
@@ -105,10 +96,12 @@ export class EnemyController extends Component {
 
   private _data: IEnemyData | null = null;
   private _hp: number = 0;
-  /** 플레이어 피해 히트박스 반너비 (px) — init에서 DataManager로부터 캐시. 이동 충돌(collisionRadius, 원)과 별개 축(docs/development/spec/game-combat.md §1). */
-  private _playerHurtboxHalfW: number = 0;
-  /** 플레이어 피해 히트박스 반높이 (px) */
-  private _playerHurtboxHalfH: number = 0;
+  /** 플레이어 피해 원 반지름 (px) — reset에서 DataManager로부터 캐시(docs/development/spec/game-combat.md §1·§3). */
+  private _playerHurtboxRadius: number = 0;
+  /** 플레이어 피해 원 중심 Y 오프셋 (px, Cocos +Y 위쪽 기준 음수=발밑 방향). */
+  private _playerHurtboxOffsetY: number = 0;
+  /** 매 프레임 오프셋 원 경계를 채워 재사용하는 스크래치(할당 회피). */
+  private readonly _scratchHurtbox: HurtboxCircle = { centerX: 0, centerY: 0, radius: 0 };
   /** Sprite 참조 (색·페이드 적용 대상). onLoad에서 캐시 */
   private _sprite: Sprite | null = null;
   /** 데이터에서 읽은 기준 색(tint) — 플래시/페이드의 기준값 */
@@ -218,8 +211,6 @@ export class EnemyController extends Component {
     this._attackLockDir.x = 0;
     this._attackLockDir.y = 0;
     this._fireProjectileFn = fireProjectile;
-    if (this.lungeMarker) this.lungeMarker.active = false;
-    if (this.meleeConeMarker) this.meleeConeMarker.active = false;
     // 데이터 조회는 위의 리셋 필드를 **전부 세운 뒤** 한다 — 여기서 값이 없어도 풀에서 되살아난
     // 노드에 이전 생의 상태(_despawned·_dead·이동 FSM)가 남지 않는다.
     const dm = DataManager.instance;
@@ -231,8 +222,8 @@ export class EnemyController extends Component {
     }
     // _data가 없으면 update()가 첫 줄에서 빠지므로(적이 아무것도 하지 않는다) 이 값은 쓰이지 않는다.
     const pd = dm?.playerData;
-    this._playerHurtboxHalfW = pd?.hurtboxHalfWidth ?? 0;
-    this._playerHurtboxHalfH = pd?.hurtboxHalfHeight ?? 0;
+    this._playerHurtboxRadius = pd?.hurtboxRadius ?? 0;
+    this._playerHurtboxOffsetY = pd?.hurtboxOffsetY ?? 0;
   }
 
   /**
@@ -363,11 +354,9 @@ export class EnemyController extends Component {
     this._dropSpCrystal();
     this._deathElapsed = 0;
     this._flashing = false;
-    // 윈드업 중 사망 시 바닥·부채꼴 마커가 시체에 남지 않도록 끄고, 텔레그래프 틴트 래치도 해제한다.
+    // 윈드업 중 사망 시 텔레그래프 틴트 래치를 해제한다.
     this._windupActive = false;
     this._telegraphTinted = false;
-    if (this.lungeMarker) this.lungeMarker.active = false;
-    if (this.meleeConeMarker) this.meleeConeMarker.active = false;
     if (this._sprite) this._sprite.color = this._baseTint; // 플래시 중 사망 시 기준색에서 페이드 시작
   }
 
@@ -438,8 +427,17 @@ export class EnemyController extends Component {
     }
   }
 
+  /** 플레이어 월드 좌표에 Y 오프셋을 적용한 피격·외곽 정지 원 스크래치를 갱신해 반환한다. */
+  private _hurtboxAt(pp: Readonly<Vec3>): HurtboxCircle {
+    this._scratchHurtbox.centerX = pp.x;
+    this._scratchHurtbox.centerY = pp.y + this._playerHurtboxOffsetY;
+    this._scratchHurtbox.radius = this._playerHurtboxRadius;
+    return this._scratchHurtbox;
+  }
+
   /**
-   * 지그재그 이동 — 플레이어로 다가오되 진행 방향에 좌우 사인파 오프셋을 더해 흔든다(어둑시니).
+   * 지그재그 이동 — 플레이어 오프셋 원 중심으로 다가오되 진행 방향에 좌우 사인파 오프셋을 더해 흔들고(어둑시니),
+   * 원형 외곽 정지 경계에 닿으면 즉시 정지해 코앞 진동·미끄러짐을 막는다.
    * @param dt 프레임 경과 시간 (sec)
    * @param applied 이번 프레임 적용 강도
    */
@@ -449,17 +447,20 @@ export class EnemyController extends Component {
     const speedFactor = moveSpeedFactor(applied);
     if (speedFactor === 0) return;
     const myPos = this.node.position;
-    const targetPos = this.playerNode.position;
+    const hurtbox = this._hurtboxAt(this.playerNode.position);
     const mp = this._data.moveParams;
     const dir = zigzagDirection(
-      { x: targetPos.x - myPos.x, y: targetPos.y - myPos.y },
+      { x: hurtbox.centerX - myPos.x, y: hurtbox.centerY - myPos.y },
       this._zigzagElapsed,
       mp?.zigzagAmplitude ?? 0,
       mp?.zigzagPeriod ?? 0,
     );
     if (dir.x === 0 && dir.y === 0) return; // 겹침·period 가드(영벡터)
     const step = this._data.speed * speedFactor * dt;
-    this.node.setPosition(myPos.x + dir.x * step, myPos.y + dir.y * step, myPos.z);
+    const next = stepOutsidePlayerCircle(myPos, dir, step, hurtbox, this.collisionRadius);
+    if (next.x !== myPos.x || next.y !== myPos.y) {
+      this.node.setPosition(next.x, next.y, myPos.z);
+    }
   }
 
   /**
@@ -533,8 +534,8 @@ export class EnemyController extends Component {
   }
 
   /**
-   * 돌진 텔레그래프를 갱신한다 — 윈드업 동안만 본체 점멸 강도(_windupBlendVal)를 산출하고 바닥
-   * 마커를 켜 잠근 방향으로 회전·도달 거리만큼 길이를 맞춘다. 그 외 상태에선 마커를 끈다.
+   * 돌진 텔레그래프를 갱신한다 — 윈드업 동안만 본체 붉은 점멸 강도(_windupBlendVal)를 산출한다.
+   * 중앙 고정형 전환에 따라 바닥 경로 마커는 사용하지 않는다.
    * @param params 돌진 파라미터
    */
   private _updateLungeTelegraph(params: LungeParams): void {
@@ -543,17 +544,6 @@ export class EnemyController extends Component {
     if (inWindup) {
       const elapsed = params.lungeWindup - this._lungeTimer;
       this._windupBlendVal = windupBlend(elapsed, params.lungeWindup);
-    }
-    if (!this.lungeMarker) return;
-    if (inWindup) {
-      this.lungeMarker.active = true;
-      this.lungeMarker.angle = vectorToAngle(this._lockDir);
-      // 자식 마커의 월드 길이 = 기준 폭 × 자식 스케일 × 부모 스케일 → 부모(threatScale)를 상쇄한다.
-      const sx = lungeReach(params) / (MARKER_BASE_WIDTH * (this._baseScale || 1));
-      const cur = this.lungeMarker.scale;
-      this.lungeMarker.setScale(sx, cur.y, cur.z);
-    } else {
-      this.lungeMarker.active = false;
     }
   }
 
@@ -592,7 +582,6 @@ export class EnemyController extends Component {
     this._attackState = result.state;
     this._attackTimer = result.timer;
     this._updateAttackTelegraph(params);
-    if (isMelee) this._updateMeleeMarker(atk);
     // Fire 에지에서 발사체는 발사, 휘두르기는 부채꼴 즉시 판정.
     if (result.fired) {
       if (isMelee) this._strikeMelee(atk);
@@ -620,51 +609,6 @@ export class EnemyController extends Component {
     const melee = this._data?.attack?.type === 'melee_sweep' ? this._data.attack.melee : undefined;
     if (!melee || !this.playerNode) return false;
     return Vec3.distance(this.node.position, this.playerNode.position) <= melee.range;
-  }
-
-  /**
-   * 부채꼴 범위 마커를 갱신한다 — Telegraph 동안만 켜서 잠근 조준 방향으로 회전한다. 비활성으로
-   * 시작한 마커는 첫 활성화 전엔 Graphics 렌더 impl이 없어 그리기가 no-op이므로(onLoad는 노드
-   * 최초 활성화 시 실행 — Cocos 매뉴얼), reset이 아니라 **활성화 에지(Aim→Telegraph)에서 1회**
-   * 그린다. active=true가 onLoad를 동기 실행해 impl이 준비된 직후다. 이후 프레임엔 회전만(매 프레임
-   * 재그리기 없음). 미연결(null)이면 마커 없이 동작한다.
-   * @param atk 이 적의 공격 데이터(melee 유무 확인)
-   */
-  private _updateMeleeMarker(atk: IEnemyAttackData): void {
-    if (!this.meleeConeMarker) return;
-    const active = this._attackState === AttackState.Telegraph && !!atk.melee;
-    const wasActive = this.meleeConeMarker.active;
-    this.meleeConeMarker.active = active;
-    if (!active) return;
-    if (!wasActive) this._drawMeleeCone(); // 활성화 직후(impl 준비됨) 1회만 그린다
-    this.meleeConeMarker.angle = vectorToAngle(this._attackLockDir);
-  }
-
-  /**
-   * 부채꼴 마커 섹터를 Graphics로 그린다(활성화 에지에서 1회 호출). 로컬 +X를 중심으로
-   * ±coneAngleDeg/2 호를 그려 실제 명중 부채꼴(coneHitsTarget)과 각을 맞춘다. 반지름은
-   * 부모(threatScale) 스케일을 상쇄한다. 매 호출 clear로 시작해 풀 재사용 시 이전 섹터가 남지 않는다.
-   * 휘두르기 적이 아니거나 Graphics 미부착이면 지우기만 한다.
-   */
-  private _drawMeleeCone(): void {
-    const g = this.meleeConeMarker?.getComponent(Graphics);
-    if (!g) return;
-    g.clear();
-    const melee = this._data?.attack?.melee;
-    if (!melee) return; // 휘두르기 적이 아니면 섹터 없음
-    const { radius, startRad, endRad } = meleeConeMarkerArc(
-      melee.range,
-      melee.coneAngleDeg,
-      this._baseScale || 1,
-    );
-    g.fillColor = MELEE_MARKER_COLOR;
-    g.moveTo(0, 0); // 꼭짓점 = 적 중심
-    // counterclockwise=true여야 소각(콘) 쪽 호를 그린다. false면 여집합(360−콘, 안전지대)이
-    // 칠해져 위험/안전 구역이 반전된다(각은 +X에서 clockwise 측정 — Cocos 매뉴얼).
-    g.arc(0, 0, radius, startRad, endRad, true);
-    g.lineTo(0, 0); // 호 끝 → 중심 연결로 섹터(파이 조각) 완성
-    g.close();
-    g.fill();
   }
 
   /**
@@ -727,8 +671,10 @@ export class EnemyController extends Component {
 
   /**
    * 플레이어 방향으로 이동한다. 컨트롤(CC) 강도에 따라 감속(슬로우)하거나 멈춘다(정지·빙결, §9.4).
-   * 남은 거리 이하에서는 `stepToward`가 목표 좌표에 정확히 착지시켜 빠른 적의 중심 오버슈트 떨림을
-   * 막고, 이미 도착한 프레임에는 `setPosition` 호출을 건너뛴다.
+   * - `melee_sweep` 적(두억시니·야차·그슨대)은 기존처럼 플레이어 중심을 향해 `stepToward`로 접근하고
+   *   정지는 `_holdAtMeleeRange()`가 맡는다(`hurtboxOffsetY = 0` 전환 후 기준점은 `(0, 0)`으로 통일).
+   * - 접촉 추격(`chase`) 적은 플레이어 오프셋 원 중심을 향해 `stepOutsidePlayerCircle`로 이동해
+   *   외곽 정지 경계에서 멈추며, 이미 정지한 프레임에는 `setPosition` 호출을 건너뛴다.
    * @param dt 프레임 경과 시간 (sec)
    * @param applied 이번 프레임 적용 강도 (update에서 틱 이후 산출해 주입)
    */
@@ -740,7 +686,16 @@ export class EnemyController extends Component {
     const myPos = this.node.position;
     const targetPos = this.playerNode.position;
     const step = this._data.speed * speedFactor * dt;
-    const next = stepToward(myPos, targetPos, step);
+    if (this._data.attack?.type === 'melee_sweep') {
+      const next = stepToward(myPos, targetPos, step);
+      if (next.x !== myPos.x || next.y !== myPos.y) {
+        this.node.setPosition(next.x, next.y, myPos.z);
+      }
+      return;
+    }
+    const hurtbox = this._hurtboxAt(targetPos);
+    const dir: Vec2 = { x: hurtbox.centerX - myPos.x, y: hurtbox.centerY - myPos.y };
+    const next = stepOutsidePlayerCircle(myPos, dir, step, hurtbox, this.collisionRadius);
     if (next.x !== myPos.x || next.y !== myPos.y) {
       this.node.setPosition(next.x, next.y, myPos.z);
     }
@@ -757,16 +712,15 @@ export class EnemyController extends Component {
     if (!dealsContactDamage(applied)) return;
     const ep = this.node.position;
     const pp = this.playerNode.position;
-    // 적(원, collisionRadius) 대 플레이어(피해 박스) 겹침 — 이동 충돌과 별개 축이다(docs/development/spec/game-combat.md §1).
+    // 적(원, collisionRadius) 대 플레이어(발밑 쪽 오프셋 원) 겹침 판정(docs/development/spec/game-combat.md §1·§3).
     if (
-      circleIntersectsBox(
+      circleIntersectsCircle(
         ep.x,
         ep.y,
         this.collisionRadius,
         pp.x,
-        pp.y,
-        this._playerHurtboxHalfW,
-        this._playerHurtboxHalfH,
+        pp.y + this._playerHurtboxOffsetY,
+        this._playerHurtboxRadius,
       )
     ) {
       // 반환값을 쓰지 않는 호출이라 옵셔널 체이닝이 안전하다.

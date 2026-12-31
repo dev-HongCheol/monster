@@ -16,10 +16,10 @@ export interface IPlayerBaseData {
   collisionRadius: number;
   /** SP 결정 자동 흡수 반경 (units) */
   pickupRadius: number;
-  /** 피해 히트박스 반너비 (px) — 적·적 발사체(원) 대 플레이어(박스) 판정(docs/development/spec/game-combat.md §1). */
-  hurtboxHalfWidth: number;
-  /** 피해 히트박스 반높이 (px) — docs/development/spec/game-combat.md §1. */
-  hurtboxHalfHeight: number;
+  /** 피해 원 반지름 (px) — 적 접촉 피해·적 발사체·접촉 추격 외곽 정지가 공유하는 오프셋 원(docs/development/spec/game-combat.md §1·§3). */
+  hurtboxRadius: number;
+  /** 피해 원 중심 Y 오프셋 (px) — Cocos 2D 좌표계(+Y 위쪽) 기준이라 음수가 발밑 방향이다(docs/development/spec/game-combat.md §1·§3). */
+  hurtboxOffsetY: number;
   /** 일반 라운드 제한 시간 (sec). main.scene 직렬화 gameDuration보다 우선 적용된다. */
   roundDurationSec: number;
 }

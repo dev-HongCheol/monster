@@ -3,11 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { IEnemyData } from '../../../game/assets/scripts/data/GameTypes';
-// meleeConeMarkerArc는 리워크(Graphics 섹터)에서 신규 추가 — 미존재 시 import 실패로 파일 전체 RED.
-import {
-  coneHitsTarget,
-  meleeConeMarkerArc,
-} from '../../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
+import { coneHitsTarget } from '../../../game/assets/scripts/logic/enemy/EnemyAttackLogic';
 import type { Vec2 } from '../../../game/assets/scripts/logic/enemy/MovementLogic';
 
 const DEG = Math.PI / 180;
@@ -75,47 +71,6 @@ describe('coneHitsTarget — 부채꼴 명중 판정', () => {
     const diag: Vec2 = { x: 1, y: 1 }; // 45°를 바라봄
     expect(coneHitsTarget(diag, polar(45, 50), cone, range)).toBe(true); // 정면(상대각 0)
     expect(coneHitsTarget(diag, polar(115, 50), cone, range)).toBe(false); // 상대각 70 > 60
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────
-// meleeConeMarkerArc — Graphics 섹터 마커의 로컬 호(arc) 파라미터. 반지름은 부모(threatScale)
-// 스케일을 상쇄하고, 호는 로컬 +X 중심 ±coneAngleDeg/2. coneHitsTarget과 같은 각을 그려 마커=판정 정합.
-// ─────────────────────────────────────────────────────────────────────────
-describe('meleeConeMarkerArc — 부채꼴 마커 호 파라미터', () => {
-  it('radius = range / 부모 스케일 (부모 threatScale 상쇄)', () => {
-    expect(meleeConeMarkerArc(90, 120, 1).radius).toBeCloseTo(90, 5);
-    expect(meleeConeMarkerArc(90, 120, 1.5).radius).toBeCloseTo(60, 5);
-  });
-
-  it('start/end 각은 ±coneAngleDeg/2 (rad), 좌우 대칭', () => {
-    const a = meleeConeMarkerArc(90, 120, 1);
-    expect(a.startRad).toBeCloseTo(-60 * DEG, 5);
-    expect(a.endRad).toBeCloseTo(60 * DEG, 5);
-    expect(a.startRad).toBeCloseTo(-a.endRad, 5);
-  });
-
-  it('넓은 각일수록 호 스팬이 크다', () => {
-    const wide = meleeConeMarkerArc(90, 150, 1);
-    const narrow = meleeConeMarkerArc(90, 90, 1);
-    expect(wide.endRad - wide.startRad).toBeGreaterThan(narrow.endRad - narrow.startRad);
-  });
-
-  it('사거리가 길수록 radius가 크다', () => {
-    expect(meleeConeMarkerArc(120, 120, 1).radius).toBeGreaterThan(
-      meleeConeMarkerArc(80, 120, 1).radius,
-    );
-  });
-
-  it('parentScale 0/음수 → 1로 폴백(분모 0 가드)', () => {
-    const a = meleeConeMarkerArc(90, 120, 0);
-    expect(Number.isFinite(a.radius)).toBe(true);
-    expect(a.radius).toBeCloseTo(90, 5);
-  });
-
-  it('호 스팬 = coneAngleDeg (rad) — 명중 판정과 동일 각(마커=판정 정합, 클램프 비대칭 없음)', () => {
-    const a = meleeConeMarkerArc(90, 150, 1);
-    expect(a.endRad - a.startRad).toBeCloseTo(150 * DEG, 5);
   });
 });
 

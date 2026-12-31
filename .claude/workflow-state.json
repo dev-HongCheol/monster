@@ -1,14 +1,16 @@
 {
-  "feature": "f186b2b-runtime-canon",
+  "feature": "f201a-enemy-stop-and-orbit",
   "phase": "pr-ready",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/planning/magic-system-mage.md"
+    "docs/design/spec/art-asset-spec.md",
+    "docs/design/spec/art-direction.md",
+    "docs/development/spec/game-combat.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "96d01af9636bbce8",
+  "qa_doc_fingerprint": "496d6165a02b79bb",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -17,6 +19,5 @@
   },
   "docs_delivered": [
     "pr-ready"
-  ],
-  "reviewer": "gemini"
+  ]
 }

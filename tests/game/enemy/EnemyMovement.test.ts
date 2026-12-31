@@ -3,16 +3,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { IEnemyData, ISpawnTableEntry } from '../../../game/assets/scripts/data/GameTypes';
-// 아직 존재하지 않는 순수 모듈 — 이 import가 RED를 만든다(구현 단계에서 생성).
+import { circleIntersectsCircle } from '../../../game/assets/scripts/logic/combat/HitboxLogic';
 import {
+  clampOutsidePlayerCircle,
+  type HurtboxCircle,
   type LungeParams,
   LungeState,
   lungeMovement,
-  lungeReach,
+  PLAYER_CONTACT_OVERLAP_PX,
+  playerStopDistance,
+  stepOutsidePlayerCircle,
   stepToward,
   tickLunge,
   type Vec2,
-  vectorToAngle,
   windupBlend,
   zigzagDirection,
 } from '../../../game/assets/scripts/logic/enemy/MovementLogic';
@@ -39,6 +42,9 @@ type EnemyWithMove = IEnemyData & { moveParams?: IMoveParams };
 
 const ENEMIES = readJson<EnemyWithMove[]>('game/assets/resources/data/enemies.json');
 const SPAWN_TABLE = readJson<ISpawnTableEntry[]>('game/assets/resources/data/spawn-table.json');
+const PLAYER_DATA = readJson<{ hurtboxRadius: number; hurtboxOffsetY: number }>(
+  'game/assets/resources/data/player.json',
+);
 
 /** 돌진 파라미터 placeholder — 전이 테스트 기준값. */
 const P: LungeParams = {
@@ -169,22 +175,200 @@ describe('MovementLogic — 상태별 이동 벡터', () => {
 
 // ────────────────────────────── 텔레그래프·마커 기하 ──────────────────────────────
 
-describe('MovementLogic — 텔레그래프·마커 기하', () => {
+describe('MovementLogic — 텔레그래프 블렌드', () => {
   it('windupBlend는 윈드업 진행에 따라 0→1로 램프된다', () => {
     expect(windupBlend(0, 0.5)).toBeCloseTo(0);
     expect(windupBlend(0.25, 0.5)).toBeCloseTo(0.5);
     expect(windupBlend(0.5, 0.5)).toBeCloseTo(1);
     expect(windupBlend(1, 0.5)).toBeCloseTo(1); // 상한 클램프
   });
+});
 
-  it('lungeReach = lungeSpeed × lungeDuration', () => {
-    expect(lungeReach(P)).toBeCloseTo(600 * 0.3);
+// ────────────────────────────── 원형 외곽 정지 경계 (F201a) ──────────────────────────────
+
+describe('MovementLogic — 원형 외곽 정지 경계 및 클램프', () => {
+  const HURTBOX: HurtboxCircle = { centerX: 0, centerY: -10, radius: 34 };
+
+  it('playerStopDistance는 R + r - overlap을 0 하한으로 클램프하고 비유한 값을 0으로 막는다', () => {
+    expect(PLAYER_CONTACT_OVERLAP_PX).toBe(2);
+    expect(playerStopDistance(34, 18)).toBe(50);
+    expect(playerStopDistance(34, 18, 4)).toBe(48);
+    expect(playerStopDistance(1, 1, 10)).toBe(0);
+    expect(playerStopDistance(-5, -3, -2)).toBe(0);
+    expect(playerStopDistance(Number.NaN, 18)).toBe(0);
+    expect(playerStopDistance(34, Number.POSITIVE_INFINITY)).toBe(0);
+    expect(playerStopDistance(34, 18, Number.NaN)).toBe(0);
   });
 
-  it('vectorToAngle: +x=0°, +y=90°, -x=180°', () => {
-    expect(vectorToAngle({ x: 1, y: 0 })).toBeCloseTo(0);
-    expect(vectorToAngle({ x: 0, y: 1 })).toBeCloseTo(90);
-    expect(Math.abs(vectorToAngle({ x: -1, y: 0 }))).toBeCloseTo(180);
+  it('clampOutsidePlayerCircle은 경계 밖 유지·침투 복원·정중앙 +x 폴백·비유한 가드를 만족한다', () => {
+    // 경계 위/밖은 그대로 반환
+    expect(clampOutsidePlayerCircle({ x: 50, y: -10 }, HURTBOX, 18)).toEqual({ x: 50, y: -10 });
+    expect(clampOutsidePlayerCircle({ x: 80, y: -10 }, HURTBOX, 18)).toEqual({ x: 80, y: -10 });
+
+    // 경계 안쪽은 방사형 바깥으로 투영 (stopDist = 50)
+    const pushed = clampOutsidePlayerCircle({ x: 0, y: 15 }, HURTBOX, 18);
+    expect(pushed.x).toBeCloseTo(0);
+    expect(pushed.y).toBeCloseTo(40);
+
+    // 정중앙 겹침은 +x 방향으로 결정적 폴백
+    expect(clampOutsidePlayerCircle({ x: 0, y: -10 }, HURTBOX, 18)).toEqual({ x: 50, y: -10 });
+
+    // 비유한 입력은 좌표를 그대로 돌려준다
+    const infPos = { x: Number.POSITIVE_INFINITY, y: -10 };
+    expect(clampOutsidePlayerCircle(infPos, HURTBOX, 18)).toEqual(infPos);
+  });
+
+  it('큰 dt 프레임 드롭에서도 원을 관통하지 않고 최초 진입 경계점에 정지한다', () => {
+    const dalgyal = ENEMIES.find((e) => e.id === 'dalgyal');
+    expect(dalgyal).toBeDefined();
+    const stopDist = playerStopDistance(HURTBOX.radius, dalgyal?.collisionRadius ?? 0);
+    expect(stopDist).toBe(50);
+
+    // dt = 0.25s → maxStep = 280 * 0.25 = 70px (후보 x = -10으로 반대편 관통할 거리)
+    const next = stepOutsidePlayerCircle(
+      { x: 60, y: -10 },
+      { x: -1, y: 0 },
+      70,
+      HURTBOX,
+      dalgyal?.collisionRadius ?? 0,
+    );
+    expect(next.x).toBeCloseTo(50, 5);
+    expect(next.y).toBeCloseTo(-10, 5);
+  });
+
+  it('원에서 멀어지거나 접선으로 스치는 이동, stopDist=0 퇴화, 0/비유한 스텝을 안전하게 처리한다', () => {
+    // 원에서 멀어지는 방향(halfB >= 0) → 후보 좌표 그대로 이동
+    expect(stepOutsidePlayerCircle({ x: 60, y: -10 }, { x: 1, y: 0 }, 10, HURTBOX, 18)).toEqual({
+      x: 70,
+      y: -10,
+    });
+
+    // 접선 스침(판별식 < 0) → 후보 좌표 그대로 이동
+    expect(stepOutsidePlayerCircle({ x: 60, y: 60 }, { x: -1, y: 0 }, 100, HURTBOX, 18)).toEqual({
+      x: -40,
+      y: 60,
+    });
+
+    // stopDist === 0 퇴화: 중심을 지나는 선분이면 중심에서 정지
+    expect(
+      stepOutsidePlayerCircle(
+        { x: 10, y: -10 },
+        { x: -1, y: 0 },
+        50,
+        { centerX: 0, centerY: -10, radius: 0 },
+        0,
+      ),
+    ).toEqual({ x: 0, y: -10 });
+
+    // maxStep <= 0 / 영방향 / 비유한 입력 → current 유지
+    expect(stepOutsidePlayerCircle({ x: 60, y: -10 }, { x: -1, y: 0 }, 0, HURTBOX, 18)).toEqual({
+      x: 60,
+      y: -10,
+    });
+    expect(stepOutsidePlayerCircle({ x: 60, y: -10 }, { x: 0, y: 0 }, 10, HURTBOX, 18)).toEqual({
+      x: 60,
+      y: -10,
+    });
+    expect(
+      stepOutsidePlayerCircle({ x: 60, y: -10 }, { x: Number.NaN, y: 0 }, 10, HURTBOX, 18),
+    ).toEqual({ x: 60, y: -10 });
+  });
+
+  it('실데이터 접촉 추격 5종 × 16방향에서 외곽 정지·미끄러짐 0·접촉 피해 100% 성립한다', () => {
+    const contactIds = ['dalgyal', 'cheonyeo', 'jangsanbeom', 'dokkaebi', 'eodukshini'];
+    const hurtbox: HurtboxCircle = {
+      centerX: 0,
+      centerY: PLAYER_DATA.hurtboxOffsetY,
+      radius: PLAYER_DATA.hurtboxRadius,
+    };
+    const dt = 1 / 60;
+
+    for (const id of contactIds) {
+      const enemy = ENEMIES.find((e) => e.id === id);
+      expect(enemy, `enemies.json에 '${id}'가 없다`).toBeDefined();
+      if (!enemy) continue;
+      const stopDist = playerStopDistance(hurtbox.radius, enemy.collisionRadius);
+
+      for (let i = 0; i < 16; i++) {
+        const angle = (i * Math.PI * 2) / 16;
+        let pos: Vec2 = {
+          x: hurtbox.centerX + Math.cos(angle) * 260,
+          y: hurtbox.centerY + Math.sin(angle) * 260,
+        };
+        let arrivedPos: Vec2 | null = null;
+        let elapsed = 0;
+
+        for (let frame = 0; frame < 240; frame++) {
+          elapsed += dt;
+          const toCenter = { x: hurtbox.centerX - pos.x, y: hurtbox.centerY - pos.y };
+          const dir =
+            enemy.movement === 'zigzag'
+              ? zigzagDirection(
+                  toCenter,
+                  elapsed,
+                  enemy.moveParams?.zigzagAmplitude ?? 0,
+                  enemy.moveParams?.zigzagPeriod ?? 0,
+                )
+              : toCenter;
+          const next = stepOutsidePlayerCircle(
+            pos,
+            dir,
+            enemy.speed * dt,
+            hurtbox,
+            enemy.collisionRadius,
+          );
+          if (arrivedPos !== null) {
+            expect(next, `${id} dir#${i} 정지 후 미끄러짐/진동 발생`).toEqual(arrivedPos);
+          } else if (next.x === pos.x && next.y === pos.y) {
+            arrivedPos = { ...pos };
+          }
+          pos = next;
+        }
+
+        expect(
+          arrivedPos,
+          `${id} dir#${i}가 240프레임 안에 외곽 정지에 도달하지 못했다`,
+        ).not.toBeNull();
+        const dist = Math.hypot(pos.x - hurtbox.centerX, pos.y - hurtbox.centerY);
+        expect(dist, `${id} dir#${i} 정지 거리`).toBeCloseTo(stopDist, 3);
+        expect(
+          circleIntersectsCircle(
+            pos.x,
+            pos.y,
+            enemy.collisionRadius,
+            hurtbox.centerX,
+            hurtbox.centerY,
+            hurtbox.radius,
+          ),
+          `${id} dir#${i} 정지 좌표에서 접촉 피해가 발생해야 한다`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it('hurtboxOffsetY=0 기준 melee_sweep(geuseundae)은 360° 모든 방향에서 정지 거리(58) <= 사거리(60)이며 stepToward로 정상 진입한다', () => {
+    const geuseundae = ENEMIES.find((e) => e.id === 'geuseundae');
+    expect(geuseundae).toBeDefined();
+    if (!geuseundae) return;
+    const range = geuseundae.attack?.melee?.range ?? 0;
+    const hurtbox: HurtboxCircle = {
+      centerX: 0,
+      centerY: PLAYER_DATA.hurtboxOffsetY,
+      radius: PLAYER_DATA.hurtboxRadius,
+    };
+    const stopDist = playerStopDistance(hurtbox.radius, geuseundae.collisionRadius);
+    // 판정 원 중심이 (0, 0)으로 통일되어 아래쪽 포함 전 방향에서 stopDist(58) <= range(60).
+    expect(hurtbox.centerY).toBe(0);
+    expect(Math.abs(hurtbox.centerY) + stopDist).toBeLessThanOrEqual(range);
+
+    // stepToward로 플레이어 원점을 향해 접근해도 melee.range(60) 이내로 정상 진입한다.
+    let pos: Vec2 = { x: 0, y: -120 };
+    const dt = 1 / 60;
+    for (let frame = 0; frame < 60; frame++) {
+      pos = stepToward(pos, { x: 0, y: 0 }, geuseundae.speed * dt);
+      if (Math.hypot(pos.x, pos.y) <= range) break;
+    }
+    expect(Math.hypot(pos.x, pos.y)).toBeLessThanOrEqual(range);
   });
 });
 
@@ -316,5 +500,58 @@ describe('적 이동 S1 — 스폰 테이블 무결성', () => {
     expect(unspawnable, `어느 웨이브에서도 스폰되지 않는 적: ${unspawnable.join(', ')}`).toEqual(
       [],
     );
+  });
+});
+
+// ────────────────────────────── Enemy.prefab 무결성 계약 (F201a) ──────────────────────────────
+
+interface PrefabRef {
+  __id__?: number;
+}
+
+interface PrefabEntry {
+  __type__?: string;
+  _name?: string;
+  _components?: PrefabRef[];
+  _children?: PrefabRef[];
+  spCrystalPrefab?: { __uuid__?: string };
+  [key: string]: unknown;
+}
+
+describe('Enemy.prefab — 바닥 마커 제거 및 참조 무결성', () => {
+  it('LungeMarker·MeleeConeMarker 노드와 바인딩이 없고 모든 __id__ 참조가 유효하다', () => {
+    const prefab = readJson<PrefabEntry[]>('game/assets/prefabs/Enemy.prefab');
+    const names = prefab.map((entry) => entry._name);
+    expect(names).not.toContain('LungeMarker');
+    expect(names).not.toContain('MeleeConeMarker');
+
+    const controller = prefab.find((entry) => entry.__type__ === 'd76cfWqLxFJmLZuNm2oVJRU');
+    expect(controller).toBeDefined();
+    expect('lungeMarker' in (controller ?? {})).toBe(false);
+    expect('meleeConeMarker' in (controller ?? {})).toBe(false);
+    expect(controller?.spCrystalPrefab?.__uuid__).toBe('cd4dfe64-c868-4db0-a325-b717cd0fecb1');
+
+    const root = prefab.find((entry) => entry.__type__ === 'cc.Node' && entry._name === 'Enemy');
+    expect(root).toBeDefined();
+    expect(root?._children).toEqual([]);
+    expect(root?._components?.length).toBe(3);
+
+    const checkIds = (value: unknown): void => {
+      if (Array.isArray(value)) {
+        for (const item of value) checkIds(item);
+        return;
+      }
+      if (value && typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        if ('__id__' in record) {
+          const id = record.__id__;
+          expect(typeof id).toBe('number');
+          expect(id as number).toBeGreaterThanOrEqual(0);
+          expect(id as number).toBeLessThan(prefab.length);
+        }
+        for (const child of Object.values(record)) checkIds(child);
+      }
+    };
+    checkIds(prefab);
   });
 });
