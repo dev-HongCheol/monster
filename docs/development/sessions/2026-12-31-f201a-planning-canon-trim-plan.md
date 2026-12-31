@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-31
 - **브랜치:** `feat/f201a-planning-canon-trim`
-- **상태:** 계획 수립 완료 (승인 대기)
+- **상태:** 완료 (PR #188)
 - **정본:** [`mvp-rewards-save.md`](../../planning/mvp-rewards-save.md) · [`mvp-combat-economy.md`](../../planning/mvp-combat-economy.md) · [`enemy-system.md`](../../planning/enemy-system.md) — 다중 파일 기획 정본 3종의 구현 완료 타입 전문·JSON 원문·내부 메서드명·구 경로 평문을 계약·불변식과 코드 경로 링크 포인터 중심으로 축소한다
 - **관련 백로그:** [`backlog-docs.md`](../backlog-docs.md) `F201` (1차 분할 슬라이스 `F201a` 진행중, 2차 후속 `F201b`는 [`next-up.md`](../next-up.md) `§0` 대기)
 

@@ -7,7 +7,7 @@
 
 | ID | 상태 | 선행 완료 | 대상 작업 | 이어받을 핵심 맥락 |
 |---|---|---|---|---|
-| F201b | 대기 | F201a (진행중) | 2순위 정본 3종 내부 구현 디테일 축소 (`roadmap`·`ops-build`·`art-asset-spec`) | [`2026-12-31-f201a-planning-canon-trim-plan.md`](sessions/2026-12-31-f201a-planning-canon-trim-plan.md#6-연속-후속-핸드오프-f201b) §6: 2순위 3종(`roadmap.md`·`ops-build.md`·`art-asset-spec.md`) 계약·포인터 중심 축소, 운영 명령·아트 규격 보존 경계 선별, 완료 시 `F201` 아카이브 마감 |
+| F201b | 대기 | F201a (완료) | 2순위 정본 3종 내부 구현 디테일 축소 (`roadmap`·`ops-build`·`art-asset-spec`) | [`2026-12-31-f201a-planning-canon-trim-plan.md`](sessions/2026-12-31-f201a-planning-canon-trim-plan.md#6-연속-후속-핸드오프-f201b) §6: 2순위 3종(`roadmap.md`·`ops-build.md`·`art-asset-spec.md`) 계약·포인터 중심 축소, 운영 명령·아트 규격 보존 경계 선별, 완료 시 `F201` 아카이브 마감 |
 
 ## 1. 지금 추천 작업 — 활성 대기열 (상한 7개)
 
