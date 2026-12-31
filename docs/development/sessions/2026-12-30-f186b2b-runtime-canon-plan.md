@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-30
 - **브랜치:** `feat/f186b2b-runtime-canon`
-- **상태:** 계획 중 (사용자 리뷰어 선택 및 기획승인 대기)
+- **상태:** 완료 (PR #184, 2026-12-31)
 - **대상 항목:** `F186b2b` ([`next-up.md`](../next-up.md) §0 최우선 연속 후속 — `F186b2` 2분할 중 2/2, 전체 `F186` 7분할 중 5/7, 선행 `F186b2a` 완료) · 닫는 백로그: `B1` · `B8` (부수 해소: `F11` · `F5`)
 - **정본:** [`magic-system-mage.md`](../../planning/magic-system-mage.md) — 구 v0.1 뱀서라이크 본문을 피벗 1~4서클(16종) 아키텍처와 효과 메커니즘 정본으로 교체한다.
 - **독립 코드 리뷰어:** `gemini` 확정 (`node .claude/workflow.mjs set-reviewer gemini` 기록 완료)
@@ -238,10 +238,10 @@ GameTypes.ts  ◄─────────────────────
 
 ## Implementation Tasks
 
-- [ ] **T1 (P1)** — 8슬롯 동적 확장: `LoadoutLogic.ts`(`MAX_LOADOUT_SLOTS = 8`·`setMaxSlots`), `SpellIconRowLogic.ts`(`computeSpellContainerWidth`), `HudController.ts`(8슬롯 사전 생성·활성 토글·`_spellRowKey`·컨테이너 폭/정렬 동기화), `SpellCaster.ts`(`setMaxSlots` 위임)
+- [x] **T1 (P1)** — 8슬롯 동적 확장: `LoadoutLogic.ts`(`MAX_LOADOUT_SLOTS = 8`·`setMaxSlots`), `SpellIconRowLogic.ts`(`computeSpellContainerWidth`), `HudController.ts`(8슬롯 사전 생성·활성 토글·`_spellRowKey`·컨테이너 폭/정렬 동기화), `SpellCaster.ts`(`setMaxSlots` 위임)
   - Verify: `pnpm exec vitest run tests/game/spell/MagicLoadoutCore.test.ts tests/game/ui/SpellIconRow.test.ts --reporter=dot`
-- [ ] **T2 (P1)** — 쿨다운 조회·차감: `FireSchedulerLogic.ts`(`getRemaining`·`getAllRemaining`·`setRemaining`·`applyCooldownReductions`·D2 프레임 계약)
+- [x] **T2 (P1)** — 쿨다운 조회·차감: `FireSchedulerLogic.ts`(`getRemaining`·`getAllRemaining`·`setRemaining`·`applyCooldownReductions`·D2 프레임 계약)
   - Verify: `pnpm exec vitest run tests/game/spell/LoadoutRuntime.test.ts tests/game/shared/IteratorSpreadAndViewBounds.test.ts --reporter=dot`
-- [ ] **T3 (P1)** — 단일 명중 시전별 공유 상태: `GrowthStatLogic.ts`(`IProjectileCastState`·`createProjectileCastState`·`resolveSingleHitDamage`), `Projectile.ts`(`init` 공유 상태 연결·후속탄 `15%`·적 1회 CC·`_despawn` 해제 `F11`·주석 정비 `F5`), `SpellCaster.ts`(다발 시전 `castState` 1회 생성·공유)
+- [x] **T3 (P1)** — 단일 명중 시전별 공유 상태: `GrowthStatLogic.ts`(`IProjectileCastState`·`createProjectileCastState`·`resolveSingleHitDamage`), `Projectile.ts`(`init` 공유 상태 연결·후속탄 `15%`·적 1회 CC·`_despawn` 해제 `F11`·주석 정비 `F5`), `SpellCaster.ts`(다발 시전 `castState` 1회 생성·공유)
   - Verify: `pnpm exec vitest run tests/game/spell/GrowthStatLogic.test.ts --reporter=dot`
-- [ ] **T4 (P1)** — 정본 교체 및 전체 검증: `docs/planning/magic-system-mage.md` 피벗 정본 교체, `node .claude/workflow.mjs canon-done docs/planning/magic-system-mage.md`, `pnpm wf start-verification`·`check-links`·`check-docs`·`check-meta` 통과 (백로그 `B1`·`B8`·`F11`·`F5`와 `next-up.md`는 `pr-ready`에서 확정)
+- [x] **T4 (P1)** — 정본 교체 및 전체 검증: `docs/planning/magic-system-mage.md` 피벗 정본 교체, `node .claude/workflow.mjs canon-done docs/planning/magic-system-mage.md`, `pnpm wf start-verification`·`check-links`·`check-docs`·`check-meta` 통과 (백로그 `B1`·`B8`·`F11`·`F5`와 `next-up.md`는 `pr-ready`에서 확정)
