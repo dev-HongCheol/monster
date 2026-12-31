@@ -49,7 +49,7 @@
 ### 2.1 설계 방식 선택 (자율 판단)
 
 - **선택 방식:** 내장 설계 점검 직행(외부 설계 스킬 호출 없음).
-- **사유:** 사전 임시 HTML 미리보기(`docs/temp/cheonyeo-preview.html`·`docs/temp/dueokshini-preview.html`, 로컬 임시 파일이라 커밋 제외)로 2종 화풍, 조각 수(1조각·2조각), 자세(짧은 팔·올린 앞머리·둥근 주먹), 모션 수치(`A + 2 + ㄴ`, `stepTilt` + 어깨 피벗 1곳 회전)가 이미 합의되었고, 변경 대상 모듈과 인터페이스가 명확하므로 내장 설계 점검으로 바로 잠그는 편이 효율적이다.
+- **사유:** 사전 임시 HTML 미리보기(`docs/temp/cheonyeo-preview.html`·`docs/temp/dueokshini-preview.html`, 로컬 임시 파일이라 커밋 제외)로 2종 화풍, 조각 수(1조각·2조각), 자세(짧은 두 팔을 앞으로 뻗은 자세·눈 위로 올린 앞머리·둥근 주먹), 모션 수치(부유+전방 기울임·접촉 박치기 들썩임·두억시니 걷기 기울임 및 어깨 피벗 1곳 회전)가 이미 합의되었고, 변경 대상 모듈과 인터페이스가 명확하므로 내장 설계 점검으로 바로 잠그는 편이 효율적이다.
 
 ### 2.2 아키텍처 대안 비교
 
@@ -102,7 +102,8 @@ Context7(`/websites/cocos_creator_manual_en/3.8`)로 아래 엔진 계약을 확
 - **핵심 순수 함수:**
   - `rigKindForEnemy(enemyId: string): EnemyRigKind` — `'cheonyeo'`·`'dueokshini'`만 파일럿 종으로 분류하고 그 외는 `'none'`.
   - `phaseOffsetFromSpawnId(spawnId: number): number` — 개체별 위상 분산을 위해 `spawnId`에서 `[0, 1)` 구간의 결정적 위상 시드(황금비 소수부)를 산출한다.
-  - `resolveFacing(dx: number, prevFacing: 1 | -1, deadzone?: number): 1 | -1` — `dx > deadzone`이면 `1`, `dx < -deadzone`이면 `-1`, 데드존(`1px`) 안이면 `prevFacing` 유지.
+  - `resolveFacing(dx: number, prevFacing: 1 | -1, deadzone?: number): 1 | -1` — `dx > deadzone`이면 `1`, `dx < -deadzone`이면 `-1`, 데드존(`1`) 안이면 `prevFacing` 유지.
+  - `resolveRigFacing(kind: EnemyRigKind, toPlayerDx: number, lockDirX: number, attackLocked: boolean, prevFacing: 1 | -1): 1 | -1` — 평소에는 프레임률과 무관한 플레이어 상대 X 거리(`TARGET_DX_DEADZONE_PX = 1`)로, 두억시니 예고·스윙 중에는 정규화 단위 벡터 `lockDirX`(`LOCK_DIR_DEADZONE = 0.02`)로 좌우 방향을 고른다.
   - `toCocosAngleZ(cwDeg: number): number` — Canvas 시계 방향 각도를 Cocos 반시계 방향 각도(`-cwDeg`)로 변환한다(`-0` 정규화 포함).
   - `evalCheonyeoPose(time: number, inContact: boolean, flashRatio: number, out: EnemyRigPose): EnemyRigPose` — 부유(`sin(t * 4.5) * 2.5`), 전방 기울임(`6°`, 접촉 시 `3.6° + sin(t * 2.2) * 1.8°`), 접촉 박치기 들썩임(`period = 0.45s`, 앞 16% 상승·뒤 26% 복귀, 최대 전진 `5px`, 추가 숙임 `7°`, 스쿼시 `1 + 0.07k` / `1 - 0.05k`), 피격 반동(뒤로 `-10°` 젖힘·미세 스쿼시)을 계산해 `out`에 채운다.
   - `evalDueokshiniPose(time: number, moving: boolean, telegraphProgress: number, swingElapsed: number, flashRatio: number, out: EnemyRigPose): EnemyRigPose` — 이동 중 `stepTilt`(`step = 0.4s`, `turn = 0.09s`, `6°` 교대 꺾임, 전방 `5px`, 상향 `3px`), 예고 중(`telegraphProgress > 0`) 팔 들어올리기(`-15° → -117°`)와 몸 뒤로 젖힘(`-11°`)·웅크림(`-3px`), 스윙 중(`0 <= swingElapsed < 0.54`) 내려찍기→유지→복귀와 몸통 전방 기울임(`+12°`)·쏠림(`+8px`), 피격 반동을 계산해 `out`에 채운다.
@@ -124,7 +125,7 @@ Context7(`/websites/cocos_creator_manual_en/3.8`)로 아래 엔진 계약을 확
   - `VisualRoot` → `BodySprite`(UITransform + Sprite, `trim = false`, `sizeMode = CUSTOM`) → `PartPivot` → `ArmSprite`(UITransform + Sprite, `trim = false`, `sizeMode = CUSTOM`).
   - 모든 노드에 `hostNode.layer`를 복사하고, `VisualRoot.active = false`로 시작한다.
 - **메서드 계약:**
-  - `bind(enemyId: string, spawnId: number, sprites: IEnemyPilotSprites): boolean` — `cheonyeo`+`cheonyeoIdle` 또는 `dueokshini`+`dueokshiniBody`+`dueokshiniArm`이 유효하면 리그를 활성화하고 `true` 반환, 아니면 비활성화하고 `false` 반환. 활성 시 모든 타이머·방향·스윙·색·변환을 깨끗하게 초기화한다.
+  - `bind(enemyId: string, spawnId: number, cheonyeoIdle: SpriteFrame | null, dueokshiniBody: SpriteFrame | null, dueokshiniArm: SpriteFrame | null): boolean` — `cheonyeo`+`cheonyeoIdle` 또는 `dueokshini`+`dueokshiniBody`+`dueokshiniArm`이 유효하면 리그를 활성화하고 `true` 반환, 아니면 비활성화하고 `false` 반환. 활성 시 모든 타이머·방향·스윙·색·변환을 깨끗하게 초기화한다.
   - `triggerSwing(): void` — 두억시니 근접 `Fire` 에지에서 스윙 타이머를 `0`으로 시작한다.
   - `updateAlive(dt: number, input: IEnemyRigFrameInput): void` — 정지/빙결(`canAnimate = false`) 시 모션 시계 동결, 방향(`resolveFacing`) 갱신, `evalCheonyeoPose` 또는 `evalDueokshiniPose` 결과를 `VisualRoot`·`PartPivot`에 할당 없이 반영한다.
   - `applyColor(color: Readonly<Color>): void` — `BodySprite`와 활성 상태인 `ArmSprite` 모두에 색/알파를 적용한다(예고 빨강·CC·피격 틴트·사망 페이드 공유).
