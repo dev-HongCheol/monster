@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-31
 - **브랜치:** `feat/f201b-ops-art-canon-trim`
-- **상태:** 승인 대기
+- **상태:** 완료 (2027-01-01)
 - **정본:** [`roadmap.md`](../../planning/roadmap.md) · [`ops-build.md`](../spec/ops-build.md) · [`art-asset-spec.md`](../../design/spec/art-asset-spec.md) — 2순위 정본 3종의 낡은 JSON 스키마 예시, 삭제되거나 어긋난 내부 심볼, 평문 파일 경로를 계약 서술과 상대 링크 포인터로 축소하고, 각 정본이 단독 소유하는 운영 명령과 아트 제작 규격은 손실 없이 보존한다
 - **관련 백로그:** [`backlog-docs.md`](../backlog-docs.md) `F201` (2차 최종 슬라이스 `F201b`, [`next-up.md`](../next-up.md) `§0` 연속 후속 · 선행 [`2026-12-31-f201a-planning-canon-trim-plan.md`](2026-12-31-f201a-planning-canon-trim-plan.md) 완료 · 완료 시 `F201`을 [`backlog-implement-archive.md`](../backlog-implement-archive.md)로 이관 마감)
 
