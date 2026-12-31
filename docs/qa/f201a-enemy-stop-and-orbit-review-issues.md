@@ -2,8 +2,8 @@
 
 - **대상 브랜치:** `feat/f201a-enemy-stop-and-orbit`
 - **리뷰어:** `Gemini Neon (XHigh)` 읽기 전용 독립 서브에이전트
-- **리뷰 커밋:** `91b0a1690c1c1e65e56e2597c880f8d234591639..ab4221e44abb7d28a2cec47d6d0a052e4e7f9b2a`
-- **판정 (2차 최종):** `Yes` (1차 Critical 1건 · Minor 2건 수정 확인, Critical 0 · Important 0)
+- **리뷰 커밋:** `91b0a1690c1c1e65e56e2597c880f8d234591639..e4bc497b`
+- **판정 (3차 최종):** `Yes` (1차 Critical 1건 · Minor 2건 수정 확인, 3차 리워크 Critical 0 · Important 0)
 
 ---
 
@@ -67,4 +67,23 @@
   2. `game/assets/scripts/components/enemy/EnemyController.ts:673` — 복원된 JSDoc 내 단독 절 번호 `§9.4`(백로그 `F181` 일괄 정리 대상으로 보류).
   3. `.claude/workflow-state.json:7` — `canon_updated` 확인 참고(`pass review` 전 `status`로 정본 선언 유지 확인).
 - **참고 사실 (버그 아님):** `melee_sweep` 3종이 원점 기준 `melee.range`에서 대기하므로 `geuseundae`는 위쪽(`+Y`) 정지 시 오프셋 원과 접촉 피해가 없고 아래쪽(`-Y`) 정지 시 접촉 피해가 발생한다(오프셋 원 정합화는 `F66 ②` 추적 대상).
+- **종합 판정:** `Ready to merge: Yes`
+
+---
+
+## 5. 재리뷰 (e4bc497b — 3차, 리워크)
+
+- **리뷰어:** `research` 읽기 전용 독립 서브에이전트
+- **증분 범위:** `3de55034..e4bc497b` (변경 파일 12개 전수 확인 + `.meta` 변경 0건, 로컬 테스트용 `maxHp: 10000`·`EnemySpawner`·`UICamera`·`spawn-table.json`은 커밋에서 분리됨)
+- **확인 결과:**
+  - `main.scene` `Player`(id 92, `_lpos: (0, 0, 0)`) 직계 자식 4개(`Body`·`Top`·`Staff`·`Shield`)만 `_lpos.y: 0 → 10` 정밀 분리 및 타 노드 오편집 없음.
+  - `player.json`(`hurtboxRadius: 34`, `hurtboxOffsetY: 0`) 기준 `dalgyal` `68px > 66px`(`flame_ring` 사각지대 해소) 및 `geuseundae` `58px <= 60px` 교차 검증 일치.
+  - `PlayerController.ts:18` 및 `PlayerLayerSync.ts`의 자식 `_lpos.y` 런타임 덮어쓰기 없음 확인.
+  - `docs-references.md:86` 앵커 보존, 백로그 `F203`·`F204`·`F205` 중복 없음, 보안 기본선 통과.
+  - 신규 `Critical` 0건, `Important` 0건.
+- **3차 Minor (모두 보류):**
+  1. `EnemyController.ts:676` 외 기존 `"오프셋 원"` 표현 잔존 — 동작 무영향, 후속 주석 정리 시 일괄 정합.
+  2. `tests/game/combat/PlayerHitbox.test.ts:14` 상단 요약 `"오프셋 원형"` — 추후 수정 시 정리.
+  3. `docs/development/spec/game-combat.md:13` `## 1.` 제목 `(플레이어는 발밑 쪽 오프셋)` — `docs-references.md:86` 앵커 보존을 위한 의도적 유지.
+- **설계 메모:** 추후 발밑 마법진 노드 구현 시 `art-asset-spec.md` §3.6에 배치 기준점(`y = +10` vs `(0, 0)`)을 명시해 혼선을 예방한다.
 - **종합 판정:** `Ready to merge: Yes`
