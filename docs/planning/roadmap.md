@@ -133,7 +133,7 @@
   - 카드 종류: 신규 마법 / 마법 강화 / 패시브 (신규 마법 카드는 [`spells.json`](../../game/assets/resources/data/spells.json)에서 즉석 합성한다)
   - ~~강화 카드 선택 시 적용 대상 마법 선택 UI~~ → **다른 방식으로 대체**: 카드가 대상을 미리 들고 나온다(개별 마법 / 분류 / 전역의 3단 위계). 고르는 화면을 한 번 더 띄우지 않아 흐름이 짧다
 - [x] 객체 풀링 (적/투사체 다발 처리)
-- [x] 타이머 / 클리어 조건 — 제한 시간은 [`player.json`](../../game/assets/resources/data/player.json) 설정값을 우선 쓰고 없을 때 [`GameManager.ts`](../../game/assets/scripts/systems/GameManager.ts) 기본값을 쓴다. 20분은 아직 목표치이고 실제 곡선은 밸런싱 구간에서 정한다
+- [x] 타이머 / 클리어 조건 — 제한 시간은 [`player.json`](../../game/assets/resources/data/player.json) 설정값을 우선 쓰고 없을 때 [`GameManager.ts`](../../game/assets/scripts/systems/GameManager.ts)의 씬 폴백·기본값을 쓴다. 20분은 아직 목표치이고 실제 곡선은 밸런싱 구간에서 정한다
 - [x] 게임오버 + 결과 화면 (런 통계 포함)
 - [ ] 메인 메뉴 + 시작 / 도감 / 설정 — **시작 버튼만 있다.** 도감·설정 진입은 아래 두 항목에 달려 있다
 - [x] ~~캐릭터 선택 화면~~ → **post-MVP 이월** (v1은 마법사 단일 고정, 선택 화면 불필요)
@@ -231,7 +231,7 @@
 
 ### 핵심 데이터 스키마 예시
 
-데이터 주도 설계로 마법·적·플레이어·스폰 구성을 코드에서 분리한다. 초기 구상 예시 대신 현재 타입 정의와 실제 JSON 파일이 계약을 소유한다.
+데이터 주도 설계로 마법·적·플레이어·스폰 구성을 코드에서 분리한다. 현재 타입 정의와 실제 JSON 파일이 계약을 소유한다.
 
 - 타입 정의: [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)
 - 플레이어·라운드 설정: [`player.json`](../../game/assets/resources/data/player.json)
