@@ -32,6 +32,7 @@ import {
   LungeState,
   lungeMovement,
   stepOutsidePlayerCircle,
+  stepToward,
   tickLunge,
   type Vec2,
   windupBlend,
@@ -669,9 +670,12 @@ export class EnemyController extends Component {
   }
 
   /**
-   * 플레이어 오프셋 원 중심 방향으로 이동하되, 원형 외곽 정지 경계에 닿으면 최초 진입 교점에서
-   * 즉시 정지한다. 원 중심을 목표로 추격해야 360° 모든 방향에서 대칭으로 접근하며,
-   * 이미 정지한 프레임에는 `setPosition` 호출을 건너뛴다.
+   * 플레이어 방향으로 이동한다. 컨트롤(CC) 강도에 따라 감속(슬로우)하거나 멈춘다(정지·빙결, §9.4).
+   * - `melee_sweep` 적(두억시니·야차·그슨대)은 오프셋 원 외곽 정지를 걸면 아래쪽 반원에서
+   *   `melee.range` 밖(예: 그슨대 `60~68px`)에 영구 정지해 휘두르기가 불발되므로, 기존처럼
+   *   플레이어 중심을 향해 `stepToward`로 접근하고 정지는 `_holdAtMeleeRange()`가 맡는다.
+   * - 접촉 추격(`chase`) 적은 플레이어 오프셋 원 중심을 향해 `stepOutsidePlayerCircle`로 이동해
+   *   외곽 정지 경계에서 멈추며, 이미 정지한 프레임에는 `setPosition` 호출을 건너뛴다.
    * @param dt 프레임 경과 시간 (sec)
    * @param applied 이번 프레임 적용 강도 (update에서 틱 이후 산출해 주입)
    */
@@ -681,9 +685,17 @@ export class EnemyController extends Component {
     const speedFactor = moveSpeedFactor(applied);
     if (speedFactor === 0) return;
     const myPos = this.node.position;
-    const hurtbox = this._hurtboxAt(this.playerNode.position);
-    const dir: Vec2 = { x: hurtbox.centerX - myPos.x, y: hurtbox.centerY - myPos.y };
+    const targetPos = this.playerNode.position;
     const step = this._data.speed * speedFactor * dt;
+    if (this._data.attack?.type === 'melee_sweep') {
+      const next = stepToward(myPos, targetPos, step);
+      if (next.x !== myPos.x || next.y !== myPos.y) {
+        this.node.setPosition(next.x, next.y, myPos.z);
+      }
+      return;
+    }
+    const hurtbox = this._hurtboxAt(targetPos);
+    const dir: Vec2 = { x: hurtbox.centerX - myPos.x, y: hurtbox.centerY - myPos.y };
     const next = stepOutsidePlayerCircle(myPos, dir, step, hurtbox, this.collisionRadius);
     if (next.x !== myPos.x || next.y !== myPos.y) {
       this.node.setPosition(next.x, next.y, myPos.z);

@@ -56,11 +56,11 @@
 
 ## 1. 자동 검증
 
-**통과 근거:** 2026-12-31 · 피처 `PlayerHitbox.test.ts` · `EnemyMovement.test.ts` · `EnemyMeleeSweep.test.ts` 68/68 · 전체 스위트 2295/2295 통과 (파일 80개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
+**통과 근거:** 2026-12-31 · 피처 `PlayerHitbox.test.ts` · `EnemyMovement.test.ts` · `EnemyMeleeSweep.test.ts` 69/69 · 전체 스위트 2296/2296 통과 (파일 80개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
 
-- [x] `pnpm exec biome check` — 통과 (`646ms`)
-- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`3,729ms`)
-- [x] `pnpm exec vitest run` — 파일 80개 · 2,295/2,295 통과 (실패 0, 스킵 0, `12,522ms`)
+- [x] `pnpm exec biome check` — 통과 (`633ms`)
+- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`3,840ms`)
+- [x] `pnpm exec vitest run` — 파일 80개 · 2,296/2,296 통과 (실패 0, 스킵 0, `12,820ms`)
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합
 
 ---
@@ -76,4 +76,5 @@
 - [ ] **접촉 피해 정상 발생:** 외곽에 정지한 접촉 추격 5종에게서 플레이어 HP 감소(접촉 피해)가 정상적으로 발생한다.
 - [ ] **적 발사체 피격 판정:** 원거리 적(`kumiho`·`mulgwisin`·`imugi`)의 발사체가 플레이어 오프셋 원에 명중해 정상 피해를 준다.
 - [ ] **바닥 마커 부재 및 본체 점멸 유지:** `bulgasari`(돌진)와 `geuseundae`·`yacha`·`dueokshini`(휘두르기)가 바닥 마커 없이 본체 붉은 점멸과 준비 모션만으로 공격을 예고하고 정상 공격한다.
+- [ ] **`melee_sweep` 아래쪽 접근 공격 유지:** `geuseundae`가 플레이어 아래쪽(`-Y`)에서 다가올 때 오프셋 원 외곽(`y = -68`)에 막히지 않고 휘두르기 사거리(`60px`) 안에 들어와 근접 휘두르기 공격을 정상 발동한다.
 - [ ] **참고(의도된 미반영):** `SpellCaster.ts`·`flame_ring`의 궤도 중심 `(0, 0)` 동기화는 `F203`으로 분리되어 있으므로, 위쪽(`+Y`) 최소 적 `dalgyal`의 사각지대는 이번 슬라이스 결함이 아니다.

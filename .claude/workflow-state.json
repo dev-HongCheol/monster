@@ -4,13 +4,9 @@
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
-  "canon_updated": [
-    "docs/design/spec/art-asset-spec.md",
-    "docs/design/spec/art-direction.md",
-    "docs/development/spec/game-combat.md"
-  ],
+  "canon_updated": [],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "8386d08dee19cdcf",
+  "qa_doc_fingerprint": "cb8789fdefd91b76",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,

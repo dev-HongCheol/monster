@@ -63,7 +63,7 @@ export class EnemyProjectile extends Component {
     this._playerNode = playerNode;
     // 조기 return을 두지 않는다 — 여기서 빠져나가면 아래 _despawned = false가 실행되지 않아
     // 풀에서 되살아난 발사체가 영영 반환되지 않는(그리고 계속 피해를 주는) 노드가 된다.
-    // 데이터가 없으면 플레이어 피해 박스가 0이 되어 명중 범위가 발사체 반지름만 남을 뿐이고,
+    // 데이터가 없으면 플레이어 피해 원 반지름이 0이 되어 명중 범위가 발사체 반지름만 남을 뿐이고,
     // 그 상황은 다른 곳에서 이미 시끄럽게 신고된다.
     const pd = DataManager.instance?.playerData;
     this._playerHurtboxRadius = pd?.hurtboxRadius ?? 0;

@@ -345,6 +345,30 @@ describe('MovementLogic — 원형 외곽 정지 경계 및 클램프', () => {
       }
     }
   });
+
+  it('melee_sweep(geuseundae)은 아래쪽(-Y)에서 외곽 정지를 걸면 사거리(60) 밖(68)에 막히므로 stepToward로 사거리 안까지 접근한다', () => {
+    const geuseundae = ENEMIES.find((e) => e.id === 'geuseundae');
+    expect(geuseundae).toBeDefined();
+    if (!geuseundae) return;
+    const range = geuseundae.attack?.melee?.range ?? 0;
+    const hurtbox: HurtboxCircle = {
+      centerX: 0,
+      centerY: PLAYER_DATA.hurtboxOffsetY,
+      radius: PLAYER_DATA.hurtboxRadius,
+    };
+    const stopDist = playerStopDistance(hurtbox.radius, geuseundae.collisionRadius);
+    // 오프셋 원 최하단에서 플레이어 원점(0, 0)까지의 거리는 |offsetY| + stopDist = 68 > range(60).
+    expect(Math.abs(hurtbox.centerY) + stopDist).toBeGreaterThan(range);
+
+    // 반대로 stepToward로 플레이어 원점을 향해 접근하면 melee.range(60) 이내로 정상 진입한다.
+    let pos: Vec2 = { x: 0, y: -120 };
+    const dt = 1 / 60;
+    for (let frame = 0; frame < 60; frame++) {
+      pos = stepToward(pos, { x: 0, y: 0 }, geuseundae.speed * dt);
+      if (Math.hypot(pos.x, pos.y) <= range) break;
+    }
+    expect(Math.hypot(pos.x, pos.y)).toBeLessThanOrEqual(range);
+  });
 });
 
 // ────────────────────────────── 목표 접근 스텝 (F200) ──────────────────────────────
