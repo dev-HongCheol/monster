@@ -81,7 +81,7 @@
 
 - **§4 임베드가 만드는 런타임 조건 (L84~110):**
   - L92~95의 `<canvas id="GameCanvas" ... tabindex="99">` HTML 블록은 §6.3의 실제 산출물 확인과 중복되므로, 본문 인라인 서술로 합치고 §6.3의 실측 1줄만 남긴다.
-  - L109의 낡은 현재형 구현 주장(`PlayerController.onLoad`가 `window` `blur` · `game.canvas` `blur` · `Game.EVENT_HIDE` 세 경로를 구독해 눌린 키 상태를 비운다)을 제거한다. 대신 웹 임베드 환경에서 **지속 눌림 키 상태를 다루는 입력 코드를 도입할 때 창 `blur` · 캔버스 `blur` · `Game.EVENT_HIDE` 세 경로를 모두 구독해 상태를 초기화해야 한다**는 런타임 계약으로 고쳐 쓰고, 현재 코드베이스는 중앙 고정형이라 지속 눌림 이동 입력이 없으며 실험실 측정 컴포넌트([`VfxLab.ts`](../../../game/assets/scripts/components/lab/VfxLab.ts) · [`FontProbe.ts`](../../../game/assets/scripts/components/lab/FontProbe.ts))가 창 `blur`로 측정 무효화를 감시하고 있음을 밝힌다.
+  - L109의 낡은 현재형 구현 주장(`PlayerController.onLoad`가 `window` `blur` · `game.canvas` `blur` · `Game.EVENT_HIDE` 세 경로를 구독해 눌린 키 상태를 비운다)을 제거한다. 대신 웹 임베드 환경에서 **지속 눌림 키 상태를 다루는 입력 코드를 도입할 때 창 `blur` · 캔버스 `blur` · `Game.EVENT_HIDE` 세 경로를 모두 구독해 상태를 초기화해야 한다**는 런타임 계약으로 고쳐 쓰고, 현재 코드베이스는 중앙 고정형이라 지속 눌림 이동 입력이 없으며 실험실 측정 컴포넌트([`VfxLab.ts`](../../../game/assets/scripts/components/lab/VfxLab.ts))가 창 `blur`로 측정 무효화를 감시하고 폰트 판정 컴포넌트([`FontProbe.ts`](../../../game/assets/scripts/components/lab/FontProbe.ts))가 창 `blur`로 포커스 상실 안내 문구 표시 상태를 갱신함을 밝힌다.
 - **§5.1 네이티브로 가면 웹 전용 코드가 빠진다 (L130~151):**
   - L134~137(`cc.config.json` 2줄 JSON)과 L145~149(`pal/input/native/keyboard-input.ts` 내부 private 메서드명 `_handleKeyboardDown` · `_handleKeyboardUp` 포함 TS 3줄) 코드 블록을 제거하고, Cocos PAL(플랫폼 추상화 계층)이 웹 빌드와 네이티브 빌드에서 입력·시스템 정보 구현을 교체하므로 네이티브에는 DOM·`window`·`game.canvas`가 없고 전역 키보드 콜백으로 동작한다는 계약 서술로 축소한다.
   - L141의 "우리 코드가 DOM API를 부를 때 `sys.isBrowser` 가드와 `game.canvas?.`를 거는 이유"는 현재 코드에 `sys.isBrowser` 호출이 0건인 실물과 맞추어, v2 네이티브 빌드 호환을 유지해야 하는 런타임 코드가 DOM API를 호출할 때 브라우저 환경 가드와 캔버스 존재 확인을 거쳐야 하는 근거로 계약화한다.

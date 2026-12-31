@@ -101,7 +101,7 @@ itch 프로젝트 페이지에는 댓글창·링크·버튼이 있고, itch가 �
 
 **이 구분이 중요한 이유**는 Cocos의 웹 키보드 입력이 키 이벤트를 캔버스 엘리먼트에만 걸기 때문이다. 캔버스가 포커스를 잃으면 그 뒤의 `keyup`이 캔버스로 오지 않아, 눌린 키를 상태로 들고 있는 코드는 그 키가 계속 눌려 있다고 믿는다. 창 포커스만 보고 있으면 위 표의 셋째 줄(캔버스만 잃는 경우)을 통째로 놓친다.
 
-그래서 지속 눌림 키 상태를 다루는 입력 코드를 도입할 때는 `window`의 `blur` · `game.canvas`의 `blur` · `Game.EVENT_HIDE` 세 경로를 모두 구독해, 포커스를 잃거나 창이 숨겨질 때 눌린 키 상태를 통째로 비워야 한다. 창 포커스만이 아니라 캔버스 포커스도 함께 봐야 위 표의 셋째 줄이 덮인다. 현재 코드베이스는 중앙 고정형 피벗으로 지속 눌림 이동 입력을 사용하지 않으며, 실험실 측정 컴포넌트([`VfxLab.ts`](../../../game/assets/scripts/components/lab/VfxLab.ts) · [`FontProbe.ts`](../../../game/assets/scripts/components/lab/FontProbe.ts))가 창 `blur`로 측정 무효화를 감시한다.
+그래서 지속 눌림 키 상태를 다루는 입력 코드를 도입할 때는 `window`의 `blur` · `game.canvas`의 `blur` · `Game.EVENT_HIDE` 세 경로를 모두 구독해, 포커스를 잃거나 창이 숨겨질 때 눌린 키 상태를 통째로 비워야 한다. 창 포커스만이 아니라 캔버스 포커스도 함께 봐야 위 표의 셋째 줄이 덮인다. 현재 코드베이스는 중앙 고정형 피벗으로 지속 눌림 이동 입력을 사용하지 않으며, 실험실 측정 컴포넌트([`VfxLab.ts`](../../../game/assets/scripts/components/lab/VfxLab.ts))가 창 `blur`로 측정 무효화를 감시하고 폰트 판정 컴포넌트([`FontProbe.ts`](../../../game/assets/scripts/components/lab/FontProbe.ts))가 창 `blur`로 포커스 상실 안내 문구 표시 상태를 갱신한다.
 
 ## 5. v2 Steam — 네이티브 빌드가 내장돼 있다
 

@@ -1,0 +1,42 @@
+# F201b 2순위 정본 3종 내부 구현 디테일 축소 — 리뷰 이슈
+
+- **브랜치:** `feat/f201b-ops-art-canon-trim`
+- **리뷰어:** gemini (`Model: "inherit"`, 읽기 전용 독립 서브에이전트)
+- **검토 범위:** `2ae64e72553637c0f8fbbd0de0bd23f6f341f9a9..28fb3da69854b12905844fa1006b2aa18da7b509`
+- **확인 파일:** `docs/design/spec/art-asset-spec.md`, `docs/development/spec/ops-build.md`, `docs/planning/roadmap.md`, `docs/development/sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md`
+- **제외 항목 및 `.meta` 확인:** `pnpm-lock.yaml`·바이너리·이미지·모델 변경 없음, `.meta` 변경 0건
+- **실행·검사 증거:** `start-verification` 통합 검사 통과(`biome` 707ms · `typecheck` full 3,825ms · `vitest` 80파일 2,304개 통과, 실패 0 · 스킵 0), `check-links` 통과(문서 509개, 깨진 링크 0건)
+- **1차 종합 판정:** `With fixes` (Critical 0 · Important 1 · Minor 3)
+
+---
+
+## 1차 리뷰 강점
+
+- 핵심 드리프트 정정이 실물과 일치한다: `art-asset-spec.md`의 `support` 마법 4종 및 `SpellVisual.ts` 3분류 + 흰색 폴백 서술, `VfxFactory.ts` 블렌드 계수 내부 필드 서술, `ops-build.md`의 `PlayerController.onLoad` 및 `sys.isBrowser` 계약 전환.
+- 계획 대상 삭제·내부 심볼 및 엔진 내부 줄 번호가 정본 3종에서 모두 제거되었다(재검색 잔재 0건).
+- 헤딩 변경 0건으로 외부 인바운드 앵커(`ops-build.md#15-엔진-버전과-assetsresources-배치-원칙`)와 `roadmap.md` §2 블록인용 원문, CLI 명령·실측 표·프롬프트·공식·치수표·폴더 규약·폰트 단계·도상 시트·기각된 대안이 모두 보존되었다.
+
+## 1차 리뷰 이슈
+
+### Critical
+
+- 이슈 없음.
+
+### Important
+
+1. **수정됨 — `docs/development/spec/ops-build.md:104`: `FontProbe.ts`의 창 `blur` 구독 목적 서술 불일치**
+   - **문제:** `VfxLab.ts`와 `FontProbe.ts`가 모두 창 `blur`로 측정 무효화를 감시한다고 적혀 있었다.
+   - **실물 근거:** `VfxLab.ts:195`는 `_schedule?.markEvent('blur')`로 측정 무효화를 감시하지만, `FontProbe.ts:209`는 `_setFocused(false)`로 포커스 상태만 갱신해 안내 문구를 표시한다.
+   - **조치:** 두 컴포넌트의 역할을 분리해 사실대로 서술했고, 진행 중인 슬라이스 계획 문서(`docs/development/sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md:84`)의 동일 구절도 함께 고쳤다(`docs-references.md` §9 예외).
+
+### Minor (보류 — 스타일·표현 개선 권고)
+
+1. **`docs/planning/roadmap.md:234`:** `"초기 구상 예시 대신"` 표현이 삭제 흔적에 가깝다. 오작동 위험 없는 문체 제안이므로 이번 PR에서는 보류한다.
+2. **`docs/planning/roadmap.md:136`:** 제한 시간 폴백이 실제로는 `player.json` `roundDurationSec` → 씬 `gameDuration` → `DEFAULT_ROUND_DURATION_SEC` 3단이다. 요약 수준에서 맞으므로 이번 PR에서는 보류한다.
+3. **`docs/design/spec/art-asset-spec.md:98` · `:560` · `:566` · `:521`/`:524`:** 편집한 줄에 남은 `"든다"` 표현과 `enemy-board.html` 괄호 설명의 경미한 중복. 문체·가독성 제안이므로 이번 PR에서는 보류한다.
+
+## 미검증 항목 · 잔여 위험 · 롤백 방법
+
+- **미검증 항목:** 문서 전용 슬라이스라 런타임 인게임 수동 확인은 해당 없음(`skip-qa` 유효).
+- **잔여 위험:** `Minor` 3건은 문체·요약 정밀도 수준으로 런타임·링크·정본 무결성 위험 없음.
+- **롤백 방법:** 병합 후 되돌릴 때는 GitHub 스쿼시 머지 커밋을 `git revert`한다.
