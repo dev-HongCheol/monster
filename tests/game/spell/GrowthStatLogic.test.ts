@@ -7,9 +7,11 @@ import {
   computeEffectiveSpDrop,
   computeEnemyWeightMultiplier,
   computeSpellRuntimeStats,
+  createProjectileCastState,
   markCastStatusTarget,
   multiHitDamageRatio,
   projectilePenaltyFor,
+  resolveSingleHitDamage,
   sumActiveItemBonuses,
 } from '../../../game/assets/scripts/logic/spell/GrowthStatLogic';
 import {
@@ -21,7 +23,7 @@ import {
   SPELL_CATALOG,
 } from './growthTestFixtures';
 
-describe('GrowthStatLogic — 발사체 페널티(B1/B8) · 후속탄 감쇠 · 시전당 CC 기록', () => {
+describe('GrowthStatLogic — 발사체 페널티 · 후속탄 감쇠 · 시전당 상태이상 판정 기록', () => {
   it('projectilePenaltyFor는 0.94^bonus와 하한 0.25, fireball 면제를 따른다', () => {
     expect(projectilePenaltyFor(0)).toBe(1);
     expect(projectilePenaltyFor(5)).toBeCloseTo(0.94 ** 5, 10);
@@ -48,6 +50,67 @@ describe('GrowthStatLogic — 발사체 페널티(B1/B8) · 후속탄 감쇠 · 
     expect(markCastStatusTarget(rolled, 202)).toBe(true);
     expect(markCastStatusTarget(rolled, Number.NaN)).toBe(false);
     expect(markCastStatusTarget(rolled, 1.5)).toBe(false);
+  });
+
+  it('실제 spells.json(fire_bolt·ice_missile·spark) 시전 공유 상태로 후속탄 15% 감쇠와 1회 상태이상 랜덤 판정을 보장한다', () => {
+    for (const id of ['fire_bolt', 'ice_missile', 'spark'] as const) {
+      const spell = SPELL_CATALOG[id];
+      const baseDamage = spell.damage;
+      const castState = createProjectileCastState(spell.multiHitFollowupRatio);
+
+      // 동일 적(spawnId=10): 1발 100%, 2·3발 15%
+      expect(resolveSingleHitDamage(baseDamage, 10, castState), `${id} hit0`).toBeCloseTo(
+        baseDamage,
+        10,
+      );
+      expect(resolveSingleHitDamage(baseDamage, 10, castState), `${id} hit1`).toBeCloseTo(
+        baseDamage * 0.15,
+        10,
+      );
+      expect(resolveSingleHitDamage(baseDamage, 10, castState), `${id} hit2`).toBeCloseTo(
+        baseDamage * 0.15,
+        10,
+      );
+
+      // 다른 적(spawnId=11): 다시 100%
+      expect(resolveSingleHitDamage(baseDamage, 11, castState), `${id} other`).toBeCloseTo(
+        baseDamage,
+        10,
+      );
+
+      // 비정수·NaN spawnId 방어
+      expect(resolveSingleHitDamage(baseDamage, 1.5, castState)).toBe(0);
+      expect(resolveSingleHitDamage(baseDamage, Number.NaN, castState)).toBe(0);
+
+      // castState=null(1발 시전) 경로: 항상 100%
+      expect(resolveSingleHitDamage(baseDamage, 10, null)).toBeCloseTo(baseDamage, 10);
+
+      // 새 시전 및 풀 재사용 새 spawnId=12: 다시 100%
+      const nextCast = createProjectileCastState(spell.multiHitFollowupRatio);
+      expect(resolveSingleHitDamage(baseDamage, 10, nextCast)).toBeCloseTo(baseDamage, 10);
+      expect(resolveSingleHitDamage(baseDamage, 12, castState)).toBeCloseTo(baseDamage, 10);
+    }
+
+    // 동일 시전 내 1발째 상태이상 랜덤 판정이 실패해도 2·3발째 중복 판정을 막고, 다른 적은 독립 판정한다
+    const sparkCast = createProjectileCastState(SPELL_CATALOG.spark.multiHitFollowupRatio);
+    let attemptsOn10 = 0;
+    let attemptsOn11 = 0;
+    const rollOnce = (spawnId: number, rollSucceeded: boolean): boolean => {
+      if (!markCastStatusTarget(sparkCast.rolledStatusTargets, spawnId)) return false;
+      if (spawnId === 10) attemptsOn10 += 1;
+      if (spawnId === 11) attemptsOn11 += 1;
+      return rollSucceeded;
+    };
+
+    expect(rollOnce(10, false)).toBe(false);
+    expect(rollOnce(10, true)).toBe(false);
+    expect(rollOnce(10, true)).toBe(false);
+    expect(attemptsOn10).toBe(1);
+
+    // 1발째 성공 후 후속탄 중복 갱신도 차단한다
+    expect(rollOnce(11, true)).toBe(true);
+    expect(rollOnce(11, true)).toBe(false);
+    expect(attemptsOn11).toBe(1);
   });
 });
 

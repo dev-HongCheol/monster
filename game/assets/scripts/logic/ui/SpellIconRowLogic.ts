@@ -40,7 +40,7 @@ export function categoryInitial(category: string): string {
  * 데이터에 없는 id(getSpell=null)는 정합성 가드로 생략한다.
  * @param ownedIds 보유 마법 id (로드아웃 순서)
  * @param getSpell id→마법 데이터 조회 (미존재는 null)
- * @param maxSlots 표시할 슬롯 정원 (= LoadoutLogic.MAX_SLOTS)
+ * @param maxSlots 표시할 슬롯 정원 (= LoadoutLogic.maxSlots, 6..8)
  * @returns 길이 maxSlots의 슬롯 배열 (채운 칸은 SpellIconSlot, 나머지는 null)
  */
 export function buildSpellIconRow(
@@ -63,4 +63,27 @@ export function buildSpellIconRow(
   }));
   while (slots.length < maxSlots) slots.push(null);
   return slots;
+}
+
+/**
+ * 고정 행 그리드(`Layout.Constraint.FIXED_ROW`) 기준 마법 슬롯 컨테이너의 목표 폭(px)을 계산한다.
+ * 6슬롯(3열×2행, 48px·간격 8px)은 160px, 7~8슬롯(4열×2행)은 216px이다.
+ * @param maxSlots 활성 슬롯 정원 (1 미만·비유한 입력은 1로 폴백)
+ * @param slotSize 슬롯 한 변 크기(px) (0 이하·비유한 입력은 0으로 폴백)
+ * @param gap 열 간격(px) (0 이하·비유한 입력은 0으로 폴백)
+ * @param rows 고정 행 수 (기본 2, 1 미만·비유한 입력은 1로 폴백)
+ * @returns 컨테이너 폭(px)
+ */
+export function computeSpellContainerWidth(
+  maxSlots: number,
+  slotSize: number,
+  gap: number,
+  rows = 2,
+): number {
+  const safeSlots = Math.max(1, Number.isFinite(maxSlots) ? Math.floor(maxSlots) : 1);
+  const safeRows = Math.max(1, Number.isFinite(rows) ? Math.floor(rows) : 1);
+  const safeSlotSize = Number.isFinite(slotSize) && slotSize > 0 ? slotSize : 0;
+  const safeGap = Number.isFinite(gap) && gap > 0 ? gap : 0;
+  const cols = Math.ceil(safeSlots / safeRows);
+  return cols * safeSlotSize + Math.max(0, cols - 1) * safeGap;
 }

@@ -74,9 +74,48 @@ export function multiHitDamageRatio(
   return ratio;
 }
 
+/** 단일 명중 다발 시전의 발사체들이 공유하는 누적 명중 횟수·상태이상 랜덤 판정 기록. */
+export interface IProjectileCastState {
+  /** 적 spawnId → 이번 시전 발사체들의 누적 명중 횟수 */
+  readonly hitCounts: Map<number, number>;
+  /** 이번 시전에서 상태이상 랜덤 판정을 이미 수행한 적 spawnId 집합 */
+  readonly rolledStatusTargets: Set<number>;
+  /** 동일 적 2발째 이후 피해 배율 (미지정 시 1 = 감쇠 없음) */
+  readonly multiHitFollowupRatio?: number;
+}
+
 /**
- * 시전당 적(`spawnId`) 1회 상태이상 추첨을 기록한다.
- * 이미 기록됐거나 유한 정수가 아니면 false를 반환해 재추첨 폭주를 차단한다.
+ * 단일 명중 다발 시전용 공유 상태를 새로 생성한다.
+ * 같은 시전의 모든 발사체에 이 참조를 넘겨 2발째부터의 후속탄 피해 감쇠와 적당 1회 상태이상 랜덤 판정을 보장한다.
+ */
+export function createProjectileCastState(multiHitFollowupRatio?: number): IProjectileCastState {
+  return {
+    hitCounts: new Map<number, number>(),
+    rolledStatusTargets: new Set<number>(),
+    multiHitFollowupRatio,
+  };
+}
+
+/**
+ * 단일 명중 피해량을 계산하고 시전 공유 상태의 해당 적(`spawnId`) 누적 명중 횟수를 1 증가시킨다.
+ * `castState`가 null인 1발 시전 경로에서는 기본 피해를 그대로 반환하고, 비정수 `spawnId`는 0으로 차단한다.
+ */
+export function resolveSingleHitDamage(
+  baseDamage: number,
+  spawnId: number,
+  castState: IProjectileCastState | null,
+): number {
+  const safeDamage = safeNonNegative(baseDamage);
+  if (safeDamage === 0 || !castState) return safeDamage;
+  if (typeof spawnId !== 'number' || !Number.isSafeInteger(spawnId)) return 0;
+  const hitIndex = castState.hitCounts.get(spawnId) ?? 0;
+  castState.hitCounts.set(spawnId, hitIndex + 1);
+  return safeDamage * multiHitDamageRatio(hitIndex, castState);
+}
+
+/**
+ * 시전당 적(`spawnId`) 1회 상태이상 랜덤 판정을 기록한다.
+ * 이미 기록됐거나 유한 정수가 아니면 false를 반환해 중복 판정 폭주를 차단한다.
  */
 export function markCastStatusTarget(rolledTargets: Set<number>, spawnId: number): boolean {
   if (typeof spawnId !== 'number' || !Number.isSafeInteger(spawnId)) return false;

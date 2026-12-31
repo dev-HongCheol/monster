@@ -1,15 +1,14 @@
 {
-  "feature": "gemini-review-tier-default",
+  "feature": "f186b2b-runtime-canon",
   "phase": "pr-ready",
-  "test_skipped": true,
-  "test_skip_reason": "문서 전용 슬라이스(ops-skill-routing.md·planning.md)로 실행 코드·순수 로직 변경 없음",
+  "test_skipped": false,
+  "test_skip_reason": null,
   "ts_check_scope": "full",
   "canon_updated": [
-    "docs/development/spec/ops-skill-routing.md",
-    "docs/development/workflow/planning.md"
+    "docs/planning/magic-system-mage.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": null,
+  "qa_doc_fingerprint": "96d01af9636bbce8",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -19,6 +18,5 @@
   "docs_delivered": [
     "pr-ready"
   ],
-  "reviewer": "gemini",
-  "qa_skip_reason": "game/** 변경 없는 문서 전용 슬라이스(자동 문서·링크·글자 수 검사로 검증)"
+  "reviewer": "gemini"
 }

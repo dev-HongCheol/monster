@@ -10,6 +10,11 @@
 
 ---
 
+### `F186b2b` 부수 정리 — `Projectile` 노후 주석 및 풀 반환 참조 해제 (`F5` · `F11`) (2026-12-31)
+
+- **F5** `Projectile.ts` 노후 `takeDamage → destroy → unregisterEnemy` 주석 갱신 → **완료**(`feat/f186b2b-runtime-canon` PR #184, 2026-12-31). 현재 연출 후 풀 반환 흐름에 맞게 `_checkEnemyHit` 주석을 갱신했다. 출처: [`sessions/2026-12-30-f186b2b-runtime-canon-plan.md`](sessions/2026-12-30-f186b2b-runtime-canon-plan.md)
+- **F11** `Projectile._despawn`에서 `_explosion`·`_castState`·`_status` 참조 해제 → **완료**(`feat/f186b2b-runtime-canon` PR #184, 2026-12-31). 풀 대기 노드가 이전 시전의 `Map`·`Set`과 콜백 참조를 붙잡지 않도록 반환 직전 `null`로 비웠다. 출처: [`sessions/2026-12-30-f186b2b-runtime-canon-plan.md`](sessions/2026-12-30-f186b2b-runtime-canon-plan.md)
+
 ### gbrain 최신 색인 대조 규칙 추가 (`F196`) (2026-12-26)
 
 - **F196** 세션 시작 최초 1회 및 `비-planning→planning` 진입 최초 1회 gbrain 최신 색인 대조 규칙 추가 → **완료**(`feat/f196-gbrain-index-freshness` PR #170, 2026-12-26). `ops-gbrain.md` §6.1 정본에 사전 최신 색인 대조(기준·실행 시점·중복/후속 생략·임베딩 미완료 및 커밋 분기 방향 판별·호출 오류/미연결/경로 비노출) 규칙을 신설하고, `CLAUDE.md`(검색 라우팅 1회 대조 요약, 정상 판정 핵심·로컬 `main` 폴백 원격 미확인 안내 포함, 정상 시 `ops-gbrain.md` 미열람)·`GEMINI.md`(4·6번 경고 배너 정합)·`planning.md`(불일치·미임베딩·조회 오류 시만 열람·경고·Grep)를 맞췄다. `gpt` 1~5차 독립 코드 리뷰(I-1·I-2·M-1·R-I-1·R-I-2 해소, 최종 Critical 0 · Important 0 · Minor 0), 통합 검사(`76개 파일 · 2,169/2,169`) 통과 및 사용자 PR 승인을 마쳤다. 출처: [`sessions/2026-12-26-f196-gbrain-index-freshness-plan.md`](sessions/2026-12-26-f196-gbrain-index-freshness-plan.md) · [`../qa/f196-gbrain-index-freshness-review-issues.md`](../qa/f196-gbrain-index-freshness-review-issues.md)
