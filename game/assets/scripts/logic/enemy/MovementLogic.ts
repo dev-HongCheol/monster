@@ -184,3 +184,34 @@ export function lungeReach(params: LungeParams): number {
 export function vectorToAngle(dir: Vec2): number {
   return (Math.atan2(dir.y, dir.x) * 180) / Math.PI;
 }
+
+/**
+ * `current`에서 `target`을 향해 최대 `maxStep`만큼 이동한 좌표를 반환한다.
+ * 남은 거리가 `maxStep` 이하이면 `target` 좌표를 그대로 반환해 오버슈트와 부동소수점 반올림으로 인한
+ * 미세 재이동 진동을 차단한다. `maxStep`이 0 이하이거나 좌표·스텝에 비유한 값이 섞이면 `current`를
+ * 복사해 돌려준다.
+ * @param current 현재 평면 좌표
+ * @param target 목표 평면 좌표
+ * @param maxStep 이번 프레임 최대 이동 거리 (px)
+ */
+export function stepToward(current: Vec2, target: Vec2, maxStep: number): Vec2 {
+  if (
+    !Number.isFinite(maxStep) ||
+    maxStep <= 0 ||
+    !Number.isFinite(current.x) ||
+    !Number.isFinite(current.y) ||
+    !Number.isFinite(target.x) ||
+    !Number.isFinite(target.y)
+  ) {
+    return { x: current.x, y: current.y };
+  }
+  const dx = target.x - current.x;
+  const dy = target.y - current.y;
+  const dist = Math.hypot(dx, dy);
+  // 덧셈(current + delta) 대신 target을 그대로 돌려줘야 1 ULP 잔차로 다음 프레임에 재이동하지 않는다.
+  if (dist === 0 || maxStep >= dist) {
+    return { x: target.x, y: target.y };
+  }
+  const ratio = maxStep / dist;
+  return { x: current.x + dx * ratio, y: current.y + dy * ratio };
+}

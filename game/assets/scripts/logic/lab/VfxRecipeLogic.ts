@@ -1,6 +1,13 @@
 import { MAX_SPELL_SUB_LV } from '../shared/SaveLogic';
 import type { IDebugEnhancementSeed } from '../spell/DebugEnhancementSeed';
 import type { IFontProbeFont, IFontProbeParse } from './UiFontProbeLogic';
+import {
+  type ColorCategoryKey,
+  type FloorBandKey,
+  isColorCategory,
+  isFloorBand,
+  normalizeHexColor,
+} from './VfxColorLabLogic';
 
 /**
  * 이펙트 방식 키 여섯(`art-direction.md` §3.1(카테고리별 제작 방식)).
@@ -119,6 +126,12 @@ export interface ILabMode {
   cache: 'none' | 'char';
   /** UI 몫 측정의 문자열 바꾸기 — worst는 HUD 라벨 넷을 매 프레임, real은 타이머만 1초에 한 번 */
   drive: 'worst' | 'real';
+  /** 색 비교 모드 분류(fire · ice · lightning). null이면 기존 레시피 비교판 */
+  colorCategory: ColorCategoryKey | null;
+  /** 비교판 왼쪽 절반 밤 바닥 띠 단계 */
+  floor: FloorBandKey;
+  /** URL `hex=`로 추가한 사용자 지정 비교 색(`#rrggbb`). 없으면 null */
+  customHex: string | null;
   /** 오류가 있어 실험실을 시작하지 않는다(오류 상자만 띄운다) */
   startBlocked: boolean;
 }
@@ -163,6 +176,9 @@ const FONT_LAB_FORBIDDEN = [
   'weight',
   'cache',
   'drive',
+  'color',
+  'floor',
+  'hex',
 ] as const;
 
 const DEFAULT_COUNTS = [63, 200, 400];
@@ -650,6 +666,26 @@ export const COMPARE_LIVE_HALF = 260;
 /** 비교판 가운데에 세우는 더미 적 수. 가운데 터짐 · 상태 표시가 여럿 겹쳐 보일 만큼이다. */
 export const COMPARE_DUMMY_COUNT = 12;
 
+/** `ra` 발사체 비교판 전용 — 적이 가깝고 많으면 날아가는 몸체·꼬리가 가려져 거리를 넓히고 수를 줄인다. */
+export const COMPARE_RA_LIVE_HALF = 340;
+export const COMPARE_RA_DUMMY_COUNT = 3;
+export const COMPARE_RA_SPAWN_CLEAR_RADIUS = 240;
+
+/** 방식별 비교판 가운데 실제 마법 자리의 절반 폭(units). */
+export function compareLiveHalf(method: MethodKey | null | undefined): number {
+  return method === 'ra' ? COMPARE_RA_LIVE_HALF : COMPARE_LIVE_HALF;
+}
+
+/** 방식별 비교판 가운데에 세우는 더미 적 수. */
+export function compareDummyCount(method: MethodKey | null | undefined): number {
+  return method === 'ra' ? COMPARE_RA_DUMMY_COUNT : COMPARE_DUMMY_COUNT;
+}
+
+/** 방식별 비교판 가운데에서 플레이어 주변을 비워 두는 원의 반지름(px). */
+export function compareSpawnClearRadius(method: MethodKey | null | undefined): number {
+  return method === 'ra' ? COMPARE_RA_SPAWN_CLEAR_RADIUS : MEASURE_SPAWN_CLEAR_RADIUS;
+}
+
 /** 방식별로 비교판 가운데서 쏘는 마법 — 그 방식의 v1 대표(`art-direction.md` §3.1(카테고리별 제작 방식)). 마는 게임 코드가 없다. */
 const COMPARE_SPELLS: Readonly<Record<MethodKey, readonly string[]>> = {
   ga: ['fireball'],
@@ -827,6 +863,9 @@ export function labOffMode(): ILabMode {
     weight: null,
     cache: 'none',
     drive: 'worst',
+    colorCategory: null,
+    floor: 'black',
+    customHex: null,
     startBlocked: false,
   };
 }
@@ -861,6 +900,12 @@ export function labOffMode(): ILabMode {
  * - `sizeScale=<방식>:<배율>,…` · `countScale=<방식>:<배율>,…` — 후보의 크기 · 알갱이 수에 곱하는 배율.
  *   tune을 적용한 뒤에 곱한다
  * - `block=<초>` — 측정의 켬 · 끔 블록 하나의 길이. 기본 10
+ * - `color=fire|ice|lightning` — 비교판(`lab=compare`) 전용 분류색 비교 모드. 대표 레시피 1종 위에
+ *   해당 분류 후보 4종(`VfxColorLabLogic.ts`)을 세로로 나란히 비교한다
+ * - `floor=navy|navyHigh|bandTop|black` — 비교판(`lab=compare`) 전용 왼쪽 절반 밤 바닥 띠 색.
+ *   생략하면 `color` 지정 시 `'navy'`(`#18223a`), 미지정 시 `'black'`(`#000000`)이다
+ * - `hex=<6자리 16진수>` — `lab=compare`이면서 `color`가 켜졌을 때만 허용하는 즉석 비교 색(`#` 선택).
+ *   소문자 `#rrggbb`로 정규화해 5번째 행에 추가한다
  *
  * pick · tune은 손으로 쓰기보다 비교판의 `J` 출력을 그대로 붙이는 값이다. sizeScale · countScale은 `J`
  * 출력에 없고, 측정이 상한을 넘었을 때 사람이 손으로 붙여 줄인 후보를 다시 재는 값이다.
@@ -882,6 +927,7 @@ export function labOffMode(): ILabMode {
  *
  * **예**
  * - `?lab=compare&method=na` — 계속 뿜기 방식의 후보를 비교한다
+ * - `?lab=compare&method=ga&color=fire&floor=navy` — 화염 분류색 후보를 밤 중앙값 네이비 바닥에서 비교한다
  * - `?lab=measure&only=ga&counts=200` — 적 200마리에서 터짐 방식의 비용만 잰다
  * - `?lab=measure&off=ui&font=UiSans&weight=500` — HUD에 UiSans 500을 입혀 HUD의 비용을 잰다
  * - `?lab=font` — 폰트 판정 화면을 연다
@@ -1048,9 +1094,88 @@ export function parseLabUrl(
   }
 
   parseUiParams(params, mode, errors, fontProbe);
+  parseColorParams(params, mode, errors);
 
   mode.startBlocked = errors.length > 0;
   return { mode, errors };
+}
+
+/** 비교판 색 비교 파라미터(color · floor · hex)를 읽는다. */
+function parseColorParams(params: URLSearchParams, mode: ILabMode, errors: ILabError[]): void {
+  const color = params.get('color');
+  if (color !== null) {
+    if (mode.kind !== 'compare') {
+      errors.push(
+        labError(
+          `color=${color}는 비교판(lab=compare)에서만 쓸 수 있다`,
+          '분류색 비교 모드는 compare 전용이다',
+          'URL을 ?lab=compare&method=ga&color=fire처럼 고치거나 color를 지운다',
+        ),
+      );
+    } else if (!isColorCategory(color)) {
+      errors.push(
+        labError(
+          `color=${color}을 모른다`,
+          '색 비교 분류는 fire · ice · lightning 셋뿐이다',
+          'color=fire · ice · lightning 중 하나를 넣는다',
+        ),
+      );
+    } else {
+      mode.colorCategory = color;
+    }
+  }
+
+  const floor = params.get('floor');
+  if (floor !== null) {
+    if (mode.kind !== 'compare') {
+      errors.push(
+        labError(
+          `floor=${floor}는 비교판(lab=compare)에서만 쓸 수 있다`,
+          '바닥 띠 전환은 compare 전용이다',
+          'URL에서 floor를 지우거나 lab=compare를 쓴다',
+        ),
+      );
+    } else if (!isFloorBand(floor)) {
+      errors.push(
+        labError(
+          `floor=${floor}을 모른다`,
+          '바닥 띠 값은 navy · navyHigh · bandTop · black 넷뿐이다',
+          'floor=navy · navyHigh · bandTop · black 중 하나를 넣는다',
+        ),
+      );
+    } else {
+      mode.floor = floor;
+    }
+  } else if (mode.colorCategory !== null) {
+    // 색 비교 모드는 밤 바닥 가독성 판정이 기본 목적이므로 L1-3 중앙값 네이비로 시작한다
+    mode.floor = 'navy';
+  }
+
+  const hex = params.get('hex');
+  if (hex !== null) {
+    if (mode.kind !== 'compare' || mode.colorCategory === null) {
+      errors.push(
+        labError(
+          `hex=${hex}는 색 비교 모드에서만 쓸 수 있다`,
+          '사용자 지정 색은 lab=compare와 color=fire|ice|lightning이 함께 있을 때만 5번째 행에 올라간다',
+          'color를 지정하거나 URL에서 hex를 지운다',
+        ),
+      );
+    } else {
+      const normalized = normalizeHexColor(hex);
+      if (!normalized) {
+        errors.push(
+          labError(
+            `hex=${hex}을 읽을 수 없다`,
+            'hex는 6자리 16진수(rrggbb 또는 #rrggbb)여야 한다',
+            'hex=eecd32처럼 6자리 16진수로 고친다',
+          ),
+        );
+      } else {
+        mode.customHex = normalized;
+      }
+    }
+  }
 }
 
 /** `load` 파라미터를 읽는다(비교판 · 측정 · 판정 화면 공통). */
@@ -1285,17 +1410,29 @@ export function buildMeasureUrl(
  * 다듬은 결과가 마지막 측정 URL에 모두 남게 한다.
  * @param base 페이지 주소(쿼리 없이)
  * @param method 다음에 볼 방식
+ * @param colorOpts 선택 색 비교 옵션(`color` · `floor` · `hex`). 지정한 항목만 쿼리에 직렬화한다
  */
 export function buildCompareUrl(
   base: string,
   method: MethodKey,
   picks: Partial<Record<MethodKey, string>>,
   tune: TuneMap,
+  colorOpts?: {
+    color?: ColorCategoryKey | null;
+    floor?: FloorBandKey | null;
+    hex?: string | null;
+  },
 ): string {
   const params = new URLSearchParams();
   params.set('lab', 'compare');
   params.set('method', method);
   setPickAndTune(params, picks, tune);
+  if (colorOpts?.color) params.set('color', colorOpts.color);
+  if (colorOpts?.floor) params.set('floor', colorOpts.floor);
+  if (colorOpts?.hex) {
+    const normalized = normalizeHexColor(colorOpts.hex);
+    if (normalized) params.set('hex', normalized);
+  }
   return `${base}?${params.toString()}`;
 }
 
@@ -1412,26 +1549,28 @@ const MEASURE_SPAWN_VIEW_FILL = 0.9;
  * 마법도 한 점에서만 터져 실제 판(적이 화면에 퍼진 상태)과 다른 부하를 잰다. 그래서 측정 모드는
  * 화면 안에 고르게 흩어 놓고 적을 제자리에 세운다.
  *
- * 플레이어 주변 `MEASURE_SPAWN_CLEAR_RADIUS` 원 안에 떨어진 점은 원 둘레로 밀어낸다. 정확히
+ * 플레이어 주변 `clearRadius` 원 안에 떨어진 점은 원 둘레로 밀어낸다. 정확히
  * 플레이어 자리면 방향이 없으므로 오른쪽 둘레로 보낸다.
  * @param field center = 플레이어 위치, viewHalfW · viewHalfH = 카메라 뷰 절반(px)
  * @param u 가로 난수(0~1)
  * @param v 세로 난수(0~1)
+ * @param clearRadius 플레이어 주변 최소 비움 반지름(px, 기본 `MEASURE_SPAWN_CLEAR_RADIUS`)
  */
 export function measureSpawnPoint(
   field: { center: { x: number; y: number }; viewHalfW: number; viewHalfH: number },
   u: number,
   v: number,
+  clearRadius = MEASURE_SPAWN_CLEAR_RADIUS,
 ): { x: number; y: number } {
   const dx = (u * 2 - 1) * field.viewHalfW * MEASURE_SPAWN_VIEW_FILL;
   const dy = (v * 2 - 1) * field.viewHalfH * MEASURE_SPAWN_VIEW_FILL;
   const d = Math.hypot(dx, dy);
-  if (d >= MEASURE_SPAWN_CLEAR_RADIUS) return { x: field.center.x + dx, y: field.center.y + dy };
+  if (d >= clearRadius) return { x: field.center.x + dx, y: field.center.y + dy };
   const ux = d > 0 ? dx / d : 1;
   const uy = d > 0 ? dy / d : 0;
   return {
-    x: field.center.x + ux * MEASURE_SPAWN_CLEAR_RADIUS,
-    y: field.center.y + uy * MEASURE_SPAWN_CLEAR_RADIUS,
+    x: field.center.x + ux * clearRadius,
+    y: field.center.y + uy * clearRadius,
   };
 }
 

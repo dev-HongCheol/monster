@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { SpellCategory } from '../../../game/assets/scripts/data/GameTypes';
 import {
@@ -214,5 +217,76 @@ describe('buildResultStats — 빈 입력', () => {
     expect(view.killsByType).toEqual([]);
     expect(view.spells).toEqual([]);
     expect(view.survivalTime).toBe('00:00');
+  });
+});
+
+/** Cocos 씬 직렬화 객체 최소 형태 — 레이아웃 계약 단언에 필요한 필드만 읽는다. */
+interface ISceneRef {
+  __id__: number;
+}
+interface ISceneObj {
+  __type__?: string;
+  _name?: string;
+  _components?: ISceneRef[];
+  _contentSize?: { width?: number; height?: number };
+  _alignFlags?: number;
+  _alignMode?: number;
+  _left?: number;
+  _right?: number;
+  _top?: number;
+  _bottom?: number;
+}
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../../..');
+
+const WIDGET_TOP = 1;
+const WIDGET_BOT = 4;
+const WIDGET_LEFT = 8;
+const WIDGET_CENTER = 16;
+const WIDGET_RIGHT = 32;
+const WIDGET_ALIGN_ON_WINDOW_RESIZE = 2;
+
+/** result.scene에서 이름으로 노드를 찾고 지정 타입 컴포넌트를 반환한다. */
+function findNodeComponent(
+  sceneObjects: ISceneObj[],
+  nodeName: string,
+  componentType: string,
+): ISceneObj | undefined {
+  const node = sceneObjects.find((obj) => obj.__type__ === 'cc.Node' && obj._name === nodeName);
+  if (!node?._components) return undefined;
+  return node._components
+    .map((ref) => sceneObjects[ref.__id__])
+    .find((comp) => comp?.__type__ === componentType);
+}
+
+describe('result.scene — StatsScroll·view Widget 레이아웃 계약', () => {
+  const sceneObjects = JSON.parse(
+    fs.readFileSync(path.join(ROOT, 'game/assets/scenes/result.scene'), 'utf8'),
+  ) as ISceneObj[];
+
+  it('StatsScroll은 고정 폭 720px로 수평 중앙 + 상하 스트레치(ON_WINDOW_RESIZE)된다', () => {
+    const uiTransform = findNodeComponent(sceneObjects, 'StatsScroll', 'cc.UITransform');
+    const widget = findNodeComponent(sceneObjects, 'StatsScroll', 'cc.Widget');
+
+    expect(uiTransform?._contentSize?.width).toBe(720);
+    expect(widget).toBeDefined();
+    const flags = widget?._alignFlags ?? 0;
+    expect(flags).toBe(WIDGET_TOP | WIDGET_BOT | WIDGET_CENTER);
+    expect(flags & WIDGET_LEFT).toBe(0);
+    expect(flags & WIDGET_RIGHT).toBe(0);
+    expect(widget?._alignMode).toBe(WIDGET_ALIGN_ON_WINDOW_RESIZE);
+  });
+
+  it('view 노드는 4방향 0 여백 cc.Widget(ON_WINDOW_RESIZE)으로 StatsScroll 크기를 따라간다', () => {
+    const widget = findNodeComponent(sceneObjects, 'view', 'cc.Widget');
+
+    expect(widget).toBeDefined();
+    expect(widget?._alignFlags).toBe(WIDGET_TOP | WIDGET_BOT | WIDGET_LEFT | WIDGET_RIGHT);
+    expect(widget?._top).toBe(0);
+    expect(widget?._bottom).toBe(0);
+    expect(widget?._left).toBe(0);
+    expect(widget?._right).toBe(0);
+    expect(widget?._alignMode).toBe(WIDGET_ALIGN_ON_WINDOW_RESIZE);
   });
 });

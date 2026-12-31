@@ -160,7 +160,7 @@
     "shape": "bolt",
     "count": 5,
     "life": 0.25,
-    "size": 0.6,
+    "size": 1.581,
     "color": "#ffe14d",
     "blend": "add",
     "emitShape": "line",

@@ -17,7 +17,7 @@
 | 디자인 리뷰 | `/design-consultation` 또는 `/plan-design-review` |
 | 전체 리뷰 파이프라인 | `/autoplan` |
 | 버그·에러 디버깅 | `/investigate` |
-| 보안 점검 (OWASP + STRIDE) | [`security-auditor.md`](../templates/security-auditor.md) (요청 시 선택 심층 감사). 코드 리뷰 기본선과 별개로 독립 읽기 전용 에이전트(`codex exec` 또는 서브에이전트)에 신뢰 경계·공급망·실행 환경 감사를 요청한다. 유효한 `cso_commit`이 있을 때만 `pnpm wf status`의 `git diff <커밋>..HEAD` 범위로 증분 재점검한다 |
+| 보안 점검 (OWASP + STRIDE) | [`security-auditor.md`](../templates/security-auditor.md) (요청 시 선택 심층 감사). 코드 리뷰 기본선과 별개로 독립 읽기 전용 에이전트(기본 Gemini 서브에이전트, 선택 시 `codex exec` 또는 Claude 서브에이전트)에 신뢰 경계·공급망·실행 환경 감사를 요청한다. 유효한 `cso_commit`이 있을 때만 `pnpm wf status`의 `git diff <커밋>..HEAD` 범위로 증분 재점검한다 |
 | UI 개선 (코드 리뷰가 아니다) | `/design-review` |
 | 복잡한 기능 분해 | `superpowers:brainstorming` |
 | 병렬 구현 (worktree) | `superpowers:dispatching-parallel-agents` |
@@ -49,7 +49,7 @@ Claude·Antigravity 공존 기준에서는 외부 워크플로·방법론 스킬
 
 ## 사용자 선택지 쉬운 설명 원칙
 
-`planning` 단계의 모든 의사결정 질문(설계 스킬 내부 질문, 아키텍처 대안, PR 분할안, 코드 리뷰어 선택 등)에 아래 4요소를 적용한다. 전문 용어와 짧은 한 줄 요약만 제시하면 사용자가 선택지 간 차이를 바로 이해하지 못해 재설명 요청이 반복되기 때문이다.
+`planning` 단계의 모든 의사결정 질문(설계 스킬 내부 질문, 아키텍처 대안, PR 분할안, 리뷰 모델 레벨·리뷰어 변경 등)에 아래 4요소를 적용한다. 전문 용어와 짧은 한 줄 요약만 제시하면 사용자가 선택지 간 차이를 바로 이해하지 못해 재설명 요청이 반복되기 때문이다.
 
 1. **결정 배경(1~2문장):** 전문 용어 없이 이 선택이 게임이나 작업 흐름에서 무엇을 바꾸는지 먼저 적는다.
 2. **선택지별 쉬운 풀이:** 각 선택지마다 실제로 하는 일(식별자·전문 용어는 일상어로 풀거나 괄호 설명을 덧붙임), 장점과 단점(시간·복잡도·위험·제약), 어떤 상황에 맞는지 짧은 상황 예시(필요한 경우)를 적는다.
@@ -58,26 +58,40 @@ Claude·Antigravity 공존 기준에서는 외부 워크플로·방법론 스킬
 
 ## 독립 코드 리뷰어 스위칭과 자동 폴백
 
-슬라이스마다 독립 코드 리뷰어로 **GPT(`codex exec`)** 또는 **Gemini(독립 서브에이전트)**를 선택할 수 있으며, 확정값은 `pnpm wf set-reviewer`로 `.claude/workflow-state.json` 최상위 선택 필드에 기록한다.
+기본 독립 코드 리뷰어는 **Gemini(독립 서브에이전트)** 단일로 고정하며, AI가 변경 중요도를 평가해 `invoke_subagent`의 `Model` 레벨을 자동 선택한다. 사용자가 명시적으로 GPT(`codex exec`) 리뷰를 요청할 때만 `pnpm wf set-reviewer gpt`로 전환하며, `set-reviewer` CLI와 폴백 경로는 추후 복귀용으로 유지한다(확정값은 `.claude/workflow-state.json` 최상위 선택 필드에 기록한다).
 
 ```bash
 pnpm wf set-reviewer <gpt|gemini> [--fallback "<사유>"]
 pnpm wf set-reviewer --clear
 ```
 
-1. **기획 단계 선택:** `planning` 말미에 변경 규모와 위험도를 바탕으로 권장 리뷰어(`gpt` 또는 `gemini`)를 안내하고, 사용자 선택을 계획 문서와 `pnpm wf set-reviewer`에 기록한다.
-2. **GPT(`codex exec`) 실행:** 구현을 커밋한 뒤 저장소 루트에서 `BASE_SHA`와 `HEAD_SHA`를 확정한다(계산 명령은 [`verification.md`](../workflow/verification.md#필수-게이트--코드-리뷰-pass-review) 참조). 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 계획 문서 경로와 [`code-reviewer.md`](../templates/code-reviewer.md) 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다. 기본 설정은 `-m gpt-6.3-astra -c model_reasoning_effort=high`이며, 소규모 변경·문서 전용 슬라이스·2차 수정 확인 재리뷰에서는 `-c model_reasoning_effort=medium`을 허용한다.
+### 중요도별 Gemini 모델 레벨 자동 선택 기준
+
+| `invoke_subagent` `Model` | 선택 기준 |
+|---|---|
+| `"Gemini Neon (XHigh)"` | 코어 전투·상태 머신, 세이브·복구·데이터 계약, 보안 경계, 핵심 변경 5개 이상 또는 250줄 이상, 정본 규칙 대개편 |
+| `"Gemini Neon (High)"` | 일반 기능 추가·버그 수정, 소~중형 변경, UI·데이터 조정 |
+| `"inherit"` | 문서 전용 슬라이스, 1차 지적 반영 확인용 2차 재리뷰 |
+
+- **경계 판정:** 변경이 여러 등급 조건에 걸치면 더 높은 모델 레벨을 선택한다(예: 250줄 미만이어도 세이브 데이터 계약이나 보안 경계를 바꾸면 `"Gemini Neon (XHigh)"`). 1차 지적을 반영하며 코어 설계나 보안 경계를 크게 다시 작성한 경우에도 단순 확인용 재리뷰로 보지 않고 해당 중요도 등급(`High` 또는 `XHigh`)을 유지한다.
+- **`"inherit"`을 쓰는 이유:** Antigravity의 `.agents/hooks/thinking-gate-agy.mjs`가 `verification` 단계에서 `high` 미만의 생각 레벨을 차단하므로, 경량 검토에서도 `Medium`을 직접 지정하지 않고 메인 실행 세션의 모델과 최소 추론 수준(`high`)을 물려받는 `"inherit"`을 지정한다.
+- **도구 인자 표기 주의:** [`workflow/README.md`](../workflow/README.md)의 정식 표시명(`Gemini 4 Neon`)과 달리 `invoke_subagent`의 `Model` 열거값은 `"4"`가 없는 `"Gemini Neon (XHigh)"` · `"Gemini Neon (High)"` 문자열을 그대로 사용한다.
+
+### 실행 절차
+
+1. **기획 단계 모델 레벨 제안:** `planning` 말미에 AI가 변경 위험도와 규모를 평가해 위 표에서 권장 Gemini 모델 레벨을 정해 계획 문서에 적고 안내한다. 기본값이 Gemini이므로 리뷰어 종류(`gpt`·`gemini`)를 매번 묻지 않으며, 사용자가 다른 모델 레벨이나 `gpt` 전환을 원할 때만 조정한다(`gpt` 선택 시 `pnpm wf set-reviewer gpt`로 기록하고, 기본 Gemini도 명시 기록이 필요하면 `pnpm wf set-reviewer gemini`를 남긴다).
+2. **Gemini(독립 서브에이전트) 실행 (기본):** 구현을 커밋한 뒤 저장소 루트에서 `BASE_SHA`와 `HEAD_SHA`를 확정한다(계산 명령은 [`verification.md`](../workflow/verification.md#필수-게이트--코드-리뷰-pass-review) 참조). `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 [`code-reviewer.md`](../templates/code-reviewer.md)의 검토 기준·제외 대상·출력 형식대로 변경 요약·계획 문서·`BASE..HEAD` diff를 검토한다. `Model` 인자에는 위 표에서 판정한 값을 명시 지정해, 1차 코드 변경 리뷰에서는 메인 실행 세션과 다른 상위 모델(`Gemini Neon`)로 교차 검증하고 문서 전용 슬라이스와 단순 확인용 2차 재리뷰에서만 `"inherit"`을 허용한다.
+3. **Claude Code(독립 서브에이전트) 실행:** 별도 읽기 전용 서브에이전트에 [`code-reviewer.md`](../templates/code-reviewer.md)의 변경 요약·계획 문서·`BASE..HEAD`를 채워 넘겨 검토한다.
+4. **GPT(`codex exec`) 실행 (선택 옵션 — 기본 비활성):** 사용자가 명시적으로 `gpt` 리뷰를 요청(`pnpm wf set-reviewer gpt`)한 경우에만 실행한다. 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 계획 문서 경로와 [`code-reviewer.md`](../templates/code-reviewer.md) 경로를 요청에 포함한다. Windows PowerShell에서는 비-TTY 표준 입력이 열려 있으면 `codex exec`가 입력 대기에서 멈추므로 빈 문자열을 파이프로 넘겨 EOF를 닫는다. 기본 설정은 `-m gpt-6.3-astra -c model_reasoning_effort=high`이며, 소규모 변경·문서 전용 슬라이스·2차 수정 확인 재리뷰에서는 `-c model_reasoning_effort=medium`을 허용한다.
 
 ```powershell
 "" | codex exec --ephemeral --sandbox read-only -m gpt-6.3-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 먼저 docs/development/templates/code-reviewer.md를 읽고 그 검토 기준·제외 대상·출력 형식을 그대로 따라 git diff <BASE_SHA> <HEAD_SHA> 전체를 검토하라. 파일은 수정하지 마라.'
 ```
 
-3. **Gemini(독립 서브에이전트) 실행:** `invoke_subagent`로 새 컨텍스트의 읽기 전용 서브에이전트를 띄워 [`code-reviewer.md`](../templates/code-reviewer.md)의 검토 기준·제외 대상·출력 형식대로 변경 요약·계획 문서·`BASE..HEAD` diff를 검토한다. 1차 코드 리뷰는 메인 실행 세션(`Gemini Helium`)과 다른 상위 모델로 교차 검증하도록 `invoke_subagent` 호출 시 `Model: "Gemini Neon (High)"`을 명시 지정한다. 문서 전용 슬라이스와 2차 수정 확인 재리뷰에서는 `inherit` 유지를 허용하며, `verification` 단계의 최소 추론 수준(`high`)을 유지한다.
-4. **Claude Code(독립 서브에이전트) 실행:** 별도 읽기 전용 서브에이전트에 [`code-reviewer.md`](../templates/code-reviewer.md)의 변경 요약·계획 문서·`BASE..HEAD`를 채워 넘겨 검토한다.
-5. **GPT → Gemini 자동 폴백:** `codex exec`가 비정상 종료(`exitCode !== 0`)하거나, 할당량·토큰 소진 오류를 내거나, 결론 없이 중간에 잘린 것이 감지되면 아래 형식의 경고 배너를 먼저 출력하고 즉시 Gemini 독립 서브에이전트로 리뷰를 이어간다.
+5. **GPT → Gemini 자동 폴백 (GPT 선택 시):** `codex exec`가 비정상 종료(`exitCode !== 0`)하거나, 할당량·토큰 소진 오류를 내거나, 결론 없이 중간에 잘린 것이 감지되면 아래 형식의 경고 배너를 먼저 출력하고 즉시 Gemini 독립 서브에이전트로 리뷰를 이어간다.
    - 경고 배너: `> [!WARNING]`과 `# 🔄` 제목으로 폴백 사유를 알린다.
    - 상태·문서 기록: `pnpm wf set-reviewer gemini --fallback "<사유>"`를 실행하고, `docs/qa/<feature>-review-issues.md`에도 폴백 사유를 남긴다.
-6. **2차 재리뷰 전환 옵션:** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 GPT `medium` 또는 Gemini(`inherit`) 전환 옵션을 안내할 수 있다.
+6. **2차 재리뷰 전환 옵션 (GPT 선택 시):** 1차 GPT 리뷰 지적을 수정한 뒤 수정 확인용 2차 재리뷰를 돌릴 때는 토큰 절약을 위해 GPT `medium` 또는 기본 Gemini(`"inherit"`) 전환 옵션을 안내할 수 있다.
 
 구현 세션에서 리뷰가 끝났는지와 대상 커밋을 확인하고 결과를 검증 절차의 리뷰 문서에 옮긴다. 중단되거나 diff를 읽지 못한 리뷰는 다시 실행한다.
 
@@ -86,14 +100,14 @@ pnpm wf set-reviewer --clear
 상시 코드 리뷰([`code-reviewer.md`](../templates/code-reviewer.md))의 보안 기본선과 달리, 신뢰 경계·OWASP·STRIDE 위협 모델링·공급망 점검이 필요할 때만 사용자가 요청해 실행한다. 감사 기준과 출력 형식은 [`security-auditor.md`](../templates/security-auditor.md)가 소유한다.
 
 1. **범위 확정:** `pnpm wf status`의 「다음 보안 감사 (요청 시)」 줄과 `cso` 대상 변경 파일을 확인한다. 유효한 기준 커밋이 있어 `git diff <cso_commit>..HEAD`가 출력되면 증분 재점검 범위를 그대로 사용하고, `전체 (기록 없음)`이거나 기준 커밋이 무효이면 `BASE_SHA`(`git merge-base origin/main HEAD`)와 `HEAD_SHA`(`git rev-parse HEAD`)로 전체 감사 범위(`BASE_SHA..HEAD_SHA`)를 확정한다. 최초 감사 중 필수 이슈를 수정할 때는 아직 `pass cso`를 실행하지 않았으므로 수정 뒤에도 전체 감사 범위로 재점검한다.
-2. **GPT(`codex exec`) 실행:** 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 템플릿 경로, 계획 문서 경로, 감사 방식(`전체 감사`·`증분 재점검`), 감사 범위를 요청에 포함한다. Windows PowerShell에서는 빈 문자열을 파이프로 넘겨 비-TTY 입력 대기를 닫는다. 1차 심층 감사는 `high`를 기본으로 두고, 수정 확인용 증분 재점검에서는 `medium`을 허용한다.
+2. **Gemini · Claude Code(독립 서브에이전트) 실행 (기본):** 새 컨텍스트의 읽기 전용 서브에이전트에 [`security-auditor.md`](../templates/security-auditor.md)와 변경 요약·계획 문서·감사 방식·감사 범위·`cso` 대상 파일 요약을 넘긴다. Gemini 심층 보안 감사는 보안 경계를 다루므로 1차 전체 감사에 `Model: "Gemini Neon (XHigh)"`을 기본으로 지정하며, 경미한 범위나 수정 확인용 증분 재점검에서는 `"Gemini Neon (High)"` 또는 `"inherit"`을 허용한다.
+3. **GPT(`codex exec`) 실행 (선택 옵션 — 기본 비활성):** 사용자가 명시적으로 `gpt`를 요청한 경우에만 실행한다. 새 읽기 전용 세션은 구현 대화를 이어받지 않으므로 템플릿 경로, 계획 문서 경로, 감사 방식(`전체 감사`·`증분 재점검`), 감사 범위를 요청에 포함한다. Windows PowerShell에서는 빈 문자열을 파이프로 넘겨 비-TTY 입력 대기를 닫는다. 1차 심층 감사는 `high`를 기본으로 두고, 수정 확인용 증분 재점검에서는 `medium`을 허용한다.
 
 ```powershell
 "" | codex exec --ephemeral --sandbox read-only -m gpt-6.3-astra -c model_reasoning_effort=high '변경 요약: <짧은 요약>. 요구사항: <계획 문서 경로 또는 요구사항>. 감사 방식: <전체 감사|증분 재점검>. 대상 변경: <cso 대상 파일 요약>. 먼저 docs/development/templates/security-auditor.md를 읽고 그 감사 절차·검토 기준·심각도·출력 형식을 그대로 따라 <AUDIT_SCOPE>와 관련 인접 경계 파일을 감사하라. 파일은 수정하지 마라.'
 ```
 
-3. **Gemini · Claude Code(독립 서브에이전트) 실행:** 새 컨텍스트의 읽기 전용 서브에이전트에 [`security-auditor.md`](../templates/security-auditor.md)와 변경 요약·계획 문서·감사 방식·감사 범위·`cso` 대상 파일 요약을 넘긴다. Gemini 1차 심층 감사는 교차 검증을 위해 `Model: "Gemini Neon (High)"` 지정을 권장하고, 증분 재점검에서는 `inherit`을 허용한다.
-4. **자동 폴백과 기록:** GPT 비정상 종료·할당량 소진 시 Gemini 독립 서브에이전트로 전환하는 폴백 원칙은 위 코드 리뷰 절을 따른다. 결과는 `docs/qa/<feature>-security-issues.md`에 기록하고, 필수 수정 항목이 없거나 모두 수정·재점검된 뒤 `pnpm wf pass cso`로 기록한다.
+4. **자동 폴백과 기록:** GPT 비정상 종료·할당량 소진 시 Gemini 독립 서브에이전트로 전환하는 폴백 원칙은 위 코드 리뷰 절을 따른다. 감사 결과는 리뷰어 종류와 무관하게 `docs/qa/<feature>-security-issues.md`에 기록하고, 필수 수정 항목이 없거나 모두 수정·재점검된 뒤 `pnpm wf pass cso`로 기록한다.
 
 ## 테스트 실행 출력 경량화
 
@@ -142,3 +156,4 @@ pnpm wf set-reviewer --clear
 - **조사 서브에이전트 병렬 다중 위임 및 `planning` 단계 경량 모델(`flash`) 강제 지정** (2026-12-22) — 병렬 위임은 시스템 지침 재적재로 총 토큰 소모를 크게 늘리고, `planning` 단계에서 `flash` 지정은 `thinking-gate-agy.mjs` 최소 레벨(`xhigh`) 차단에 걸려 실행할 수 없음
 - **매 planning 진입마다 설계 스킬 선택을 묻고 대기하는 게이트 도입** (2026-12-27) — 단순 작업에서도 확인 턴을 늘려 흐름을 끊으므로, AI 자율 결정 후 사유 고지·즉시 진행(이의 시 사용자 개입) 채택
 - **`/cso`(`gstack-cso`) 전용 보안 스킬 유지** (2026-12-28 반전) — 업스트림 `gstack` 1.116.0.0(PR #4833)에서 공식 제거되어 독립 읽기 전용 일반 보안 감사 요청으로 대체
+- **매 슬라이스 `gpt`·`gemini` 리뷰어 선택 기본화 및 Gemini 1차 리뷰 `High` 단일 고정** (2026-12-31 반전) — 매 기획마다 리뷰어 종류 문답 비용이 들고 고위험 코어·보안 변경에 `XHigh`가 자동 선택되지 않아, Gemini 단일 기본과 중요도별 3단 모델 레벨 자동 선택으로 전환(`codex exec`와 `set-reviewer`는 선택 옵션으로 유지)
