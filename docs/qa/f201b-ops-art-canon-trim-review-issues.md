@@ -2,11 +2,11 @@
 
 - **브랜치:** `feat/f201b-ops-art-canon-trim`
 - **리뷰어:** gemini (`Model: "inherit"`, 읽기 전용 독립 서브에이전트)
-- **검토 범위:** `2ae64e72553637c0f8fbbd0de0bd23f6f341f9a9..28fb3da69854b12905844fa1006b2aa18da7b509`
-- **확인 파일:** `docs/design/spec/art-asset-spec.md`, `docs/development/spec/ops-build.md`, `docs/planning/roadmap.md`, `docs/development/sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md`
+- **검토 범위:** `2ae64e72553637c0f8fbbd0de0bd23f6f341f9a9..a690387a6608f4aa4dc2eb7d45fe04abe7c3e6ac` (1차 `2ae64e72..28fb3da6`, 재리뷰 `28fb3da6..a690387a`)
+- **확인 파일:** `docs/design/spec/art-asset-spec.md`, `docs/development/spec/ops-build.md`, `docs/planning/roadmap.md`, `docs/development/sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md`, `docs/qa/f201b-ops-art-canon-trim-review-issues.md`
 - **제외 항목 및 `.meta` 확인:** `pnpm-lock.yaml`·바이너리·이미지·모델 변경 없음, `.meta` 변경 0건
-- **실행·검사 증거:** `start-verification` 통합 검사 통과(`biome` 707ms · `typecheck` full 3,825ms · `vitest` 80파일 2,304개 통과, 실패 0 · 스킵 0), `check-links` 통과(문서 509개, 깨진 링크 0건)
-- **1차 종합 판정:** `With fixes` (Critical 0 · Important 1 · Minor 3)
+- **실행·검사 증거:** `start-verification` 통합 검사 통과(`biome` 707ms · `typecheck` full 3,825ms · `vitest` 80파일 2,304개 통과, 실패 0 · 스킵 0), `check-links` 통과(문서 510개, 깨진 링크 0건)
+- **최종 종합 판정:** `Yes` (1차 `With fixes`: Critical 0 · Important 1 수정됨 · Minor 3 보류 → 재리뷰 신규 이슈 0)
 
 ---
 
@@ -34,6 +34,16 @@
 1. **`docs/planning/roadmap.md:234`:** `"초기 구상 예시 대신"` 표현이 삭제 흔적에 가깝다. 오작동 위험 없는 문체 제안이므로 이번 PR에서는 보류한다.
 2. **`docs/planning/roadmap.md:136`:** 제한 시간 폴백이 실제로는 `player.json` `roundDurationSec` → 씬 `gameDuration` → `DEFAULT_ROUND_DURATION_SEC` 3단이다. 요약 수준에서 맞으므로 이번 PR에서는 보류한다.
 3. **`docs/design/spec/art-asset-spec.md:98` · `:560` · `:566` · `:521`/`:524`:** 편집한 줄에 남은 `"든다"` 표현과 `enemy-board.html` 괄호 설명의 경미한 중복. 문체·가독성 제안이므로 이번 PR에서는 보류한다.
+
+## 재리뷰 (a690387a)
+
+- **증분 범위:** `28fb3da69854b12905844fa1006b2aa18da7b509..a690387a6608f4aa4dc2eb7d45fe04abe7c3e6ac` (파일 3개, +44 / -2)
+- **전체 범위:** `2ae64e72553637c0f8fbbd0de0bd23f6f341f9a9..a690387a6608f4aa4dc2eb7d45fe04abe7c3e6ac`
+- **확인 결과:**
+  - `ops-build.md:104`와 `2026-12-31-f201b-ops-art-canon-trim-plan.md:84` 수정이 실제 `VfxLab.ts:195`·`FontProbe.ts:209,815,838` 동작과 정확히 일치한다.
+  - 1차 리뷰 이슈 문서 기록(이슈·조치·Minor 3건 보류 사유·줄 번호 `:84`)이 사실과 일치한다.
+  - 신규 Critical/Important 이슈 0건, `.meta` 변경 0건, `check-links` 통과(문서 510개, 깨진 링크 0건).
+- **판정:** `Ready to merge: Yes`
 
 ## 미검증 항목 · 잔여 위험 · 롤백 방법
 
