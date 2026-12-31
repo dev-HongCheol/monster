@@ -8,7 +8,7 @@
 
 | 디렉터리 | 파일 수 | 역할 | 상세 안내 |
 |---|---|---|---|
-| `tools/art/` | 5 | 2D 스프라이트 디코딩 · 후처리 · 시트 크롭 순수 모듈과 적 12종 그림 보드 | 아래 [`tools/art/`](#toolsart--2d-후처리-모듈과-적-그림-보드-5파일) |
+| `tools/art/` | 6 | 2D 스프라이트 디코딩 · 후처리 · 시트 크롭 순수 모듈, 적 12종 그림 보드, 플레이어 · 적 포위 형상 비교판 | 아래 [`tools/art/`](#toolsart--2d-후처리-모듈과-비교-보드-6파일) |
 | `tools/blender/` | 25 | 플레이어 3D 마스터 층별 굽기 · 아틀라스 패킹 · 슬롯 탐침 도구(실행기 · 모듈 · 설정 24개 + `README.md` 1개) | [`blender/README.md`](blender/README.md) |
 | `tools/ui/` | 8 | UI 1~2층 정적 비교판 5종, 폰트 서브셋 생성 · 검사 스크립트, 1280×720 iframe 판정 틀 | 아래 [`tools/ui/`](#toolsui--ui-비교판과-폰트-서브셋-도구-8파일) |
 | `tools/web/` | 1 | 캐시를 끈 로컬 정적 HTTP 서버(`127.0.0.1` 전용) | 아래 [`tools/web/`](#toolsweb--로컬-무캐시-정적-서버-1파일) |
@@ -17,7 +17,7 @@
 
 ---
 
-## `tools/art/` — 2D 후처리 모듈과 적 그림 보드 (5파일)
+## `tools/art/` — 2D 후처리 모듈과 비교 보드 (6파일)
 
 ### 순수 TypeScript 모듈 (3파일)
 
@@ -47,6 +47,14 @@ python3 tools/web/serve_nocache.py . 8091
 ```
 
 서버를 띄운 뒤 브라우저에서 `http://127.0.0.1:8091/tools/art/enemy-board.html`을 연다.
+
+### 포위 형상 · 판정 여백 비교판 (1파일)
+
+| 파일 | 역할 | 입출력 · 실행 |
+|---|---|---|
+| `surround-compare.html` | 플레이어 피격 판정 형상(이전 `AABB 14×35` vs 현재 원형 `hurtboxRadius=34`, `hurtboxOffsetY=0`, 시각 자식 `y=+10`), 접촉 추격 5종의 외곽 정지(`stopDist = R + r - 2`), 발밑 마법진(`77px × sin 15°`) 노출, `flame_ring` 궤도 사정권, 실제 플레이어 아틀라스(`body_idle`·`topA_idle`·`staff_idle`·`shield_idle` `front_00`)와의 여백 치수선을 나란히 비교하는 정적 HTML 도구다 | 입력: 브라우저 컨트롤 슬라이더 · 토글 (`160×250` PNG data URL 내장, 별도 서버 불필요) · 출력: 실시간 2패널 캔버스 비교 화면. 브라우저에서 `file://`로 바로 연다 |
+
+`surround-compare.html`에 내장된 캐릭터 스프라이트와 수치 기준(`player.json`, `enemies.json`, `main.scene` 시각 자식 `y`)은 `F201a` 확정 시점의 스냅샷이므로, 관련 데이터가 바뀌면 다시 맞춰 갱신한다.
 
 ---
 
