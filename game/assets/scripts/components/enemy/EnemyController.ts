@@ -166,7 +166,7 @@ export class EnemyController extends Component {
   /** 발사체 발사 위임 콜백 (reset에서 주입). null이면 발사 안 함(풀 미연결). */
   private _fireProjectileFn: FireProjectileFn | null = null;
 
-  // Sprite 참조만 캐시한다(컴포넌트는 풀 재사용해도 유지되므로 1회면 충분).
+  // Sprite 참조와 파일럿 시각 리그 헬퍼를 1회 초기화한다(풀 재사용 동안 유지).
   // 활성 등록은 onEnable, 데이터·시각·연출 상태 적용은 reset()이 담당한다(재사용마다 재적용 필요).
   onLoad() {
     this._sprite = this.getComponent(Sprite);
@@ -277,7 +277,7 @@ export class EnemyController extends Component {
       this._visualRig.updateAlive(dt, {
         canAnimate: moveSpeedFactor(applied) !== 0,
         moved,
-        moveDx: moved ? this.node.position.x - prevX : pp ? pp.x - this.node.position.x : 0,
+        toPlayerDx: pp ? pp.x - this.node.position.x : 0,
         inContact,
         lockDirX: this._attackLockDir.x,
         telegraphProgress: this._windupActive ? this._windupBlendVal : 0,

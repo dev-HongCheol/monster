@@ -44,6 +44,10 @@ export const DUEOK_ARM_WIND_CW = -117;
 /** 두억시니 내려찍기 정점 팔 각도 (deg, Canvas CW). */
 export const DUEOK_ARM_HIT_CW = 71;
 
+/** 플레이어 상대 X 거리(px) 좌우 반전 데드존. */
+export const TARGET_DX_DEADZONE_PX = 1;
+/** 정규화 공격 잠금 방향 벡터([-1, 1]) 좌우 반전 데드존. */
+export const LOCK_DIR_DEADZONE = 0.02;
 /** 황금비 소수부 — 연속된 spawnId의 모션 위상이 겹치지 않게 고르게 흩는다. */
 const GOLDEN_RATIO_CONJUGATE = 0.6180339887498949;
 /** 처녀귀신 접촉 박치기 들썩임 주기 (sec). */
@@ -119,6 +123,30 @@ export function resolveFacing(dx: number, prevFacing: 1 | -1, deadzone: number =
   if (dx > dz) return 1;
   if (dx < -dz) return -1;
   return prevFacing;
+}
+
+/**
+ * 적 종류와 공격 잠금 상태에 따라 좌우 시선 방향(+1 우향 / -1 좌향)을 결정한다.
+ * 1프레임 이동 변위(speed * dt)는 고주사율·슬로우·대각선 접근에서 1px 아래로 떨어져
+ * 반전이 실패하므로, 평소에는 프레임률과 무관한 플레이어 상대 X 거리(px)를, 두억시니
+ * 예고·스윙 중에는 단위 벡터 lockDirX를 전용 데드존(LOCK_DIR_DEADZONE)으로 비교한다.
+ * @param kind 시각 리그 종류
+ * @param toPlayerDx 적→플레이어 수평 거리 (px)
+ * @param lockDirX 공격 잠금 정규화 방향 X ([-1, 1])
+ * @param attackLocked 예고·스윙으로 방향이 잠겨 있는지 여부
+ * @param prevFacing 이전 방향 (1 | -1)
+ */
+export function resolveRigFacing(
+  kind: EnemyRigKind,
+  toPlayerDx: number,
+  lockDirX: number,
+  attackLocked: boolean,
+  prevFacing: 1 | -1,
+): 1 | -1 {
+  if (kind === 'dueokshini' && attackLocked) {
+    return resolveFacing(lockDirX, prevFacing, LOCK_DIR_DEADZONE);
+  }
+  return resolveFacing(toPlayerDx, prevFacing, TARGET_DX_DEADZONE_PX);
 }
 
 /**

@@ -8,9 +8,12 @@ import {
   type EnemyRigPose,
   evalCheonyeoPose,
   evalDueokshiniPose,
+  LOCK_DIR_DEADZONE,
   phaseOffsetFromSpawnId,
   resolveFacing,
+  resolveRigFacing,
   rigKindForEnemy,
+  TARGET_DX_DEADZONE_PX,
   toCocosAngleZ,
 } from '../../../game/assets/scripts/logic/enemy/EnemyRigLogic';
 
@@ -82,6 +85,29 @@ describe('resolveFacing — 데드존 포함 좌우 반전 판정', () => {
     expect(resolveFacing(2, -1, 3)).toBe(-1);
     expect(resolveFacing(3.1, -1, 3)).toBe(1);
     expect(resolveFacing(0.1, -1, -5)).toBe(1);
+  });
+});
+
+describe('resolveRigFacing — 플레이어 상대 거리와 공격 잠금 단위 벡터 분리', () => {
+  it('데드존 상수 계약을 따른다', () => {
+    expect(TARGET_DX_DEADZONE_PX).toBe(1);
+    expect(LOCK_DIR_DEADZONE).toBe(0.02);
+  });
+
+  it('두억시니 예고·스윙 중에는 정규화 lockDirX([-1, 1])로 방향을 교정한다', () => {
+    expect(resolveRigFacing('dueokshini', 50, -0.5, true, 1)).toBe(-1);
+    expect(resolveRigFacing('dueokshini', -50, 0.05, true, -1)).toBe(1);
+    expect(resolveRigFacing('dueokshini', 50, -1, true, 1)).toBe(-1);
+    // lockDirX가 전용 데드존(0.02) 안이면 기존 방향을 유지한다
+    expect(resolveRigFacing('dueokshini', -50, 0.01, true, 1)).toBe(1);
+    expect(resolveRigFacing('dueokshini', 50, -0.01, true, -1)).toBe(-1);
+  });
+
+  it('평소(비잠금)에는 플레이어 상대 거리(toPlayerDx, px)와 1px 데드존으로 반전한다', () => {
+    expect(resolveRigFacing('dueokshini', -15, 0.9, false, 1)).toBe(-1);
+    expect(resolveRigFacing('dueokshini', 0.5, -0.9, false, -1)).toBe(-1);
+    expect(resolveRigFacing('cheonyeo', -2, 0.9, true, 1)).toBe(-1);
+    expect(resolveRigFacing('cheonyeo', 0.8, -0.9, true, -1)).toBe(-1);
   });
 });
 

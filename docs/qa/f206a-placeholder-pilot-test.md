@@ -82,12 +82,12 @@ Enemy (루트 · 판정 중심 (0, 0) · layer=UI_2D · 파일럿 2종 활성 �
 
 ## 1. 자동 검증
 
-**통과 근거:** 2027-01-01 · 피처 `EnemyRigLogic.test.ts` · `EnemyVisuals.test.ts` 48/48 · 전체 스위트 2,341/2,341 통과 (파일 81개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
+**통과 근거:** 2027-01-01 (리뷰 수정 2회차) · 피처 `EnemyRigLogic.test.ts` · `EnemyVisuals.test.ts` 51/51 · 전체 스위트 2,344/2,344 통과 (파일 81개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
 
-- [x] `pnpm exec biome check` — 통과 (`795ms`)
-- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`3,633ms`)
-- [x] `pnpm exec vitest run` — 파일 81개 · 2,341/2,341 통과 (실패 0, 스킵 0, `12,902ms`)
-- [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 517개)
+- [x] `pnpm exec biome check` — 통과 (`773ms`)
+- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`4,642ms`)
+- [x] `pnpm exec vitest run` — 파일 81개 · 2,344/2,344 통과 (실패 0, 스킵 0, `13,536ms`)
+- [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 518개)
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합 (phase 6개 + README.md)
 
 ---

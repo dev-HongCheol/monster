@@ -1,0 +1,42 @@
+# F206a 독립 코드 리뷰 이슈 기록
+
+- **대상 브랜치:** `feat/f206a-placeholder-pilot`
+- **리뷰 커밋:** `8159e9f9e1d049af8ebdbe155837df5e21df11f5..fe12d3948a2e021b32892ac22d838de78953eed8`
+- **리뷰어:** Gemini (`Gemini Neon (XHigh)` 읽기 전용 서브에이전트)
+- **계획 문서:** [`2027-01-01-f206a-placeholder-pilot-plan.md`](../development/sessions/2027-01-01-f206a-placeholder-pilot-plan.md)
+- **1차 판정:** `With fixes` (Critical 2건 수정 후 재리뷰 진행)
+
+---
+
+## 1차 리뷰 결과 (`8159e9f9..fe12d394`)
+
+### 확인 범위 및 `.meta` 상태
+
+- 변경 파일 11개 전체 검토(텍스트 diff 8개 + PNG 3장 직접 열람·`256×256` RGBA 외곽 잘림 0픽셀 검증) 및 관련 기존 파일 10개 교차 확인.
+- `.meta` 변경 0건, 신규 에셋 대응 `.meta` 미생성 확인([`ops-cocos-assets.md`](../development/spec/ops-cocos-assets.md) 준수).
+
+### Critical
+
+1. **수정 대상 — 프레임 변위 `moveDx`를 고정 `1px` 데드존과 비교해 좌우 반전이 실패함 (`EnemyController.ts:280` · `EnemyVisualRig.ts:173-177`)**
+   - **원인:** 이동한 프레임에 `dt` 비례 1프레임 X 변위(`speed * dt * cosθ`)를 넘겼으나 두억시니(`speed=70px/s`, 60 FPS 최대 `1.167px`)와 처녀귀신(대각선·고주사율·슬로우)은 `|moveDx| <= 1` 구간에서 반전되지 않고 등을 돌린 채 접근한다.
+   - **조치:** 프레임률·속도에 독립적인 플레이어 상대 X 거리(`toPlayerDx = pp ? pp.x - this.node.position.x : 0`)를 `TARGET_DX_DEADZONE_PX = 1` 기준으로 사용하도록 수정.
+
+2. **수정 대상 — 두억시니 예고·스윙 중 단위 벡터 `lockDirX`가 `deadzone = 1`에 걸려 반전되지 않음 (`EnemyVisualRig.ts:173-177` · `EnemyRigLogic.ts:116-122`)**
+   - **원인:** `_attackLockDir.x`는 `[-1, 1]` 범위의 정규화 단위 벡터인데 엄격 부등호(`dx > 1`, `dx < -1`) 데드존에 통과시켜 방향 교정 분기가 한 번도 작동하지 않는다.
+   - **조치:** `EnemyRigLogic.ts`에 `LOCK_DIR_DEADZONE = 0.02`와 `resolveRigFacing` 순수 함수를 추가해 단위 벡터와 픽셀 거리의 데드존을 분리하고 `EnemyRigLogic.test.ts`에 회귀 방지 테스트를 추가.
+
+### Important
+
+- 이슈 없음.
+
+### Minor (보류 및 주석 정리)
+
+1. **`EnemyController.ts` 실제 줄 수 816줄 (`39,354 B`)** — 바이트 크기는 40 KiB 한도 안쪽이며 런타임 오작동은 없다. PowerShell `Get-Content` 집계 오차와 `biome` 포맷 결과 816줄로 확인되었고, 후속 `F206b` 확장 시 시각·플래시·틴트 상태를 `EnemyVisualRig`로 추가 위임해 800줄 이내로 줄인다. (보류)
+2. **정지·빙결(`canAnimate = false`) 진입 시 1프레임 포즈 스냅 (`EnemyVisualRig.ts:165-198`)** — 피격 반동을 정지 중에도 보여 주기 위한 부수 효과로, 치명적 버그가 아니다. (보류)
+3. **일시정지 중 피격 플래시와 반동 포즈 타이밍 비동기화 (`EnemyController.ts:261-286`)** — 해제 즉시 복구되며 기존 `_updateFlash` 위치에서 이어진 동작이다. (보류)
+4. **두억시니 `bind()` 직후 첫 `updateAlive()` 전 `PartPivot` 초기 각도 `0°` (`EnemyVisualRig.ts:233`)** — 일반 게임은 화면 밖 스폰이라 보이지 않는다. (보류)
+5. **`onLoad()` 주석 및 계획 문서 세부 문구 미정합 (`EnemyController.ts:169`, 계획 문서 §2.1·§3.4)** — `onLoad()` 주석은 이번 Critical 수정과 함께 갱신한다. 계획 문서의 미정의 기호 `ㄴ` 및 `bind` 시그니처 표기는 후속 문서 정리에 반영한다. (부분 반영 / 문서 표기 보류)
+
+### 정책 · 설계 의견 (기록 전용)
+
+- 후속 10종(`F206b`)은 `kite`·`zigzag`·`lunge`가 포함되므로, 이번 `resolveRigFacing` 분리 구조를 기반으로 확장하고 `EnemyController.ts`의 시각 상태를 `EnemyVisualRig`로 추가 위임할 만하다.

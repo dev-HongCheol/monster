@@ -7,7 +7,7 @@ import {
   evalCheonyeoPose,
   evalDueokshiniPose,
   phaseOffsetFromSpawnId,
-  resolveFacing,
+  resolveRigFacing,
   rigKindForEnemy,
 } from '../../logic/enemy/EnemyRigLogic';
 
@@ -17,8 +17,8 @@ export interface IEnemyRigFrameInput {
   canAnimate: boolean;
   /** 이번 프레임 실제 위치가 이동했는지 여부. */
   moved: boolean;
-  /** 수평 이동량 또는 플레이어 상대 X (px). */
-  moveDx: number;
+  /** 적→플레이어 수평 거리 (px, 프레임률·속도 독립 좌우 반전용). */
+  toPlayerDx: number;
   /** 플레이어 외곽 경계 접촉 여부. */
   inContact: boolean;
   /** 공격 잠금 방향 X 성분 (두억시니 예고·스윙 중 방향 고정용). */
@@ -170,11 +170,14 @@ export class EnemyVisualRig {
           this._swingElapsed = -1;
         }
       }
-      const faceDx =
-        this._kind === 'dueokshini' && (input.telegraphProgress > 0 || this._swingElapsed >= 0)
-          ? input.lockDirX
-          : input.moveDx;
-      this._facing = resolveFacing(faceDx, this._facing);
+      const attackLocked = input.telegraphProgress > 0 || this._swingElapsed >= 0;
+      this._facing = resolveRigFacing(
+        this._kind,
+        input.toPlayerDx,
+        input.lockDirX,
+        attackLocked,
+        this._facing,
+      );
     }
 
     if (this._kind === 'cheonyeo') {
