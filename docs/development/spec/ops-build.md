@@ -87,12 +87,7 @@ Cocos는 웹 빌드를 `web-desktop`과 `web-mobile` 둘로 나눈다. **itch.io
 
 배포 형태가 코드 동작에 영향을 주는 지점이 하나 있다. 게임이 **iframe 안에서 돌고 주변에 다른 요소가 있다**는 것이다.
 
-itch 프로젝트 페이지에는 댓글창·링크·버튼이 있고, itch가 얹는 전체화면 버튼은 게임 화면 위에 겹쳐 있다. 그리고 Cocos가 내보내는 캔버스는 `tabindex`가 붙어 **독립적으로 포커스를 갖는 요소**다.
-
-```html
-<!-- 빌드 템플릿이 내보내는 캔버스 -->
-<canvas id="GameCanvas" ... tabindex="99"></canvas>
-```
+itch 프로젝트 페이지에는 댓글창·링크·버튼이 있고, itch가 얹는 전체화면 버튼은 게임 화면 위에 겹쳐 있다. 그리고 Cocos가 내보내는 캔버스(`#GameCanvas`)는 `tabindex="99"`가 붙어 **독립적으로 포커스를 갖는 요소**다(실측 산출물은 §6.3).
 
 그래서 포커스를 잃는 사건이 두 종류로 갈린다.
 
@@ -106,7 +101,7 @@ itch 프로젝트 페이지에는 댓글창·링크·버튼이 있고, itch가 �
 
 **이 구분이 중요한 이유**는 Cocos의 웹 키보드 입력이 키 이벤트를 캔버스 엘리먼트에만 걸기 때문이다. 캔버스가 포커스를 잃으면 그 뒤의 `keyup`이 캔버스로 오지 않아, 눌린 키를 상태로 들고 있는 코드는 그 키가 계속 눌려 있다고 믿는다. 창 포커스만 보고 있으면 위 표의 셋째 줄(캔버스만 잃는 경우)을 통째로 놓친다.
 
-그래서 `PlayerController.onLoad`가 `window`의 `blur` · `game.canvas`의 `blur` · `Game.EVENT_HIDE` 세 경로를 모두 구독해, 포커스를 잃거나 창이 숨겨질 때 눌린 키 상태를 통째로 비운다(백로그 **F65**, 2026-08-01 완료). 창 포커스만이 아니라 캔버스 포커스도 함께 봐야 위 표의 셋째 줄이 덮인다.
+그래서 지속 눌림 키 상태를 다루는 입력 코드를 도입할 때는 `window`의 `blur` · `game.canvas`의 `blur` · `Game.EVENT_HIDE` 세 경로를 모두 구독해, 포커스를 잃거나 창이 숨겨질 때 눌린 키 상태를 통째로 비워야 한다. 창 포커스만이 아니라 캔버스 포커스도 함께 봐야 위 표의 셋째 줄이 덮인다. 현재 코드베이스는 중앙 고정형 피벗으로 지속 눌림 이동 입력을 사용하지 않으며, 실험실 측정 컴포넌트([`VfxLab.ts`](../../../game/assets/scripts/components/lab/VfxLab.ts) · [`FontProbe.ts`](../../../game/assets/scripts/components/lab/FontProbe.ts))가 창 `blur`로 측정 무효화를 감시한다.
 
 ## 5. v2 Steam — 네이티브 빌드가 내장돼 있다
 
@@ -129,26 +124,11 @@ templates/linux/
 
 ### 5.1 네이티브로 가면 웹 전용 코드가 빠진다
 
-엔진은 플랫폼별로 구현을 갈아끼운다. `cc.config.json`의 web 블록은 이렇게 매핑한다.
+엔진의 PAL(플랫폼 추상화 계층)은 플랫폼별 설정에서 시스템 정보와 입력 구현을 교체한다. 웹 빌드와 달리 네이티브 빌드에는 §4에서 설명한 캔버스 기반 입력 경로가 **존재하지 않고**, `window`나 `game.canvas` 같은 DOM 객체도 없다.
 
-```json
-"pal/system-info": "pal/system-info/web/system-info.ts",
-"pal/input": "pal/input/web/index.ts",
-```
+따라서 v2 네이티브 빌드 호환을 유지해야 하는 런타임 코드가 DOM API를 호출할 때는 `sys.isBrowser` 가드와 `game.canvas` 존재 확인을 거쳐야 한다. v1에서는 항상 참이라 실행되지 않는 방어처럼 보이지만, v2가 네이티브로 가는 순간 그 가드가 실제로 갈라진다.
 
-네이티브 블록은 같은 자리에 `pal/input/native/index.ts`가 들어간다. 그래서 §4에서 설명한 캔버스 기반 입력 경로는 네이티브 빌드에 **존재하지 않고**, `window`나 `game.canvas` 같은 DOM 객체도 없다.
-
-우리 코드가 DOM API를 부를 때 `sys.isBrowser` 가드와 `game.canvas?.`를 거는 이유가 이것이다. v1에서는 항상 참이라 실행되지 않는 방어처럼 보이지만, v2가 네이티브로 가는 순간 그 가드가 실제로 갈라진다.
-
-네이티브 키보드 입력은 엘리먼트가 아니라 전역 콜백으로 들어온다.
-
-```ts
-// pal/input/native/keyboard-input.ts
-jsb.onKeyDown = this._handleKeyboardDown;
-jsb.onKeyUp = this._handleKeyboardUp;
-```
-
-포커스를 가진 엘리먼트라는 개념이 없으므로 §4의 메커니즘(캔버스가 포커스를 잃어 `keyup`이 딴 데로 감)은 네이티브에 존재하지 않는다. **다만 "앱 창이 포커스를 잃은 동안 키를 떼면 OS가 그 `keyup`을 앱에 전달하는가"는 별개 문제이고, 그 답은 C++ 창 관리 코드에 있어 아직 확인하지 않았다.** 네이티브 빌드를 실제로 만드는 시점에 확인할 것. `Game.EVENT_HIDE` 구독이 덮으려는 것이 이 불확실성이다.
+네이티브 키보드 입력은 엘리먼트가 아니라 전역 키보드 콜백으로 들어온다. 포커스를 가진 엘리먼트라는 개념이 없으므로 §4의 메커니즘(캔버스가 포커스를 잃어 `keyup`이 딴 데로 감)은 네이티브에 존재하지 않는다. **다만 "앱 창이 포커스를 잃은 동안 키를 떼면 OS가 그 `keyup`을 앱에 전달하는가"는 별개 문제이고, 그 답은 C++ 창 관리 코드에 있어 아직 확인하지 않았다.** 네이티브 빌드를 실제로 만드는 시점에 확인할 것. `Game.EVENT_HIDE` 구독 계약(§4)이 덮으려는 것이 이 불확실성이다.
 
 ## 6. 실측 — 첫 웹 빌드 (2026-08-01)
 
@@ -170,7 +150,7 @@ Windows에서는 실행 파일 경로만 다르고 인자는 같다.
 
 **성공 여부는 끝 코드가 아니라 빌드 폴더로 확인한다.** Windows 명령줄 빌드는 성공해도 끝 코드가 0이 아니라 36이라, 0만 성공으로 보는 스크립트에 넣으면 성공한 빌드를 실패로 읽는다. macOS의 끝 코드는 아직 재지 않았다. 그래서 어느 OS든 빌드 폴더에 새 `index.html`이 생겼는지로 확인한다.
 
-**로컬에서 열어 보려면 웹 서버가 필요하다.** `index.html`을 `file://`로 열면 스크립트를 불러오지 못해 돌지 않는다. 레포 루트에서 아래 명령으로 빌드 폴더를 띄우고 `http://127.0.0.1:8080/`을 연다(마지막 숫자가 포트, 빼면 8080).
+**로컬에서 열어 보려면 웹 서버가 필요하다.** `index.html`을 `file://`로 열면 스크립트를 불러오지 못해 돌지 않는다. 레포 루트에서 [`serve_nocache.py`](../../../tools/web/serve_nocache.py)로 빌드 폴더를 띄우고 `http://127.0.0.1:8080/`을 연다(마지막 숫자가 포트, 빼면 8080).
 
 ```bash
 python3 tools/web/serve_nocache.py game/build/web-mobile 8080   # macOS
@@ -239,7 +219,7 @@ game/build/web-mobile/
 
 고지 의무가 있는 자산의 고지문은 `game/build-templates/web-mobile/licenses/` 폴더에 둔다. 웹 빌드는 `game/build-templates/web-mobile/` 아래 파일을 결과물 폴더에 그대로 복사하므로, 이 폴더의 파일이 빌드마다 결과물의 `licenses/`로 나간다(2026-11-04 최종 빌드에서 확인). 결과물 폴더에 손으로 넣으면 다음 빌드가 폴더를 새로 쓰면서 지운다.
 
-지금은 UI 폰트의 `OFL.txt`(OFL 전문) · `NOTICE.txt`(원본과 바꾼 내용) 둘이다. 무엇을 왜 고지하는지는 [`ops-licensing.md`](ops-licensing.md) §2가 든다.
+지금은 UI 폰트의 [`OFL.txt`](../../../game/build-templates/web-mobile/licenses/OFL.txt)(OFL 전문) · [`NOTICE.txt`](../../../game/build-templates/web-mobile/licenses/NOTICE.txt)(원본과 바꾼 내용) 둘이다. 무엇을 왜 고지하는지는 [`ops-licensing.md`](ops-licensing.md) §2가 든다.
 
 ## 7. 열린 질문
 

@@ -123,17 +123,17 @@
 > 체크 상태는 코드를 직접 세어 맞춘다. 지금 미완인 것은 **메타 3종**(메인 메뉴 확장·도감·세이브)이고 그게 완성도 전환(§방향 전환)이 겨냥하는 자리다.
 
 - [x] 플레이어 이동 (WASD, 8방향)
-- [x] **마법 슬롯 시스템** — 활성 6칸(`LoadoutLogic.MAX_SLOTS`). 패시브는 슬롯을 쓰지 않고 획득 즉시 영구 스탯으로 적용되므로 「패시브 6」은 **다른 방식으로 대체**됐다
+- [x] **마법 슬롯 시스템** — 활성 6칸([`LoadoutLogic.ts`](../../game/assets/scripts/logic/spell/LoadoutLogic.ts)). 패시브는 슬롯을 쓰지 않고 획득 즉시 영구 스탯으로 적용되므로 「패시브 6」은 **다른 방식으로 대체**됐다
 - [x] **자동 발사 + 마법 패턴 시스템** (마법별 패턴 데이터로 정의)
 - [x] 적 AI — 추격에 더해 지그재그·돌진·유격과 능동 공격까지. 원안(단순 추격 + 충돌)을 넘어섰다(아래 콘텐츠 절 참고)
 - [x] 충돌 감지 — 거리 기반 + 공간 그리드. 판정 형태는 [판정 규칙](../development/spec/game-combat.md)
 - [x] HP 시스템
 - [x] **본격 덱 시스템:**
   - 레벨업 시 3장 카드 표시
-  - 카드 종류: 신규 마법 / 마법 강화 / 패시브 (신규 마법 카드는 `cards.json`이 아니라 `spells.json`에서 즉석 합성한다)
+  - 카드 종류: 신규 마법 / 마법 강화 / 패시브 (신규 마법 카드는 [`spells.json`](../../game/assets/resources/data/spells.json)에서 즉석 합성한다)
   - ~~강화 카드 선택 시 적용 대상 마법 선택 UI~~ → **다른 방식으로 대체**: 카드가 대상을 미리 들고 나온다(개별 마법 / 분류 / 전역의 3단 위계). 고르는 화면을 한 번 더 띄우지 않아 흐름이 짧다
 - [x] 객체 풀링 (적/투사체 다발 처리)
-- [x] 타이머 / 클리어 조건 — **다만 현재 값은 15분이다**(`GameManager.gameDuration = 900`). 20분은 아직 목표치이고 실제 곡선은 밸런싱 구간에서 정한다
+- [x] 타이머 / 클리어 조건 — 제한 시간은 [`player.json`](../../game/assets/resources/data/player.json) 설정값을 우선 쓰고 없을 때 [`GameManager.ts`](../../game/assets/scripts/systems/GameManager.ts) 기본값을 쓴다. 20분은 아직 목표치이고 실제 곡선은 밸런싱 구간에서 정한다
 - [x] 게임오버 + 결과 화면 (런 통계 포함)
 - [ ] 메인 메뉴 + 시작 / 도감 / 설정 — **시작 버튼만 있다.** 도감·설정 진입은 아래 두 항목에 달려 있다
 - [x] ~~캐릭터 선택 화면~~ → **post-MVP 이월** (v1은 마법사 단일 고정, 선택 화면 불필요)
@@ -154,7 +154,7 @@
   - 다크 볼트 (느린 추적, 강대미지)
   - 힐링 오라 (자기 HP 회복)
 - [ ] ~~**마법 종수 총 10종** (시작 3 + 추가 7)~~ → **5종에서 동결(v1 확정)**: 파이어볼·아이스 미사일·라이트닝 볼트·프로스트 노바·인페르노. 위 추가 마법 풀은 전부 2차로 이월. 개수는 미달이나 효과 깊이는 초과.
-- [x] **강화 종류 5종** (마법별 적용) — **5종 모두 카드 생성·적용에 배선 완료**(`EnhancementLogic.ts` · `UpgradeOption`: 데미지·쿨다운·발사체 수·범위·지속시간). 범위·지속시간은 적격 마법 조건부(`isRangeCapable` · `isDurationCapable`)로 등장하며, 결과 화면 상세 표시는 데미지·쿨다운 2축 기준이다. 「발사 속도 +20%」는 쿨다운 감소와 같은 것이라 별도 트랙을 두지 않았다
+- [x] **강화 종류 5종** (마법별 적용) — 데미지·쿨다운·발사체 수·범위·지속시간 5축으로 구성되며, 범위·지속시간은 적격 마법에만 조건부로 등장한다. 피벗 이후 성장·강화 정본은 [`mvp-combat-economy.md`](mvp-combat-economy.md)가 소유한다. 「발사 속도 +20%」는 쿨다운 감소와 같은 것이라 별도 트랙을 두지 않았다
 - [ ] **패시브 카드 6종** (캐릭터 적용) — **현재 3종**: HP +20 / 이동 속도 +10% / 픽업 범위 +30%. 전역 대미지는 패시브가 아니라 강화 카드로 들어가 있고, **부활 1회·추가 슬롯 +1은 미구현**이다(둘 다 새 규칙이 필요해 카드 데이터 한 줄로 안 끝난다)
 - [x] **적 12종** (한국 요괴 로스터: 처녀귀신·달걀귀신·도깨비·장산범·어둑시니·불가사리·구미호·이무기·물귀신·두억시니·야차·그슨대) — **동결(v1 확정)**
   - ~~v1에서는 단순 추격 + 충돌 대미지~~ → **초과 달성**: 이동 다양화(지그재그·돌진·유격)까지 구현(단, 불가사리 돌진은 이동 패턴 + 바닥 경고 + 접촉 DoT이며 별도 돌진 버스트 피해는 미구현 — 방향 전환 절 참조)
@@ -168,7 +168,7 @@
 
 - [x] **플레이어(마법사) 4방향 걷기 · 대기** — 3D 마스터에서 몸 · 상의 · 지팡이 · 방패 층을 네 방향으로 굽고 게임에 넣었다. 옷 · 무기가 층이라 스킨(v2)이 층 교체로 붙는다
 - [ ] 적 12종 2D 기준 그림 1장(근접 3종은 몸+부위) + 코드 움직임 — 4종(처녀귀신·재차의·불가사리·출목축비) 변별 게이트 통과 및 도상 시트 등재 완료([`art-asset-spec.md`](../design/spec/art-asset-spec.md) §11), 본편 코드·데이터 반영(`F148`)과 나머지 8종 생산(`F60`) 대기
-- [ ] 마법 이펙트 5종 — 실험실(`?lab=compare` · `?lab=measure`)에서 임시 그림으로 방식 판정과 성능 실측(첫 게이트)을 통과했으나, 본편 프리팹 3종(`ExplosionVfx` · `NovaVfx` · `OrbVfx`)은 아직 임시 `Sprite` 유지(`ParticleSystem2D` 0건)이며 실제 AI 그림 생산 대기
+- [ ] 마법 이펙트 5종 — 실험실(`?lab=compare` · `?lab=measure`)에서 임시 그림으로 방식 판정과 성능 실측(첫 게이트)을 통과했으나, 본편 프리팹 3종([`ExplosionVfx.prefab`](../../game/assets/prefabs/ExplosionVfx.prefab) · [`NovaVfx.prefab`](../../game/assets/prefabs/NovaVfx.prefab) · [`OrbVfx.prefab`](../../game/assets/prefabs/OrbVfx.prefab))은 아직 임시 `Sprite` 유지(`ParticleSystem2D` 0건)이며 실제 AI 그림 생산 대기
 - [ ] 카드 UI 에셋 + 패시브·마법 아이콘
 - [ ] 배경 타일맵 (단일 아레나 1종)
 - [ ] UI 에셋 (버튼, HUD, 메인 메뉴) — 1층 선행 조건과 2층 폰트(`UiSans`) · 결과 화면 글자 단계 · 예산 확정([`design-roadmap.md`](design-roadmap.md) §3.2 · §3.3), 본편 씬 반영(`F146`)과 3~4층 형태·아이콘 대기
@@ -224,52 +224,19 @@
 | 원칙 | 이유 |
 |------|------|
 | **데이터 주도 설계** | 마법/적/캐릭터/카드를 JSON으로 정의. 새 콘텐츠 추가 = 데이터 한 줄 |
-| **단일 컨트롤러 + 데이터 분리** | `EnemyController`, `SpellCaster`, `PlayerController` 각 1개가 모든 데이터를 읽음 |
+| **단일 컨트롤러 + 데이터 분리** | [`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts) · [`SpellCaster.ts`](../../game/assets/scripts/components/spell/SpellCaster.ts) · [`PlayerController.ts`](../../game/assets/scripts/components/player/PlayerController.ts) 각 1개가 모든 데이터를 읽음 |
 | **객체 풀링** | 마법 슬롯 6개가 동시 발사 + 적 다수 + 투사체 다수. 풀링 필수 |
 | **이벤트 기반 시스템** | "레벨업" 이벤트 → 카드 뽑기 UI 트리거. 시스템 간 결합 최소 |
-| **싱글톤 정리** | GameManager 정적 인스턴스 destroy 시 null 정리 (learnings.jsonl 참조) |
+| **싱글톤 정리** | [`GameManager.ts`](../../game/assets/scripts/systems/GameManager.ts) 정적 인스턴스 destroy 시 `null` 정리([`code-conventions.md`](../development/spec/code-conventions.md) 참조) |
 
 ### 핵심 데이터 스키마 예시
 
-**캐릭터:**
-```json
-{
-  "id": "wizard",
-  "name": "마법사",
-  "sprite": "characters/wizard.png",
-  "stats": { "hp_max": 100, "speed": 100, "damage_mult": 1.0, "pickup_range": 80 },
-  "starting_magic": "fireball",
-  "unlocked": true
-}
-```
+데이터 주도 설계로 마법·적·플레이어·스폰 구성을 코드에서 분리한다. 초기 구상 예시 대신 현재 타입 정의와 실제 JSON 파일이 계약을 소유한다.
 
-**마법:**
-```json
-{
-  "id": "fireball",
-  "name": "파이어볼",
-  "pattern": "linear",
-  "projectile_count": 1,
-  "damage": 30,
-  "speed": 400,
-  "cooldown": 1.0,
-  "range": 300,
-  "explosion_radius": 50,
-  "homing": 0,
-  "sprite": "magic/fireball.png"
-}
-```
-
-**카드:**
-```json
-{
-  "id": "card_damage_boost",
-  "type": "enhancement",
-  "label": "대미지 +20%",
-  "effect": { "damage_mult": 0.20 },
-  "requires_magic_selection": true
-}
-```
+- 타입 정의: [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)
+- 플레이어·라운드 설정: [`player.json`](../../game/assets/resources/data/player.json)
+- 마법 정의: [`spells.json`](../../game/assets/resources/data/spells.json)
+- 적·스폰 테이블: [`enemies.json`](../../game/assets/resources/data/enemies.json) · [`spawn-table.json`](../../game/assets/resources/data/spawn-table.json)
 
 ---
 
@@ -345,13 +312,13 @@ itch.io 출시 후 4주 데이터 수집:
 
 **지금 이어서 볼 것**
 
-- `docs/development/backlog.md` · `backlog-implement.md` · `backlog-docs.md` — 슬라이스를 가로지르는 TODO의 정본. §13이 큰 걸음만 적는 대신 실제 목록은 여기 있다
-- `docs/design/spec/art-direction.md` — 아트 방향(무엇을 왜 그렇게 그리는가)의 정본
-- `docs/design/spec/art-asset-spec.md` — 제작 규격(몇 px·어떤 피벗·어떤 파일명)
-- `docs/planning/design-roadmap.md` — 남은 디자인 영역(UI · 이펙트 · 사운드 · 적 · 맵)의 결정 순서 · 게이트 · 진행 상태. 확인된 값은 아트 정본 둘로 올라간다
-- `docs/development/spec/ops-build.md` — 빌드 산출물과 itch.io 배포 경로의 정본. §7 「출시 준비」의 실행판
-- `docs/development/spec/game-combat.md` — 판정 형태와 스킨 독립성
-- `docs/development/spec/docs-glossary.md` — 게임 용어 사전
+- [`backlog.md`](../development/backlog.md) · [`backlog-implement.md`](../development/backlog-implement.md) · [`backlog-docs.md`](../development/backlog-docs.md) — 슬라이스를 가로지르는 TODO의 정본. §13이 큰 걸음만 적는 대신 실제 목록은 여기 있다
+- [`art-direction.md`](../design/spec/art-direction.md) — 아트 방향(무엇을 왜 그렇게 그리는가)의 정본
+- [`art-asset-spec.md`](../design/spec/art-asset-spec.md) — 제작 규격(몇 px·어떤 피벗·어떤 파일명)
+- [`design-roadmap.md`](design-roadmap.md) — 남은 디자인 영역(UI · 이펙트 · 사운드 · 적 · 맵)의 결정 순서 · 게이트 · 진행 상태. 확인된 값은 아트 정본 둘로 올라간다
+- [`ops-build.md`](../development/spec/ops-build.md) — 빌드 산출물과 itch.io 배포 경로의 정본. §7 「출시 준비」의 실행판
+- [`game-combat.md`](../development/spec/game-combat.md) — 판정 형태와 스킨 독립성
+- [`docs-glossary.md`](../development/spec/docs-glossary.md) — 게임 용어 사전
 
 ---
 
