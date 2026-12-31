@@ -12,7 +12,7 @@
 - **범위:** 적 taxonomy 전체와 v1 12종 로스터를 명세한다. 이동 알고리즘·능동 공격·텔레그래프는 행동 패밀리별 슬라이스(§13)로 v1 구현을 마쳤다.
 - **관련 문서:**
   - [로드맵](roadmap.md) — §7 v1 MVP 및 §8 v2 범위. 능동 전투(이동·발사체·근접 휘두르기·텔레그래프)는 v1 구현 스코프로 편입되어 완료되었다.
-  - [마법 시스템 디자인](magic-system-mage.md) — taxonomy 전체정의 + 일부배선 패턴의 선례. 적 발사체와 마법의 부채꼴·방사 발사 기하는 공용 순수 모듈 `logic/FireGeometry.ts`로 공유한다(§5·§12).
+  - [마법 시스템 디자인](magic-system-mage.md) — taxonomy 전체정의 + 일부배선 패턴의 선례. 적 발사체와 마법의 부채꼴·방사 발사 기하는 공용 순수 모듈 [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts)로 공유한다(§5·§12).
   - [용어 사전 § 9 적 시스템](../development/spec/docs-glossary.md#9-적-시스템-enemy-system) — 이동 알고리즘·역할 프로필·공격 타입·텔레그래프·스폰 디렉터 등 용어 정의.
 
 ## 0. 이 문서의 역할
@@ -61,7 +61,7 @@
 
 | 이동 | 동작 | v1 상태 |
 |---|---|---|
-| **직진 추격 (Chase)** | 플레이어 위치로 매 프레임 직선 이동(`MovementLogic`). | **완료** |
+| **직진 추격 (Chase)** | 플레이어 위치로 매 프레임 직선 이동([`MovementLogic.ts`](../../game/assets/scripts/logic/enemy/MovementLogic.ts)). | **완료** |
 | **지그재그 (Zigzag)** | 플레이어로 접근하되 진행 방향에 좌우 사인파 오프셋을 더해 흔들며 다가온다. 직선 조준을 빗나가게 해 회피 압박을 만든다. | **완료 (S1)** |
 | **돌진형 (Lunge)** | 평소 추격하다 일정 거리 안에 들면 짧은 윈드업 후 전방으로 가속 돌진하고, 돌진 끝에서 쿨다운에 들어간다(추격→윈드업→돌진→쿨다운 상태기계 + 바닥 마커 텔레그래프). v1에서는 별도 돌진 버스트 피해가 미구현이라 경로 접촉 시 접촉 DoT로 피해를 준다(§5). | **완료 (S1, 이동·텔레그래프)** |
 | **유격 (Kite)** | 선호 사거리(`preferredRange`)를 유지하려 한다 — 너무 멀면 접근, 너무 가까우면 후퇴/측면 이동. 원거리 공격(§5)과 짝을 이뤄 "거리 두고 쏘는" 적을 만든다. | **완료 (S2)** |
@@ -84,13 +84,12 @@
 
 > **권장:** 인터셉터는 가치 대비 비용이 가장 좋아, 채택한다면 신규 종으로 추가하는 편이 적합하다. 선회는 원거리 적의 유격을 한 단계 끌어올리는 옵션, 점멸·매복은 새 종 또는 귀신류 교체용, 군집은 스워머 폴리시다.
 
-### 3.2 맵·장애물 도입 시 이동 — v1 장애물 우회 구현 현황
+### 3.2 맵·장애물 도입 시 이동 — 계층 분리 원칙
 
-v1 아레나에 원형 장애물과 직사각형 건물이 도입되면서 `EnemyController`에 **장애물 우회 스티어링(`ObstacleLogic.steerAroundObstacles`)과 밀어내기 해소(`ObstacleLogic.resolveCircleMove`)**가 구현되었다. 아래 두 갈래 가운데 단순 하이브리드 우회 경로가 v1에 들어간 상태이고, 오목 지형 · 미로용 플로우 필드는 v2+ 후속 검토로 남아 있다.
+현재 중앙 고정형 피벗에서는 아레나 장애물 우회 경로가 제거되어 있으며, 이동 패턴 기본 방향 산출은 [`MovementLogic.ts`](../../game/assets/scripts/logic/enemy/MovementLogic.ts)가 담당한다. 향후 맵·장애물을 다시 도입할 때는 패턴 로직을 그대로 두고 [`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts)가 그 위에 우회·충돌 해소를 덧입히는 계층 분리 원칙을 따른다.
 
-- **(a) 단순 하이브리드 (v1 구현 완료):** 개방지에서는 설정된 이동 패턴(추격·지그재그·돌진·유격)으로 방향을 산출하되, 장애물 앞에서는 `steerAroundObstacles`로 우회 방향을 잡은 뒤 `resolveCircleMove`로 충돌체를 뚫지 않게 밀어낸다. 현재 아레나는 볼록 박스 장애물 위주라 이 방식으로 충분하다.
-- **(b) 플로우 필드 (미구현, v2+ 검토):** 플레이어 칸에서 격자 전체로 파동을 한 번 퍼뜨려 "각 칸 → 플레이어 방향"을 미리 계산하고 적이 자기 칸 방향만 읽는다. 오목 지형이나 미로형 맵이 생길 때 검토한다.
-- **구조 유지:** `MovementLogic`이 이동 패턴별 기본 방향을 산출하고 `EnemyController`가 그 위에 장애물 우회·충돌 해소를 덧입히는 구조라, 추후 플로우 필드로 확장할 때 패턴 로직을 그대로 둘 수 있다.
+- **(a) 단순 하이브리드 (개방지·볼록 장애물):** 개방지에서는 이동 패턴(추격·지그재그·돌진·유격)으로 방향을 산출하되, 장애물 앞에서만 우회 방향을 잡고 충돌체를 뚫지 않게 밀어낸다.
+- **(b) 플로우 필드 (미구현, v2+ 검토):** 플레이어 칸에서 격자 전체로 파동을 한 번 퍼뜨려 각 칸의 이동 방향을 미리 계산하고 적이 자기 칸 방향만 읽는다. 오목 지형이나 미로형 맵이 생길 때 검토한다.
 
 ---
 
@@ -113,31 +112,31 @@ HP·속도·크기의 조합이 만드는 전술 역할. 실제 수치는 `enemi
 
 | 공격 타입 | 설명 | 텔레그래프 | v1 상태 |
 |---|---|---|---|
-| **접촉 (Contact)** | 접촉 거리 내 초당 대미지. 현재 `EnemyController._checkContactDamage`. | 불필요 | **완료** |
-| **돌진 (Lunge)** | §3 돌진형의 별도 버스트 피해(원안). | 필요(강함) | **v1 미구현** (`EnemyController._tickEnemyAttack`은 `lunge`를 무공격 폴백 처리, `enemies.json` 불가사리에 `attack` 블록 없음 — 돌진 이동 + 접촉 DoT로 동작) |
+| **접촉 (Contact)** | 접촉 거리 내 초당 대미지([`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts)). | 불필요 | **완료** |
+| **돌진 (Lunge)** | §3 돌진형의 별도 버스트 피해(원안). | 필요(강함) | **v1 미구현** ([`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts)는 `lunge`를 무공격 폴백 처리, [`enemies.json`](../../game/assets/resources/data/enemies.json) 불가사리에 `attack` 블록 없음 — 돌진 이동 + 접촉 DoT로 동작) |
 | **단발 발사체 (Projectile · Single)** | 플레이어 방향으로 1발 발사. | 필요 | **완료 (S2)** |
-| **부채꼴 발사체 (Projectile · Fan)** | 전방 부채꼴 N발(예: 3발). 공용 `logic/FireGeometry.ts`의 `fanDirections` 사용. | 필요 | **완료 (S2)** |
-| **확산 발사체 (Projectile · Spread)** | 사방 다발(탄막). 공용 `logic/FireGeometry.ts`의 `radialDirections` 사용. | 필요 | **완료 (S2)** |
+| **부채꼴 발사체 (Projectile · Fan)** | 전방 부채꼴 N발(예: 3발). 공용 기하 모듈 [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts) 사용. | 필요 | **완료 (S2)** |
+| **확산 발사체 (Projectile · Spread)** | 사방 다발(탄막). 공용 기하 모듈 [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts) 사용. | 필요 | **완료 (S2)** |
 | **근접 휘두르기 (Melee Sweep · Cone)** | 멈춰서 바라보는 방향으로 부채꼴(예: 120°) 범위를 짧은 윈드업 후 1회 즉시 가격. 짧은 사거리. 발사체가 날아가지 않고 범위 내 즉시 판정. 쿨다운. | 필요(부채꼴 범위 표시) | **완료 (S3)** |
 
-> **근접 휘두르기는 "칼/무기를 휘두르는" 능동 근접 공격이다.** 기존 타입과 명확히 다르다 — 접촉(수동 지속 틱)과 달리 능동적으로 1회 가격하고, 돌진(전방 이동)과 달리 제자리에서 부채꼴만 친다. **부채꼴 각도·사거리는 적별 데이터**(`attack.melee.coneAngleDeg`/`range`, §11)라 두억시니 150°·넓게, 그슨대 90°·짧게처럼 한 코드 경로로 적마다 다르게 준다. 탄이 비행하지 않고 **부채꼴 사거리 안의 대상을 즉시 판정**한다(`logic/EnemyAttackLogic.ts`의 `coneHitsTarget` 순수 함수). 공격 직전 윈드업 점멸 + **부채꼴 범위 표시**가 공정성 장치다(§6).
+> **근접 휘두르기는 "칼/무기를 휘두르는" 능동 근접 공격이다.** 기존 타입과 명확히 다르다 — 접촉(수동 지속 틱)과 달리 능동적으로 1회 가격하고, 돌진(전방 이동)과 달리 제자리에서 부채꼴만 친다. **부채꼴 각도·사거리는 적별 데이터**(`attack.melee.coneAngleDeg`/`range`, §11)라 두억시니 150°·넓게, 그슨대 90°·짧게처럼 한 코드 경로로 적마다 다르게 준다. 탄이 비행하지 않고 **부채꼴 사거리 안의 대상을 즉시 판정**한다(판정 정본: [`EnemyAttackLogic.ts`](../../game/assets/scripts/logic/enemy/EnemyAttackLogic.ts)). 공격 직전 윈드업 점멸 + **부채꼴 범위 표시**가 공정성 장치다(§6).
 
 ### 데미지 모델 — 접촉 vs 능동 공격 (분리) + 0.5초 전역 피격 틱
 
-접촉 피해와 능동 공격(휘두르기·발사체; 원안상 돌진 포함) 피해는 **서로 다른 값·다른 모델**로 처리한다. 여기에 v1 구현에서 **전역 0.5초 피격 틱(i-frame) + 틱당 최대 피해 1회 적용**(`GameManager.ts` · `PlayerDamageLogic.ts`)이 결합되어 있다.
+접촉 피해와 능동 공격(휘두르기·발사체; 원안상 돌진 포함) 피해는 **서로 다른 값·다른 모델**로 처리한다. 여기에 v1 구현에서 **전역 0.5초 피격 틱(i-frame) + 틱당 최대 피해 1회 적용**([`GameManager.ts`](../../game/assets/scripts/systems/GameManager.ts) · [`PlayerDamageLogic.ts`](../../game/assets/scripts/logic/player/PlayerDamageLogic.ts))이 결합되어 있다.
 
 | 피해원 | 모델 | 데이터 필드 | v1 구현 실체 |
 |---|---|---|---|
-| **접촉 (Contact)** | 초당 지속(DoT) — 0.5초 피격 틱마다 접촉 적 후보 중 최댓값 반영 | `contactDamagePerSec` | 구현 완료. 불가사리는 별도 `attack` 블록이 없어 돌진 중에도 이 접촉 DoT(`16/초`)로만 피해를 준다 |
+| **접촉 (Contact)** | 초당 지속(DoT) — 0.5초 피격 틱마다 접촉 적 후보 중 최댓값 반영 | `contactDamagePerSec` | 구현 완료. 불가사리는 별도 `attack` 블록이 없어 돌진 중에도 이 접촉 DoT(수치 정본: [`enemies.json`](../../game/assets/resources/data/enemies.json))로만 피해를 준다 |
 | **능동 공격 (휘두르기/발사체)** | 발동당 1회 버스트 — 쿨다운마다 1타 | `attack.damage` | 휘두르기·발사체 구현 완료. **돌진 버스트 피해(`attack.type: "lunge"`)는 v1 미구현** |
 
 - **능동 공격 > 접촉.** 텔레그래프로 회피 가능한 공격이라, 맞으면 접촉 견제보다 확실히 아파야 회피-텔레그래프 루프가 산다.
-- **전역 0.5초 피격 틱과 이중 피해 방지.** 플레이어는 0.5초 간격의 전역 피격 틱(i-frame)을 가지며, 한 틱에 들어온 여러 피해 후보(다수 적 접촉 DoT + 능동 공격 버스트) 가운데 **가장 큰 피해 1건만** 적용된다(`PlayerDamageLogic`). 따라서 근접 적에게 붙어 있어도 같은 틱에 접촉과 버스트를 동시에 중복 피격하지 않는다.
-- **불가사리 예외(v1 현재):** 설계 원안은 돌진 적에게 낮은 접촉 DoT + 높은 돌진 버스트 피해를 분리 적용하는 것이었으나, v1에서는 `bulgasari`에 `attack` 블록이 없고 `EnemyController._tickEnemyAttack`도 `lunge`를 무공격 폴백으로 두어 **돌진 이동 + 바닥 경고 텔레그래프 + 접촉 DoT(`16/초`)**로 동작한다.
+- **전역 0.5초 피격 틱과 이중 피해 방지.** 플레이어는 0.5초 간격의 전역 피격 틱(i-frame)을 가지며, 한 틱에 들어온 여러 피해 후보(다수 적 접촉 DoT + 능동 공격 버스트) 가운데 **가장 큰 피해 1건만** 적용된다([`PlayerDamageLogic.ts`](../../game/assets/scripts/logic/player/PlayerDamageLogic.ts)). 따라서 근접 적에게 붙어 있어도 같은 틱에 접촉과 버스트를 동시에 중복 피격하지 않는다.
+- **불가사리 예외(v1 현재):** 설계 원안은 돌진 적에게 낮은 접촉 DoT + 높은 돌진 버스트 피해를 분리 적용하는 것이었으나, v1에서는 `bulgasari`에 `attack` 블록이 없고 [`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts)도 `lunge`를 무공격 폴백으로 두어 **돌진 이동 + 바닥 경고 텔레그래프 + 접촉 DoT**(수치 정본: [`enemies.json`](../../game/assets/resources/data/enemies.json))로 동작한다.
 
 ### 적 발사체와 마법 발사체의 관계
 
-적 발사체는 **대상이 플레이어 한 명**이라, 다대다 판정을 하는 마법 발사체(`Projectile` — 모든 적과 충돌)보다 단순하다. 충돌·진영은 적 전용 경량 컴포넌트(`EnemyProjectile`, 프리팹 `EnemyBullet.prefab`)로 분리하고, **발사 형태 기하(부채꼴 `fanDirections` · 방사 `radialDirections`)는 공용 순수 모듈 `logic/FireGeometry.ts`로 마법과 공유**한다.
+적 발사체는 **대상이 플레이어 한 명**이라, 다대다 판정을 하는 마법 발사체([`Projectile.ts`](../../game/assets/scripts/components/spell/Projectile.ts) — 모든 적과 충돌)보다 단순하다. 충돌·진영은 적 전용 경량 컴포넌트([`EnemyProjectile.ts`](../../game/assets/scripts/components/enemy/EnemyProjectile.ts), 프리팹 `EnemyBullet.prefab`)로 분리하고, **발사 형태 기하(부채꼴·방사)는 공용 순수 모듈 [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts)로 마법과 공유**한다.
 
 ---
 
@@ -176,13 +175,7 @@ HP·속도·크기의 조합이 만드는 전술 역할. 실제 수치는 `enemi
 
 ### 8.1 가중 스폰 테이블
 
-웨이브마다 "어떤 적이 어떤 비율로 나오는가"를 **데이터로 정의한 가중 테이블**(`spawn-table.json`)로 결정한다. 마법 덱의 "가중치 있는 무작위 추첨"과 대칭이다. 순수 로직(`SpawnDirectorLogic`)이 웨이브와 난수를 받아 `enemyId`를 고른다.
-
-```
-웨이브 W에서 스폰할 적 선택:
-  스폰 테이블[W] = { cheonyeo: 가중치, dokkaebi: 가중치, kumiho: 가중치, ... }
-  가중치 비례 무작위 추출 → enemyId
-```
+웨이브마다 "어떤 적이 어떤 비율로 나오는가"를 **데이터로 정의한 가중 테이블**([`spawn-table.json`](../../game/assets/resources/data/spawn-table.json))로 결정한다. 마법 덱의 "가중치 있는 무작위 추첨"과 대칭이다. 순수 로직([`SpawnDirectorLogic.ts`](../../game/assets/scripts/logic/enemy/SpawnDirectorLogic.ts))이 현재 웨이브에 맞는 가중치 맵과 난수를 받아 가중치 비례 무작위 추출로 `enemyId`를 고른다.
 
 ### 8.2 웨이브 게이팅
 
@@ -243,7 +236,7 @@ v1 실제 구현 범위는 이동 4종(추격/지그재그/돌진/유격), 역�
 | id | 적 | 이동 | 역할 | 공격 | placeholder 색 / 크기 | 정체성 |
 |---|---|---|---|---|---|---|
 | `eodukshini` | 어둑시니 | 지그재그 | 표준 | 접촉 | 짙은 회청·중간 | 좌우로 흔들며 접근해 조준을 빗나가게 함. |
-| `bulgasari` | 불가사리 | 돌진 | 표준 | 접촉 (돌진 이동 + 접촉 DoT; 별도 돌진 버스트 피해는 v1 미구현) | 금속 회색·큼 | 평소 느릿하다 사거리 안에서 윈드업(바닥 경로 마커 텔레그래프) 후 고속 돌진. v1 데이터에는 `attack` 블록이 없어 접촉 DoT(`16/초`)로 피해를 준다. |
+| `bulgasari` | 불가사리 | 돌진 | 표준 | 접촉 (돌진 이동 + 접촉 DoT; 별도 돌진 버스트 피해는 v1 미구현) | 금속 회색·큼 | 평소 느릿하다 사거리 안에서 윈드업(바닥 경로 마커 텔레그래프) 후 고속 돌진. v1 데이터에는 `attack` 블록이 없어 접촉 DoT(수치 정본: [`enemies.json`](../../game/assets/resources/data/enemies.json))로 피해를 준다. |
 
 ### 패밀리 2 — 원거리 발사체 (적 발사체 + 텔레그래프) · 슬라이스 S2 (v1 완료)
 
@@ -269,86 +262,14 @@ v1 실제 구현 범위는 이동 4종(추격/지그재그/돌진/유격), 역�
 
 ## 11. 데이터 스키마 (forward-compatible)
 
-실제 타입 정본은 `game/assets/scripts/data/GameTypes.ts`의 `IEnemyData` · `IEnemyMoveParams` · `IEnemyAttackData`이고, 실제 수치 정본은 `game/assets/resources/data/enemies.json`이다. 아래는 실제 필드를 모두 보여 주는 구조 예시다.
+실제 타입 정본은 [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)(`IEnemyData` · `IEnemyMoveParams` · `IEnemyAttackData`)이고, 수치 정본은 [`enemies.json`](../../game/assets/resources/data/enemies.json)이다. 스폰 테이블 정본은 [`spawn-table.json`](../../game/assets/resources/data/spawn-table.json)이며, 아래는 각 스키마의 계약 요약이다.
 
-```jsonc
-// 실제 bulgasari 데이터 (enemies.json — attack 블록 없음, 돌진 이동 + 접촉 DoT)
-{
-  "id": "bulgasari",
-  "name": "불가사리",
-  "maxHp": 160,
-  "speed": 100,
-  "contactDamagePerSec": 16,   // v1은 별도 돌진 버스트 피해 미구현 — 접촉 DoT로 피해
-  "collisionRadius": 32,
-  "xpDrop": 26,
-  "movement": "lunge",         // chase | zigzag | lunge | kite
-  "role": "standard",          // v1 실사용: standard | swarmer | tank
-  "tint": "#7F8C8D",
-  "threatScale": 1.32,
-  "moveParams": {
-    "lungeRange": 200,         // 돌진 발동 거리(px)
-    "lungeWindup": 0.5,        // 돌진 윈드업 시간(sec)
-    "lungeSpeed": 600,         // 돌진 중 속도(px/sec)
-    "lungeDuration": 0.3,      // 돌진 지속 시간(sec)
-    "lungeCooldown": 1.5       // 돌진 후 쿨다운(sec)
-  }
-}
-```
-
-`IEnemyMoveParams`와 `IEnemyAttackData` 전체 선택 필드 구조(예: 발사체 · 근접 휘두르기 적):
-
-```jsonc
-{
-  "moveParams": {
-    "zigzagAmplitude": 1.1,    // 지그재그 좌우 흔들림 세기
-    "zigzagPeriod": 0.8,       // 지그재그 1주기 시간(sec, 0·음수 금지)
-    "lungeRange": 200,
-    "lungeWindup": 0.5,
-    "lungeSpeed": 600,
-    "lungeDuration": 0.3,
-    "lungeCooldown": 1.5,
-    "preferredRange": 320      // 유격 선호 사거리(px, 0이면 추격 폴백)
-  },
-  "attack": {                  // 접촉만 하는 적(불가사리 포함)은 생략
-    "type": "projectile_fan",  // 타입 정의: contact | lunge | projectile_single
-                               //   | projectile_fan | projectile_spread | melee_sweep
-                               // 런타임 처리: projectile_* 3종 + melee_sweep (contact·lunge는 무공격 폴백)
-    "damage": 14,              // 발동당 1회 버스트 피해
-    "cooldown": 2.0,           // 공격 주기(sec)
-    "telegraphTime": 0.6,      // 텔레그래프 길이(sec, §6)
-    "range": 460,              // 발사 사거리(px, 생략·0이면 무제한)
-    "projectile": {            // 발사체 공격일 때만
-      "count": 3,
-      "spreadAngleDeg": 34,
-      "speed": 320,
-      "radius": 12
-    },
-    "melee": {                 // 근접 휘두르기(melee_sweep)일 때만
-      "coneAngleDeg": 120,
-      "range": 60
-    }
-  }
-}
-```
-
-- **`movement`** = 문자열 enum(`chase` · `zigzag` · `lunge` · `kite`). 미지 값은 `chase`로 폴백한다.
-- **`attack`** = 선택적 능동 공격 블록. `EnemyController._tickEnemyAttack`은 `projectile_single` · `projectile_fan` · `projectile_spread` · `melee_sweep` 4종만 실행하며, `contact`와 `lunge`는 무공격 폴백이다. 실제 `enemies.json`에서 불가사리는 `attack` 블록이 없다.
-- **`moveParams`** = 이동별 선택 파라미터(`lungeDuration` 포함). 접촉 추격 적은 생략 가능하다.
-- **`eliteModifiers`** = v2+ 예약 개념(§9)이며 현재 `GameTypes.ts` · `enemies.json`에는 필드가 없다.
-- **데미지 모델(분리 + 0.5초 피격 틱)** = 접촉은 `contactDamagePerSec`(초당 DoT), 능동 공격(휘두르기·발사체)은 `attack.damage`(발동당 1회 버스트)로 분리하며, 전역 0.5초 피격 틱(`PlayerDamageLogic`)이 한 틱당 최댓값 1회만 적용한다(§5).
-
-> **현재 수치 정본은 `enemies.json`이다.** 위 예시는 필드 구조를 보여 주기 위한 발췌이며, 밸런스 수치 최종 튜닝은 출시 전 밸런싱 단계에서 확정한다.
-
-**스폰 테이블**(`spawn-table.json`) — 현 구조 유지, 12종으로 확장:
-
-```jsonc
-[
-  { "fromWave": 1, "weights": { "cheonyeo": 70, "dalgyal": 30 } },
-  { "fromWave": 3, "weights": { "cheonyeo": 40, "dalgyal": 35, "dokkaebi": 15, "eodukshini": 10 } },
-  { "fromWave": 6, "weights": { "cheonyeo": 20, "dalgyal": 20, "dokkaebi": 15, "jangsanbeom": 15, "bulgasari": 15, "kumiho": 15 } }
-  // ... 후반 웨이브에 imugi·mulgwisin·geuseundae·yacha·dueokshini 주입
-]
-```
+- **기본 필드:** 식별자, 표시명, 최대 HP, 이동 속도, 초당 접촉 피해, 충돌 반경, 드랍 경험치/SP, 이동 알고리즘, 역할 프로필, 임시 틴트 색, 위협 스케일.
+- **이동 알고리즘(`movement`)과 선택 파라미터(`moveParams`):** `chase` · `zigzag` · `lunge` · `kite` 네 가지 문자열을 사용하며, 알 수 없는 값은 `chase`로 폴백한다. 접촉 추격 적은 파라미터 블록을 생략할 수 있고, 지그재그(진폭·주기 — `0` 이하 금지), 돌진(발동 거리·윈드업·속도·지속 시간·쿨다운), 유격(선호 사거리 — `0`이면 추격 폴백)은 각 이동별 선택 파라미터만 채운다.
+- **능동 공격(`attack`):** 선택적 블록이며 접촉만 하는 적(불가사리 포함)은 생략한다. 타입 정의는 6종(`contact` · `lunge` · `projectile_single` · `projectile_fan` · `projectile_spread` · `melee_sweep`)이지만, [`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts)는 발사체 3종과 `melee_sweep` 4종만 실행하고 `contact`·`lunge`는 무공격 폴백으로 둔다. 공통 필드는 버스트 피해·쿨다운·텔레그래프 시간·사거리(생략·`0`이면 무제한)이며, 발사체 공격은 발 수·퍼짐 각도·탄속·반경을, 근접 휘두르기는 부채꼴 각도·사거리를 선택 블록으로 가진다.
+- **v2+ 예약(`eliteModifiers`):** §9의 변종 모디파이어는 예약 개념이며 현재 [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts) · [`enemies.json`](../../game/assets/resources/data/enemies.json)에는 필드가 없다.
+- **데미지 모델(분리 + 0.5초 피격 틱):** 접촉은 초당 DoT, 능동 공격(휘두르기·발사체)은 발동당 1회 버스트로 분리하며, 전역 0.5초 피격 틱([`PlayerDamageLogic.ts`](../../game/assets/scripts/logic/player/PlayerDamageLogic.ts))이 한 틱당 최댓값 1회만 적용한다(§5).
+- **스폰 테이블([`spawn-table.json`](../../game/assets/resources/data/spawn-table.json)):** `fromWave` 기준점과 적 ID별 가중치 맵의 배열 구조로 12종을 점진 투입한다(구간별 가중치 수치는 JSON 정본 소유).
 
 ---
 
@@ -357,7 +278,7 @@ v1 실제 구현 범위는 이동 4종(추격/지그재그/돌진/유격), 역�
 | 항목 | 현재 | v2+ |
 |---|---|---|
 | 적 원소 약점·저항 | 없음 — 모든 적이 모든 마법에 동일 피해 | 적 원소 태그 + 마법 분류별 배율(선택적) |
-| 적 발사체 로직 | 충돌·진영은 적 전용(`EnemyProjectile`), **발사 형태 기하(부채꼴·방사)는 공용 순수 모듈 `logic/FireGeometry.ts`로 마법과 공유**(v1 S2 완료) | — |
+| 적 발사체 로직 | 충돌·진영은 적 전용([`EnemyProjectile.ts`](../../game/assets/scripts/components/enemy/EnemyProjectile.ts)), **발사 형태 기하(부채꼴·방사)는 공용 순수 모듈 [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts)로 마법과 공유**(v1 S2 완료) | — |
 | 적 → 플레이어 CC | 없음 | 슬로우/넉백 등(v2+) |
 | 공간 질의 공유 | 적 발사체는 대상이 플레이어 1명이라 단일 대상 — 그리드 불필요. 다대다(마법)는 백로그 G1 그리드가 커버 | — |
 
@@ -372,9 +293,9 @@ v1 실제 구현 범위는 이동 4종(추격/지그재그/돌진/유격), 역�
 | 슬라이스 | 적 | 구현 내용 및 v1 상태 | 순수 로직(TDD) |
 |---|---|---|---|
 | **S0 — 역할 베이스 확정 (완료)** | 처녀귀신·도깨비·달걀귀신·장산범 | placeholder 3종을 IP로 리네이밍, 장산범 추가, 역할 라벨·색·스폰 테이블 확정. | (데이터/시각) |
-| **S1 — 신규 이동 + 텔레그래프 토대 (완료)** | 어둑시니·불가사리 | `movement` enum 배선(`zigzag`·`lunge`), 돌진 상태기계(`chase→windup→lunge→cooldown`), 텔레그래프 1차(윈드업 점멸 + 돌진 바닥 마커). 단, 불가사리 별도 돌진 버스트 피해(`attack.type: "lunge"`)는 미구현이며 접촉 DoT 적용. | `MovementLogic`, 돌진 상태 전이 |
-| **S2 — 적 발사체 (완료)** | 구미호·이무기·물귀신 | 유격 이동(`kite`), `EnemyProjectile` 컴포넌트(`EnemyBullet.prefab`), 발사 형태(단발·부채꼴·확산), 발사 텔레그래프, 공용 기하 `logic/FireGeometry.ts` 채택. 역할은 `standard`/`tank` 사용(`ranged` 미사용). | `FireGeometry`, 유격 거리 판단 |
-| **S3 — 근접 휘두르기 (완료)** | 두억시니·야차·그슨대 | 근접 휘두르기 공격(추격→멈춤→윈드업·범위 표시→1회 부채꼴 즉시 판정→쿨다운), 부채꼴 범위 텔레그래프 마커. | `EnemyAttackLogic`, 부채꼴 판정·공격 상태 전이 |
+| **S1 — 신규 이동 + 텔레그래프 토대 (완료)** | 어둑시니·불가사리 | `movement` enum 배선(`zigzag`·`lunge`), 돌진 상태기계(`chase→windup→lunge→cooldown`), 텔레그래프 1차(윈드업 점멸 + 돌진 바닥 마커). 단, 불가사리 별도 돌진 버스트 피해(`attack.type: "lunge"`)는 미구현이며 접촉 DoT 적용. | [`MovementLogic.ts`](../../game/assets/scripts/logic/enemy/MovementLogic.ts), 돌진 상태 전이 |
+| **S2 — 적 발사체 (완료)** | 구미호·이무기·물귀신 | 유격 이동(`kite`), [`EnemyProjectile.ts`](../../game/assets/scripts/components/enemy/EnemyProjectile.ts) 컴포넌트(`EnemyBullet.prefab`), 발사 형태(단발·부채꼴·확산), 발사 텔레그래프, 공용 기하 [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts) 채택. 역할은 `standard`/`tank` 사용(`ranged` 미사용). | [`FireGeometry.ts`](../../game/assets/scripts/logic/combat/FireGeometry.ts), 유격 거리 판단 |
+| **S3 — 근접 휘두르기 (완료)** | 두억시니·야차·그슨대 | 근접 휘두르기 공격(추격→멈춤→윈드업·범위 표시→1회 부채꼴 즉시 판정→쿨다운), 부채꼴 범위 텔레그래프 마커. | [`EnemyAttackLogic.ts`](../../game/assets/scripts/logic/enemy/EnemyAttackLogic.ts), 부채꼴 판정·공격 상태 전이 |
 
 **참고:** S0~S3 완료로 v1 적 콘텐츠는 동결 상태다. 교체 5종 디자인(`enemy-roster-art.md`)과 2D 기준 그림·코드 움직임의 본편 반영은 아트 코드 슬라이스(`F148`)에서 진행한다.
 
