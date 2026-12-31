@@ -130,33 +130,3 @@ export function coneHitsTarget(
   // 경계각 포함: 부동소수 오차만큼 여유(EPS)를 둬 정확히 반각일 때도 히트로 결정적 판정.
   return cos >= Math.cos((coneAngleDeg / 2) * DEG_TO_RAD) - 1e-9;
 }
-
-/** 부채꼴 마커(Graphics 섹터)를 그릴 로컬 호(arc) 파라미터. */
-export interface MeleeConeArc {
-  /** 로컬 반지름(px) = range를 부모 스케일로 나눈 값(부모 threatScale 상쇄). */
-  radius: number;
-  /** 호 시작 각(rad) — 로컬 +X 기준 -coneAngleDeg/2. */
-  startRad: number;
-  /** 호 끝 각(rad) — +coneAngleDeg/2. */
-  endRad: number;
-}
-
-/**
- * 부채꼴 마커를 Graphics 섹터로 그릴 때 필요한 로컬 호 파라미터를 계산한다. 반지름은 부모
- * (threatScale) 스케일을 상쇄해 실제 사거리와 일치시키고, 호는 로컬 +X를 중심으로 ±coneAngleDeg/2다.
- * coneHitsTarget과 같은 각을 그리므로 마커와 명중 판정이 어떤 각도에서도 정합한다(스케일 방식의
- * 클램프 비대칭 문제 없음).
- * @param range 휘두르기 사거리(px)
- * @param coneAngleDeg 부채꼴 전체 각도(deg)
- * @param parentScale 마커 부모(적 노드) 스케일. 0 이하면 1로 폴백(분모 0 가드).
- * @returns 마커 Graphics에 그릴 { radius, startRad, endRad }
- */
-export function meleeConeMarkerArc(
-  range: number,
-  coneAngleDeg: number,
-  parentScale: number,
-): MeleeConeArc {
-  const p = parentScale > 0 ? parentScale : 1;
-  const half = (coneAngleDeg / 2) * DEG_TO_RAD;
-  return { radius: range / p, startRad: -half, endRad: half };
-}
