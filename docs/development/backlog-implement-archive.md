@@ -10,6 +10,10 @@
 
 ---
 
+### 다중 파일 정본 6종 내부 구현 디테일 축소 (`F201` — `F201a` · `F201b`) (2027-01-01)
+
+- **F201** 다중 파일 정본의 코드·타입·내부 구현 디테일 축소 및 링크 포인터화 → **완료**(`feat/f201a-planning-canon-trim` PR #188, `feat/f201b-ops-art-canon-trim` PR #189, 2027-01-01). 1순위 기획 정본 3종(`mvp-rewards-save.md`·`mvp-combat-economy.md`·`enemy-system.md`)과 2순위 정본 3종(`roadmap.md`·`ops-build.md`·`art-asset-spec.md`)의 삭제 심볼·구 JSON/타입 원문·엔진 줄 번호·드리프트 주장을 제거해 계약 서술과 실존 파일 상대 링크 포인터로 교체하고, 고유 운영 명령·아트 규격·앵커·블록인용을 보존했다. `F201b` 리워크에서는 `art-asset-spec.md` §8.1(600초·10웨이브·53) 정정과 `ops-build.md` §2.1·§4·§5.1 포커스 절 축소, 1차 리뷰 Minor 3건을 함께 반영했다. 출처: [`sessions/2026-12-31-f201a-planning-canon-trim-plan.md`](sessions/2026-12-31-f201a-planning-canon-trim-plan.md) · [`sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md`](sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md) · [`../qa/f201b-ops-art-canon-trim-review-issues.md`](../qa/f201b-ops-art-canon-trim-review-issues.md)
+
 ### `F186b2b` 부수 정리 — `Projectile` 노후 주석 및 풀 반환 참조 해제 (`F5` · `F11`) (2026-12-31)
 
 - **F5** `Projectile.ts` 노후 `takeDamage → destroy → unregisterEnemy` 주석 갱신 → **완료**(`feat/f186b2b-runtime-canon` PR #184, 2026-12-31). 현재 연출 후 풀 반환 흐름에 맞게 `_checkEnemyHit` 주석을 갱신했다. 출처: [`sessions/2026-12-30-f186b2b-runtime-canon-plan.md`](sessions/2026-12-30-f186b2b-runtime-canon-plan.md)
