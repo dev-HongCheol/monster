@@ -2,7 +2,7 @@
 
 - **작성일:** 2026-12-31
 - **브랜치:** `feat/gemini-review-tier-default`
-- **상태:** 사용자 검증 중 (Draft PR 검토 대기)
+- **상태:** 완료 (PR #186)
 - **백로그:** 없음 (워크플로 운영 규칙 개선 소형 슬라이스 — `next-up.md` 및 보관 백로그 3종 키워드 검색 확인 완료)
 - **정본:** [`spec/ops-skill-routing.md`](../spec/ops-skill-routing.md) · [`workflow/planning.md`](../workflow/planning.md) — 기본 독립 코드 리뷰어와 보안 감사를 Gemini 단일 및 중요도별 3단 모델 레벨 자동 선택으로 전환
 
