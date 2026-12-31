@@ -2,8 +2,8 @@
 
 - **대상 브랜치:** `feat/f201a-enemy-stop-and-orbit`
 - **리뷰어:** `Gemini Neon (XHigh)` 읽기 전용 독립 서브에이전트
-- **리뷰 커밋:** `91b0a1690c1c1e65e56e2597c880f8d234591639..335b0300037a671ade2560f20bcef40a53f5d2a8`
-- **판정 (1차):** `No` (Critical 1건 수정 필요 → 수정 반영 후 재리뷰 예정)
+- **리뷰 커밋:** `91b0a1690c1c1e65e56e2597c880f8d234591639..ab4221e44abb7d28a2cec47d6d0a052e4e7f9b2a`
+- **판정 (2차 최종):** `Yes` (1차 Critical 1건 · Minor 2건 수정 확인, Critical 0 · Important 0)
 
 ---
 
@@ -50,3 +50,21 @@
 
 1. **`docs/planning/enemy-system.md` · `docs/planning/enemy-roster-art.md` 바닥 마커 서술:** 이번 슬라이스 범위 밖 기획 정본에 바닥 마커 현행 서술이 남아 있다. `F201b` 또는 `enemy-system.md` 정비 시 함께 정리하는 편이 좋다.
 2. **`stepOutsidePlayerCircle` 경계 내부 이탈 정책:** `curDist <= stopDist + STOP_BOUNDARY_EPS`이면 방향 무관 제자리 정지하므로, 후속 `F201b`는 분리 직후 `clampOutsidePlayerCircle`만 호출하는 경계를 유지해야 한다.
+
+---
+
+## 4. 재리뷰 (ab4221e4 — 2차)
+
+- **리뷰어:** `inherit` 읽기 전용 독립 서브에이전트
+- **증분 범위:** `335b0300..ab4221e4` (변경 파일 7개 전수 확인 + `.meta` 변경 0건)
+- **확인 결과:**
+  - 1차 Critical #1(`EnemyController._followPlayer`의 `melee_sweep` → `stepToward` 분기 복원, `geuseundae` 아래쪽 반원 공격 불발 해소) **해결 확인**.
+  - 1차 Minor #1(`EnemyProjectile.ts:66` `"플레이어 피해 원 반지름"`), Minor #2(`art-asset-spec.md:156` 부호 이중 부정 해소) **해결 확인**.
+  - `EnemyMovement.test.ts` 회귀 테스트(실데이터 `68 > 60` 및 `stepToward` 진입)와 `f201a-enemy-stop-and-orbit-test.md` 수치(`69/69`, `2296/2296`)·수동 항목 정합 확인.
+  - 신규 `Critical` 0건, `Important` 0건.
+- **2차 Minor (모두 보류):**
+  1. `tests/game/enemy/EnemyMovement.test.ts:349-371` — 컨트롤러 조건 분기 자체 직접 실행은 미포함(Cocos `Component` 단위 테스트 비인스턴스화 관례에 따라 보류).
+  2. `game/assets/scripts/components/enemy/EnemyController.ts:673` — 복원된 JSDoc 내 단독 절 번호 `§9.4`(백로그 `F181` 일괄 정리 대상으로 보류).
+  3. `.claude/workflow-state.json:7` — `canon_updated` 확인 참고(`pass review` 전 `status`로 정본 선언 유지 확인).
+- **참고 사실 (버그 아님):** `melee_sweep` 3종이 원점 기준 `melee.range`에서 대기하므로 `geuseundae`는 위쪽(`+Y`) 정지 시 오프셋 원과 접촉 피해가 없고 아래쪽(`-Y`) 정지 시 접촉 피해가 발생한다(오프셋 원 정합화는 `F66 ②` 추적 대상).
+- **종합 판정:** `Ready to merge: Yes`
