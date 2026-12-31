@@ -671,9 +671,8 @@ export class EnemyController extends Component {
 
   /**
    * 플레이어 방향으로 이동한다. 컨트롤(CC) 강도에 따라 감속(슬로우)하거나 멈춘다(정지·빙결, §9.4).
-   * - `melee_sweep` 적(두억시니·야차·그슨대)은 오프셋 원 외곽 정지를 걸면 아래쪽 반원에서
-   *   `melee.range` 밖(예: 그슨대 `60~68px`)에 영구 정지해 휘두르기가 불발되므로, 기존처럼
-   *   플레이어 중심을 향해 `stepToward`로 접근하고 정지는 `_holdAtMeleeRange()`가 맡는다.
+   * - `melee_sweep` 적(두억시니·야차·그슨대)은 기존처럼 플레이어 중심을 향해 `stepToward`로 접근하고
+   *   정지는 `_holdAtMeleeRange()`가 맡는다(`hurtboxOffsetY = 0` 전환 후 기준점은 `(0, 0)`으로 통일).
    * - 접촉 추격(`chase`) 적은 플레이어 오프셋 원 중심을 향해 `stepOutsidePlayerCircle`로 이동해
    *   외곽 정지 경계에서 멈추며, 이미 정지한 프레임에는 `setPosition` 호출을 건너뛴다.
    * @param dt 프레임 경과 시간 (sec)

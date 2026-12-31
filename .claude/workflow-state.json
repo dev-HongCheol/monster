@@ -10,7 +10,7 @@
     "docs/development/spec/game-combat.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "cb8789fdefd91b76",
+  "qa_doc_fingerprint": "496d6165a02b79bb",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,

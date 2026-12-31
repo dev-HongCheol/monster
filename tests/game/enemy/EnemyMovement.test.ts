@@ -346,7 +346,7 @@ describe('MovementLogic — 원형 외곽 정지 경계 및 클램프', () => {
     }
   });
 
-  it('melee_sweep(geuseundae)은 아래쪽(-Y)에서 외곽 정지를 걸면 사거리(60) 밖(68)에 막히므로 stepToward로 사거리 안까지 접근한다', () => {
+  it('hurtboxOffsetY=0 기준 melee_sweep(geuseundae)은 360° 모든 방향에서 정지 거리(58) <= 사거리(60)이며 stepToward로 정상 진입한다', () => {
     const geuseundae = ENEMIES.find((e) => e.id === 'geuseundae');
     expect(geuseundae).toBeDefined();
     if (!geuseundae) return;
@@ -357,10 +357,11 @@ describe('MovementLogic — 원형 외곽 정지 경계 및 클램프', () => {
       radius: PLAYER_DATA.hurtboxRadius,
     };
     const stopDist = playerStopDistance(hurtbox.radius, geuseundae.collisionRadius);
-    // 오프셋 원 최하단에서 플레이어 원점(0, 0)까지의 거리는 |offsetY| + stopDist = 68 > range(60).
-    expect(Math.abs(hurtbox.centerY) + stopDist).toBeGreaterThan(range);
+    // 판정 원 중심이 (0, 0)으로 통일되어 아래쪽 포함 전 방향에서 stopDist(58) <= range(60).
+    expect(hurtbox.centerY).toBe(0);
+    expect(Math.abs(hurtbox.centerY) + stopDist).toBeLessThanOrEqual(range);
 
-    // 반대로 stepToward로 플레이어 원점을 향해 접근하면 melee.range(60) 이내로 정상 진입한다.
+    // stepToward로 플레이어 원점을 향해 접근해도 melee.range(60) 이내로 정상 진입한다.
     let pos: Vec2 = { x: 0, y: -120 };
     const dt = 1 / 60;
     for (let frame = 0; frame < 60; frame++) {

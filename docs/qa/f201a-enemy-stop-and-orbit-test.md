@@ -11,7 +11,8 @@
 
 | 영역 | 변경 파일 | 확인 범위 |
 |---|---|---|
-| 플레이어 데이터 | [`player.json`](../../game/assets/resources/data/player.json) | `hurtboxHalfWidth`·`hurtboxHalfHeight` 삭제, `hurtboxRadius: 34`·`hurtboxOffsetY: -10` 도입(`collisionRadius: 20` 유지) |
+| 플레이어 데이터 | [`player.json`](../../game/assets/resources/data/player.json) | `hurtboxHalfWidth`·`hurtboxHalfHeight` 삭제, `hurtboxRadius: 34`·`hurtboxOffsetY: 0` 도입(`collisionRadius: 20` 유지 · 리워크로 판정 중심 `(0, 0)` 통일) |
+| 메인 씬 | [`main.scene`](../../game/assets/scenes/main.scene) | `Player` 루트는 `(0, 0)` 유지, 시각 자식 노드 4개(`Body`·`Top`·`Staff`·`Shield`) `_lpos.y: 0 → 10`으로 발밑 마법진 노출용 오프셋 분리 |
 | 타입 정의 | [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts) | `IPlayerBaseData` 피격 필드 교체 및 Cocos `+Y` 위쪽 부호 규칙 JSDoc 갱신 |
 | 피격 순수 로직 | [`HitboxLogic.ts`](../../game/assets/scripts/logic/combat/HitboxLogic.ts) | `circleIntersectsBox` 삭제, `circleIntersectsCircle` 교체(접함 미겹침, 비유한·음수 가드) |
 | 적 이동 순수 로직 | [`MovementLogic.ts`](../../game/assets/scripts/logic/enemy/MovementLogic.ts) | `HurtboxCircle`·`PLAYER_CONTACT_OVERLAP_PX`·`playerStopDistance`·`clampOutsidePlayerCircle`·`stepOutsidePlayerCircle` 추가, `lungeReach`·`vectorToAngle` 삭제 |
@@ -28,7 +29,7 @@
 
 ## 씬/프리팹 변경 사항
 
-`main.scene`과 다른 프리팹은 수정하지 않는다. [`Enemy.prefab`](../../game/assets/prefabs/Enemy.prefab)에서 더 이상 사용하지 않는 바닥 텔레그래프 마커 자식 노드 2개와 관련 바인딩만 제거하고, 기존 23개 원소를 9개 원소로 재매핑한다.
+`main.scene`에서는 `Player` 루트를 `(0, 0)`에 유지한 채 시각 자식 노드 4개(`Body`·`Top`·`Staff`·`Shield`)의 `_lpos.y`만 `0 → 10`으로 올린다(리워크: 판정 중심 `(0, 0)` 단일화 · 마법진 노출 시각 분리). [`Enemy.prefab`](../../game/assets/prefabs/Enemy.prefab)에서 더 이상 사용하지 않는 바닥 텔레그래프 마커 자식 노드 2개와 관련 바인딩만 제거하고, 기존 23개 원소를 9개 원소로 재매핑한다.
 
 | 파일 | 변경 대상 | 변경 내용 |
 |---|---|---|
@@ -51,16 +52,19 @@
 - `Enemy` → `EnemyController`: ✅ `playerNode`, `enemyId`(`cheonyeo`), `spCrystalPrefab`, `flashDuration`(`0.12`), `deathDuration`(`0.25`), `deathPopScale`(`1.3`) 기존 값·참조 유지
 - `Enemy` → `Sprite`: ✅ 기존 `_spriteFrame` 참조 유지 및 누락 경고 없음
 - `Enemy` → `UITransform`: ✅ Content Size `50×50` 유지
+- `main.scene` → `Player` 루트: (확정) `_lpos (0, 0, 0)` 유지
+- `main.scene` → `Player` 자식(`Body`·`Top`·`Staff`·`Shield`): (확정) `_lpos.y = 10` 반영
 
 ---
 
 ## 1. 자동 검증
 
-**통과 근거:** 2026-12-31 · 피처 `PlayerHitbox.test.ts` · `EnemyMovement.test.ts` · `EnemyMeleeSweep.test.ts` 69/69 · 전체 스위트 2296/2296 통과 (파일 80개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
+**통과 근거:** 2026-12-31 · 피처 `PlayerHitbox.test.ts` · `EnemyMovement.test.ts` · `EnemyMeleeSweep.test.ts` 70/70 · 전체 스위트 2297/2297 통과 (파일 80개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
 
-- [x] `pnpm exec biome check` — 통과 (`633ms`)
-- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`3,840ms`)
-- [x] `pnpm exec vitest run` — 파일 80개 · 2,296/2,296 통과 (실패 0, 스킵 0, `12,820ms`)
+- [x] `pnpm exec biome check` — 통과 (`750ms`)
+- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`4,580ms`)
+- [x] `pnpm exec vitest run` — 파일 80개 · 2,297/2,297 통과 (실패 0, 스킵 0, `14,399ms`)
+- [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 506개)
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합
 
 ---
@@ -70,11 +74,11 @@
 단위 테스트로 확인할 수 없는 Cocos 에디터 로드 및 인게임 시각·전투 동작만 점검한다.
 
 - [ ] **에디터 로드 무결성:** Cocos Creator 3.8 에디터에서 `Enemy.prefab`과 `main.scene`을 열 때 직렬화 참조 누락이나 콘솔 경고·에러가 0건이다.
-- [ ] **접촉 추격 5종 원형 외곽 정지:** 브라우저 프리뷰에서 `dalgyal`·`cheonyeo`·`jangsanbeom`·`dokkaebi`(`chase`)와 `eodukshini`(`zigzag`)가 플레이어 중심 `(0, 0)`으로 겹치지 않고 발밑 쪽으로 `10px` 내린 반지름 `34px` 원 바깥에 360° 고르게 멈춘다.
-- [ ] **발밑 마법진 노출:** 아래쪽(`-Y`)에서 다가온 접촉 추격 적이 플레이어 발밑 마법진을 덮어 가리지 않고 그 테두리 바깥에 멈춘다.
+- [ ] **접촉 추격 5종 원형 외곽 정지 (중심 `(0, 0)`):** 브라우저 프리뷰에서 `dalgyal`·`cheonyeo`·`jangsanbeom`·`dokkaebi`(`chase`)와 `eodukshini`(`zigzag`)가 플레이어 판정 중심 `(0, 0)` 기준 반지름 `34px` 원 바깥에 360° 고르게 멈춘다.
+- [ ] **시각 자식 `y = +10` 확인:** `main.scene`의 `Player` 자식 4개(`Body`·`Top`·`Staff`·`Shield`)가 `y = +10`에 있을 때 화면 중앙 느낌, 발밑 마법진 노출 여지, 마법 발사 출발점(`(0, 0)`)과의 `10px` 차이가 어색하지 않다.
 - [ ] **지그재그 정지:** `eodukshini`가 접근 중에는 좌우로 흔들리다가 원형 외곽 경계에 닿으면 코앞에서 진동하거나 원 둘레를 미끄러지지 않고 즉시 정지한다.
 - [ ] **접촉 피해 정상 발생:** 외곽에 정지한 접촉 추격 5종에게서 플레이어 HP 감소(접촉 피해)가 정상적으로 발생한다.
-- [ ] **적 발사체 피격 판정:** 원거리 적(`kumiho`·`mulgwisin`·`imugi`)의 발사체가 플레이어 오프셋 원에 명중해 정상 피해를 준다.
+- [ ] **적 발사체 피격 판정:** 원거리 적(`kumiho`·`mulgwisin`·`imugi`)의 발사체가 플레이어 원형 피격 판정에 명중해 정상 피해를 준다.
 - [ ] **바닥 마커 부재 및 본체 점멸 유지:** `bulgasari`(돌진)와 `geuseundae`·`yacha`·`dueokshini`(휘두르기)가 바닥 마커 없이 본체 붉은 점멸과 준비 모션만으로 공격을 예고하고 정상 공격한다.
-- [ ] **`melee_sweep` 아래쪽 접근 공격 유지:** `geuseundae`가 플레이어 아래쪽(`-Y`)에서 다가올 때 오프셋 원 외곽(`y = -68`)에 막히지 않고 휘두르기 사거리(`60px`) 안에 들어와 근접 휘두르기 공격을 정상 발동한다.
-- [ ] **참고(의도된 미반영):** `SpellCaster.ts`·`flame_ring`의 궤도 중심 `(0, 0)` 동기화는 `F203`으로 분리되어 있으므로, 위쪽(`+Y`) 최소 적 `dalgyal`의 사각지대는 이번 슬라이스 결함이 아니다.
+- [ ] **`melee_sweep` · `flame_ring` 360° 동일 타점:** `geuseundae`가 위·아래·좌·우 어느 방향에서 다가와도 동일 거리에서 휘두르기를 정상 발동하고, `flame_ring`도 위쪽(`+Y`) 최소 적 `dalgyal`을 사각지대 없이 명중한다.
+- [ ] **참고(별도 백로그 분리):** `bulgasari` 돌격 겹침은 `F201b`, 원거리 확산탄(`imugi`·`mulgwisin`) 재설계는 `F204`, `player.json` 미사용 `speed` 제거는 `F205`에서 별도 처리한다.

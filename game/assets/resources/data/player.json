@@ -4,6 +4,6 @@
   "collisionRadius": 20,
   "pickupRadius": 50,
   "hurtboxRadius": 34,
-  "hurtboxOffsetY": -10,
+  "hurtboxOffsetY": 0,
   "roundDurationSec": 600
 }

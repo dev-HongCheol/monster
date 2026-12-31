@@ -14,16 +14,17 @@ const PLAYER_DATA = JSON.parse(
  * 플레이어 오프셋 원형 피해 히트박스 판정 순수 로직 및 데이터 계약
  * (docs/development/spec/game-combat.md §1·§3, 2026-12-31-f201a-enemy-stop-and-orbit-plan.md).
  *
- * 플레이어의 피해 히트박스 = 발밑 쪽 Y 오프셋(`hurtboxOffsetY = -10`, Cocos +Y 위쪽 기준)을 둔 원
- * (`hurtboxRadius = 34`). 적·적 발사체는 원(중심 + 반지름)이며, `circleIntersectsCircle`은 접함
+ * 플레이어의 피해 히트박스 = 판정 원점 `(0, 0)`(`hurtboxOffsetY = 0`) 중심의 원(`hurtboxRadius = 34`).
+ * 발밑 마법진 노출용 시각 오프셋은 `main.scene` `Player` 자식 노드 4개(`_lpos.y = +10`)가 담당한다.
+ * 적·적 발사체는 원(중심 + 반지름)이며, `circleIntersectsCircle`은 접함
  * (거리 === ar + br)을 겹침으로 보지 않는다(`< (ar + br)²`).
  * 소비처 배선(EnemyController._checkContactDamage · EnemyProjectile._checkPlayerHit)은 수동 QA 대상이다.
  */
 
 const PR = 34;
-const POFFSET_Y = -10;
+const POFFSET_Y = 0;
 
-describe('circleIntersectsCircle — 원(적·발사체) 대 원(플레이어 오프셋 피격 원)', () => {
+describe('circleIntersectsCircle — 원(적·발사체) 대 원(플레이어 피격 원)', () => {
   it('두 원의 중심이 일치하면 겹친다', () => {
     expect(circleIntersectsCircle(0, POFFSET_Y, 18, 0, POFFSET_Y, PR)).toBe(true);
   });
@@ -40,19 +41,27 @@ describe('circleIntersectsCircle — 원(적·발사체) 대 원(플레이어 �
     expect(circleIntersectsCircle(PR + 18 - 1, POFFSET_Y, 18, 0, POFFSET_Y, PR)).toBe(true);
   });
 
-  it('Cocos 오프셋 중심 (0, -10) 기준 상단(+24)·하단(-44)·좌우(±34) 경계를 따른다', () => {
+  it('원점 (0, 0) 기준 상하(±34)·좌우(±34) 대칭 경계를 따른다', () => {
     const r = 10;
-    // 상단 경계: -10 + 34 = +24
-    expect(circleIntersectsCircle(0, 24 + r, r, 0, POFFSET_Y, PR)).toBe(false);
-    expect(circleIntersectsCircle(0, 24 + r - 1, r, 0, POFFSET_Y, PR)).toBe(true);
-    // 하단 경계: -10 - 34 = -44
-    expect(circleIntersectsCircle(0, -44 - r, r, 0, POFFSET_Y, PR)).toBe(false);
-    expect(circleIntersectsCircle(0, -44 - r + 1, r, 0, POFFSET_Y, PR)).toBe(true);
+    // 상단 경계: +34
+    expect(circleIntersectsCircle(0, PR + r, r, 0, POFFSET_Y, PR)).toBe(false);
+    expect(circleIntersectsCircle(0, PR + r - 1, r, 0, POFFSET_Y, PR)).toBe(true);
+    // 하단 경계: -34
+    expect(circleIntersectsCircle(0, -PR - r, r, 0, POFFSET_Y, PR)).toBe(false);
+    expect(circleIntersectsCircle(0, -PR - r + 1, r, 0, POFFSET_Y, PR)).toBe(true);
     // 좌우 경계: ±34
     expect(circleIntersectsCircle(PR + r, POFFSET_Y, r, 0, POFFSET_Y, PR)).toBe(false);
     expect(circleIntersectsCircle(-PR - r, POFFSET_Y, r, 0, POFFSET_Y, PR)).toBe(false);
     expect(circleIntersectsCircle(PR + r - 1, POFFSET_Y, r, 0, POFFSET_Y, PR)).toBe(true);
     expect(circleIntersectsCircle(-PR - r + 1, POFFSET_Y, r, 0, POFFSET_Y, PR)).toBe(true);
+  });
+
+  it('임의의 오프셋 중심 (0, -10)에서도 상단(+24)·하단(-44) 경계를 따른다', () => {
+    const r = 10;
+    expect(circleIntersectsCircle(0, 24 + r, r, 0, -10, PR)).toBe(false);
+    expect(circleIntersectsCircle(0, 24 + r - 1, r, 0, -10, PR)).toBe(true);
+    expect(circleIntersectsCircle(0, -44 - r, r, 0, -10, PR)).toBe(false);
+    expect(circleIntersectsCircle(0, -44 - r + 1, r, 0, -10, PR)).toBe(true);
   });
 
   it('원 중심이 원점이 아닌 플레이어 위치에서도 동작한다', () => {
@@ -73,15 +82,15 @@ describe('circleIntersectsCircle — 원(적·발사체) 대 원(플레이어 �
   });
 });
 
-describe('player.json — 오프셋 원형 피격 데이터 계약', () => {
-  it('hurtboxRadius·hurtboxOffsetY·collisionRadius가 유효하고 구 AABB 필드가 없다', () => {
+describe('player.json — 원형 피격 데이터 계약 (판정 중심 0, 0)', () => {
+  it('hurtboxRadius·hurtboxOffsetY(0)·collisionRadius가 유효하고 구 AABB 필드가 없다', () => {
     expect(typeof PLAYER_DATA.hurtboxRadius).toBe('number');
     expect(PLAYER_DATA.hurtboxRadius as number).toBeGreaterThan(0);
 
     expect(typeof PLAYER_DATA.hurtboxOffsetY).toBe('number');
     expect(Number.isFinite(PLAYER_DATA.hurtboxOffsetY)).toBe(true);
-    // Cocos Creator 2D는 +Y가 위쪽이므로 발밑 방향 오프셋은 음수여야 한다.
-    expect(PLAYER_DATA.hurtboxOffsetY as number).toBeLessThan(0);
+    // 판정 기준점은 (0, 0) 단일화 — 시각 오프셋은 main.scene Player 자식 노드가 담당한다.
+    expect(PLAYER_DATA.hurtboxOffsetY).toBe(0);
 
     expect(typeof PLAYER_DATA.collisionRadius).toBe('number');
     expect(PLAYER_DATA.collisionRadius as number).toBeGreaterThan(0);
