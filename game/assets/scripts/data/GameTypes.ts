@@ -10,8 +10,6 @@ export enum GameState {
 /** 플레이어 기본 수치 (player.json) */
 export interface IPlayerBaseData {
   maxHp: number;
-  /** 이동 속도 (units/sec) — 플레이어 이동 절단 뒤 P-3a 전까지 데이터 호환용 유지 */
-  speed: number;
   /** 캐릭터 기준 반지름(px) — 궤도 마법 링 파묻힘 방지 바닥값(`SpellCaster`)으로 소비 */
   collisionRadius: number;
   /** SP 결정 자동 흡수 반경 (units) */
@@ -151,8 +149,8 @@ export interface IEnemyData {
   contactDamagePerSec: number;
   /** 거리 기반 충돌 반경 */
   collisionRadius: number;
-  /** 사망 시 드롭하는 XP 량 */
-  xpDrop: number;
+  /** 사망 시 드롭하는 SP 량 */
+  spDrop: number;
   /** 이동 알고리즘 (적 시스템 §3). "chase"|"zigzag"|"lunge" — 미구현·미지 값은 chase 폴백 */
   movement: string;
   /** 역할·스탯 프로필 라벨 (적 시스템 §4). standard|swarmer|tank — 그룹화/도감용 */

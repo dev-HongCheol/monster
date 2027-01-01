@@ -10,6 +10,11 @@
 
 ---
 
+### 레거시 필드 정리 (`F202` · `F205`) (2027-01-01)
+
+- **F202** `xpDrop` → `spDrop` 변수명 · JSON 필드 리팩토링 → **완료**(`feat/refactor-legacy-fields` PR #192, 2027-01-01). `enemies.json` 12종(수치 보존)·`GameTypes.ts`·`EnemyController.ts`를 `spDrop`으로 일괄 개명하고 `LegacyFieldsGuard.test.ts` AST·JSON 회귀 가드를 추가했으며, `mvp-rewards-save.md` §5와 `next-up.md` `F207` 메모를 맞췄다. 출처: [`sessions/2027-01-01-refactor-legacy-fields-plan.md`](sessions/2027-01-01-refactor-legacy-fields-plan.md) · [`../qa/refactor-legacy-fields-review-issues.md`](../qa/refactor-legacy-fields-review-issues.md)
+- **F205** `player.json` 미사용 `speed` 필드 및 `IPlayerBaseData.speed` 제거 → **완료**(`feat/refactor-legacy-fields` PR #192, 2027-01-01). 중앙 고정형 전환 후 소비처가 없던 `player.json`의 `speed: 300`과 `IPlayerBaseData.speed` 선언·주석을 제거하고 `LegacyFieldsGuard.test.ts`로 재유입을 차단했다. 출처: [`sessions/2027-01-01-refactor-legacy-fields-plan.md`](sessions/2027-01-01-refactor-legacy-fields-plan.md)
+
 ### 다중 파일 정본 6종 내부 구현 디테일 축소 (`F201` — `F201a` · `F201b`) (2027-01-01)
 
 - **F201** 다중 파일 정본의 코드·타입·내부 구현 디테일 축소 및 링크 포인터화 → **완료**(`feat/f201a-planning-canon-trim` PR #188, `feat/f201b-ops-art-canon-trim` PR #189, 2027-01-01). 1순위 기획 정본 3종(`mvp-rewards-save.md`·`mvp-combat-economy.md`·`enemy-system.md`)과 2순위 정본 3종(`roadmap.md`·`ops-build.md`·`art-asset-spec.md`)의 삭제 심볼·구 JSON/타입 원문·엔진 줄 번호·드리프트 주장을 제거해 계약 서술과 실존 파일 상대 링크 포인터로 교체하고, 고유 운영 명령·아트 규격·앵커·블록인용을 보존했다. `F201b` 리워크에서는 `art-asset-spec.md` §8.1(600초·10웨이브·53) 정정과 `ops-build.md` §2.1·§4·§5.1 포커스 절 축소, 1차 리뷰 Minor 3건을 함께 반영했다. 출처: [`sessions/2026-12-31-f201a-planning-canon-trim-plan.md`](sessions/2026-12-31-f201a-planning-canon-trim-plan.md) · [`sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md`](sessions/2026-12-31-f201b-ops-art-canon-trim-plan.md) · [`../qa/f201b-ops-art-canon-trim-review-issues.md`](../qa/f201b-ops-art-canon-trim-review-issues.md)

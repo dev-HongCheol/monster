@@ -1,12 +1,14 @@
 {
-  "feature": "docs-f206-surround-compare",
+  "feature": "refactor-legacy-fields",
   "phase": "pr-ready",
-  "test_skipped": true,
-  "test_skip_reason": "백로그 등록·중복 ID 재번호 및 로컬 정적 비교 도구 편입으로 테스트 대상 코드 변경 없음",
+  "test_skipped": false,
+  "test_skip_reason": null,
   "ts_check_scope": "full",
-  "canon_updated": [],
-  "canon_skip_reason": "백로그 등록·중복 ID 재번호 및 로컬 정적 비교 도구 편입으로 정본 명세 변경 없음",
-  "qa_doc_fingerprint": null,
+  "canon_updated": [
+    "docs/planning/mvp-rewards-save.md"
+  ],
+  "canon_skip_reason": null,
+  "qa_doc_fingerprint": "20a8cb47d0f190ba",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
@@ -15,6 +17,5 @@
   },
   "docs_delivered": [
     "pr-ready"
-  ],
-  "qa_skip_reason": "game/** 변경 없는 문서 및 로컬 정적 비교 도구(tools/art/) 편입 슬라이스"
+  ]
 }
