@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import type { IEnemyData, IZoneTrackData } from '../../../game/assets/scripts/data/GameTypes';
 import {
   buildSaveZoneTrackCatalog,
+  CHECKPOINT_INTERVAL,
+  COMPRESSION_WIDTHS,
   computeSpawnInterval,
   computeSpawnPoolWeights,
   createCalendarSpawnState,
@@ -46,8 +48,6 @@ function makeZone1Fixture(): IZoneTrackData {
     zoneId: 1,
     nameKey: 'zone.1.name',
     bossId: 'imugi',
-    checkpointInterval: 5,
-    compressionWidths: [10, 8, 7, 6],
     compressionCosts: [600, 1800, 4500],
     spawnConfig: {
       initialIntervalSec: 1.05,
@@ -117,10 +117,13 @@ describe('zone-tracks.json 실데이터 및 SaveLogic 교차 무결성', () => {
     expect(zone1.zoneId).toBe(1);
     expect(zone1.nameKey).toBe('zone.1.name');
     expect(zone1.bossId).toBe('imugi');
-    expect(zone1.checkpointInterval).toBe(5);
-    expect(zone1.compressionWidths).toEqual([10, 8, 7, 6]);
+    expect(CHECKPOINT_INTERVAL).toBe(5);
+    expect(COMPRESSION_WIDTHS).toEqual([10, 8, 7, 6]);
     expect(zone1.compressionCosts).toEqual(DEFAULT_ZONE_COMPRESSION_COSTS);
-    expect('roundDurationSec' in (zone1 as unknown as Record<string, unknown>)).toBe(false);
+    const zone1Raw = zone1 as unknown as Record<string, unknown>;
+    expect('checkpointInterval' in zone1Raw).toBe(false);
+    expect('compressionWidths' in zone1Raw).toBe(false);
+    expect('roundDurationSec' in zone1Raw).toBe(false);
     expect(zone1.tracks).toHaveLength(10);
     expect(zone1.tracks[0]).toMatchObject({ trackIndex: 0, enemyId: 'dalgyal', unlockKills: 50 });
     expect(zone1.tracks[9]).toMatchObject({
@@ -205,13 +208,13 @@ describe('zone-tracks.json 실데이터 및 SaveLogic 교차 무결성', () => {
 describe('CalendarSpawnLogic — 압축 폭·슬라이딩 풀·감쇠·최소 확률 보장', () => {
   it('도감 압축 Lv.0~3에 따라 유효 풀 폭이 10 → 8 → 7 → 6으로 줄어들고 범위를 클램프한다', () => {
     const zone1 = makeZone1Fixture();
-    expect(resolveEffectivePoolWidth(zone1, 0)).toBe(10);
-    expect(resolveEffectivePoolWidth(zone1, 1)).toBe(8);
-    expect(resolveEffectivePoolWidth(zone1, 2)).toBe(7);
-    expect(resolveEffectivePoolWidth(zone1, 3)).toBe(6);
-    expect(resolveEffectivePoolWidth(zone1, -2)).toBe(10);
-    expect(resolveEffectivePoolWidth(zone1, 99)).toBe(6);
-    expect(resolveEffectivePoolWidth(zone1, Number.NaN)).toBe(10);
+    expect(resolveEffectivePoolWidth(0)).toBe(10);
+    expect(resolveEffectivePoolWidth(1)).toBe(8);
+    expect(resolveEffectivePoolWidth(2)).toBe(7);
+    expect(resolveEffectivePoolWidth(3)).toBe(6);
+    expect(resolveEffectivePoolWidth(-2)).toBe(10);
+    expect(resolveEffectivePoolWidth(99)).toBe(6);
+    expect(resolveEffectivePoolWidth(Number.NaN)).toBe(10);
 
     const s = { checkpointTrackIndex: 0, currentTrackIndex: 9 };
     expect(computeSpawnPoolWeights(zone1, s, 0).map((e) => e.trackIndex)).toEqual([
@@ -250,7 +253,7 @@ describe('CalendarSpawnLogic — 압축 폭·슬라이딩 풀·감쇠·최소 �
     expect(fromCheckpoint[5].rawWeight).toBeCloseTo(20, 6);
   });
 
-  it('목표 요괴 자연 확률이 최소치 미만이면 25%(일반)·20%(1-10)로 보장하고 나머지 상대 비율을 보존한다', () => {
+  it('목표 요괴 보정 전 확률이 최소치 미만이면 25%(일반)·20%(1-10)로 보장하고 나머지 상대 비율을 보존한다', () => {
     const zone1 = makeZone1Fixture();
     const gate8 = computeSpawnPoolWeights(
       zone1,
@@ -278,7 +281,7 @@ describe('CalendarSpawnLogic — 압축 폭·슬라이딩 풀·감쇠·최소 �
     expect(gate10[1].probability / gate10[0].probability).toBeCloseTo(12 / 10, 6);
   });
 
-  it('목표 요괴 자연 확률이 이미 최소치 이상이거나 도감 가중치 배율이 높으면 자연 비율을 유지한다', () => {
+  it('목표 요괴 보정 전 확률이 이미 최소치 이상이거나 도감 가중치 배율이 높으면 보정 전 비율을 유지한다', () => {
     const zone1 = makeZone1Fixture();
     // 1-2 구간: dalgyal(10), cheonyeo(12) → 자연 12/22 ≈ 54.5% > 25%
     const gate2 = computeSpawnPoolWeights(
@@ -442,9 +445,9 @@ describe('buildSaveZoneTrackCatalog — 엄격 검증 실패 케이스', () => {
     );
     expect(buildSaveZoneTrackCatalog([unknownEnemy], ENEMY_IDS).ok).toBe(false);
 
-    const shortWidths = makeZone1Fixture();
-    shortWidths.compressionWidths = [10, 8, 7];
-    expect(buildSaveZoneTrackCatalog([shortWidths]).ok).toBe(false);
+    const shortCosts = makeZone1Fixture();
+    shortCosts.compressionCosts = [600, 1800];
+    expect(buildSaveZoneTrackCatalog([shortCosts]).ok).toBe(false);
 
     const negCost = makeZone1Fixture();
     negCost.compressionCosts = [600, -1, 4500];

@@ -3,8 +3,6 @@
     "zoneId": 1,
     "nameKey": "zone.1.name",
     "bossId": "imugi",
-    "checkpointInterval": 5,
-    "compressionWidths": [10, 8, 7, 6],
     "compressionCosts": [600, 1800, 4500],
     "spawnConfig": {
       "initialIntervalSec": 1.05,

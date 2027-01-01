@@ -582,11 +582,7 @@ export interface IZoneTrackData {
   zoneId: number;
   nameKey: string;
   bossId: string;
-  /** 체크포인트 해금 간격 (예: 5구간마다 출격 체크포인트) */
-  checkpointInterval: number;
-  /** 도감 압축 레벨(0..MAX_COMPRESSION_LV)별 슬라이딩 스폰 풀 폭 */
-  compressionWidths: readonly number[];
-  /** 도감 압축 단계 강화 SP 비용 배열 (Lv.0→1, 1→2, ...) */
+  /** 도감 압축 단계 강화 SP 비용 배열 (Lv.0→1, 1→2, ... — 상위 구역 비용 차등을 위해 구역별 유지) */
   compressionCosts: readonly number[];
   spawnConfig: IZoneSpawnConfig;
   tracks: readonly IZoneTrackEntry[];

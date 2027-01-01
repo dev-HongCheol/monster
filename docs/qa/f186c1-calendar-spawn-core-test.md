@@ -16,11 +16,11 @@
 
 | 영역 | 변경 파일 | 확인 범위 |
 |---|---|---|
-| 공용 데이터 타입 | [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts) | `IZoneTrackEntry`·`IZoneSpawnConfig`·`IZoneTrackData`·`ICalendarSpawnState`·`ICalendarWeightEntry`·`ICalendarProgressResult`·`ISaveZoneTrackCatalog`·`BuildSaveZoneTrackCatalogResult` 추가, 기존 `ISpawnTableEntry` 무변경 |
-| 캘린더 스폰 순수 코어 | `game/assets/scripts/logic/enemy/CalendarSpawnLogic.ts` | `cc` import 없음, 체크포인트 목록·압축 폭·슬라이딩 스폰 풀·이전 블록 `×0.35` 감쇠·최소 확률 보장(`25%`/`20%`)·결정적 선택·스폰 간격(`1.05s` 및 감쇠식)·동시 적 상한 정지·처치 관문 전이·엄격 `buildSaveZoneTrackCatalog` 어댑터 |
-| 1구역 트랙 데이터 | `game/assets/resources/data/zone-tracks.json` | 1구역 10구간(`dalgyal`~`dueokshini`)·해금 처치 수·가중치·체크포인트 간격(`5`)·압축 폭(`[10, 8, 7, 6]`)·압축 비용(`[600, 1800, 4500]`)·스폰 공식 상수, `roundDurationSec` 미포함 |
-| 단위 테스트 | [`CalendarSpawnLogic.test.ts`](../../tests/game/enemy/CalendarSpawnLogic.test.ts) | 실 `zone-tracks.json`·`enemies.json` 교차 검증, `EconomyLogic.DEFAULT_ZONE_COMPRESSION_COSTS` 일치, `SaveLogic` 왕복 검증, 슬라이딩 풀·최소 확률·간격·처치 전이·엄격 어댑터 실패 케이스 검증 |
-| 정본 동기화 | [`mvp-rewards-save.md`](../planning/mvp-rewards-save.md) | §6 분할 표 `F186c1`·`F186c2` 반영, §5 #3 구역별 `roundDurationSec` 예약 문구 제거 및 §7 기각 기록 |
+| 공용 데이터 타입 | [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts) | `IZoneTrackEntry`·`IZoneSpawnConfig`·`IZoneTrackData`(`checkpointInterval`·`compressionWidths` 제거, `compressionCosts` 유지)·`ICalendarSpawnState`·`ICalendarWeightEntry`·`ICalendarProgressResult`·`ISaveZoneTrackCatalog`·`BuildSaveZoneTrackCatalogResult` 추가, 기존 `ISpawnTableEntry` 무변경 |
+| 캘린더 스폰 순수 코어 | `game/assets/scripts/logic/enemy/CalendarSpawnLogic.ts` | `cc` import 없음, 공통 상수(`CHECKPOINT_INTERVAL = 5`·`COMPRESSION_WIDTHS = [10, 8, 7, 6]`), 체크포인트 목록·압축 폭(`resolveEffectivePoolWidth(compressionLevel)`)·슬라이딩 스폰 풀·이전 블록 `×0.35` 감쇠·보정 전 확률(`baseTargetProb`) 대비 최소 확률 보장(`25%`/`20%`)·결정적 선택·스폰 간격(`1.05s` 및 감쇠식)·동시 적 상한 정지·처치 관문 전이·4단계 헬퍼 분리 `buildSaveZoneTrackCatalog` 어댑터·내부 헬퍼 전체 JSDoc |
+| 1구역 트랙 데이터 | `game/assets/resources/data/zone-tracks.json` | 1구역 10구간(`dalgyal`~`dueokshini`)·해금 처치 수·가중치·구역별 압축 비용(`[600, 1800, 4500]`)·스폰 공식 상수, `checkpointInterval`·`compressionWidths`·`roundDurationSec` 미포함 |
+| 단위 테스트 | [`CalendarSpawnLogic.test.ts`](../../tests/game/enemy/CalendarSpawnLogic.test.ts) | 실 `zone-tracks.json`·`enemies.json` 교차 검증, `CHECKPOINT_INTERVAL`·`COMPRESSION_WIDTHS` 상수 및 JSON 필드 부재 확인, `EconomyLogic.DEFAULT_ZONE_COMPRESSION_COSTS` 일치, `SaveLogic` 왕복 검증, 슬라이딩 풀·보정 전 확률 대비 최소 확률·간격·처치 전이·`compressionCosts` 길이 부족 포함 엄격 어댑터 실패 케이스 검증 |
+| 정본 동기화 | [`mvp-rewards-save.md`](../planning/mvp-rewards-save.md) · [`mvp-combat-economy.md`](../planning/mvp-combat-economy.md) | `mvp-rewards-save.md` §5 #3·§6 분할 표(`F186c1`·`F186c2`)·§7 기각 기록(공통 상수 분리 및 `roundDurationSec` 예약 제거), `mvp-combat-economy.md` §4.1·§5.2 `COMPRESSION_WIDTHS` 단일 상수 기준 동기화 |
 
 ---
 
@@ -41,12 +41,12 @@
 
 ## 1. 자동 검증
 
-**통과 근거:** 2027-01-01 (리뷰 1차 지적 반영 후) · 피처 15/15 통과 · 전체 스위트 2,363/2,363 통과 (파일 83개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
+**통과 근거:** 2027-01-02 (리워크 반영 후 `start-verification`) · 피처 15/15 통과 · 전체 스위트 2,363/2,363 통과 (파일 83개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
 
-- [x] `pnpm exec biome check` — 통과 (`758ms`)
-- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`4,599ms`)
-- [x] `pnpm exec vitest run` — 파일 83개 · 2,363/2,363 통과 (실패 0, 스킵 0, `13,512ms`)
-- [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 523개)
+- [x] `pnpm exec biome check` — 통과 (`832ms`)
+- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`3,886ms`)
+- [x] `pnpm exec vitest run` — 파일 83개 · 2,363/2,363 통과 (실패 0, 스킵 0, `13,431ms`)
+- [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 524개)
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합 (phase 6개 + README.md)
 
 ---
