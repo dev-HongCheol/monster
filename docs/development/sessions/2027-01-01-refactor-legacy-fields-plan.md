@@ -2,7 +2,7 @@
 
 - **날짜:** 2027-01-01
 - **브랜치:** `feat/refactor-legacy-fields`
-- **상태:** 계획 작성 완료 (승인 대기)
+- **상태:** 완료 (PR #192)
 - **닫는 백로그:** `F202` · `F205` ([`backlog-implement.md`](../backlog-implement.md))
 - **정본:** [`mvp-rewards-save.md`](../../planning/mvp-rewards-save.md#5-신규확장-json-5종-스키마-계약과-참조-무결성) §5 — `enemies.json`의 `xpDrop` → `spDrop` 필드 전환 완료 상태를 스키마 계약에 반영한다.
 
