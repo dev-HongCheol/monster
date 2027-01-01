@@ -445,7 +445,7 @@ export class EnemyController extends Component {
       this.spCrystalPrefab,
       parent,
       this.node.position,
-      this._data.xpDrop,
+      this._data.spDrop,
       this.playerNode,
     );
   }
