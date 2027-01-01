@@ -21,16 +21,17 @@ export function hitFlashBlend(elapsed: number, duration: number): number {
 }
 
 /**
- * 사망 팝 스케일 배율. 호출부는 `node.setScale(baseScale * deathScale(...))`로 적용.
- * 0초=1 → 중간(p=0.5)에서 peak로 부풀었다 → duration에서 1로 복귀 (sin 곡선).
+ * 사망 단조 축소 스케일 배율. 호출부는 `node.setScale(baseScale * deathScale(...))`로 적용.
+ * 0초=1 → duration에서 endScale로 선형 감소해 처치된 적이 살아 있는 적을 가리지 않게 한다.
  * @param elapsed 사망 후 경과시간 (sec).
  * @param duration 사망 연출 지속시간 (sec). 0 이하면 1 반환.
- * @param peak 최대 팝 배율 (예: 1.3).
+ * @param endScale 종료 시 스케일 배율 (예: 0.5). 음수는 0으로 방어.
  */
-export function deathScale(elapsed: number, duration: number, peak: number): number {
+export function deathScale(elapsed: number, duration: number, endScale: number): number {
   if (duration <= 0) return 1;
   const p = Math.max(0, Math.min(1, elapsed / duration));
-  return 1 + (peak - 1) * Math.sin(p * Math.PI);
+  const target = Math.max(0, endScale);
+  return 1 + (target - 1) * p;
 }
 
 /**
