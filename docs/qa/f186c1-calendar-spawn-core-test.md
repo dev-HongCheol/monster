@@ -41,11 +41,11 @@
 
 ## 1. 자동 검증
 
-**통과 근거:** 2027-01-01 · 피처 13/13 통과 · 전체 스위트 2,361/2,361 통과 (파일 83개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
+**통과 근거:** 2027-01-01 (리뷰 1차 지적 반영 후) · 피처 15/15 통과 · 전체 스위트 2,363/2,363 통과 (파일 83개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
 
-- [x] `pnpm exec biome check` — 통과 (`664ms`)
-- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`3,742ms`)
-- [x] `pnpm exec vitest run` — 파일 83개 · 2,361/2,361 통과 (실패 0, 스킵 0, `15,636ms`)
+- [x] `pnpm exec biome check` — 통과 (`758ms`)
+- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`4,599ms`)
+- [x] `pnpm exec vitest run` — 파일 83개 · 2,363/2,363 통과 (실패 0, 스킵 0, `13,512ms`)
 - [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 523개)
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합 (phase 6개 + README.md)
 

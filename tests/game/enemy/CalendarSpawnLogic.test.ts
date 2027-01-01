@@ -462,4 +462,67 @@ describe('buildSaveZoneTrackCatalog — 엄격 검증 실패 케이스', () => {
     badProb.spawnConfig = { ...badProb.spawnConfig, normalTargetMinProb: 1.2 };
     expect(buildSaveZoneTrackCatalog([badProb]).ok).toBe(false);
   });
+
+  it('중간 트랙 unlocksNextZoneId와 다중 구역 경계 불일치를 거부한다', () => {
+    const midUnlock = makeZone1Fixture();
+    midUnlock.tracks = midUnlock.tracks.map((t, idx) =>
+      idx === 4 ? { ...t, unlocksNextZoneId: 2 } : t,
+    );
+    expect(buildSaveZoneTrackCatalog([midUnlock]).ok).toBe(false);
+
+    const z1 = makeZone1Fixture();
+    const z2 = {
+      ...makeZone1Fixture(),
+      zoneId: 2,
+      bossId: 'zone2_boss',
+      tracks: makeZone1Fixture().tracks.map((t, idx) => ({
+        ...t,
+        trackIndex: 10 + idx,
+        unlocksNextZoneId: idx === 9 ? 3 : undefined,
+      })),
+    };
+    const validMulti = buildSaveZoneTrackCatalog([z1, z2], ENEMY_IDS);
+    expect(validMulti.ok).toBe(true);
+    if (validMulti.ok) {
+      expect(validMulti.catalog.isUnlockPairValid(10, 2)).toBe(true);
+      expect(validMulti.catalog.isUnlockPairValid(19, 2)).toBe(true);
+      expect(validMulti.catalog.isUnlockPairValid(20, 3)).toBe(true);
+      expect(validMulti.catalog.isUnlockPairValid(20, 2)).toBe(false);
+    }
+
+    const z1BadLink = makeZone1Fixture();
+    z1BadLink.tracks = z1BadLink.tracks.map((t, idx) =>
+      idx === 9 ? { ...t, unlocksNextZoneId: 3 } : t,
+    );
+    expect(buildSaveZoneTrackCatalog([z1BadLink, z2], ENEMY_IDS).ok).toBe(false);
+
+    const z1MissingLink = makeZone1Fixture();
+    z1MissingLink.tracks = z1MissingLink.tracks.map((t, idx) =>
+      idx === 9 ? { ...t, unlocksNextZoneId: undefined } : t,
+    );
+    expect(buildSaveZoneTrackCatalog([z1MissingLink, z2], ENEMY_IDS).ok).toBe(false);
+  });
+
+  it('마지막 구역 unlocksNextZoneId 생략 시 recordCalendarKill과 isUnlockPairValid가 일치한다', () => {
+    const z1NoNext = makeZone1Fixture();
+    z1NoNext.tracks = z1NoNext.tracks.map((t, idx) =>
+      idx === 9 ? { ...t, unlocksNextZoneId: undefined } : t,
+    );
+    const built = buildSaveZoneTrackCatalog([z1NoNext], ENEMY_IDS);
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+
+    let state = createCalendarSpawnState(z1NoNext, 0);
+    for (let i = 0; i < 9; i++) {
+      state = recordCalendarKill(state, z1NoNext, z1NoNext.tracks[i].enemyId, 50).state;
+    }
+    const boss = recordCalendarKill(state, z1NoNext, 'dueokshini', 100);
+    expect(boss.bossTriggeredNow).toBe(true);
+    expect(boss.state.reachedTrackIndex).toBe(10);
+    expect(boss.state.reachedZone).toBe(1);
+    expect(
+      built.catalog.isUnlockPairValid(boss.state.reachedTrackIndex, boss.state.reachedZone),
+    ).toBe(true);
+    expect(built.catalog.isUnlockPairValid(10, 2)).toBe(false);
+  });
 });

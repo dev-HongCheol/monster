@@ -375,6 +375,7 @@ function validateTrackEntry(
   entry: unknown,
   zoneId: number,
   expectedTrackIndex: number,
+  isLastTrack: boolean,
   validEnemySet: ReadonlySet<string> | null,
 ): entry is IZoneTrackEntry {
   if (!isPlainObject(entry)) return false;
@@ -383,11 +384,11 @@ function validateTrackEntry(
   if (validEnemySet && !validEnemySet.has(entry.enemyId)) return false;
   if (!isSafeIntInRange(entry.unlockKills, 1, Number.MAX_SAFE_INTEGER)) return false;
   if (!isPositiveFinite(entry.baseWeight)) return false;
-  if (
-    entry.unlocksNextZoneId !== undefined &&
-    !isSafeIntInRange(entry.unlocksNextZoneId, zoneId + 1, Number.MAX_SAFE_INTEGER)
-  ) {
-    return false;
+  if (entry.unlocksNextZoneId !== undefined) {
+    if (!isLastTrack) return false;
+    if (!isSafeIntInRange(entry.unlocksNextZoneId, zoneId + 1, Number.MAX_SAFE_INTEGER)) {
+      return false;
+    }
   }
   return true;
 }
@@ -482,7 +483,10 @@ export function buildSaveZoneTrackCatalog(
     const startTrackIndex = expectedTrackIndex;
     for (let j = 0; j < zone.tracks.length; j++) {
       const rawEntry: unknown = zone.tracks[j];
-      if (!validateTrackEntry(rawEntry, zone.zoneId, expectedTrackIndex, validEnemySet)) {
+      const isLastTrack = j === zone.tracks.length - 1;
+      if (
+        !validateTrackEntry(rawEntry, zone.zoneId, expectedTrackIndex, isLastTrack, validEnemySet)
+      ) {
         const entryObj: unknown = zone.tracks[j];
         const isUnknownEnemy =
           isPlainObject(entryObj) &&
@@ -498,6 +502,13 @@ export function buildSaveZoneTrackCatalog(
     }
 
     const lastTrack = zone.tracks[zone.tracks.length - 1];
+    const nextZone = validatedZones[i + 1];
+    if (nextZone !== undefined && lastTrack.unlocksNextZoneId !== nextZone.zoneId) {
+      return failCatalog(
+        'invalid_tracks',
+        `zoneId=${zone.zoneId} 마지막 트랙의 unlocksNextZoneId(${String(lastTrack.unlocksNextZoneId)})가 다음 구역 zoneId(${nextZone.zoneId})와 일치하지 않는다.`,
+      );
+    }
     zoneBossIds[String(zone.zoneId)] = zone.bossId;
     ranges.push({
       zoneId: zone.zoneId,
@@ -526,8 +537,8 @@ export function buildSaveZoneTrackCatalog(
         return zone === range.zoneId;
       }
     }
-    if (lastRange.unlocksNextZoneId !== undefined && trackIndex === lastRange.endTrackIndex + 1) {
-      return zone === lastRange.unlocksNextZoneId;
+    if (trackIndex === lastRange.endTrackIndex + 1) {
+      return zone === (lastRange.unlocksNextZoneId ?? lastRange.zoneId);
     }
     return false;
   };
