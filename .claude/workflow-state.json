@@ -1,20 +1,19 @@
 {
-  "feature": "docs-f206-surround-compare",
-  "phase": "pr-ready",
-  "test_skipped": true,
-  "test_skip_reason": "백로그 등록·중복 ID 재번호 및 로컬 정적 비교 도구 편입으로 테스트 대상 코드 변경 없음",
-  "ts_check_scope": "full",
+  "feature": "f207-enemy-separation",
+  "phase": "planning",
+  "test_skipped": false,
+  "test_skip_reason": null,
+  "ts_check_scope": null,
   "canon_updated": [],
-  "canon_skip_reason": "백로그 등록·중복 ID 재번호 및 로컬 정적 비교 도구 편입으로 정본 명세 변경 없음",
+  "canon_skip_reason": null,
   "qa_doc_fingerprint": null,
   "verification": {
     "cso_done": false,
-    "ts_check_clean": true,
-    "lint_clean": true,
-    "code_review_clean": true
+    "ts_check_clean": false,
+    "lint_clean": false,
+    "code_review_clean": false
   },
   "docs_delivered": [
-    "pr-ready"
-  ],
-  "qa_skip_reason": "game/** 변경 없는 문서 및 로컬 정적 비교 도구(tools/art/) 편입 슬라이스"
+    "planning"
+  ]
 }
