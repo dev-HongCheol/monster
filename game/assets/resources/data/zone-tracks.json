@@ -1,0 +1,82 @@
+[
+  {
+    "zoneId": 1,
+    "nameKey": "zone.1.name",
+    "bossId": "imugi",
+    "compressionCosts": [600, 1800, 4500],
+    "spawnConfig": {
+      "initialIntervalSec": 1.05,
+      "baseIntervalSec": 0.9,
+      "minIntervalSec": 0.25,
+      "elapsedDecayPerSec": 0.0012,
+      "trackDecayPerIndex": 0.03,
+      "prevBlockWeightMultiplier": 0.35,
+      "normalTargetMinProb": 0.25,
+      "bossGateTargetMinProb": 0.2,
+      "maxEnemies": 60
+    },
+    "tracks": [
+      {
+        "trackIndex": 0,
+        "enemyId": "dalgyal",
+        "unlockKills": 50,
+        "baseWeight": 10
+      },
+      {
+        "trackIndex": 1,
+        "enemyId": "cheonyeo",
+        "unlockKills": 50,
+        "baseWeight": 12
+      },
+      {
+        "trackIndex": 2,
+        "enemyId": "eodukshini",
+        "unlockKills": 50,
+        "baseWeight": 14
+      },
+      {
+        "trackIndex": 3,
+        "enemyId": "geuseundae",
+        "unlockKills": 50,
+        "baseWeight": 16
+      },
+      {
+        "trackIndex": 4,
+        "enemyId": "jangsanbeom",
+        "unlockKills": 50,
+        "baseWeight": 18
+      },
+      {
+        "trackIndex": 5,
+        "enemyId": "yacha",
+        "unlockKills": 50,
+        "baseWeight": 20
+      },
+      {
+        "trackIndex": 6,
+        "enemyId": "bulgasari",
+        "unlockKills": 50,
+        "baseWeight": 22
+      },
+      {
+        "trackIndex": 7,
+        "enemyId": "kumiho",
+        "unlockKills": 50,
+        "baseWeight": 24
+      },
+      {
+        "trackIndex": 8,
+        "enemyId": "mulgwisin",
+        "unlockKills": 50,
+        "baseWeight": 26
+      },
+      {
+        "trackIndex": 9,
+        "enemyId": "dueokshini",
+        "unlockKills": 100,
+        "baseWeight": 28,
+        "unlocksNextZoneId": 2
+      }
+    ]
+  }
+]
