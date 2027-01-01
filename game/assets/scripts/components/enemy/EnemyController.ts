@@ -42,6 +42,7 @@ import { getLabBridge } from '../../logic/shared/LabPort';
 import { DataManager } from '../../systems/DataManager';
 import { GameManager } from '../../systems/GameManager';
 import { SpDropManager } from '../../systems/SpDropManager';
+import { EnemyRigSpriteSet } from './EnemyRigSpriteSet';
 import { EnemyVisualRig } from './EnemyVisualRig';
 
 const { ccclass, property } = _decorator;
@@ -101,6 +102,8 @@ export class EnemyController extends Component {
   @property(SpriteFrame) dueokshiniBody: SpriteFrame | null = null;
   /** 파일럿 두억시니 앞팔+몽둥이 SpriteFrame (미연결 시 사각형 폴백) */
   @property(SpriteFrame) dueokshiniArm: SpriteFrame | null = null;
+  /** 추가 적 시각 리그 SpriteFrame 묶음 (미연결 시 사각형 폴백) */
+  @property(EnemyRigSpriteSet) rigSprites: EnemyRigSpriteSet = new EnemyRigSpriteSet();
 
   collisionRadius: number = 25;
   /** 풀 재사용마다 증가하는 개체 식별자 — 폭발 등 시전 단위 dedup의 안정 id(§10.2). reset마다 새 값. */
@@ -282,7 +285,8 @@ export class EnemyController extends Component {
         moved,
         toPlayerDx: pp ? pp.x - this.node.position.x : 0,
         inContact,
-        lockDirX: this._attackLockDir.x,
+        lockDirX: this._data.movement === 'lunge' ? this._lockDir.x : this._attackLockDir.x,
+        lungeState: this._lungeState,
         telegraphProgress: this._windupActive ? this._windupBlendVal : 0,
         flashRatio: this._flashing ? hitFlashBlend(this._flashElapsed, this.flashDuration) : 0,
       });
@@ -344,6 +348,7 @@ export class EnemyController extends Component {
       this.cheonyeoIdle,
       this.dueokshiniBody,
       this.dueokshiniArm,
+      this.rigSprites,
     );
     if (this._sprite) this._sprite.enabled = !this._useVisualRig;
     if (this._useVisualRig) {
@@ -669,7 +674,7 @@ export class EnemyController extends Component {
    * @param atk 이 적의 공격 데이터(피해·melee 부채꼴 각·사거리)
    */
   private _strikeMelee(atk: IEnemyAttackData): void {
-    if (this._useVisualRig) this._visualRig?.triggerSwing();
+    if (this._useVisualRig) this._visualRig?.triggerAction();
     const melee = atk.melee;
     if (!this.playerNode || !melee) return;
     const myPos = this.node.position;
@@ -710,6 +715,7 @@ export class EnemyController extends Component {
     // 실험 판은 적 탄을 쏘지 않는다 — 플레이어 피해가 0이라 쏠 이유가 없고, 탄 수가 원거리 적
     // 비율에 따라 회차마다 달라져 켬 · 끔 블록 비교를 흔든다.
     if (getLabBridge().isLabStage()) return;
+    if (this._useVisualRig) this._visualRig?.triggerAction();
     const lock = this._attackLockDir;
     // 확산은 사방 링(기본 360°), 부채꼴·단발은 전방 호. 단발은 count=1이라 호가 1발을 돌려준다.
     const dirs =
