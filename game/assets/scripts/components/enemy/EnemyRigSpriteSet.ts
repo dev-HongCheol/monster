@@ -3,7 +3,7 @@ import { _decorator, SpriteFrame } from 'cc';
 const { ccclass, property } = _decorator;
 
 /**
- * F206b 핵심 적 5종(달걀귀신·도깨비·불가사리·구미호·재차의)의 SpriteFrame 묶음.
+ * 추가 적 시각 리그용 SpriteFrame 묶음(달걀귀신·도깨비·불가사리·구미호·재차의).
  * EnemyController 본문 파일 크기 증가와 기존 3슬롯 직렬화 변경을 피하려고 별도 직렬화 클래스로 분리한다.
  */
 @ccclass('EnemyRigSpriteSet')

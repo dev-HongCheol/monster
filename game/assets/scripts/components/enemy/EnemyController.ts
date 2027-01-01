@@ -102,7 +102,7 @@ export class EnemyController extends Component {
   @property(SpriteFrame) dueokshiniBody: SpriteFrame | null = null;
   /** 파일럿 두억시니 앞팔+몽둥이 SpriteFrame (미연결 시 사각형 폴백) */
   @property(SpriteFrame) dueokshiniArm: SpriteFrame | null = null;
-  /** F206b 핵심 적 5종 SpriteFrame 묶음 (미연결 시 사각형 폴백) */
+  /** 추가 적 시각 리그 SpriteFrame 묶음 (미연결 시 사각형 폴백) */
   @property(EnemyRigSpriteSet) rigSprites: EnemyRigSpriteSet = new EnemyRigSpriteSet();
 
   collisionRadius: number = 25;

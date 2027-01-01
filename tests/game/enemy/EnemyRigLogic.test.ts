@@ -230,8 +230,8 @@ describe('evalCheonyeoPose — 처녀귀신 부유·접촉 박치기·피격 반
   });
 });
 
-describe('evalDueokshiniPose — 두억시니 안 A 하향 팔·이동·예고·내려찍기·복귀', () => {
-  it('스윙 구간 상수가 0.54s와 안 A 하향 각도(+24° / -128° / +62° CW) 계약을 따른다', () => {
+describe('evalDueokshiniPose — 두억시니 하향 팔·이동·예고·내려찍기·복귀', () => {
+  it('스윙 구간 상수가 0.54s와 하향 팔 각도(+24° / -128° / +62° CW) 계약을 따른다', () => {
     expect(DUEOK_RIG.swingDurations.hit).toBeCloseTo(0.11, 5);
     expect(DUEOK_RIG.swingDurations.hold).toBeCloseTo(0.09, 5);
     expect(DUEOK_RIG.swingDurations.back).toBeCloseTo(0.34, 5);
@@ -276,7 +276,7 @@ describe('evalDueokshiniPose — 두억시니 안 A 하향 팔·이동·예고·
     expect(out.partAngleZ).toBeCloseTo(-DUEOK_RIG.armWindCw, 5);
   });
 
-  it('스윙(0→0.54s) 동안 내려찍기(hit) → 유지(hold) → 복귀(back)를 거쳐 안 A 대기(+24° CW)로 돌아온다', () => {
+  it('스윙(0→0.54s) 동안 내려찍기(hit) → 유지(hold) → 복귀(back)를 거쳐 대기(+24° CW)로 돌아온다', () => {
     const out = createZeroPose();
 
     evalDueokshiniPose(0, false, 0, 0, 0, out);
@@ -297,7 +297,7 @@ describe('evalDueokshiniPose — 두억시니 안 A 하향 팔·이동·예고·
     expect(out.offsetX).toBeCloseTo(0, 1);
   });
 
-  it('대기 상태(t=0, moving=false)에서는 안 A 휴식 팔 각도(+24° CW)와 기준 스케일(1, 1)을 유지한다', () => {
+  it('대기 상태(t=0, moving=false)에서는 휴식 팔 각도(+24° CW)와 기준 스케일(1, 1)을 유지한다', () => {
     const out = createZeroPose();
     const res = evalDueokshiniPose(0, false, 0, -1, 0, out);
 

@@ -53,10 +53,10 @@ interface IRigVisualSpec {
  */
 const RIG_VISUAL_SPECS: Readonly<Record<Exclude<EnemyRigKind, 'none'>, IRigVisualSpec>> = {
   cheonyeo: { bodySize: 80 * (58 / 60) },
-  // 두억시니 안 A: logicalBox 128, armBox 180, scaleGame 0.75, centerY -54, shoulder (-18, -42)
+  // 두억시니: logicalBox 128, armBox 180, scaleGame 0.75, centerY -54, shoulder (-18, -42)
   dueokshini: { bodySize: 96, armSize: 135, pivotX: -13.5, pivotY: -9.0 },
   dalgyal: { bodySize: 80 * (50 / 60) },
-  // 도깨비 안 A: logicalBox 128, armBox 148, scaleGame 73/98, centerY -49, shoulder (-16, -40)
+  // 도깨비: logicalBox 128, armBox 148, scaleGame 73/98, centerY -49, shoulder (-16, -40)
   dokkaebi: {
     bodySize: 128 * (73 / 98),
     armSize: 148 * (73 / 98),
@@ -73,7 +73,7 @@ const RIG_VISUAL_SPECS: Readonly<Record<Exclude<EnemyRigKind, 'none'>, IRigVisua
 const PHASE_SEED_SPAN_SEC = 1.8;
 
 /**
- * 핵심 적 7종의 시각 자식 계층과 모션을 담당하는 비-Component 헬퍼.
+ * 시각 리그 지원 적의 자식 계층과 모션을 담당하는 비-Component 헬퍼.
  * 루트 Enemy.node의 판정 좌표는 건드리지 않고 VisualRoot 아래 자식에만 반전·기울임·박치기를 적용한다.
  */
 export class EnemyVisualRig {
@@ -133,7 +133,7 @@ export class EnemyVisualRig {
    * @param cheonyeoIdle 처녀귀신 1조각 SpriteFrame
    * @param dueokshiniBody 두억시니 몸통 SpriteFrame
    * @param dueokshiniArm 두억시니 앞팔+몽둥이 SpriteFrame
-   * @param extra F206b 신규 5종 SpriteFrame 묶음
+   * @param extra 추가 적 시각 리그 SpriteFrame 묶음
    * @returns 시각 리그를 활성화했으면 true, 사각형 폴백이면 false
    */
   bind(
