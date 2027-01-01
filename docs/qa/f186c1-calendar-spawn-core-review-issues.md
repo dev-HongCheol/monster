@@ -3,7 +3,7 @@
 - **슬라이스:** `F186c1` (캘린더 스폰 순수 코어 및 1구역 트랙 데이터)
 - **계획 문서:** [`2027-01-01-f186c1-calendar-spawn-core-plan.md`](../development/sessions/2027-01-01-f186c1-calendar-spawn-core-plan.md)
 - **1차 리뷰어:** Gemini 독립 서브에이전트 (`Gemini Neon (XHigh)`)
-- **리뷰 커밋:** `976ab6e7e2ba62329fe998536d64de7aa911f804..1a6d5e4a9e8c7c5912f4acf44aac8ac5eed9e500` (1차 `542620f6` · 2차 재리뷰 `1a6d5e4a`)
+- **리뷰 커밋:** `976ab6e7e2ba62329fe998536d64de7aa911f804..af628bf80fb05a8c5c799f3c4e160686a381caba` (1차 `542620f6` · 2차 재리뷰 `1a6d5e4a` · 3차 재리뷰 `af628bf8`)
 
 ---
 
@@ -70,4 +70,24 @@
   - 신규 단위 테스트 2건(`CalendarSpawnLogic.test.ts:466-527`)이 위 3계약을 직접 검증함
   - `mvp-rewards-save.md` §5 #2·#4 분할 라벨 `F186c` → `F186c2` 동기화(잔여 0건) 및 QA 문서 수치(`15/15`, `2,363/2,363`) 정합 확인
 - **이슈:** Critical 없음 · Important 없음 · Minor 없음 (1차 보류 Minor 5건 유지)
+- **최종 판정:** `병합 가능 여부 (Ready to merge): Yes`
+
+---
+
+## 3차 재리뷰 (`af628bf8`)
+
+- **리뷰어:** Gemini 독립 서브에이전트 (`Gemini Neon (XHigh)`, 읽기 전용)
+- **검토 범위:** 리워크 증분 `07d8f649..af628bf80fb05a8c5c799f3c4e160686a381caba` (8개 파일 전체 diff) 및 전체 누적 범위 `976ab6e7e2ba62329fe998536d64de7aa911f804..af628bf80fb05a8c5c799f3c4e160686a381caba` 교차 대조
+- **`.meta` 확인:** `976ab6e7..af628bf8` 전체 범위에서 `.meta` 변경 없음 (신규 `.meta` 조기 커밋·AI 무단 생성 없음)
+- **확인 결과:**
+  - `CHECKPOINT_INTERVAL = 5`, `COMPRESSION_WIDTHS = [10, 8, 7, 6]` 단일 상수 분리 및 `GameTypes.ts`·`zone-tracks.json` 중복 필드 제거 확인 (`compressionCosts` 구역별 유지)
+  - `resolveEffectivePoolWidth(compressionLevel)` 단순화 및 상수·JSON 필드 부재 단언 확인
+  - `buildSaveZoneTrackCatalog` 4단계 헬퍼(`buildValidEnemySet`, `validateAndCollectZones`, `validateZoneTracksAndCollectRanges`, `createUnlockPairValidator`) 분할 및 기존 오류 코드 9종·`unlocksNextZoneId` 경계 계약 보존 확인
+  - `CalendarSpawnLogic.ts` 공개 상수·함수·내부 타입·내부 헬퍼 전체 JSDoc 완비, `cc` import·`!` 단언·표시 문자열·세션 참조 0건 확인
+  - `mvp-rewards-save.md` §5 #3·§7, `mvp-combat-economy.md` §4.1·§5.2, QA 문서 수치 정합 확인
+- **이슈:** Critical 없음 · Important 없음
+  - **Minor 1 [보류]:** `tests/game/enemy/CalendarSpawnLogic.test.ts:286` 인라인 주석의 구 용어 1줄 잔여(`자연 12/22` → `보정 전 12/22`) — 동작·계약 무영향이라 보류한다.
+  - **Minor 2 [보류]:** `docs/planning/mvp-rewards-save.md:159` §6 분할 표 `F186c1` 행의 타 정본 수치 괄호 병기 — `F187` 수치 확정 또는 `F186` 마감 정리 시 함께 덜어낸다.
+  - **Minor 3 [절차 안내]:** `docs/development/sessions/2027-01-01-f186c1-calendar-spawn-core-plan.md`의 리워크 이전 표현 — `user-verification` 진입 후 최종 푸시 전 동기화 필요 여부를 확인한다.
+- **정책 · 설계 의견 (기록 전용):** 1차에서 기록된 다중 구역 체크포인트 기준(전역 `trackIndex % CHECKPOINT_INTERVAL === 0` vs 구역 내 로컬 인덱스)은 `CHECKPOINT_INTERVAL = 5`가 공통 상수로 확정됨에 따라 2구역 이상 확장 시점에 트랙 길이 5의 배수 고정 여부와 함께 결정한다.
 - **최종 판정:** `병합 가능 여부 (Ready to merge): Yes`
