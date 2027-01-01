@@ -1,11 +1,11 @@
 # F206a 독립 코드 리뷰 이슈 기록
 
 - **대상 브랜치:** `feat/f206a-placeholder-pilot`
-- **리뷰 커밋:** `8159e9f9e1d049af8ebdbe155837df5e21df11f5..d59666b61f1eec64098b7474db9f79433961b063` (1차 `fe12d394`, 2차 재리뷰 `d59666b6`)
-- **리뷰어:** Gemini (1차 `Gemini Neon (XHigh)` · 2차 재리뷰 `inherit` 읽기 전용 서브에이전트)
+- **리뷰 커밋:** `8159e9f9e1d049af8ebdbe155837df5e21df11f5..c233b581` (1차 `fe12d394`, 2차 재리뷰 `d59666b6`, 3차 리워크 재리뷰 `c233b581`)
+- **리뷰어:** Gemini (1차 `Gemini Neon (XHigh)` · 2·3차 재리뷰 `inherit` 읽기 전용 서브에이전트)
 - **계획 문서:** [`2027-01-01-f206a-placeholder-pilot-plan.md`](../development/sessions/2027-01-01-f206a-placeholder-pilot-plan.md)
 - **1차 판정:** `With fixes` (Critical 2건 수정 후 재리뷰 진행)
-- **최종 판정 (2차 재리뷰):** `Yes` (Critical 0 · Important 0)
+- **최종 판정 (3차 재리뷰):** `Yes` (Critical 0 · Important 0)
 
 ---
 
@@ -54,3 +54,23 @@
   - **Important:** 이슈 없음.
   - **Minor (보류):** (1) `resolveFacing` JSDoc의 `@param deadzone` 단위 표기(`px` → `px 또는 정규화 성분`, 동작 영향 없음). (2) `resolveRigFacing` 정확 경계값(`±0.02`, `±1`) 직접 단언(하위 `resolveFacing` 테스트에서 검증됨).
 - **최종 판정:** **병합 가능 (`Yes`)** — 미검증 항목은 Cocos 에디터 `.meta` 생성·슬롯 3개 연결 및 인게임 시각 확인(`user-verification` 단계 진행).
+
+---
+
+## 재리뷰 (3차 — `1a39747c..c233b581`, 리워크)
+
+- **확인 범위:** 변경 파일 7개 전체 검토(`EnemyRigLogic.ts`, `EnemyVisualRig.ts`, `EnemyController.ts`, `EnemyRigLogic.test.ts`, `docs-glossary.md`, `backlog-implement.md`, `f206a-placeholder-pilot-test.md`) 및 디스크 `.meta` 6개·`Enemy.prefab` UUID 교차 검증. (통합 검사: `biome` 통과 · `typecheck` full 통과 · `vitest` 파일 81개 `2,344/2,344` 통과 · `check-links` 518개 통과 · `check-qa` 통과.)
+- **요구사항 정합 확인:**
+  - 두억시니 걷기 `stepTilt` 각도 `6°` → `1.0°`, 피격 반응 회전 반동 제거 및 눌림(`scaleX +6% / scaleY -6%`)만 적용 확인.
+  - `RIG_FACING_DEADZONE`·`CHEONYEO_RIG`·`DUEOK_RIG`·`CHEONYEO_VISUAL`·`DUEOK_VISUAL`·`ENEMY_TINT` 객체화 및 호버용 JSDoc 확인, 구 상수명·`모션 시계`·`HTML Canvas` 잔여 0건.
+  - `docs-glossary.md`에 `위상 시드`·`공격 잠금 벡터` 추가(`canon-done`), `backlog-implement.md`에 `F300` 추가, `Enemy.prefab` 슬롯 3개 연결(`@f9941`) 및 `.meta` 6개 UUID 중복 없음 확인.
+- **신규 이슈:**
+  - **Critical:** 이슈 없음.
+  - **Important:** 이슈 없음.
+  - **Minor (보류):**
+    1. `CHEONYEO_RIG.hitRecoil`과 `DUEOK_RIG.hitSquash`의 `scaleX`/`scaleY` 증감 부호 규약 통일 여지(`EnemyRigLogic.ts:42-49, 76-81`). 현재 JSDoc과 부호가 일치해 버그는 아니므로 보류.
+    2. `F300` 요약의 `5개 파일 8곳`은 `logic/` 내부 기준이며, `components/lab/VfxFactory.ts:427`에도 동일 인라인 식이 1곳 있다. `F300` 착수 시 포함 여부를 판단.
+    3. `EnemyController.ts:51-57`의 기존 단독 `§14`·`§6` 주석은 `F181` 추적 대상이므로 이번 리워크 범위에서 유지.
+- **정책 · 설계 의견 (기록 전용):**
+  - 두억시니 걷기 기울임(`±1.0°`)이 대기 기울임(`Math.sin(t * 1.4) * 1.5`, 최대 `±1.5°`)보다 작아졌다. 인게임 재검증 시 걷다가 멈출 때 오히려 더 크게 기우는 느낌이 있는지 확인하고, 필요 시 조정한다.
+- **최종 판정:** **병합 가능 (`Yes`)** — 임시 테스트용 `spawn-table.json`은 인게임 재검증 후 반드시 원복하고, 신규 `.meta` 6개와 `Enemy.prefab`은 `PR승인` 후 커밋·푸시한다.
