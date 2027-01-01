@@ -3,7 +3,7 @@
 - **슬라이스:** `F186c1` (캘린더 스폰 순수 코어 및 1구역 트랙 데이터)
 - **계획 문서:** [`2027-01-01-f186c1-calendar-spawn-core-plan.md`](../development/sessions/2027-01-01-f186c1-calendar-spawn-core-plan.md)
 - **1차 리뷰어:** Gemini 독립 서브에이전트 (`Gemini Neon (XHigh)`)
-- **리뷰 커밋:** `976ab6e7e2ba62329fe998536d64de7aa911f804..542620f66263fb0d453aa22d16ebe032b857c444` (최종 재리뷰 시 갱신)
+- **리뷰 커밋:** `976ab6e7e2ba62329fe998536d64de7aa911f804..1a6d5e4a9e8c7c5912f4acf44aac8ac5eed9e500` (1차 `542620f6` · 2차 재리뷰 `1a6d5e4a`)
 
 ---
 
@@ -55,3 +55,19 @@
 ### 5. 1차 종합 판정
 
 - `With fixes` (Important 1건 수정 후 재리뷰 진행)
+
+---
+
+## 재리뷰 (`1a6d5e4a`)
+
+- **리뷰어:** Gemini 독립 서브에이전트 (`inherit`, 읽기 전용)
+- **검토 범위:** `542620f66263fb0d453aa22d16ebe032b857c444..1a6d5e4a9e8c7c5912f4acf44aac8ac5eed9e500` (변경 파일 6개 전체 확인)
+- **`.meta` 확인:** `976ab6e7..1a6d5e4a` 전체 범위에서 `.meta` 변경 없음 (정상)
+- **해소 확인:**
+  - 중간 트랙 `unlocksNextZoneId` 거부(`CalendarSpawnLogic.ts:374-394`, `484-489`) 확인
+  - 비-마지막 구역 `unlocksNextZoneId === nextZone.zoneId` 필수 검증(`CalendarSpawnLogic.ts:474`, `504-511`) 확인
+  - 마지막 구역 `unlocksNextZoneId` 생략 시 `recordCalendarKill`↔`isUnlockPairValid` 계약 일치(`CalendarSpawnLogic.ts:183-196`, `539-542`) 확인
+  - 신규 단위 테스트 2건(`CalendarSpawnLogic.test.ts:466-527`)이 위 3계약을 직접 검증함
+  - `mvp-rewards-save.md` §5 #2·#4 분할 라벨 `F186c` → `F186c2` 동기화(잔여 0건) 및 QA 문서 수치(`15/15`, `2,363/2,363`) 정합 확인
+- **이슈:** Critical 없음 · Important 없음 · Minor 없음 (1차 보류 Minor 5건 유지)
+- **최종 판정:** `병합 가능 여부 (Ready to merge): Yes`
