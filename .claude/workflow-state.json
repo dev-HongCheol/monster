@@ -1,6 +1,6 @@
 {
-  "feature": "refactor-legacy-fields",
-  "phase": "pr-ready",
+  "feature": "f186c1-calendar-spawn-core",
+  "phase": "verification",
   "test_skipped": false,
   "test_skip_reason": null,
   "ts_check_scope": "full",
@@ -8,14 +8,14 @@
     "docs/planning/mvp-rewards-save.md"
   ],
   "canon_skip_reason": null,
-  "qa_doc_fingerprint": "20a8cb47d0f190ba",
+  "qa_doc_fingerprint": "6128300b9d01f206",
   "verification": {
     "cso_done": false,
     "ts_check_clean": true,
     "lint_clean": true,
-    "code_review_clean": true
+    "code_review_clean": false
   },
   "docs_delivered": [
-    "pr-ready"
+    "verification"
   ]
 }

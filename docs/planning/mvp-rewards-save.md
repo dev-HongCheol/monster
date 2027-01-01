@@ -124,7 +124,7 @@ MVP에서 쓰지 않는 강화 재료와 아이템 강화 레벨 필드는 빈 �
 
 1. **[`spells.json`](../../game/assets/resources/data/spells.json) (확장·전면 개편 — `F186b2a`):** 1~4서클 16종(`ISpellData[]`, 타입 정본: [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)). `id`, `category`, `circle`(`1..9`), `memorizeCost`, `unlockSpCost`, 선택적 마법책 요구 ID, 패턴(`directional`·`pierce`·`moving_orb`·`nova`·`orbit`·`beam`·`targeted_drop`·`storm_zone`·`chain`·`support_passive`), 역할 태그, 허용 잔가지 키 배열, 발사체 페널티 면제·후속탄 비율, 패턴별 및 보조 마법 파라미터 블록을 담는다. 표시명은 `spell.<id>.name` 키를 사용한다.
 2. **[`enemies.json`](../../game/assets/resources/data/enemies.json) (확장·수치 튜닝 — `F186c`):** 12종(`IEnemyData[]`, 일반 10종 + 보스 `imugi` + 2사이클 예비 `dokkaebi`; 타입 정본: [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)). `spDrop` 필드를 사용하며, `F186c`에서 중앙 고정 환경 수치를 반영한다.
-3. **`zone-tracks.json` (신규 — `F186c`):** 구역 단위 배열. `zoneId`, `nameKey`, `bossId`, 선택적 `roundDurationSec`(추후 구역별 타이머 이관 대비 예약, 생략 시 [`player.json`](../../game/assets/resources/data/player.json) 값으로 폴백), 체크포인트 간격, 압축 폭·비용 배열, 스폰 설정(초기·기본·하한 간격, 시간·구간 기울기, 이전 블록 가중치 배율, 일반·보스 관문 목표 최소 확률, `maxEnemies`), 트랙 항목(`trackIndex`, `enemyId`, `unlockKills`, `baseWeight`, 선택적 다음 구역 해금 ID)을 담는다. 기존 [`spawn-table.json`](../../game/assets/resources/data/spawn-table.json)은 `F189` 본편 연결 전까지 호환을 유지한다.
+3. **[`zone-tracks.json`](../../game/assets/resources/data/zone-tracks.json) (신규 — `F186c1`):** 구역 단위 배열. `zoneId`, `nameKey`, `bossId`, 체크포인트 간격, 압축 폭·비용 배열, 스폰 설정(초기·기본·하한 간격, 시간·구간 기울기, 이전 블록 가중치 배율, 일반·보스 관문 목표 최소 확률, `maxEnemies`), 트랙 항목(`trackIndex`, `enemyId`, `unlockKills`, `baseWeight`, 선택적 다음 구역 해금 ID)을 담는다. 일반 구역 라운드 제한 시간은 모든 구역에서 동일하게 [`player.json`](../../game/assets/resources/data/player.json)의 `roundDurationSec` 단일 값만 사용한다. 기존 [`spawn-table.json`](../../game/assets/resources/data/spawn-table.json)은 `F189` 본편 연결 전까지 호환을 유지한다.
 4. **`bosses.json` (신규 — `F186c`):** 보스 단위 배열. `bossId`, `zoneId`, `enemyId`, HP, 제한 시간, 기본 SP 보상·배율 기준 적 ID, 카메라 오프셋, 보스 좌표, 좌우 최소 여백 불변식, 약점(`id`, `bodyPartRef`, `relativeOffset`, `collisionRadius`, `clickRadius` — `F186c`에서는 임시 수치로 두고 `F189` 거대 보스 스케일에 맞춰 확정, 노출 주기·충전·HP·파쇄 비율·그로기·실패 강공격·방어 관통), 우측 잡몹 스폰(상한·주기·SP 차단·스폰 영역), 상태 이상 저항, 드랍 추첨 횟수, 가중 드랍 풀(`{ itemId, weight }[]`)을 담는다.
 5. **`items.json` (신규 — `F186d`):** 장비·유물·마법책을 하나로 통합한 아이템 카탈로그 배열. 필드 구성은 `id`, `nameKey`, `descKey`, `itemKind`(`equipment`·`relic`·`spell_book`), 장비 부위(`equipment` 필수), 유물 출처(`monster`·`region`), 구역 ID, 고정 판매가(`sellSp`), 해금 마법 ID(`spell_book` 필수), 선택적 효과 배열(`effects`, §5.1)이다.
 
@@ -147,7 +147,7 @@ MVP에서 쓰지 않는 강화 재료와 아이템 강화 레벨 필드는 빈 �
 
 ## 6. `F186a1~d` 구현 분할 경계와 후속 핸드오프
 
-단일 PR 크기를 제한하고 테스트와 스키마를 안전하게 잠그기 위해 `F186`은 아래 7개의 직렬 하위 슬라이스로 분할해 구현한다.
+단일 PR 크기를 제한하고 테스트와 스키마를 안전하게 잠그기 위해 `F186`은 아래 8개의 직렬 하위 슬라이스로 분할해 구현한다.
 
 | 하위 슬라이스 | 소유 모듈 및 JSON | 핵심 단위·회귀 테스트 | 선행 |
 |---|---|---|---|
@@ -156,10 +156,11 @@ MVP에서 쓰지 않는 강화 재료와 아이템 강화 레벨 필드는 빈 �
 | **`F186b1`** | [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)(독립 성장·보조·스냅샷 타입), [`GrowthStatLogic.ts`](../../game/assets/scripts/logic/spell/GrowthStatLogic.ts) | SP 비용 7종·도감 압축 구매 자격, 메모라이즈 상한·서클 결계 해금·엄격 카탈로그 구성, 발사체 페널티(`B1`)·`fireball` 면제(`B8`)·후속탄/폭발 비율·시전당 CC 기록, 라운드 스냅샷·보조 4종 안전 가드([`mvp-combat-economy.md`](mvp-combat-economy.md#2-14서클-16종-마법과-가변-잔가지) §2·§3) | `F186a2` |
 | **`F186b2a`** | [`spells.json`](../../game/assets/resources/data/spells.json)(16종 개편), [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)(구 카드 타입 제거), [`SpellPatternLogic.ts`](../../game/assets/scripts/logic/spell/SpellPatternLogic.ts)(미구현 7종 차단), 강화·시전·실험실·결과·i18n 전환 | `spells.json` 16종 128조합 직결, 미구현 패턴 7종 발사 차단, 구 카드 키·타입 AST 가드 정리, 연동 테스트 전환 | `F186b1` |
 | **`F186b2b`** | 로드아웃·HUD(8슬롯 동적 확장), 발사 스케줄러(잔여 쿨다운 조회·차감), [`Projectile.ts`](../../game/assets/scripts/components/spell/Projectile.ts)(시전별 공유 상태), [`magic-system-mage.md`](magic-system-mage.md) 정본 교체 | 8슬롯 상한 토글, 잔여 쿨다운 차감 회귀, 동일 적 후속탄 15%·시전당 1회 CC 추첨 실연결, 백로그 `B1`·`B8` 종료 | `F186b2a` |
-| **`F186c`** | `CalendarSpawnLogic`, `BossEncounterLogic`, [`StatusEffectLogic.ts`](../../game/assets/scripts/logic/combat/StatusEffectLogic.ts), [`enemies.json`](../../game/assets/resources/data/enemies.json)(튜닝·`spDrop`), `zone-tracks.json`, `bosses.json` | 5구간 체크포인트·구역별 보스 격파 후 압축·가중치 감쇠 및 최소 확률·스폰 간격, 보스 타이머·부위 약점 파괴/그로기·우측 잡몹 SP 차단·동시 프레임 승패 우선순위([`mvp-combat-economy.md`](mvp-combat-economy.md#5-1구역-트랙-스폰-공식과-이무기-보스전) §5) | `F186b2b` |
-| **`F186d`** | `BossRewardLogic`, `ItemInventoryLogic`, `items.json`(5종·`effects[]`), `DataManager` 신규 JSON 로드·교차 무결성 검증, `PivotRoundLoop.integration.test.ts` | 보스 전용 5종 통합 가중 풀 2회 추첨(빈손 `0%`), 20칸 통합 인벤토리(`spell_book` 1권 1칸)·원자적 교체·해제 차단·보상 화면 `0 SP` 선택 버리기와 `resolvePendingDrops` 2단계 정산·새로고침 복구, 마법책 소비 영구 해금, `1-1→1-10→이무기→드랍→보상정리→커밋→재출격` 종단간 통합 시뮬레이션 | `F186c` |
+| **`F186c1`** | [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)(트랙·스폰·진행·어댑터 타입), [`CalendarSpawnLogic.ts`](../../game/assets/scripts/logic/enemy/CalendarSpawnLogic.ts), [`zone-tracks.json`](../../game/assets/resources/data/zone-tracks.json) | 5구간 체크포인트·슬라이딩 스폰 풀·도감 압축 폭(`10→8→7→6`)·이전 블록 가중치 감쇠(`×0.35`)·목표 최소 확률(`25%`/`20%`)·스폰 간격(`1.05s` 및 감쇠식)·동시 적 상한·처치 관문 전이·엄격 `SaveLogic` 구역 트랙 어댑터([`mvp-combat-economy.md`](mvp-combat-economy.md#52-체크포인트-구역별-도감-압축과-스폰-공식) §5.2) | `F186b2b` |
+| **`F186c2`** | [`GameTypes.ts`](../../game/assets/scripts/data/GameTypes.ts)(보스 데이터·상태 타입), `BossEncounterLogic`, [`StatusEffectLogic.ts`](../../game/assets/scripts/logic/combat/StatusEffectLogic.ts)(`canEnemyAct`), `bosses.json`, [`enemies.json`](../../game/assets/resources/data/enemies.json)(튜닝·`spDrop`) | 30초 보스 타이머·부위 약점 파괴/그로기·우측 잡몹 SP 차단·보스 CC 저항·동시 프레임 승패 우선순위·엄격 `SaveLogic` 보스 어댑터([`mvp-combat-economy.md`](mvp-combat-economy.md#53-이무기-보스전-상세-사양) §5.3) | `F186c1` |
+| **`F186d`** | `BossRewardLogic`, `ItemInventoryLogic`, `items.json`(5종·`effects[]`), `DataManager` 신규 JSON 로드·교차 무결성 검증, `PivotRoundLoop.integration.test.ts` | 보스 전용 5종 통합 가중 풀 2회 추첨(빈손 `0%`), 20칸 통합 인벤토리(`spell_book` 1권 1칸)·원자적 교체·해제 차단·보상 화면 `0 SP` 선택 버리기와 `resolvePendingDrops` 2단계 정산·새로고침 복구, 마법책 소비 영구 해금, `1-1→1-10→이무기→드랍→보상정리→커밋→재출격` 종단간 통합 시뮬레이션 | `F186c2` |
 
-`F186a1 → F186a2 → F186b1 → F186b2a → F186b2b → F186c → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.
+`F186a1 → F186a2 → F186b1 → F186b2a → F186b2b → F186c1 → F186c2 → F186d → F187`(Fun Gate) 직렬 완주 뒤, Fun Gate 통과 시 **3병렬 레인**(`F188 menu.scene` · `F189 main.scene combat` · `F190 result.scene`)으로 분기하고 합류 후 `F191`에서 MVP를 마감한다.
 
 ---
 
@@ -174,3 +175,4 @@ MVP에서 쓰지 않는 강화 재료와 아이템 강화 레벨 필드는 빈 �
 - **1구역 입문 아이템 고배율 `%` 스탯(`+8%` / `+15%` / `+25%`) 및 플랫 `statBonuses` 객체 고정** (2026-12-27 반전) — 10슬롯(장비 7+유물 3)과 상위 구역·조건부 옵션 확장을 고려해 한 자릿수 중심 보수적 수치와 `effects[]`+`condition?` 구조로 전환
 - **`SaveDataV1`에 미사용 `enhanceMaterials`·`ItemInstance.level` 필수 예약 필드 유지** (2026-12-26 기각) — MVP 전체 기간 죽은 계약을 없애고 4단계 도입 시 선택 필드와 기본값 해석으로 무파괴 확장
 - **`relics.json`·장비·마법책 JSON 개별 파일 분리** (2026-12-27 기각) — 파일명과 내용 불일치 및 `DataManager` 병렬 로드 분산을 피하기 위해 `items.json` 단일 카탈로그로 통합
+- **`zone-tracks.json` 선택적 `roundDurationSec` 구역별 타이머 예약** (2027-01-01 기각) — 일반 구역 제한 시간은 모든 구역에서 `player.json` 단일 값만 사용하고 보스전 타이머만 `bosses.json`에서 독립 관리해 중복 설정 분기를 제거

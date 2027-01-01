@@ -544,3 +544,102 @@ export type BuildSaveSpellCatalogResult =
         | 'invalid_sub_upgrade';
       message: string;
     };
+
+/** 구역 트랙 단일 구간 정의 (zone-tracks.json tracks[] 항목) */
+export interface IZoneTrackEntry {
+  trackIndex: number;
+  enemyId: string;
+  unlockKills: number;
+  baseWeight: number;
+  /** 구역 마지막 구간에서만 사용하는 다음 구역 해금 ID */
+  unlocksNextZoneId?: number;
+}
+
+/** 구역별 캘린더 스폰 공식·상한 설정 (zone-tracks.json spawnConfig) */
+export interface IZoneSpawnConfig {
+  /** 구역 첫 구간(1-1 등) 고정 스폰 간격 (sec) */
+  initialIntervalSec: number;
+  /** 2번째 구간 이후 기본 스폰 간격 (sec) */
+  baseIntervalSec: number;
+  /** 스폰 간격 최소 하한 (sec) */
+  minIntervalSec: number;
+  /** 경과 시간(sec)당 스폰 간격 감소 기울기 */
+  elapsedDecayPerSec: number;
+  /** 구역 내 도달 구간 인덱스당 스폰 간격 감소 기울기 */
+  trackDecayPerIndex: number;
+  /** 출격 체크포인트 이전 블록 요괴 가중치 배율 (0 이상) */
+  prevBlockWeightMultiplier: number;
+  /** 일반 구간 목표 요괴 최소 출현 확률 (0..1) */
+  normalTargetMinProb: number;
+  /** 구역 최종 보스 관문 목표 요괴 최소 출현 확률 (0..1) */
+  bossGateTargetMinProb: number;
+  /** 동시 활성 적 상한 (도달 시 스폰 일시정지) */
+  maxEnemies: number;
+}
+
+/** 구역 트랙 정적 데이터 (zone-tracks.json 항목) */
+export interface IZoneTrackData {
+  zoneId: number;
+  nameKey: string;
+  bossId: string;
+  /** 체크포인트 해금 간격 (예: 5구간마다 출격 체크포인트) */
+  checkpointInterval: number;
+  /** 도감 압축 레벨(0..MAX_COMPRESSION_LV)별 슬라이딩 스폰 풀 폭 */
+  compressionWidths: readonly number[];
+  /** 도감 압축 단계 강화 SP 비용 배열 (Lv.0→1, 1→2, ...) */
+  compressionCosts: readonly number[];
+  spawnConfig: IZoneSpawnConfig;
+  tracks: readonly IZoneTrackEntry[];
+}
+
+/** 라운드 중 캘린더 스폰·진행 불변 상태 */
+export interface ICalendarSpawnState {
+  readonly zoneId: number;
+  readonly checkpointTrackIndex: number;
+  readonly currentTrackIndex: number;
+  readonly currentTrackKills: number;
+  readonly reachedTrackIndex: number;
+  readonly reachedZone: number;
+  readonly bossTriggered: boolean;
+}
+
+/** 슬라이딩 스폰 풀 단일 요괴 가중치·확률 계산 결과 */
+export interface ICalendarWeightEntry {
+  readonly trackIndex: number;
+  readonly enemyId: string;
+  readonly rawWeight: number;
+  readonly probability: number;
+}
+
+/** 처치 관문 진행 결과 */
+export interface ICalendarProgressResult {
+  readonly state: ICalendarSpawnState;
+  readonly advanced: boolean;
+  readonly unlockedCheckpointTrackIndex: number | null;
+  readonly unlockedNextZoneId: number | null;
+  readonly bossTriggeredNow: boolean;
+}
+
+/** SaveLogic 검증 카탈로그의 구역 트랙 부분 계약 */
+export interface ISaveZoneTrackCatalog {
+  zoneBossIds: Record<string, string>;
+  checkpointTrackIndices: number[];
+  isUnlockPairValid: (trackIndex: number, zone: number) => boolean;
+}
+
+/** buildSaveZoneTrackCatalog 실패 오류 코드 */
+export type ZoneTrackCatalogErrorCode =
+  | 'empty_zones'
+  | 'invalid_zone'
+  | 'missing_zone_one'
+  | 'duplicate_zone_id'
+  | 'duplicate_boss_id'
+  | 'invalid_compression'
+  | 'invalid_spawn_config'
+  | 'invalid_tracks'
+  | 'unknown_enemy_id';
+
+/** SaveLogic 검증용 구역 트랙 카탈로그 어댑터 반환 결과 */
+export type BuildSaveZoneTrackCatalogResult =
+  | { ok: true; catalog: ISaveZoneTrackCatalog }
+  | { ok: false; errorCode: ZoneTrackCatalogErrorCode; message: string };
