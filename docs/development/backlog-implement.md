@@ -74,6 +74,7 @@
 | F181 | 열림 | 낮음 | ♻️ 본편 코드 주석의 단독 절 번호(§) 표기를 문서명 §번호(항목명)으로 통일 및 bare-section 가드 전역 확장 | `GameTypes.ts`·`EnhancementLogic.ts`·`EnemyController.ts`·`SpellCaster.ts` 등 본편 약 18개 파일의 단독 `§` 표기를 정리하고 `CommentPlanGuard`의 `checkBareSection` 검사를 `game/assets/scripts/**/*.ts` 전체로 확장한다(`F185`·`F186` 이후 정본 갱신과 맞물려 진행). | [`sessions/2026-12-23-f155b-strip-main-plan-refs-plan.md`](sessions/2026-12-23-f155b-strip-main-plan-refs-plan.md) |
 | F202 | 열림 | 낮음 | ♻️ `xpDrop` → `spDrop` 변수명 · JSON 필드 리팩토링 | XP 체계가 SP 결정 드랍으로 전환된 뒤에도 `enemies.json`과 `GameTypes.ts`·`EnemyController.ts`·테스트에 레거시 `xpDrop` 필드명이 남아 있다. 관련 코드·데이터·테스트를 `spDrop`으로 일괄 개명한다. | [`sessions/2026-12-31-f201a-enemy-stop-and-orbit-plan.md`](sessions/2026-12-31-f201a-enemy-stop-and-orbit-plan.md) §1.5 |
 | F205 | 열림 | 낮음 | ♻️ `player.json` 미사용 `speed` 필드 및 `IPlayerBaseData.speed` 제거 | 중앙 고정형 디펜스 전환(`PlayerController` `isMoving => false`) 뒤에도 `player.json`의 `speed: 300`과 `GameTypes.ts` `IPlayerBaseData.speed`가 런타임 소비처 없이 데이터 호환용 잔재로 남아 있다(`P-3a` 이후 정리 대상). JSON·타입·관련 테스트에서 제거한다. | `F201a` 리워크 대화(2026-12-31), `game/assets/scripts/data/GameTypes.ts:13-14` |
+| F300 | 열림 | 낮음 | ♻️ 공용 `clamp01` 유틸 추출 (`logic/shared/`) | `EnemyRigLogic.ts`의 `clamp01`(`Number.isFinite` 방어 포함)과 같은 `[0, 1]` 범위 제한 인라인 식(`Math.max(0, Math.min(1, ...))`)이 `EnemyVisualLogic.ts`(3곳)·`MovementLogic.ts`(2곳)·`SpawnGeometry.ts`(1곳)·`VfxRecipeLogic.ts`(1곳)·`HudFormatLogic.ts`(1곳) 등 5개 파일 8곳에 흩어져 있다. 공용 수학 모듈(`logic/shared/`)로 통합해 중복과 비유한 입력 처리 편차를 정리한다. | `F206a` PR 리뷰 대화(2027-01-01) |
 
 ### F-4. 성능 위생 (G1 인접)
 

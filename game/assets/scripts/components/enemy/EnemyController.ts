@@ -46,14 +46,17 @@ import { EnemyVisualRig } from './EnemyVisualRig';
 
 const { ccclass, property } = _decorator;
 
-/** 제어(CC) 중 baseTint를 적용 강도의 CC 색 쪽으로 섞는 비율 (placeholder, §14). */
-const CC_TINT_BLEND = 0.6;
-/** 피격 플래시가 섞는 흰색 (단색 사각형 경로 틴트 블렌드 대상). */
-const FLASH_COLOR = new Color(255, 255, 255, 255);
-/** 원색 스프라이트 리그에서 피격이 읽히도록 섞는 고대비 연분홍-흰 틴트. */
-const RIG_FLASH_COLOR = new Color(255, 190, 210, 255);
-/** 돌진·공격 윈드업 텔레그래프 색 (placeholder, §6) — 곧 공격함을 알리는 빨강. */
-const TELEGRAPH_COLOR = new Color(255, 64, 64, 255);
+/** 적 피격·예고·상태 이상(CC) 틴트 색상 및 혼합 비율 묶음. */
+const ENEMY_TINT = {
+  /** 제어(CC) 중 baseTint를 적용 강도의 CC 색 쪽으로 섞는 비율 (placeholder, §14). */
+  ccBlend: 0.6,
+  /** 피격 플래시가 섞는 흰색 (단색 사각형 경로 틴트 블렌드 대상). */
+  flash: new Color(255, 255, 255, 255),
+  /** 원색 스프라이트 리그에서 피격이 읽히도록 섞는 고대비 연분홍-흰 틴트. */
+  rigFlash: new Color(255, 190, 210, 255),
+  /** 돌진·공격 윈드업 텔레그래프 색 (placeholder, §6) — 곧 공격함을 알리는 빨강. */
+  telegraph: new Color(255, 64, 64, 255),
+} as const;
 /** 유격(kite) 데드존 절반 폭(px, placeholder §14) — 선호 사거리 ±이 폭 안에선 정지(떨림 억제). */
 const KITE_DEADZONE_BAND = 40;
 
@@ -368,7 +371,7 @@ export class EnemyController extends Component {
     if (!this._flashing || (!this._useVisualRig && !this._sprite)) return;
     this._flashElapsed += dt;
     const blend = hitFlashBlend(this._flashElapsed, this.flashDuration);
-    this._applyTintBlend(this._useVisualRig ? RIG_FLASH_COLOR : FLASH_COLOR, blend);
+    this._applyTintBlend(this._useVisualRig ? ENEMY_TINT.rigFlash : ENEMY_TINT.flash, blend);
     if (this._flashElapsed >= this.flashDuration) {
       this._flashing = false;
       this._setVisualColor(this._baseTint);
@@ -786,12 +789,12 @@ export class EnemyController extends Component {
   private _updateTint(applied: ControlStrength): void {
     if ((!this._useVisualRig && !this._sprite) || this._flashing) return; // 플래시가 색을 소유
     if (this._windupActive) {
-      this._applyTintBlend(TELEGRAPH_COLOR, this._windupBlendVal);
+      this._applyTintBlend(ENEMY_TINT.telegraph, this._windupBlendVal);
       this._telegraphTinted = true;
       return;
     }
     if (applied !== ControlStrength.None) {
-      this._applyTintBlend(this._ccTintFor(applied), CC_TINT_BLEND);
+      this._applyTintBlend(this._ccTintFor(applied), ENEMY_TINT.ccBlend);
       this._ccTinted = true;
       this._telegraphTinted = false;
     } else if (this._ccTinted || this._telegraphTinted) {

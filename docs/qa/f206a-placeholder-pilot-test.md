@@ -21,7 +21,7 @@
 | 영역 | 변경 파일 | 확인 범위 |
 |---|---|---|
 | 임시 아트 에셋 (3장) | `game/assets/art/enemy/cheonyeo_idle.png` · `dueokshini_body.png` · `dueokshini_arm.png` | 256×256 투명 배경 PNG, `sprite-frame` 임포트 설정, 58px·75px 표시 크기 가독성 및 어깨 피벗 정합 |
-| 순수 리깅·모션 로직 | [`EnemyRigLogic.ts`](../../game/assets/scripts/logic/enemy/EnemyRigLogic.ts) | 파일럿 종 분류, 개체별 위상 분산, 데드존 좌우 반전, Canvas→Cocos 각도 변환, 처녀귀신 부유·박치기 들썩임·피격 반동, 두억시니 `stepTilt`·예고·내려찍기·복귀 |
+| 순수 리깅·모션 로직 | [`EnemyRigLogic.ts`](../../game/assets/scripts/logic/enemy/EnemyRigLogic.ts) | 파일럿 종 분류, 개체별 위상 분산, 데드존 좌우 반전, 각도 변환, 처녀귀신 부유·박치기 들썩임·피격 반동, 두억시니 `stepTilt`(±1.0°)·예고·내려찍기·복귀·피격 눌림, 상수 객체(`RIG_FACING_DEADZONE`·`CHEONYEO_RIG`·`DUEOK_RIG`) |
 | 순수 시각 연출 로직 | [`EnemyVisualLogic.ts`](../../game/assets/scripts/logic/enemy/EnemyVisualLogic.ts) | `deathScale` 단조 축소(`1.0 → endScale`, 기본 `0.5`) 및 경계값 클램프 |
 | 시각 리그 헬퍼 | [`EnemyVisualRig.ts`](../../game/assets/scripts/components/enemy/EnemyVisualRig.ts) | `VisualRoot`→`BodySprite`→`PartPivot`→`ArmSprite` 1회 생성·재사용, `Sprite.SizeMode.CUSTOM` + `trim = false`, 부모 `layer` 복사, 틴트·사망 축소 페이드 동기화 |
 | 적 컴포넌트 | [`EnemyController.ts`](../../game/assets/scripts/components/enemy/EnemyController.ts) | `@property` 4개(`cheonyeoIdle`·`dueokshiniBody`·`dueokshiniArm`·`deathEndScale`), 파일럿 2종 리그 활성 vs 나머지 10종·미연결 사각형 폴백, 풀 재사용(`reset`) 잔류 상태 없음, 근접 `Fire` 스윙 트리거 |
@@ -72,21 +72,21 @@ Enemy (루트 · 판정 중심 (0, 0) · layer=UI_2D · 파일럿 2종 활성 �
 
 | 프로퍼티 | 연결 대상 | 상태 |
 |---|---|---|
-| `cheonyeoIdle` | `assets/art/enemy/cheonyeo_idle.png` → `spriteFrame` | ❌ 에디터 연결 대기 |
-| `dueokshiniBody` | `assets/art/enemy/dueokshini_body.png` → `spriteFrame` | ❌ 에디터 연결 대기 |
-| `dueokshiniArm` | `assets/art/enemy/dueokshini_arm.png` → `spriteFrame` | ❌ 에디터 연결 대기 |
-| `deathEndScale` | `0.5` (기본값 유지, 옛 `deathPopScale` 제거 확인) | ❌ 에디터 확인 대기 |
+| `cheonyeoIdle` | `assets/art/enemy/cheonyeo_idle.png` → `spriteFrame` | ✅ 연결 완료 (`dcf8e83d-...@f9941`) |
+| `dueokshiniBody` | `assets/art/enemy/dueokshini_body.png` → `spriteFrame` | ✅ 연결 완료 (`b3eff361-...@f9941`) |
+| `dueokshiniArm` | `assets/art/enemy/dueokshini_arm.png` → `spriteFrame` | ✅ 연결 완료 (`f241df93-...@f9941`) |
+| `deathEndScale` | `0.5` (기본값 유지, 옛 `deathPopScale` 제거 확인) | ✅ 확인 완료 (`0.5`) |
 | 기존 프로퍼티 (`enemyId`, `spCrystalPrefab`, `flashDuration`, `deathDuration`) | 기존 직렬화 값 유지 | ✅ 유지 대상 |
 
 ---
 
 ## 1. 자동 검증
 
-**통과 근거:** 2027-01-01 (리뷰 수정 2회차) · 피처 `EnemyRigLogic.test.ts` · `EnemyVisuals.test.ts` 51/51 · 전체 스위트 2,344/2,344 통과 (파일 81개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
+**통과 근거:** 2027-01-01 (리워크 1회차) · 전체 스위트 2,344/2,344 통과 (파일 81개, 실패 0, 스킵 0 · `biome` 통과 · `typecheck` full 통과).
 
-- [x] `pnpm exec biome check` — 통과 (`773ms`)
-- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`4,642ms`)
-- [x] `pnpm exec vitest run` — 파일 81개 · 2,344/2,344 통과 (실패 0, 스킵 0, `13,536ms`)
+- [x] `pnpm exec biome check` — 통과 (`795ms`)
+- [x] `pnpm typecheck` (`tsconfig.tests.json` · `game/tsconfig.json`) — 범위 `full` 통과 (`4,137ms`)
+- [x] `pnpm exec vitest run` — 파일 81개 · 2,344/2,344 통과 (실패 0, 스킵 0, `14,227ms`)
 - [x] `node .claude/workflow.mjs check-links` — 깨진 링크 없음 (문서 518개)
 - [x] `node .claude/workflow.mjs check-docs` — 절차 문서 정합 (phase 6개 + README.md)
 
@@ -111,9 +111,9 @@ Enemy (루트 · 판정 중심 (0, 0) · layer=UI_2D · 파일럿 2종 활성 �
 ### 두억시니 (`dueokshini` — Wave 6 스폰, 빠른 확인 시 로컬에서만 임시 스폰 테스트 후 원복)
 
 - [ ] **2조각 조립·크기:** 두억시니가 몸통(머리·뿔·뒷팔·양다리·허리띠)과 팔·가시 쇠몽둥이 2조각 조합(높이 약 `75px`)으로 표시되며, 어깨 원형 캡 이음새에 빈틈이나 어긋남이 없다.
-- [ ] **이동 `stepTilt`·좌우 반전:** 이동 시 0.4초마다 6°씩 뚝뚝 꺾이며 걷고, 플레이어 오른쪽에서 접근할 때(`facing = -1`)도 팔과 몸통 기울임이 정확히 거울 대칭으로 반전된다.
+- [ ] **이동 `stepTilt`·좌우 반전:** 이동 시 0.4초마다 `1.0°`씩 미세하게 기울이며 걷고, 플레이어 오른쪽에서 접근할 때(`facing = -1`)도 팔과 몸통 기울임이 정확히 거울 대칭으로 반전된다.
 - [ ] **근접 공격 예고(`0.7s`)·내려찍기(`0.54s`):** 사거리 안에 들어가면 빨강 틴트와 함께 몸을 웅크리며 몽둥이를 등 뒤로 크게 들어올렸다가, 타격 순간 앞아래로 힘차게 내려찍고 유지한 뒤 기본 자세로 복귀한다.
-- [ ] **피격 반동·CC 틴트·사망 축소:** 몸통과 팔 조각 둘 다 예고 빨강·CC 색·피격 플래시·사망 단조 축소 페이드(`1.0 → 0.5`)가 어긋나지 않고 동시에 적용된다.
+- [ ] **피격 눌림·CC 틴트·사망 축소:** 몸통과 팔 조각 둘 다 예고 빨강·CC 색·피격 연분홍-흰 플래시(회전 반동 없이 `scaleX +6% / scaleY -6%` 눌림)·사망 단조 축소 페이드(`1.0 → 0.5`)가 어긋나지 않고 동시에 적용된다.
 
 ### 기존 10종 호환 및 풀 재사용
 

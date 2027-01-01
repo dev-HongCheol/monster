@@ -1,19 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
   createZeroPose,
-  DUEOK_ARM_HIT_CW,
-  DUEOK_ARM_REST_CW,
-  DUEOK_ARM_WIND_CW,
-  DUEOK_SWING_DURATIONS,
+  DUEOK_RIG,
   type EnemyRigPose,
   evalCheonyeoPose,
   evalDueokshiniPose,
-  LOCK_DIR_DEADZONE,
   phaseOffsetFromSpawnId,
+  RIG_FACING_DEADZONE,
   resolveFacing,
   resolveRigFacing,
   rigKindForEnemy,
-  TARGET_DX_DEADZONE_PX,
   toCocosAngleZ,
 } from '../../../game/assets/scripts/logic/enemy/EnemyRigLogic';
 
@@ -90,8 +86,8 @@ describe('resolveFacing — 데드존 포함 좌우 반전 판정', () => {
 
 describe('resolveRigFacing — 플레이어 상대 거리와 공격 잠금 단위 벡터 분리', () => {
   it('데드존 상수 계약을 따른다', () => {
-    expect(TARGET_DX_DEADZONE_PX).toBe(1);
-    expect(LOCK_DIR_DEADZONE).toBe(0.02);
+    expect(RIG_FACING_DEADZONE.targetDxPx).toBe(1);
+    expect(RIG_FACING_DEADZONE.lockDirX).toBe(0.02);
   });
 
   it('두억시니 예고·스윙 중에는 정규화 lockDirX([-1, 1])로 방향을 교정한다', () => {
@@ -179,15 +175,16 @@ describe('evalCheonyeoPose — 처녀귀신 부유·접촉 박치기·피격 반
 
 describe('evalDueokshiniPose — 두억시니 이동·예고·내려찍기·복귀', () => {
   it('스윙 구간 상수가 계획된 0.54s와 각도 계약을 따른다', () => {
-    expect(DUEOK_SWING_DURATIONS.hit).toBeCloseTo(0.11, 5);
-    expect(DUEOK_SWING_DURATIONS.hold).toBeCloseTo(0.09, 5);
-    expect(DUEOK_SWING_DURATIONS.back).toBeCloseTo(0.34, 5);
-    expect(DUEOK_ARM_REST_CW).toBe(-15);
-    expect(DUEOK_ARM_WIND_CW).toBe(-117);
-    expect(DUEOK_ARM_HIT_CW).toBe(71);
+    expect(DUEOK_RIG.swingDurations.hit).toBeCloseTo(0.11, 5);
+    expect(DUEOK_RIG.swingDurations.hold).toBeCloseTo(0.09, 5);
+    expect(DUEOK_RIG.swingDurations.back).toBeCloseTo(0.34, 5);
+    expect(DUEOK_RIG.armRestCw).toBe(-15);
+    expect(DUEOK_RIG.armWindCw).toBe(-117);
+    expect(DUEOK_RIG.armHitCw).toBe(71);
+    expect(DUEOK_RIG.stepTiltDeg).toBe(1);
   });
 
-  it('이동 중 stepTilt가 0.4s마다 좌우 ±6° 꺾임과 턴 구간 전방 5px·상향 3px 쏠림을 만든다', () => {
+  it('이동 중 stepTilt가 0.4s마다 좌우 ±1° 꺾임과 턴 구간 전방 5px·상향 3px 쏠림을 만든다', () => {
     const out = createZeroPose();
 
     // 턴 중간(inS = 0.045 = turn / 2): sin(0.5*PI) = 1 → 전방 5px, 상향 3px
@@ -195,15 +192,15 @@ describe('evalDueokshiniPose — 두억시니 이동·예고·내려찍기·복�
     expect(out.offsetX).toBeCloseTo(5, 4);
     expect(out.offsetY).toBeCloseTo(3, 4);
 
-    // 턴 종료 후(inS = 0.2): 꺾임 유지(cyc=0 → +6° CW → -6° CCW), 쏠림은 0
+    // 턴 종료 후(inS = 0.2): 꺾임 유지(cyc=0 → +1° CW → -1° CCW), 쏠림은 0
     evalDueokshiniPose(0.2, true, 0, -1, 0, out);
-    expect(out.bodyAngleZ).toBeCloseTo(-6, 5);
+    expect(out.bodyAngleZ).toBeCloseTo(-1, 5);
     expect(out.offsetX).toBe(0);
     expect(out.offsetY).toBe(0);
 
-    // 다음 스텝(cyc=1, t=0.6): 반대 방향(-6° CW → +6° CCW)으로 교대
+    // 다음 스텝(cyc=1, t=0.6): 반대 방향(-1° CW → +1° CCW)으로 교대
     evalDueokshiniPose(0.6, true, 0, -1, 0, out);
-    expect(out.bodyAngleZ).toBeCloseTo(6, 5);
+    expect(out.bodyAngleZ).toBeCloseTo(1, 5);
   });
 
   it('예고(telegraphProgress 0→1) 동안 팔을 -15°→-117° CW로 들어올리고 몸통을 뒤로 11° 젖히며 3px 웅크린다', () => {
@@ -218,7 +215,7 @@ describe('evalDueokshiniPose — 두억시니 이동·예고·내려찍기·복�
     evalDueokshiniPose(0, false, 1, -1, 0, out);
     expect(out.offsetY).toBeCloseTo(-3, 5);
     expect(out.bodyAngleZ).toBeCloseTo(11, 5);
-    expect(out.partAngleZ).toBeCloseTo(-DUEOK_ARM_WIND_CW, 5);
+    expect(out.partAngleZ).toBeCloseTo(-DUEOK_RIG.armWindCw, 5);
   });
 
   it('스윙(0→0.54s) 동안 내려찍기(hit) → 유지(hold) → 복귀(back)를 거쳐 원래 자세(-15° CW)로 돌아온다', () => {
@@ -226,21 +223,21 @@ describe('evalDueokshiniPose — 두억시니 이동·예고·내려찍기·복�
 
     // 스윙 시작 직후(t = 0): 예고 끝자세(-117° CW, 몸통 -11° CW, 웅크림 -3px)에서 출발
     evalDueokshiniPose(0, false, 0, 0, 0, out);
-    expect(out.partAngleZ).toBeCloseTo(-DUEOK_ARM_WIND_CW, 5);
+    expect(out.partAngleZ).toBeCloseTo(-DUEOK_RIG.armWindCw, 5);
     expect(out.bodyAngleZ).toBeCloseTo(11, 5);
     expect(out.offsetY).toBeCloseTo(-3, 5);
     expect(out.offsetX).toBeCloseTo(0, 5);
 
     // 유지 구간(hit 0.11 ≤ t < 0.20): 팔 +71° CW(-71° CCW), 몸통 +12° CW(-12° CCW), 전방 쏠림 +8px
     evalDueokshiniPose(0, false, 0, 0.15, 0, out);
-    expect(out.partAngleZ).toBeCloseTo(-DUEOK_ARM_HIT_CW, 5);
+    expect(out.partAngleZ).toBeCloseTo(-DUEOK_RIG.armHitCw, 5);
     expect(out.bodyAngleZ).toBeCloseTo(-12, 5);
     expect(out.offsetX).toBeCloseTo(8, 5);
     expect(out.offsetY).toBeCloseTo(0, 5);
 
     // 복귀 끝 직전(t = 0.5399): 팔 -15° CW(+15° CCW), 몸통 0°, 쏠림 0px 근접
     evalDueokshiniPose(0, false, 0, 0.5399, 0, out);
-    expect(out.partAngleZ).toBeCloseTo(-DUEOK_ARM_REST_CW, 1);
+    expect(out.partAngleZ).toBeCloseTo(-DUEOK_RIG.armRestCw, 1);
     expect(out.bodyAngleZ).toBeCloseTo(0, 1);
     expect(out.offsetX).toBeCloseTo(0, 1);
   });
@@ -250,7 +247,7 @@ describe('evalDueokshiniPose — 두억시니 이동·예고·내려찍기·복�
     const res = evalDueokshiniPose(0, false, 0, -1, 0, out);
 
     expect(res).toBe(out);
-    expect(out.partAngleZ).toBeCloseTo(-DUEOK_ARM_REST_CW, 5);
+    expect(out.partAngleZ).toBeCloseTo(-DUEOK_RIG.armRestCw, 5);
     expect(out.bodyAngleZ).toBeCloseTo(0, 5);
     expect(out.offsetX).toBe(0);
     expect(out.offsetY).toBeCloseTo(0, 5);
@@ -258,12 +255,12 @@ describe('evalDueokshiniPose — 두억시니 이동·예고·내려찍기·복�
     expect(out.scaleY).toBe(1);
   });
 
-  it('피격 플래시(flashRatio=1) 시 몸통을 뒤로 젖히고 스쿼시를 적용한다', () => {
+  it('피격 플래시(flashRatio=1) 시 회전 반동 없이 눌림(scaleX 증가·scaleY 감소)만 적용한다', () => {
     const normal = evalDueokshiniPose(0, false, 0, -1, 0, createZeroPose());
     const hit = evalDueokshiniPose(0, false, 0, -1, 1, createZeroPose());
 
-    expect(hit.bodyAngleZ).toBeGreaterThan(normal.bodyAngleZ);
-    expect(hit.scaleX).toBeLessThan(normal.scaleX);
-    expect(hit.scaleY).toBeGreaterThan(normal.scaleY);
+    expect(hit.bodyAngleZ).toBeCloseTo(normal.bodyAngleZ, 5);
+    expect(hit.scaleX).toBeCloseTo(normal.scaleX + DUEOK_RIG.hitSquash.scaleX, 5);
+    expect(hit.scaleY).toBeCloseTo(normal.scaleY - DUEOK_RIG.hitSquash.scaleY, 5);
   });
 });

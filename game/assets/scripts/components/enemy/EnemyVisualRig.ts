@@ -13,7 +13,7 @@ import {
 
 /** 살아 있는 적의 매 프레임 리그 갱신 입력값. */
 export interface IEnemyRigFrameInput {
-  /** 정지·빙결 시 false — 모션 시계와 방향 전환을 동결한다. */
+  /** 정지·빙결 시 false — 모션 재생 시간과 방향 전환을 동결한다. */
   canAnimate: boolean;
   /** 이번 프레임 실제 위치가 이동했는지 여부. */
   moved: boolean;
@@ -29,14 +29,22 @@ export interface IEnemyRigFrameInput {
   flashRatio: number;
 }
 
-/** 처녀귀신 표시 정사각형 한 변 (80 논리 단위 × 58/60 → 실루엣 높이 ≈ 58px). */
-const CHEONYEO_SPRITE_SIZE = 80 * (58 / 60);
-/** 두억시니 몸통 표시 정사각형 한 변 (128 논리 단위 × 0.75 → 96px, 실루엣 높이 ≈ 75px). */
-const DUEOK_BODY_SPRITE_SIZE = 96;
-/** 두억시니 팔 표시 정사각형 한 변 (160 논리 단위 × 0.75 → 120px, 몸통과 월드 축척 1:1). */
-const DUEOK_ARM_SPRITE_SIZE = 120;
-/** 두억시니 어깨 피벗 로컬 X 오프셋 (-16 × 0.75). */
-const DUEOK_PIVOT_OFFSET_X = -12;
+/** 처녀귀신(1조각) 스프라이트 표시 규격 묶음. */
+const CHEONYEO_VISUAL = {
+  /** 표시 정사각형 한 변 (80 논리 단위 × 58/60 → 실루엣 높이 ≈ 58px). */
+  spriteSize: 80 * (58 / 60),
+} as const;
+
+/** 두억시니(2조각) 스프라이트 표시 규격·피벗 묶음. */
+const DUEOK_VISUAL = {
+  /** 몸통 표시 정사각형 한 변 (128 논리 단위 × 0.75 → 96px, 실루엣 높이 ≈ 75px). */
+  bodySpriteSize: 96,
+  /** 팔 표시 정사각형 한 변 (160 논리 단위 × 0.75 → 120px, 몸통과 월드 축척 1:1). */
+  armSpriteSize: 120,
+  /** 어깨 피벗 로컬 X 오프셋 (-16 × 0.75). */
+  pivotOffsetX: -12,
+} as const;
+
 /** 개체별 위상 시드를 초 단위로 펼치는 폭 (부유·박치기 0.45s·걷기 0.8s 모두 분산). */
 const PHASE_SEED_SPAN_SEC = 1.8;
 
@@ -81,7 +89,7 @@ export class EnemyVisualRig {
 
     this._partPivot = new Node('PartPivot');
     this._partPivot.layer = layer;
-    this._partPivot.setPosition(DUEOK_PIVOT_OFFSET_X, 0, 0);
+    this._partPivot.setPosition(DUEOK_VISUAL.pivotOffsetX, 0, 0);
     this._partPivot.active = false;
     this._bodyNode.addChild(this._partPivot);
 
@@ -115,7 +123,7 @@ export class EnemyVisualRig {
     if (kind === 'cheonyeo' && cheonyeoIdle) {
       this._kind = 'cheonyeo';
       this._bodySprite.spriteFrame = cheonyeoIdle;
-      this._bodyTransform.setContentSize(CHEONYEO_SPRITE_SIZE, CHEONYEO_SPRITE_SIZE);
+      this._bodyTransform.setContentSize(CHEONYEO_VISUAL.spriteSize, CHEONYEO_VISUAL.spriteSize);
       this._partPivot.active = false;
       this._armSprite.spriteFrame = null;
       this._resetTransformAndClock(spawnId);
@@ -124,11 +132,11 @@ export class EnemyVisualRig {
     if (kind === 'dueokshini' && dueokshiniBody && dueokshiniArm) {
       this._kind = 'dueokshini';
       this._bodySprite.spriteFrame = dueokshiniBody;
-      this._bodyTransform.setContentSize(DUEOK_BODY_SPRITE_SIZE, DUEOK_BODY_SPRITE_SIZE);
-      this._partPivot.setPosition(DUEOK_PIVOT_OFFSET_X, 0, 0);
+      this._bodyTransform.setContentSize(DUEOK_VISUAL.bodySpriteSize, DUEOK_VISUAL.bodySpriteSize);
+      this._partPivot.setPosition(DUEOK_VISUAL.pivotOffsetX, 0, 0);
       this._partPivot.active = true;
       this._armSprite.spriteFrame = dueokshiniArm;
-      this._armTransform.setContentSize(DUEOK_ARM_SPRITE_SIZE, DUEOK_ARM_SPRITE_SIZE);
+      this._armTransform.setContentSize(DUEOK_VISUAL.armSpriteSize, DUEOK_VISUAL.armSpriteSize);
       this._resetTransformAndClock(spawnId);
       return true;
     }
