@@ -2,7 +2,7 @@
 
 - **작성일:** 2027-01-01
 - **브랜치:** `feat/f186c1-calendar-spawn-core`
-- **상태:** 계획 확정 대기 (`planning`)
+- **상태:** 사용자 검증 대기 (`user-verification`, 리워크 반영 완료)
 - **대상 항목:** `F186c1` ([`next-up.md`](../next-up.md) §1 1순위 `F186`의 기존 `F186c`를 2분할한 1/2 — 전체 `F186a1·F186a2·F186b1·F186b2a·F186b2b·F186c1·F186c2·F186d` 중 6/8, 선행 `F186b2b` 완료)
 - **정본:** [`planning/mvp-rewards-save.md`](../../planning/mvp-rewards-save.md#5-신규확장-json-5종-스키마-계약과-참조-무결성) · [`planning/mvp-combat-economy.md`](../../planning/mvp-combat-economy.md#5-1구역-트랙-스폰-공식과-이무기-보스전) — `mvp-rewards-save.md` §6 구현 분할 표를 `F186c1`·`F186c2`로 동기화하고 §5 #3의 구역별 `roundDurationSec` 예약 문구를 제거(§7 기각 기록)하며, `mvp-combat-economy.md` §5.1·§5.2의 1구역 10구간 트랙·체크포인트·도감 압축·스폰 공식을 순수 코어 모듈과 `zone-tracks.json`으로 구현한다
 - **독립 코드 리뷰어 권장 모델:** 기본 Gemini 독립 서브에이전트 · `Model: "Gemini Neon (XHigh)"` (`SaveLogic` 카탈로그 데이터 계약 및 핵심 스폰·진행 상태 전이 포함, 프로덕션 코드 250줄 이상)
@@ -94,7 +94,7 @@ GrowthValidationLogic.ts          │
 
 1. `IZoneTrackEntry`: `trackIndex: number`, `enemyId: string`, `unlockKills: number`, `baseWeight: number`, `unlocksNextZoneId?: number`.
 2. `IZoneSpawnConfig`: `initialIntervalSec`, `baseIntervalSec`, `minIntervalSec`, `elapsedDecayPerSec`, `trackDecayPerIndex`, `prevBlockWeightMultiplier`, `normalTargetMinProb`, `bossGateTargetMinProb`, `maxEnemies`.
-3. `IZoneTrackData`: `zoneId: number`, `nameKey: string`, `bossId: string`, `checkpointInterval: number`, `compressionWidths: readonly number[]`, `compressionCosts: readonly number[]`, `spawnConfig: IZoneSpawnConfig`, `tracks: readonly IZoneTrackEntry[]`.
+3. `IZoneTrackData`: `zoneId: number`, `nameKey: string`, `bossId: string`, `compressionCosts: readonly number[]`(상위 구역 비용 차등을 위해 구역별 유지), `spawnConfig: IZoneSpawnConfig`, `tracks: readonly IZoneTrackEntry[]`. 모든 구역 공통인 `CHECKPOINT_INTERVAL = 5`와 `COMPRESSION_WIDTHS = [10, 8, 7, 6]`은 JSON 중복 저장을 피하기 위해 `CalendarSpawnLogic.ts` 단일 상수로 둔다.
 4. `ICalendarSpawnState`: `readonly zoneId: number`, `readonly checkpointTrackIndex: number`, `readonly currentTrackIndex: number`, `readonly currentTrackKills: number`, `readonly reachedTrackIndex: number`, `readonly reachedZone: number`, `readonly bossTriggered: boolean`.
 5. `ICalendarWeightEntry`: `readonly trackIndex: number`, `readonly enemyId: string`, `readonly rawWeight: number`, `readonly probability: number`.
 6. `ICalendarProgressResult`: `readonly state: ICalendarSpawnState`, `readonly advanced: boolean`, `readonly unlockedCheckpointTrackIndex: number | null`, `readonly unlockedNextZoneId: number | null`, `readonly bossTriggeredNow: boolean`.
@@ -110,9 +110,9 @@ GrowthValidationLogic.ts          │
 #### (1) 체크포인트 · 유효 압축 폭
 
 - `listZoneCheckpointTrackIndices(zone: IZoneTrackData): number[]`
-  - 구역 `tracks` 중 `trackIndex % checkpointInterval === 0`인 실존 트랙 인덱스를 오름차순으로 반환한다(1구역은 `[0, 5]`). 2구역 트랙이 아직 없는 `10`(`2-1`)은 실존 출격 체크포인트 목록에 넣지 않는다.
-- `resolveEffectivePoolWidth(zone: IZoneTrackData, compressionLevel: number): number`
-  - `compressionLevel`을 `clampInt(lv, 0, MAX_COMPRESSION_LV)`로 정규화하고 `zone.compressionWidths`의 해당 인덱스 값(배열이 짧으면 마지막 원소)을 `Math.max(1, Math.floor(width))`로 반환한다. 1구역 기준 `Lv.0 → 10`, `Lv.1 → 8`, `Lv.2 → 7`, `Lv.3 → 6`.
+  - 구역 `tracks` 중 `trackIndex % CHECKPOINT_INTERVAL === 0`인 실존 트랙 인덱스를 오름차순으로 반환한다(1구역은 `[0, 5]`). 2구역 트랙이 아직 없는 `10`(`2-1`)은 실존 출격 체크포인트 목록에 넣지 않는다.
+- `resolveEffectivePoolWidth(compressionLevel: number): number`
+  - `compressionLevel`을 `clampInt(lv, 0, MAX_COMPRESSION_LV)`로 정규화하고 모듈 상수 `COMPRESSION_WIDTHS`의 해당 인덱스 값(배열이 짧으면 마지막 원소)을 `Math.max(1, Math.floor(width))`로 반환한다. 1구역 기준 `Lv.0 → 10`, `Lv.1 → 8`, `Lv.2 → 7`, `Lv.3 → 6`.
 
 #### (2) 라운드 진행 상태 생성 및 처치 관문 전이
 
@@ -126,12 +126,12 @@ GrowthValidationLogic.ts          │
   - **일반 구간 돌파 (`localCur < zone.tracks.length - 1`):**
     - 다음 트랙 `nextTrack = zone.tracks[localCur + 1]`로 전진하고 `currentTrackKills = 0`으로 초기화한다(다음 구간은 다른 요괴 종이므로 초과 킬을 이월하지 않는다).
     - `reachedTrackIndex = Math.max(state.reachedTrackIndex, nextTrack.trackIndex)`.
-    - `nextTrack.trackIndex % zone.checkpointInterval === 0`이면 `unlockedCheckpointTrackIndex = nextTrack.trackIndex`(예: `1-5` 돌파 시 `5`), 아니면 `null`.
+    - `nextTrack.trackIndex % CHECKPOINT_INTERVAL === 0`이면 `unlockedCheckpointTrackIndex = nextTrack.trackIndex`(예: `1-5` 돌파 시 `5`), 아니면 `null`.
   - **최종 보스 관문 돌파 (`localCur === zone.tracks.length - 1`, 1구역 `1-10` 100마리):**
     - `currentTrackIndex`는 마지막 유효 트랙(`9`)을 유지해 스폰 풀 조회 시 인덱스 범위를 넘지 않게 하고, `currentTrackKills = track.unlockKills`로 고정한다.
     - `nextTrackIndex = track.trackIndex + 1`(`10`), `nextZoneId = track.unlocksNextZoneId ?? state.reachedZone`(`2`).
     - `reachedTrackIndex = Math.max(state.reachedTrackIndex, nextTrackIndex)`, `reachedZone = Math.max(state.reachedZone, nextZoneId)`, `bossTriggered = true`, `bossTriggeredNow = true`, `unlockedNextZoneId = track.unlocksNextZoneId ?? null`.
-    - `nextTrackIndex % zone.checkpointInterval === 0`이면 `unlockedCheckpointTrackIndex = nextTrackIndex`(`10`)를 함께 알린다.
+    - `nextTrackIndex % CHECKPOINT_INTERVAL === 0`이면 `unlockedCheckpointTrackIndex = nextTrackIndex`(`10`)를 함께 알린다.
 
 #### (3) 슬라이딩 스폰 풀 가중치 · 최소 확률 보장 · 결정적 선택
 
@@ -147,8 +147,8 @@ GrowthValidationLogic.ts          │
     - 목표 요괴는 항상 창의 마지막 원소(`j === localCur`).
     - 보스 관문 구간(`localCur === zone.tracks.length - 1`)은 `bossGateTargetMinProb`(`0.20`), 그 외 일반 구간은 `normalTargetMinProb`(`0.25`)을 `[0, 1]`로 클램프해 `minProb`으로 쓴다.
     - 창 길이가 1이거나 나머지 항목 가중치 합 `otherTotal <= 0`이면 목표 요괴 확률 `1`, 나머지 `0`.
-    - `naturalTargetProb = targetRaw / (targetRaw + otherTotal)`이 `>= minProb`이면 보정 없이 `rawWeight / totalRaw`를 그대로 쓴다.
-    - `naturalTargetProb < minProb`이면 목표 요괴에 `minProb`을 배정하고, 나머지 항목 `i`에는 `(1 - minProb) * (rawWeight[i] / otherTotal)`을 배정해 나머지 간 상대 비율을 유지하고 총합 `1.0`을 보장한다.
+    - `baseTargetProb = targetRaw / (targetRaw + otherTotal)`이 `>= minProb`이면 보정 없이 `rawWeight / totalRaw`를 그대로 쓴다.
+    - `baseTargetProb < minProb`이면 목표 요괴에 `minProb`을 배정하고, 나머지 항목 `i`에는 `(1 - minProb) * (rawWeight[i] / otherTotal)`을 배정해 나머지 간 상대 비율을 유지하고 총합 `1.0`을 보장한다.
 - `selectCalendarEnemyId(entries: readonly ICalendarWeightEntry[], roll: number): string`
   - 빈 배열이면 `''`.
   - `safeRoll = Number.isFinite(roll) ? Math.min(Math.max(0, roll), 1) : 0`.
@@ -172,11 +172,10 @@ GrowthValidationLogic.ts          │
     1. `zones`가 비어 있지 않은 배열이며 각 원소가 일반 객체인가
     2. `zoneId`가 1 이상 안전 정수·중복 없음·`zoneId === 1` 필수 포함
     3. `nameKey`·`bossId`가 `isValidId` 통과 및 구역 간 `bossId` 중복 없음
-    4. `checkpointInterval` 1 이상 안전 정수
-    5. `compressionWidths` 길이 `MAX_COMPRESSION_LV + 1`(`4`) 이상, 모든 원소 1 이상 안전 정수
-    6. `compressionCosts` 길이 `MAX_COMPRESSION_LV`(`3`) 이상, 모든 원소 0 이상 안전 정수
-    7. `spawnConfig` 모든 필드가 유효한 양수/비음수/확률(`[0, 1]`)/`minIntervalSec <= initialIntervalSec`·`baseIntervalSec`·`maxEnemies >= 1` 조건 충족
-    8. `tracks`가 비어 있지 않고, 구역을 `zoneId` 오름차순으로 이었을 때 전역 `trackIndex`가 `0`부터 빠짐없이 1씩 연속 증가하며, 각 항목의 `enemyId`(`validEnemyIds` 제공 시 교차 포함)·`unlockKills >= 1`·`baseWeight > 0`·선택 `unlocksNextZoneId > zoneId`가 유효한가
+    4. `compressionCosts` 길이 `MAX_COMPRESSION_LV`(`3`) 이상, 모든 원소 0 이상 안전 정수 (공통 `CHECKPOINT_INTERVAL`·`COMPRESSION_WIDTHS`는 JSON 검증 대상에서 제외)
+    5. `spawnConfig` 모든 필드가 유효한 양수/비음수/확률(`[0, 1]`)/`minIntervalSec <= initialIntervalSec`·`baseIntervalSec`·`maxEnemies >= 1` 조건 충족
+    6. `tracks`가 비어 있지 않고, 구역을 `zoneId` 오름차순으로 이었을 때 전역 `trackIndex`가 `0`부터 빠짐없이 1씩 연속 증가하며, 각 항목의 `enemyId`(`validEnemyIds` 제공 시 교차 포함)·`unlockKills >= 1`·`baseWeight > 0`·선택 `unlocksNextZoneId` 마지막 트랙 전용 및 비-마지막 구역 경계 일치(`unlocksNextZoneId === nextZone.zoneId`)가 유효한가
+  - 내부 검증은 4단계 헬퍼(`buildValidEnemySet`, `validateAndCollectZones`, `validateZoneTracksAndCollectRanges`, `createUnlockPairValidator`)로 분리한다.
   - 성공 시 반환하는 `isUnlockPairValid(trackIndex, zone)`:
     - 안전 정수가 아니거나 `trackIndex < 0`·`zone < 1`이면 `false`.
     - 어떤 구역의 `[startTrackIndex .. endTrackIndex]` 안에 `trackIndex`가 있으면 `zone === thatZone.zoneId`.
@@ -190,8 +189,8 @@ GrowthValidationLogic.ts          │
 
 > **쉬운 풀이:** 1구역 달걀귀신(`1-1`)부터 두억시니(`1-10`)까지의 순서·해금 처치 수·기본 가중치와 체크포인트·압축·스폰 간격 수치를 코드 밖에 데이터로 분리한다.
 
-- `zoneId: 1`, `nameKey: "zone.1.name"`, `bossId: "imugi"`, `checkpointInterval: 5`
-- `compressionWidths: [10, 8, 7, 6]`, `compressionCosts: [600, 1800, 4500]`
+- `zoneId: 1`, `nameKey: "zone.1.name"`, `bossId: "imugi"`, `compressionCosts: [600, 1800, 4500]`
+- 공통 규칙 `CHECKPOINT_INTERVAL = 5`, `COMPRESSION_WIDTHS = [10, 8, 7, 6]`은 `CalendarSpawnLogic.ts` 단일 상수로 관리하며 JSON에 두지 않는다.
 - `spawnConfig`: `initialIntervalSec: 1.05`, `baseIntervalSec: 0.9`, `minIntervalSec: 0.25`, `elapsedDecayPerSec: 0.0012`, `trackDecayPerIndex: 0.03`, `prevBlockWeightMultiplier: 0.35`, `normalTargetMinProb: 0.25`, `bossGateTargetMinProb: 0.2`, `maxEnemies: 60`
 - `tracks`: `0: dalgyal (50, 10)` → `1: cheonyeo (50, 12)` → `2: eodukshini (50, 14)` → `3: geuseundae (50, 16)` → `4: jangsanbeom (50, 18)` → `5: yacha (50, 20)` → `6: bulgasari (50, 22)` → `7: kumiho (50, 24)` → `8: mulgwisin (50, 26)` → `9: dueokshini (100, 28, unlocksNextZoneId: 2)`
 - 일반 라운드 제한 시간은 모든 구역 동일하게 `player.json`의 `roundDurationSec`(`600s`) 단일 설정값만 사용하므로 `zone-tracks.json`에 별도 타이머 필드를 두지 않는다.
@@ -208,15 +207,15 @@ GrowthValidationLogic.ts          │
 2. **슬라이딩 스폰 풀 · 압축 · 감쇠 · 최소 확률 보장:**
    - 압축 Lv.0~3별 풀 크기(`10, 8, 7, 6`)와 시작/끝 인덱스(`1-10`에서 `0..9`, `2..9`, `3..9`, `4..9`) 검증
    - `1-1` 출격 vs `1-6` 출격 시 이전 블록(`0..4`) `×0.35` 감쇠 적용/미적용 비교
-   - 목표 요괴 자연 확률이 최소치 미만인 구간(`1-10` 압축 Lv.0 자연 `28/190 ≈ 14.74% < 20%`, `1-8` 압축 Lv.0 자연 `24/136 ≈ 17.65% < 25%`)에서 정확히 `20%`/`25%` 보장되고 나머지 상대 비율이 보존되며 합이 `1.0`인지 검증
-   - 목표 요괴 자연 확률이 이미 최소치 이상인 구간(`1-2`, 또는 도감 가중치 Lv.10 강화 시)에서는 최소치로 깎이지 않고 자연 비율을 유지하는지 검증
+   - 목표 요괴 보정 전 확률이 최소치 미만인 구간(`1-10` 압축 Lv.0 보정 전 `28/190 ≈ 14.74% < 20%`, `1-8` 압축 Lv.0 보정 전 `24/136 ≈ 17.65% < 25%`)에서 정확히 `20%`/`25%` 보장되고 나머지 상대 비율이 보존되며 합이 `1.0`인지 검증
+   - 목표 요괴 보정 전 확률이 이미 최소치 이상인 구간(`1-2`, 또는 도감 가중치 Lv.10 강화 시)에서는 최소치로 깎이지 않고 보정 전 비율을 유지하는지 검증
    - `selectCalendarEnemyId` 경계(`roll = 0`, 누적 경계, `roll = 0.999999`, `roll = 1`, `roll = -0.1`, `roll = NaN`) 결정성 검증
 3. **스폰 간격 · 상한 · 처치 관문 전이:**
    - `1-1`(`cur = 0`)에서 경과 시간과 무관하게 `1.05s`, `1-2`(`cur = 1, t = 0`)에서 `0.87s`, `1-6` 재출격(`cur = 5, t = 0`)에서 `0.75s`, 고경과 시간에서 `0.25s` 하한 클램프 검증
    - `shouldPauseSpawn`: `59 → false`, `60 → true`, `61 → true`, `NaN → true`
    - `recordCalendarKill`: 비목표 요괴 처치 무시, `1-1`~`1-4` 50킬 진행, `1-5` 50킬 돌파 시 `unlockedCheckpointTrackIndex === 5`, `1-10` 100킬 돌파 시 `reachedTrackIndex === 10`·`reachedZone === 2`·`bossTriggered === true`·`bossTriggeredNow === true`, 발동 후 추가 킬 완전 차단(중복 소환 0건)
 4. **엄격 어댑터 실패 케이스:**
-   - 빈 배열, `zoneId: 1` 누락, 중복 `zoneId`/`bossId`, 금지 키(`__proto__`), 비연속 `trackIndex`, 미존재 `enemyId`, `compressionWidths`/`compressionCosts` 길이 부족·음수, `minIntervalSec > baseIntervalSec`, 확률 범위 초과(`> 1`) 각각 `{ ok: false }` 반환 검증
+   - 빈 배열, `zoneId: 1` 누락, 중복 `zoneId`/`bossId`, 금지 키(`__proto__`), 비연속 `trackIndex`, 미존재 `enemyId`, `compressionCosts` 길이 부족·음수, `minIntervalSec > baseIntervalSec`, 확률 범위 초과(`> 1`) 각각 `{ ok: false }` 반환 검증
 
 ---
 
